@@ -49,6 +49,10 @@ class ApplicationQueries(Protocol):
 
     def submissions_since(self, since: datetime) -> builtins.list[datetime]: ...
 
+    def offers_due(self, now: datetime) -> builtins.list[UUID]:
+        """Approved applications whose offer expired at or before `now`."""
+        ...
+
 
 class ProductCatalog(Protocol):
     """Published product versions, provided by the loan products context."""

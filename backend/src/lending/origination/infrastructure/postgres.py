@@ -531,6 +531,15 @@ class _PostgresQueries:
         rows = self._session.get().execute(select(c.submitted_at).where(c.submitted_at > since))
         return [_utc(r.submitted_at) for r in rows]
 
+    def offers_due(self, now: datetime) -> builtins.list[UUID]:
+        c = loan_applications.c
+        rows = self._session.get().execute(
+            select(c.id)
+            .where(c.status == "approved", c.offer_expires_at <= now)
+            .order_by(c.offer_expires_at)
+        )
+        return [r.id for r in rows]
+
 
 class _PostgresIdempotency:
     def __init__(self, session: _Session) -> None:

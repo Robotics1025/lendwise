@@ -25,6 +25,7 @@ from lending.origination.application.queries import (
 )
 from lending.origination.domain.loan_application import (
     OPEN_STATUSES,
+    ApplicationStatus,
     LoanApplication,
     ProductTerms,
 )
@@ -120,6 +121,16 @@ class _Queries:
         with self._store.lock:
             return [
                 a.submitted_at for a in self._store.applications.values() if a.submitted_at > since
+            ]
+
+    def offers_due(self, now: datetime) -> builtins.list[UUID]:
+        with self._store.lock:
+            return [
+                a.id
+                for a in self._store.applications.values()
+                if a.status is ApplicationStatus.APPROVED
+                and a.offer is not None
+                and a.offer.is_expired(now)
             ]
 
 

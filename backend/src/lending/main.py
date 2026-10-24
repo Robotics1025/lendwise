@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable
+import sys
+from collections.abc import Callable, Sequence
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -20,9 +22,18 @@ from lending.loan_products.application.commands import (
 from lending.loan_products.application.service import LoanProductService
 from lending.loan_products.infrastructure.in_memory import InMemoryLoanProductStore
 from lending.loan_products.presentation.http import router as loan_products_router
+from lending.origination.application.commands import (
+    AcceptOffer,
+    ApplicantInput,
+    AssignApplication,
+    DecideApplication,
+    SubmitApplication,
+)
+from lending.origination.application.expire_offers import OfferExpiryJob
 from lending.origination.application.ports import UnitOfWork
 from lending.origination.application.service import OriginationService
 from lending.origination.application.settings import OriginationSettings
+from lending.origination.application.views import ApplicationView
 from lending.origination.domain.loan_application import ProductTerms, QuoteFee
 from lending.origination.domain.reason_codes import ReasonCodeCatalog
 from lending.origination.infrastructure.in_memory import InMemoryOriginationStore
@@ -139,13 +150,106 @@ def seed_dev_products(products: LoanProductService, data: dict[str, Any]) -> Non
         )
 
 
+def origination_uow_factory() -> Callable[[], UnitOfWork]:
+    """PostgreSQL when `DATABASE_URL` is set (run `alembic upgrade head` first), else memory."""
+    database_url = os.environ.get("DATABASE_URL")
+    if database_url:
+        return PostgresOriginationStore(create_origination_engine(database_url)).unit_of_work
+    return InMemoryOriginationStore().unit_of_work
+
+
+class _ShiftedClock:
+    def __init__(self, clock: Clock, offset: timedelta) -> None:
+        self._clock, self._offset = clock, offset
+
+    def now(self) -> datetime:
+        return self._clock.now() + self._offset
+
+
+# Obviously fake data for local demos only. Never real customer data.
+_DEMO_PROFILE = ApplicantInput(
+    nin="CMDEMO00000000",
+    date_of_birth="1990-01-01",
+    mobile_money_number="256700000000",
+    income_source="salaried",
+    monthly_income="1500000",
+    existing_loans="0",
+    purpose="Demo application",
+    weekly_affordable_repayment="60000",
+)
+
+
+def seed_demo_applications(
+    make_service: Callable[[Clock], OriginationService], clock: Clock
+) -> None:
+    """One application in each status, through the normal services (so events are recorded).
+
+    Every command uses a fixed idempotency key, so seeding again after a restart replays.
+    """
+    borrower = Actor("demo-borrower-1", frozenset({Role.BORROWER}))
+    officer = Actor("demo-officer-1", frozenset({Role.LOAN_OFFICER}))
+    service = make_service(clock)
+
+    def submit(svc: OriginationService, name: str, amount: str) -> str:
+        command = SubmitApplication(
+            idempotency_key=f"demo-submit-{name}",
+            borrower_id=borrower.id,
+            product_id="personal-loan",
+            product_version=1,
+            amount=amount,
+            currency="UGX",
+            term_months=6,
+            applicant=_DEMO_PROFILE,
+        )
+        return svc.submit(borrower, command).id
+
+    def decide(svc: OriginationService, name: str, app_id: str, outcome: str) -> ApplicationView:
+        codes = ("A01",) if outcome == "approve" else ("R01",)
+        command = DecideApplication(
+            idempotency_key=f"demo-decide-{name}",
+            application_id=app_id,
+            outcome=outcome,
+            reason_codes=codes,
+            note="Demo decision",
+        )
+        return svc.decide(officer, command)
+
+    submit(service, "submitted", "500000")
+    in_review = submit(service, "in-review", "750000")
+    service.assign(
+        officer,
+        AssignApplication(
+            idempotency_key="demo-assign-in-review",
+            application_id=in_review,
+            assignee_id=officer.id,
+        ),
+    )
+    decide(service, "approved", submit(service, "approved", "1000000"), "approve")
+    accepted = decide(service, "accepted", submit(service, "accepted", "1200000"), "approve")
+    if accepted.status == "approved" and accepted.offer is not None:
+        service.accept_offer(
+            borrower,
+            AcceptOffer(
+                idempotency_key="demo-accept-accepted",
+                application_id=accepted.id,
+                quote_total_repayable=accepted.offer.quote.total_repayable,
+                confirmation_text=accepted.offer.confirmation_text_required,
+            ),
+        )
+    decide(service, "rejected", submit(service, "rejected", "2000000"), "reject")
+    # Decided ten days ago, so its offer is already past expiry when the job runs now.
+    past = make_service(_ShiftedClock(clock, -timedelta(days=10)))
+    decide(past, "expired", submit(past, "expired", "300000"), "approve")
+
+
 def create_dev_app() -> FastAPI:
     """Development app with header-based auth. Run: `uvicorn lending.main:create_dev_app --factory`.
 
     Stores applications in PostgreSQL when `DATABASE_URL` is set (run `alembic upgrade head`
     first), otherwise in memory, which is lost on restart. Loan products are always in memory
-    and seeded from `config/dev-seed-products.json`. Refuses to start unless
-    `LENDING_ENV=development`, because `DevHeaderAuthenticator` lets any caller claim any identity.
+    and seeded from `config/dev-seed-products.json`. `LENDING_SEED_DEMO=1` adds one demo
+    application in each status. Refuses to start unless `LENDING_ENV=development`, because
+    `DevHeaderAuthenticator` lets any caller claim any identity.
     """
     if os.environ.get("LENDING_ENV") != "development":
         raise RuntimeError("create_dev_app requires LENDING_ENV=development")
@@ -155,22 +259,46 @@ def create_dev_app() -> FastAPI:
     # Development fixture only; NOT an approved lending policy.
     seed_dev_products(products, load_config("dev-seed-products.json"))
 
-    database_url = os.environ.get("DATABASE_URL")
-    uow_factory: Callable[[], UnitOfWork]
-    if database_url:
-        uow_factory = PostgresOriginationStore(create_origination_engine(database_url)).unit_of_work
-    else:
-        uow_factory = InMemoryOriginationStore().unit_of_work
-    service = OriginationService(
-        uow_factory=uow_factory,
-        catalog=PublishedTermsCatalog(products),
-        clock=clock,
-        settings=OriginationSettings.from_dict(load_config("origination.json")),
-        # DRAFT catalogue: needs client approval before real use (see the file).
-        reason_codes=ReasonCodeCatalog.from_dict(load_config("reason-codes.json")),
-    )
+    uow_factory = origination_uow_factory()
+    settings = OriginationSettings.from_dict(load_config("origination.json"))
+    # DRAFT catalogue: needs client approval before real use (see the file).
+    reason_codes = ReasonCodeCatalog.from_dict(load_config("reason-codes.json"))
+
+    def make_service(service_clock: Clock) -> OriginationService:
+        return OriginationService(
+            uow_factory=uow_factory,
+            catalog=PublishedTermsCatalog(products),
+            clock=service_clock,
+            settings=settings,
+            reason_codes=reason_codes,
+        )
+
+    if os.environ.get("LENDING_SEED_DEMO") == "1":
+        seed_demo_applications(make_service, clock)
+        OfferExpiryJob(uow_factory=uow_factory).expire_due_offers(clock.now())
+
     return create_app(
-        origination_service=service,
+        origination_service=make_service(clock),
         authenticator=DevHeaderAuthenticator(),
         loan_product_service=products,
     )
+
+
+def cli(argv: Sequence[str] | None = None) -> int:
+    """Operational commands. Run: `python -m lending.main expire-offers`.
+
+    Lives in the composition root because it wires adapters (ADR 0001 allows that only here).
+    """
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args == ["expire-offers"]:
+        expired = OfferExpiryJob(uow_factory=origination_uow_factory()).expire_due_offers(
+            SystemClock().now()
+        )
+        print(f"expired {expired} offers")
+        return 0
+    print("usage: python -m lending.main expire-offers", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(cli())

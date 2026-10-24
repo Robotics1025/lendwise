@@ -3,15 +3,15 @@
  * Idempotency-Key validation, JSON body check, then a verbatim forward to the contract path.
  */
 import { forwardToBackend, isSameOrigin, jsonError, type BackendAuth } from "./backend";
-import { getDevBorrowerId } from "./dev-auth";
+import { getSessionToken } from "./session";
 
 export const IDEMPOTENCY_KEY = /^[\x21-\x7e]{8,128}$/;
 export const APPLICATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** The backend credentials for this request, or null when the borrower is not signed in. */
 export async function getBackendAuth(): Promise<BackendAuth | null> {
-  const borrowerId = await getDevBorrowerId();
-  return borrowerId ? { kind: "dev", borrowerId } : null;
+  const token = await getSessionToken();
+  return token ? { kind: "session", token } : null;
 }
 
 export async function proxyGet(path: string, options: { public?: boolean } = {}) {

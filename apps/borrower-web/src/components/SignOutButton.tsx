@@ -15,9 +15,9 @@ export function SignOutButton() {
       onClick={async () => {
         setPending(true);
         try {
-          await fetch("/api/dev-session", { method: "DELETE" });
+          await fetch("/api/auth/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
         } finally {
-          router.push("/dev-sign-in");
+          router.push("/signin");
           router.refresh();
         }
       }}

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans } from "next/font/google";
 import { BRAND } from "@/content/brand";
-import { isDevAuthEnabled } from "@/lib/server/dev-auth";
+import { THEME_INIT_SCRIPT } from "@/components/ThemeToggle";
 import "./globals.css";
 
 const plex = IBM_Plex_Sans({
@@ -21,16 +21,15 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en-UG" className={plex.variable}>
+    // suppressHydrationWarning: the theme script adds `dark` to <html> before React hydrates.
+    <html lang="en-UG" className={plex.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-dvh">
         <a href="#main" className="skip-link">
           Skip to main content
         </a>
-        {isDevAuthEnabled() ? (
-          <div className="dev-banner" role="note">
-            DEV ONLY: identity is not verified. Do not enter real personal or financial data.
-          </div>
-        ) : null}
         {children}
       </body>
     </html>

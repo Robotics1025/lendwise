@@ -4,17 +4,25 @@ import { BottomTabs } from "@/components/shell/BottomTabs";
 import { SideRail } from "@/components/shell/SideRail";
 import { BRAND } from "@/content/brand";
 import { LEGAL } from "@/content/legal";
-import { getDevBorrowerId } from "@/lib/server/dev-auth";
+import { getAccount } from "@/lib/server/session";
 
 // Session-dependent: always render per request.
 export const dynamic = "force-dynamic";
 
 export default async function PortalLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const borrowerId = await getDevBorrowerId();
-  if (!borrowerId) redirect("/dev-sign-in");
+  const account = await getAccount();
+  let accountLabel: string;
+  if (account.status === "signed-in") {
+    if (!account.me.onboarding_completed) redirect("/onboarding");
+    accountLabel = account.me.display_name ?? account.me.email ?? account.me.id;
+  } else if (account.status === "unavailable") {
+    return <ServiceUnavailable />;
+  } else {
+    redirect("/signin");
+  }
   return (
     <div className="flex min-h-dvh flex-col">
-      <AppHeader accountLabel={borrowerId} />
+      <AppHeader accountLabel={accountLabel} />
       <div className="flex flex-1">
         <SideRail />
         <div className="flex min-w-0 flex-1 flex-col">
@@ -29,5 +37,14 @@ export default async function PortalLayout({ children }: Readonly<{ children: Re
       </div>
       <BottomTabs />
     </div>
+  );
+}
+
+function ServiceUnavailable() {
+  return (
+    <main id="main" className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-6 text-center">
+      <h1 className="text-2xl font-bold">We can&apos;t reach our service right now</h1>
+      <p className="text-text-muted">Your account and applications are safe. Please refresh this page in a minute.</p>
+    </main>
   );
 }

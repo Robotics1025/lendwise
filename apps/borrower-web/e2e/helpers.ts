@@ -48,9 +48,10 @@ export async function snap(page: Page, testInfo: TestInfo, name: string) {
   void testInfo;
 }
 
-export async function signInAsDevBorrower(context: BrowserContext, baseURL: string | undefined) {
+/** Signs in as an onboarded borrower known to e2e/mock-backend.mjs (session cookie set directly). */
+export async function signInAsBorrower(context: BrowserContext, baseURL: string | undefined) {
   await context.addCookies([
-    { name: "dev_borrower_id", value: "borrower-e2e", url: baseURL ?? "http://localhost:3000" },
+    { name: "lw_session", value: "e2e-borrower-session-token", url: baseURL ?? "http://localhost:3100" },
   ]);
 }
 

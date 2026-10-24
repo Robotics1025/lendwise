@@ -3,11 +3,11 @@ import { application } from "../src/test/fixtures";
 
 /**
  * Submit -> status flow with the proxy routes mocked via page.route, so no backend is needed.
- * The dev session cookie is set directly because pages check it server-side.
+ * The session cookie is set directly; e2e/mock-backend.mjs answers the server-side /v1/me check.
  */
 test("borrower submits an application and sees its status", async ({ page, context, baseURL }) => {
   await context.addCookies([
-    { name: "dev_borrower_id", value: "borrower-e2e", url: baseURL ?? "http://localhost:3000" },
+    { name: "lw_session", value: "e2e-borrower-session-token", url: baseURL ?? "http://localhost:3100" },
   ]);
 
   const id = "app-e2e-0001";

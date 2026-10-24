@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { REASON_CODES, application, page as pageOf } from "../src/test/fixtures";
-import { expectAxeClean, expectNoHorizontalScroll, mockJson, signInAsDevBorrower, snap } from "./helpers";
+import { expectAxeClean, expectNoHorizontalScroll, mockJson, signInAsBorrower, snap } from "./helpers";
 
 test.beforeEach(async ({ context, baseURL }) => {
-  await signInAsDevBorrower(context, baseURL);
+  await signInAsBorrower(context, baseURL);
 });
 
 test("bottom tabs on phones, side rail on desktop", async ({ page }) => {

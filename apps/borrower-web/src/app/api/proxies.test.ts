@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({ borrowerId: "borrower-1" as string | null }));
-vi.mock("@/lib/server/dev-auth", () => ({
-  getDevBorrowerId: async () => auth.borrowerId,
-  isDevAuthEnabled: () => true,
-}));
+const auth = vi.hoisted(() => ({ token: "session-token-0123456789" as string | null }));
+vi.mock("@/lib/server/session", () => ({ getSessionToken: async () => auth.token }));
 
 import { GET as listMine } from "./me/loan-applications/route";
 import { POST as submit } from "./loan-applications/route";
@@ -16,7 +13,7 @@ function backendJson(status: number, body: unknown) {
 
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
-  auth.borrowerId = "borrower-1";
+  auth.token = "session-token-0123456789";
   fetchMock = vi.fn(async () => backendJson(200, { items: [], next_cursor: null }));
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -32,11 +29,11 @@ describe("GET /api/me/loan-applications", () => {
     );
     expect(res.status).toBe(200);
     expect(calledUrl()).toBe("http://localhost:8000/v1/me/loan-applications?cursor=abc_1&limit=20");
-    expect(calledHeaders()["X-Dev-Actor-Roles"]).toBe("borrower");
+    expect(calledHeaders().Authorization).toBe("Bearer session-token-0123456789");
   });
 
   it("requires sign-in", async () => {
-    auth.borrowerId = null;
+    auth.token = null;
     const res = await listMine(new Request("http://localhost/api/me/loan-applications"));
     expect(res.status).toBe(401);
     expect(fetchMock).not.toHaveBeenCalled();

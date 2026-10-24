@@ -235,8 +235,8 @@ export function ApplyForm({ product = DEV_PRODUCT, generateKey }: ApplyFormProps
             ) : null}
             {failure.needsSignIn ? (
               <p className="mt-1">
-                <Link href="/dev-sign-in" className="link">
-                  Go to dev sign-in
+                <Link href="/signin?next=/apply" className="link">
+                  Log in again
                 </Link>
               </p>
             ) : null}

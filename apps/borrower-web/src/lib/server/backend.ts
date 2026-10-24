@@ -29,7 +29,7 @@ export function isSameOrigin(request: Request): boolean {
 }
 
 /** How the proxy authenticates to the backend on the borrower's behalf. */
-export type BackendAuth = { kind: "dev"; borrowerId: string };
+export type BackendAuth = { kind: "session"; token: string };
 
 interface ForwardOptions {
   method: "GET" | "POST";
@@ -41,8 +41,7 @@ interface ForwardOptions {
 
 export function authHeaders(auth: BackendAuth | null): Record<string, string> {
   if (!auth) return {};
-  // DEV ONLY: see src/lib/server/dev-auth.ts.
-  return { "X-Dev-Actor-Id": auth.borrowerId, "X-Dev-Actor-Roles": "borrower" };
+  return { Authorization: `Bearer ${auth.token}` };
 }
 
 export async function forwardToBackend(options: ForwardOptions): Promise<NextResponse> {

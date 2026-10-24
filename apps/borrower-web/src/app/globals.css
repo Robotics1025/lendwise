@@ -26,6 +26,9 @@
   --danger-wash: #3a1717;
 }
 
+/* `dark:` utilities follow the .dark class (set by the theme script), not only the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --color-line: var(--line);
   --color-mint-wash: var(--mint-wash);
@@ -110,6 +113,16 @@ body {
   }
   .link {
     @apply font-medium text-brand-green-text underline underline-offset-2 hover:no-underline;
+  }
+  /* Sign-up / sign-in (Mailtrap-style: full-width outline provider buttons, mint primary). */
+  .btn-primary {
+    @apply inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-button bg-brand-mint px-5 py-2.5 font-semibold text-brand-navy transition-colors duration-150 hover:bg-brand-mint-hover disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none;
+  }
+  .auth-input {
+    @apply block min-h-12 w-full rounded-button border border-text-muted bg-surface px-3 py-2.5 text-base text-text placeholder:text-text-muted aria-invalid:border-danger aria-invalid:ring-1 aria-invalid:ring-danger;
+  }
+  .auth-provider-button {
+    @apply flex min-h-13 w-full cursor-pointer items-center justify-center gap-3 rounded-button border border-brand-navy bg-surface px-4 py-3 font-medium text-text transition-colors duration-150 hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-55 motion-reduce:transition-none dark:border-text-muted;
   }
   .notice-dev {
     @apply rounded-button border border-warning bg-surface p-3 text-sm text-text;

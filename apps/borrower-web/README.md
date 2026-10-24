@@ -20,26 +20,28 @@ npm install
 npm run dev            # http://localhost:3000
 ```
 
-Open http://localhost:3000, sign in on **Dev sign-in** with any id (e.g. `borrower-123`),
-then apply.
+Open http://localhost:3000. You are sent to **Log in**; choose **Sign up** to create an account
+(Google or email), confirm your email, finish the three onboarding steps, then apply.
+Without SMTP configured, the backend prints the confirmation link in its log.
 
 ## Environment variables
 
 | Variable          | Default                 | Where       | Purpose |
 | ----------------- | ----------------------- | ----------- | ------- |
 | `BACKEND_URL`     | `http://localhost:8000` | server only | Base URL of the FastAPI backend. Never exposed to the browser. |
-| `ENABLE_DEV_AUTH` | unset                   | server only | Dev sign-in is on automatically for `next dev`. In a production build (`next start`) it is **off** unless this is `true`. |
+| `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID` | unset | browser | Firebase web config for "Continue with Google". Public by design. If unset, the Google button is shown disabled. |
 
-There are no `NEXT_PUBLIC_*` variables and no secrets in client code.
+Put local values in `.env.local` (gitignored). No secrets are used in client code.
 
-The dev-session cookie is marked `Secure` in production builds, so with
-`ENABLE_DEV_AUTH=true` and `next start` you need HTTPS (or use `npm run dev`).
+The session cookie `lw_session` is httpOnly, `SameSite=Lax`, and `Secure` in production builds.
 
 ## Architecture
 
 - **Browser never calls the backend.** Route handlers under `src/app/api/` proxy to
-  `BACKEND_URL` and inject the dev auth headers from the cookie:
-  - `POST /api/dev-session` / `DELETE /api/dev-session`: set/clear the dev borrower cookie.
+  `BACKEND_URL` and send the session as `Authorization: Bearer` from the httpOnly cookie:
+  - `POST /api/auth/{signup,login,verify-email,resend-verification,google,logout}`: account and
+    session routes; login/verify/google move the token into the cookie and return only `{ me }`.
+  - `POST /api/onboarding` → `POST /v1/me/onboarding` (name, mobile money number, consents).
   - `POST /api/loan-applications` → `POST /v1/loan-applications` (forwards `Idempotency-Key`).
   - `GET /api/loan-applications/{id}` → `GET /v1/loan-applications/{id}`.
   - `GET /api/me/loan-applications?cursor&limit` → `GET /v1/me/loan-applications` (Home).

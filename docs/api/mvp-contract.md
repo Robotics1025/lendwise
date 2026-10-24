@@ -37,11 +37,20 @@ to the backend as `Authorization: Bearer <token>`. Browsers never see or store t
 | `POST /v1/auth/verify-email` | `{token}` → `200 Session` (marks email verified, signs in); expired/used/unknown token → `422 {error: "invalid_or_expired_token"}` |
 | `POST /v1/auth/resend-verification` | `{email}` → `202` always (rate-limited per email: 3/hour) |
 | `POST /v1/auth/login` | `{email, password}` → `200 Session`; wrong credentials → `401 {error: "invalid_credentials"}` (same for unknown email); unverified → `403 {error: "email_not_verified"}` |
-| `POST /v1/auth/google` | `{id_token}` (Google Identity Services credential) → `200 Session`; backend verifies signature (Google JWKS), `aud` = configured client id, `iss`, expiry, `email_verified`; links to an existing account with the same verified email |
+| `POST /v1/auth/google` | `{id_token}` — a **Firebase Authentication** ID token from `signInWithPopup(GoogleAuthProvider)` in the portal → `200 Session`; backend verifies it without any service account: RS256 signature against Google's securetoken JWKS (`https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`), `aud` = `FIREBASE_PROJECT_ID`, `iss` = `https://securetoken.google.com/<FIREBASE_PROJECT_ID>`, `exp`/`iat`/`auth_time` sane, `sub` non-empty, `firebase.sign_in_provider` = `google.com`, `email_verified` true; links to an existing account with the same verified email. If `FIREBASE_PROJECT_ID` is unset → `503 {error: "google_not_configured"}` |
 | `POST /v1/auth/logout` | bearer → `204` (revokes the session) |
 | `GET /v1/me` | bearer → `Me` (now includes `email`, `email_verified`, `display_name`) |
 
 Rules: password 10–128 characters, hashed with Argon2id; email normalised (trim, lower-case); verification
 token 32 random bytes, stored hashed, single use, 24 h expiry; verification email sent through an
-`EmailSender` port (dev adapter logs the link; SMTP adapter configured by env, e.g. Mailtrap Email Sandbox);
+`EmailSender` port (dev adapter logs the link; SMTP adapter configured by env — the client uses **Gmail SMTP**: `smtp.gmail.com`, port 587, STARTTLS, Gmail address + 16-character App Password);
 new borrower accounts get role `borrower`. `borrower_id` used across the API is the account id.
+
+### Configuration (never commit real values; `.env` files are gitignored)
+
+Backend (`backend/.env`): `FIREBASE_PROJECT_ID`, `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_STARTTLS=true`,
+`SMTP_USER=<gmail address>`, `SMTP_PASSWORD=<Gmail App Password>`, `SMTP_FROM="LendWise <gmail address>"`,
+`BORROWER_PORTAL_URL`.
+Borrower portal (`apps/borrower-web/.env.local`): `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`,
+`NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID` (Firebase web config is public by design; access is
+controlled by Firebase Auth authorised domains). If unset, the Google button renders disabled.

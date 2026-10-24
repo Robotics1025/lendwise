@@ -5,6 +5,7 @@ import { MobileCtaBar } from "@/components/MobileCtaBar";
 import { RegulatoryStrip } from "@/components/RegulatoryStrip";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { THEME_INIT_SCRIPT } from "@/components/ThemeToggle";
 import { BRAND } from "@/content/brand";
 
 import "./globals.css";
@@ -37,7 +38,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${plex.variable} ${jakarta.variable}`}>
+    // suppressHydrationWarning: the theme script adds `dark` to <html> before React hydrates.
+    <html lang="en" className={`${plex.variable} ${jakarta.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-screen">
         <a href="#main" className="skip-link">
           Skip to main content

@@ -42,17 +42,25 @@ export function FlexibleLoans({ product }: { product: PublishedProduct }) {
           </div>
           <div className="relative">
             <div className="overflow-hidden rounded-[20px]">
-              {/* Placeholder until licensed photography is supplied (spec §6). */}
-              {/* eslint-disable-next-line @next/next/no-img-element -- static, pre-sized placeholder */}
-              <img
-                src="/images/flexible-placeholder.webp"
-                alt="Placeholder image: a shopkeeper checking a loan on a tablet"
-                width={880}
-                height={600}
-                loading="lazy"
-                decoding="async"
-                className="block h-auto w-full"
-              />
+              {/* Pexels photo 38505938 (Pexels licence; see docs/design/image-credits.md), pre-optimised. */}
+              <picture>
+                <source
+                  type="image/avif"
+                  srcSet="/images/flexible-shopkeeper-560.avif 560w, /images/flexible-shopkeeper-880.avif 880w"
+                  sizes="(min-width: 1024px) 440px, 92vw"
+                />
+                <img
+                  src="/images/flexible-shopkeeper-880.webp"
+                  srcSet="/images/flexible-shopkeeper-560.webp 560w, /images/flexible-shopkeeper-880.webp 880w"
+                  sizes="(min-width: 1024px) 440px, 92vw"
+                  alt="A shop owner holding a tablet in his clothing store"
+                  width={880}
+                  height={600}
+                  loading="lazy"
+                  decoding="async"
+                  className="block h-auto w-full"
+                />
+              </picture>
             </div>
             <p
               data-testid="max-amount-stat"

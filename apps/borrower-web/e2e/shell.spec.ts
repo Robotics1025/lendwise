@@ -16,7 +16,7 @@ test("bottom tabs on phones, side rail on desktop", async ({ page }) => {
   if (width < 1024) {
     await expect(tabs).toBeVisible();
     await expect(rail).toBeHidden();
-    for (const name of ["Home", "Loans", "Pay", "Help"]) {
+    for (const name of ["Home", "Loans", "Repay", "Profile", "Support"]) {
       const box = await tabs.getByRole("link", { name }).boundingBox();
       expect(box!.height).toBeGreaterThanOrEqual(44);
     }
@@ -24,7 +24,8 @@ test("bottom tabs on phones, side rail on desktop", async ({ page }) => {
     await expect(rail).toBeVisible();
     await expect(tabs).toBeHidden();
   }
-  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Home" })).toHaveAttribute(
+  const homeName = width < 1024 ? "Home" : "Dashboard";
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: homeName })).toHaveAttribute(
     "aria-current",
     "page",
   );

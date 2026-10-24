@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Icon } from "../Icon";
 import { NAV_ITEMS, isActive } from "./nav";
 
-/** Phone navigation (below 1024 px): four labelled tabs fixed to the bottom, clear of the gesture bar. */
+/** Phone navigation (below 1024 px): five labelled tabs fixed to the bottom, clear of the gesture bar. */
 export function BottomTabs() {
   const pathname = usePathname() ?? "/";
   return (
@@ -14,7 +14,7 @@ export function BottomTabs() {
       data-testid="bottom-tabs"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      <ul className="mx-auto grid max-w-lg grid-cols-4">
+      <ul className="mx-auto grid max-w-lg grid-cols-5">
         {NAV_ITEMS.map((item) => {
           const active = isActive(item, pathname);
           return (
@@ -31,7 +31,7 @@ export function BottomTabs() {
                 >
                   <Icon name={item.icon} size={22} />
                 </span>
-                <span>{item.label}</span>
+                <span>{item.shortLabel}</span>
               </Link>
             </li>
           );

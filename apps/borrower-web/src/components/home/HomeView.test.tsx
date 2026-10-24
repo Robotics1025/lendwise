@@ -57,7 +57,9 @@ describe("HomeView", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/already have loans/)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/officer-42|Internal|DTI|arrears \(internal\)|R02/);
-    expect(screen.getByText("Not approved").closest("[data-tone]")).toHaveAttribute("data-tone", "neutral");
+    for (const chip of screen.getAllByText("Not approved")) {
+      expect(chip.closest("[data-tone]")).toHaveAttribute("data-tone", "neutral");
+    }
   });
 
   it("falls back to general wording when reason codes are unavailable", async () => {
@@ -77,7 +79,7 @@ describe("HomeView", () => {
     expect(document.body.textContent).not.toMatch(/UGX/);
   });
 
-  it("features the newest application and lists the others", async () => {
+  it("features the newest application and lists every application in the loan history", async () => {
     routeFetch({
       "/api/me/loan-applications": () =>
         jsonResponse(
@@ -91,8 +93,25 @@ describe("HomeView", () => {
     });
     render(<HomeView now={NOW} />);
     expect(await screen.findByRole("heading", { name: "Your offer is ready" })).toBeInTheDocument();
-    const earlier = screen.getByRole("heading", { name: "Earlier applications" }).closest("section")!;
-    expect(within(earlier).getByRole("link")).toHaveAttribute("href", "/applications/old");
+    const history = screen.getByRole("heading", { name: "Loan history" }).closest("section")!;
+    const links = within(history).getAllByRole("link", { name: /^View/ });
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/applications/new", "/applications/old"]);
+    // An offer is waiting, so a second application is not offered.
+    expect(screen.queryByRole("link", { name: /apply for a new loan/i })).not.toBeInTheDocument();
+  });
+
+  it("greets the borrower and shows their mobile money line", async () => {
+    routeFetch({
+      "/api/me/loan-applications": () =>
+        jsonResponse(200, page([application("rejected")])),
+      "/api/reason-codes": () => jsonResponse(200, REASON_CODES),
+    });
+    render(<HomeView now={NOW} firstName="Sarah" mobileMoneyNumber="256772123456" />);
+    expect(screen.getByRole("heading", { level: 1, name: "Welcome back, Sarah!" })).toBeInTheDocument();
+    const momo = screen.getByRole("heading", { name: "Mobile money" }).closest("section")!;
+    expect(within(momo).getByText("+256 772 123 456")).toBeInTheDocument();
+    expect(within(momo).getByText("Connected")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /apply for a new loan/i })).toHaveAttribute("href", "/apply");
   });
 
   it("shows a retry on 502", async () => {

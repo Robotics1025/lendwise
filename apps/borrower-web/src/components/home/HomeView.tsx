@@ -7,6 +7,7 @@ import type { ApplicationView } from "@/lib/api-types";
 import { listMyApplications } from "@/lib/client-api";
 import { formatTerm } from "@/lib/format";
 import { newestFirst, statusLabel } from "@/lib/status";
+import { formatUgMobile, mobileMoneyProvider } from "@/lib/mobile-money";
 import { useReasonTexts } from "@/lib/use-reason-texts";
 import { Icon } from "../Icon";
 import { ApplicationCard } from "./ApplicationCard";
@@ -16,8 +17,23 @@ type State =
   | { kind: "error"; message: string; needsSignIn: boolean }
   | { kind: "loaded"; items: ApplicationView[]; nextCursor: string | null };
 
-/** Home: the borrower's applications come from GET /v1/me/loan-applications (never local storage). */
-export function HomeView({ now = new Date() }: { now?: Date }) {
+/** Applications that block a new one: the borrower already has something in progress. */
+const OPEN = new Set(["submitted", "in_review", "approved", "offer_accepted"]);
+
+/**
+ * Dashboard: greeting, the current application, loan history, the mobile money line and quick
+ * actions. Applications come from GET /v1/me/loan-applications (never local storage); nothing is
+ * shown that the backend does not hold (no invented balances or payment counts).
+ */
+export function HomeView({
+  now = new Date(),
+  firstName = "",
+  mobileMoneyNumber = null,
+}: {
+  now?: Date;
+  firstName?: string;
+  mobileMoneyNumber?: string | null;
+}) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -51,87 +67,177 @@ export function HomeView({ now = new Date() }: { now?: Date }) {
   const featured = sorted[0] ?? null;
   const reasons = useReasonTexts(featured?.decision ?? null);
 
+  const canApply = state.kind === "loaded" && !(featured && OPEN.has(featured.status));
+
   return (
     <div className="space-y-6">
-      <h1 className="page-title">Home</h1>
-
-      <div aria-live="polite" aria-busy={state.kind === "loading"}>
-        {state.kind === "loading" ? <HomeSkeleton /> : null}
-
-        {state.kind === "error" ? (
-          <div className="alert-error space-y-3" role="alert">
-            <p>{state.message}</p>
-            {state.needsSignIn ? (
-              <Link href="/signin" className="link">
-                Sign in again
-              </Link>
-            ) : (
-              <button type="button" className="btn-secondary" onClick={() => void load()}>
-                <Icon name="refresh-cw" size={18} />
-                Try again
-              </button>
-            )}
-          </div>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="page-title">{firstName ? `Welcome back, ${firstName}!` : "Welcome back!"}</h1>
+          <p className="mt-1 text-text-muted">Here&apos;s your loan overview</p>
+        </div>
+        {canApply && featured ? (
+          <Link href="/apply" className="btn-primary">
+            Apply for a new loan
+            <Icon name="arrow-right" size={20} />
+          </Link>
         ) : null}
-
-        {state.kind === "loaded" && featured ? (
-          <ApplicationCard application={featured} reasons={reasons} now={now} />
-        ) : null}
-
-        {state.kind === "loaded" && !featured ? <CheckCostCard /> : null}
       </div>
 
-      {state.kind === "loaded" && sorted.length > 1 ? (
-        <section aria-labelledby="earlier-heading" className="space-y-3">
-          <h2 id="earlier-heading" className="text-lg font-semibold">
-            Earlier applications
-          </h2>
-          <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
-            {sorted.slice(1).map((app) => {
-              const status = statusLabel(app.status);
-              return (
-                <li key={app.id}>
-                  <Link
-                    href={`/applications/${encodeURIComponent(app.id)}`}
-                    className="flex min-h-16 items-center justify-between gap-3 px-4 py-3 hover:bg-surface-raised"
-                  >
-                    <span className="min-w-0">
-                      <span className="block font-medium">
-                        <MoneyText amount={app.amount} /> over {formatTerm(app.term_months)}
-                      </span>
-                      <span className="block text-sm text-text-muted">
-                        Submitted {formatDate(app.submitted_at)}
-                      </span>
-                    </span>
-                    <StatusChip tone={status.tone} label={status.label} className="shrink-0" />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="min-w-0 space-y-6">
+          <div aria-live="polite" aria-busy={state.kind === "loading"}>
+            {state.kind === "loading" ? <HomeSkeleton /> : null}
+
+            {state.kind === "error" ? (
+              <div className="alert-error space-y-3" role="alert">
+                <p>{state.message}</p>
+                {state.needsSignIn ? (
+                  <Link href="/signin" className="link">
+                    Sign in again
                   </Link>
-                </li>
-              );
-            })}
-          </ul>
-          {state.nextCursor ? (
-            <button
-              type="button"
-              className="btn-secondary"
-              disabled={loadingMore}
-              onClick={() => void loadMore(state.nextCursor!)}
-            >
-              {loadingMore ? "Loading…" : "Show more"}
-            </button>
+                ) : (
+                  <button type="button" className="btn-secondary" onClick={() => void load()}>
+                    <Icon name="refresh-cw" size={18} />
+                    Try again
+                  </button>
+                )}
+              </div>
+            ) : null}
+
+            {state.kind === "loaded" && featured ? (
+              <ApplicationCard application={featured} reasons={reasons} now={now} />
+            ) : null}
+
+            {state.kind === "loaded" && !featured ? <CheckCostCard /> : null}
+          </div>
+
+          {state.kind === "loaded" && sorted.length > 0 ? (
+            <section aria-labelledby="history-heading" className="card">
+              <h2 id="history-heading" className="text-lg font-semibold">
+                Loan history
+              </h2>
+              <table className="mt-3 w-full text-left text-sm">
+                <thead className="text-text-muted">
+                  <tr className="border-b border-line">
+                    <th scope="col" className="py-2 pr-3 font-medium">Amount</th>
+                    <th scope="col" className="py-2 pr-3 font-medium">Status</th>
+                    <th scope="col" className="hidden py-2 pr-3 font-medium sm:table-cell">Date</th>
+                    <th scope="col" className="py-2 text-right font-medium">
+                      <span className="sr-only">Action</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sorted.map((app) => {
+                    const status = statusLabel(app.status);
+                    return (
+                      <tr key={app.id} className="border-b border-line last:border-0">
+                        <td className="py-3 pr-3 font-semibold">
+                          <MoneyText amount={app.amount} />
+                          <span className="block text-xs font-normal text-text-muted">
+                            {formatTerm(app.term_months)}
+                          </span>
+                        </td>
+                        <td className="py-3 pr-3">
+                          <StatusChip tone={status.tone} label={status.label} />
+                        </td>
+                        <td className="hidden py-3 pr-3 text-text-muted sm:table-cell">
+                          {formatDate(app.submitted_at)}
+                        </td>
+                        <td className="py-3 text-right">
+                          <Link
+                            href={`/applications/${encodeURIComponent(app.id)}`}
+                            className="link inline-flex min-h-11 items-center"
+                          >
+                            View<span className="sr-only"> application of {formatDate(app.submitted_at)}</span>
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {state.nextCursor ? (
+                <button
+                  type="button"
+                  className="btn-secondary mt-4"
+                  disabled={loadingMore}
+                  onClick={() => void loadMore(state.nextCursor!)}
+                >
+                  {loadingMore ? "Loading…" : "Show more"}
+                </button>
+              ) : null}
+            </section>
           ) : null}
-        </section>
-      ) : null}
+        </div>
 
-      {state.kind === "loaded" && featured && featured.status !== "submitted" && featured.status !== "in_review" && featured.status !== "approved" ? (
-        <p>
-          <Link href="/apply" className="link inline-flex min-h-11 items-center">
-            Check the cost of a new loan
-          </Link>
-        </p>
-      ) : null}
-
-      <TrustNotes />
+        <div className="min-w-0 space-y-6">
+          <MobileMoneyCard number={mobileMoneyNumber} />
+          <QuickActions />
+          <TrustNotes />
+        </div>
+      </div>
     </div>
+  );
+}
+
+function MobileMoneyCard({ number }: { number: string | null }) {
+  return (
+    <section aria-labelledby="momo-heading" className="card">
+      <div className="flex items-start justify-between gap-3">
+        <h2 id="momo-heading" className="text-lg font-semibold">
+          Mobile money
+        </h2>
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-mint-wash text-brand-green-text">
+          <Icon name="smartphone" size={22} />
+        </span>
+      </div>
+      {number ? (
+        <>
+          <StatusChip tone="success" label="Connected" className="mt-1" />
+          <p className="mt-3 text-lg font-semibold tabular-nums">{formatUgMobile(number)}</p>
+          <p className="text-sm text-text-muted">{mobileMoneyProvider(number)} · your loan is sent here</p>
+        </>
+      ) : (
+        <p className="mt-2 text-text-muted">Add the number in your name that your loan should be sent to.</p>
+      )}
+      <Link href="/profile" className="link mt-4 inline-flex min-h-11 items-center gap-1 font-semibold">
+        Manage
+        <Icon name="arrow-right" size={18} />
+      </Link>
+    </section>
+  );
+}
+
+const QUICK_ACTIONS = [
+  { href: "/pay", label: "Make a payment", icon: "smartphone" },
+  { href: "/loans", label: "View schedule", icon: "calendar-check" },
+  { href: "/help", label: "Get help", icon: "life-buoy" },
+] as const;
+
+function QuickActions() {
+  return (
+    <section aria-labelledby="quick-heading" className="card">
+      <h2 id="quick-heading" className="text-lg font-semibold">
+        Quick actions
+      </h2>
+      <ul className="mt-4 grid grid-cols-3 gap-2">
+        {QUICK_ACTIONS.map((action) => (
+          <li key={action.href}>
+            <Link
+              href={action.href}
+              className="flex min-h-24 flex-col items-center gap-2 rounded-button p-2 text-center text-sm font-medium hover:bg-surface-raised"
+            >
+              <span className="flex size-14 items-center justify-center rounded-full bg-mint-wash text-brand-green-text">
+                <Icon name={action.icon} size={24} />
+              </span>
+              {action.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -160,7 +266,7 @@ function CheckCostCard() {
 
 function TrustNotes() {
   return (
-    <ul className="grid gap-3 text-sm text-text-muted sm:grid-cols-2">
+    <ul className="grid gap-3 px-1 text-sm text-text-muted">
       <li className="flex items-start gap-2">
         <Icon name="key-round" size={20} className="mt-0.5 shrink-0 text-brand-green-text" />
         We never ask for your Mobile Money PIN.

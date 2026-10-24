@@ -4,6 +4,7 @@ import { BottomTabs } from "@/components/shell/BottomTabs";
 import { SideRail } from "@/components/shell/SideRail";
 import { BRAND } from "@/content/brand";
 import { LEGAL } from "@/content/legal";
+import { initialsOf } from "@/lib/mobile-money";
 import { getAccount } from "@/lib/server/session";
 
 // Session-dependent: always render per request.
@@ -12,28 +13,28 @@ export const dynamic = "force-dynamic";
 export default async function PortalLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const account = await getAccount();
   let accountLabel: string;
+  let initials = "";
   if (account.status === "signed-in") {
     if (!account.me.onboarding_completed) redirect("/onboarding");
     accountLabel = account.me.display_name ?? account.me.email ?? account.me.id;
+    initials = initialsOf(account.me.display_name);
   } else if (account.status === "unavailable") {
     return <ServiceUnavailable />;
   } else {
     redirect("/signin");
   }
   return (
-    <div className="flex min-h-dvh flex-col">
-      <AppHeader accountLabel={accountLabel} />
-      <div className="flex flex-1">
-        <SideRail />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <main id="main" tabIndex={-1} className="mx-auto w-full max-w-4xl flex-1 px-4 pb-28 pt-6 outline-none sm:px-6 lg:pb-12 lg:pt-8">
-            {children}
-          </main>
-          <footer className="mx-auto w-full max-w-4xl px-4 pb-28 text-xs text-text-muted sm:px-6 lg:pb-8">
-            {BRAND.name} is regulated by the Uganda Microfinance Regulatory Authority (UMRA), licence no.{" "}
-            {LEGAL.umraLicence}. We never ask for your Mobile Money PIN.
-          </footer>
-        </div>
+    <div className="flex min-h-dvh">
+      <SideRail />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <AppHeader accountLabel={accountLabel} initials={initials} />
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-6 outline-none sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
+          {children}
+        </main>
+        <footer className="mx-auto w-full max-w-6xl px-4 pb-28 text-xs text-text-muted sm:px-6 lg:px-8 lg:pb-8">
+          {BRAND.name} is regulated by the Uganda Microfinance Regulatory Authority (UMRA), licence no.{" "}
+          {LEGAL.umraLicence}. We never ask for your Mobile Money PIN.
+        </footer>
       </div>
       <BottomTabs />
     </div>

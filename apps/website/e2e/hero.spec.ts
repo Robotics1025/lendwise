@@ -18,7 +18,7 @@ test.describe("hero", () => {
 
     await expect(hero.getByRole("link", { name: "Apply now" })).toHaveAttribute("href", /\/apply$/);
     await expect(hero.getByRole("link", { name: "How it works" })).toHaveAttribute("href", "#how-it-works");
-    await expect(hero.getByRole("link", { name: "Check your loan cost" })).toHaveAttribute("href", "#calculator");
+    await expect(hero.getByRole("link", { name: "See all our fees" })).toHaveAttribute("href", "#fees");
 
     const badge = hero.getByTestId("regulator-badge");
     await expect(badge).toContainText("Licensed by UMRA");

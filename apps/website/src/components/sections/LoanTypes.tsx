@@ -2,6 +2,7 @@ import type { PublishedProduct } from "@zenka/api-types";
 import { StatusChip } from "@zenka/ui";
 
 import { LOAN_TYPES } from "@/content/loan-types";
+import { applyUrl } from "@/content/site";
 
 import { Icon } from "../Icon";
 import { SectionHeading, reveal } from "./SectionHeading";
@@ -37,8 +38,8 @@ export function LoanTypes({ products }: { products: readonly PublishedProduct[] 
                     className="whitespace-nowrap"
                   />
                   {available ? (
-                    <a href="#calculator" className="inline-flex min-h-11 items-center whitespace-nowrap text-sm font-semibold text-brand-green-text underline-offset-4 hover:underline">
-                      Check your cost
+                    <a href={applyUrl()} className="inline-flex min-h-11 items-center whitespace-nowrap text-sm font-semibold text-brand-green-text underline-offset-4 hover:underline">
+                      Apply now
                     </a>
                   ) : null}
                 </div>

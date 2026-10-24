@@ -7,8 +7,8 @@ export const NAV_LINKS = [
   { href: "#contact", label: "Contact" },
 ] as const;
 
-/** Honesty-first call to action: see the full cost before giving any personal data. */
-export const COST_CTA = { href: "#calculator", label: "Check your loan cost" } as const;
+/** Honesty-first secondary call to action: every fee is published before anyone applies. */
+export const COST_CTA = { href: "#fees", label: "See all our fees" } as const;
 
 function portalUrl(): string {
   return (process.env.BORROWER_PORTAL_URL || "http://localhost:3000").replace(/\/+$/, "");

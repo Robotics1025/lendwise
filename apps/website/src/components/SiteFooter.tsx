@@ -91,7 +91,7 @@ export function SiteFooter() {
 
       <div className="border-t border-white/10">
         <p className="mx-auto max-w-6xl px-4 py-5 text-sm text-text-on-dark-muted sm:px-6">
-          Loans subject to an assessment of your ability to repay. Checking your cost is not an offer of a loan.
+          Loans subject to an assessment of your ability to repay.
           Regulated by the Uganda Microfinance Regulatory Authority. Available in English.
         </p>
       </div>

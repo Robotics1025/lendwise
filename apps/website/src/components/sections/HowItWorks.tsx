@@ -6,7 +6,7 @@ import { EXAMPLE } from "@/content/pricing";
 import { SectionHeading, reveal } from "./SectionHeading";
 
 const STEPS = [
-  { title: "Check your cost", text: "Pick an amount and months. See the total, every fee and every payment." },
+  { title: "Choose your loan", text: "Pick an amount and months in the app. See the total, every fee and every payment." },
   { title: "Apply", text: "Use your NIN and the mobile money number registered in your name." },
   { title: "Review and accept", text: "If we can offer you a loan, read the Key Facts and decide. Nothing is binding until you accept." },
   { title: "Get paid, then repay", text: "Money arrives on MTN MoMo or Airtel Money. Repay by mobile money and get a receipt every time." },

@@ -8,7 +8,6 @@ import { VIEWPORTS, expectNoHorizontalScroll, seriousAxeViolations } from "./hel
 const HEADINGS = [
   "Our Loan Solutions",
   "Flexible Loans for a Better Future",
-  "See exactly what you'll repay",
   `Why Choose ${BRAND.name}?`,
   "Our promises to you",
   "Our Commitment",

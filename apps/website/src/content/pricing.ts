@@ -24,8 +24,7 @@ export const FALLBACK_PRODUCT: PublishedProduct = {
 export const PRIMARY_PRODUCT_ID = "personal-loan";
 
 /**
- * PLACEHOLDER representative example (research §4 item 4), shown ONLY when the quote service is
- * unreachable so the calculator still renders something true to the working default. Figures are
+ * PLACEHOLDER worked example used by the sample receipt in "How it works". Figures are
  * the backend's own rule (2.5%/month reducing, instalments rounded up, interest rounded half-up,
  * last instalment absorbs the difference) for UGX 1,000,000 over 6 months.
  */

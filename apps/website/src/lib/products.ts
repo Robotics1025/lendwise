@@ -8,7 +8,7 @@ import { backendUrl } from "./backend";
 
 export interface ProductCatalogue {
   products: PublishedProduct[];
-  /** The product the hero and calculator present. */
+  /** The product the hero presents. */
   primary: PublishedProduct;
   /** "live" from the backend, "fallback" from placeholder config when it is unreachable. */
   source: "live" | "fallback";

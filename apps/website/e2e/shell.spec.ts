@@ -46,7 +46,7 @@ test("mobile shows a sticky bottom call to action", async ({ page }) => {
   await page.goto("/");
   const bar = page.getByTestId("mobile-cta-bar");
   await expect(bar).toBeVisible();
-  await expect(bar.getByRole("link", { name: "Check your loan cost" })).toHaveAttribute("href", "#calculator");
+  await expect(bar.getByRole("link", { name: "Apply now" })).toHaveAttribute("href", /\/apply$/);
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(bar).toBeHidden();
 });

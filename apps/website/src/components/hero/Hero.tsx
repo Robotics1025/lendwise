@@ -71,7 +71,6 @@ export function Hero({ product }: { product: PublishedProduct }) {
                   srcSet="/images/hero-person-380.avif 380w, /images/hero-person-560.avif 560w"
                   sizes="(min-width: 1024px) 345px, 70vw"
                 />
-                {/* eslint-disable-next-line @next/next/no-img-element -- static, pre-sized responsive image */}
                 <img
                   src="/images/hero-person-560.webp"
                   srcSet="/images/hero-person-380.webp 380w, /images/hero-person-560.webp 560w"

@@ -37,7 +37,7 @@ export function NeverDo() {
             <a href="#fees" className="font-semibold text-brand-green-text underline underline-offset-4">
               fees table
             </a>{" "}
-            in shillings, and the calculator shows it before you apply.
+            in shillings, and your full cost is shown before you accept a loan.
           </span>
         </p>
       </div>

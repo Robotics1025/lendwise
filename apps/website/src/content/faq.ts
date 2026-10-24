@@ -8,7 +8,7 @@ export const FAQ: { topic: string; items: { q: string; a: string }[] }[] = [
     items: [
       {
         q: "How much will my loan cost?",
-        a: "Use the calculator above. It shows the total you repay, every fee, the interest and each payment, worked out by our loan system for the amount and months you choose.",
+        a: "Every fee is listed in the fees table above. When you apply, you see the total you repay, every fee, the interest and each payment, worked out by our loan system, before you accept anything.",
       },
       {
         q: "Are there any fees?",

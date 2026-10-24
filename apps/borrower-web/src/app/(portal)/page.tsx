@@ -9,5 +9,11 @@ export default async function HomePage() {
   // The portal layout has already redirected anyone who is not signed in.
   const account = await getAccount();
   const me = account.status === "signed-in" ? account.me : null;
-  return <HomeView firstName={firstName(me?.display_name ?? null)} mobileMoneyNumber={me?.mobile_money_number ?? null} />;
+  return (
+    <HomeView
+      firstName={firstName(me?.display_name ?? null)}
+      mobileMoneyNumber={me?.mobile_money_number ?? null}
+      identityStatus={me?.identity_status ?? null}
+    />
+  );
 }

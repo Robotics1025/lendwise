@@ -33,7 +33,7 @@ export interface SubmitApplicationBody {
   currency: string;
   term_months: number;
   /** What the borrower types. NIN, date of birth and MoMo number come from their account (ADR 0006). */
-  applicant?: ApplicantDetails;
+  applicant: ApplicantDetails;
 }
 
 export interface QuoteRequestBody {

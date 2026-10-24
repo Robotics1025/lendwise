@@ -53,6 +53,19 @@
   0% { stroke-dashoffset: 48; }
   35%, 100% { stroke-dashoffset: 0; }
 }
+/* Apply overlay: backdrop fade, phone sheet slide-up, desktop dialog pop. Used with motion-safe:. */
+@keyframes lw-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes lw-sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes lw-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
 .anim-float { animation: lw-float 4s ease-in-out infinite; transform-box: fill-box; }
 .anim-float-slow { animation: lw-float 5.5s ease-in-out infinite 0.8s; transform-box: fill-box; }
 .anim-twinkle { animation: lw-twinkle 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }

@@ -213,7 +213,9 @@ def test_drafter_cannot_publish_own_draft(
 ) -> None:
     service.draft_version(maker, draft_cmd())
     with pytest.raises(MakerCheckerViolation):
-        service.publish_version(Actor(maker.id, frozenset({Role.PRODUCT_MANAGER, Role.PRODUCT_APPROVER})), publish_cmd())
+        service.publish_version(
+            Actor(maker.id, frozenset({Role.PRODUCT_MANAGER, Role.PRODUCT_APPROVER})), publish_cmd()
+        )
     assert events_of(store, LoanProductPublished) == []
     assert store.products[PRODUCT].versions[0].status == "draft"
 

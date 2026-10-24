@@ -39,7 +39,14 @@ from lending.shared.application.ports import Clock, IdempotencyRecord
 from lending.shared.application.security import Actor, Role, require_role
 from lending.shared.domain.money import Money
 
-_READER_ROLES = (Role.PRODUCT_MANAGER, Role.PRODUCT_APPROVER, Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.AUDITOR, Role.BORROWER)
+_STAFF_READER_ROLES = (
+    Role.PRODUCT_MANAGER,
+    Role.PRODUCT_APPROVER,
+    Role.LOAN_OFFICER,
+    Role.CREDIT_MANAGER,
+    Role.AUDITOR,
+)
+_READER_ROLES = (*_STAFF_READER_ROLES, Role.BORROWER)
 
 _Command = DraftVersion | ReviseDraft | PublishVersion | RetireVersion
 
@@ -137,11 +144,11 @@ class LoanProductService:
         return ProductView.of(product.id, versions)
 
     def list_products(self, actor: Actor) -> list[ProductView]:
-        if not any(actor.has(r) for r in _READER_ROLES if r is not Role.BORROWER):
+        if not any(actor.has(r) for r in _STAFF_READER_ROLES):
             raise PermissionDenied("not allowed to list loan products")
         with self._uow_factory() as uow:
             ids = [p.id for p in uow.products.list_all()]
-        result = []
+        result: list[ProductView] = []
         for product_id in ids:
             try:
                 result.append(self.get_product(actor, product_id))

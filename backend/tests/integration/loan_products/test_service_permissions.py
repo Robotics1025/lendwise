@@ -35,7 +35,7 @@ def _actor(request: pytest.FixtureRequest, name: str) -> Actor:
     return actor
 
 
-# --- Drafting needs PRODUCT_MANAGER; publishing and retiring need PRODUCT_APPROVER -----------------------------------------
+# --- Drafting needs PRODUCT_MANAGER; publishing and retiring need PRODUCT_APPROVER ---
 
 
 @pytest.mark.parametrize("who", NON_MANAGERS)

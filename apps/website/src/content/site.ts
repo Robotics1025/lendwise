@@ -16,10 +16,10 @@ function portalUrl(): string {
 
 /** Borrower portal sign-in (server-side env so it can differ per deployment). */
 export function signInUrl(): string {
-  return portalUrl();
+  return `${portalUrl()}/signin`;
 }
 
-/** Borrower portal application form. */
+/** "Apply now" starts with creating an account; the portal continues to the application. */
 export function applyUrl(): string {
-  return `${portalUrl()}/apply`;
+  return `${portalUrl()}/signup`;
 }

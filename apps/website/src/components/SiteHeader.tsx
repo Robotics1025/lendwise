@@ -2,6 +2,7 @@ import { NAV_LINKS, applyUrl, signInUrl } from "@/content/site";
 
 import { Logo } from "./Logo";
 import { MobileMenu } from "./MobileMenu";
+import { ThemeToggle } from "./ThemeToggle";
 
 export function SiteHeader() {
   const signIn = signInUrl();
@@ -26,6 +27,7 @@ export function SiteHeader() {
         </nav>
 
         <div className="hidden items-center gap-3 lg:flex">
+          <ThemeToggle />
           <a href={signIn} className="btn btn-outline-light">
             Sign in
           </a>
@@ -34,7 +36,9 @@ export function SiteHeader() {
           </a>
         </div>
 
-        <MobileMenu>
+        <div className="flex items-center gap-2 lg:hidden">
+          <ThemeToggle />
+          <MobileMenu>
           <nav aria-label="Main">
             <ul className="flex flex-col">
               {NAV_LINKS.map((link) => (
@@ -54,7 +58,8 @@ export function SiteHeader() {
               Apply now
             </a>
           </div>
-        </MobileMenu>
+          </MobileMenu>
+        </div>
       </div>
     </header>
   );

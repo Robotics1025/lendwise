@@ -20,28 +20,33 @@ npm install
 npm run dev            # http://localhost:3000
 ```
 
-Open http://localhost:3000, sign in on **Dev sign-in** with any id (e.g. `borrower-123`),
-then apply.
+Open http://localhost:3000. You are sent to **Log in**; choose **Sign up** to create an account
+(Google or email), confirm your email, finish the three onboarding steps, then apply.
+Without SMTP configured, the backend prints the confirmation link in its log.
 
 ## Environment variables
 
 | Variable          | Default                 | Where       | Purpose |
 | ----------------- | ----------------------- | ----------- | ------- |
 | `BACKEND_URL`     | `http://localhost:8000` | server only | Base URL of the FastAPI backend. Never exposed to the browser. |
-| `ENABLE_DEV_AUTH` | unset                   | server only | Dev sign-in is on automatically for `next dev`. In a production build (`next start`) it is **off** unless this is `true`. |
+| `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID` | unset | browser | Firebase web config for "Continue with Google". Public by design. If unset, the Google button is shown disabled. |
 
-There are no `NEXT_PUBLIC_*` variables and no secrets in client code.
+Put local values in `.env.local` (gitignored). No secrets are used in client code.
 
-The dev-session cookie is marked `Secure` in production builds, so with
-`ENABLE_DEV_AUTH=true` and `next start` you need HTTPS (or use `npm run dev`).
+The session cookie `lw_session` is httpOnly, `SameSite=Lax`, and `Secure` in production builds.
 
 ## Architecture
 
 - **Browser never calls the backend.** Route handlers under `src/app/api/` proxy to
-  `BACKEND_URL` and inject the dev auth headers from the cookie:
-  - `POST /api/dev-session` / `DELETE /api/dev-session`: set/clear the dev borrower cookie.
+  `BACKEND_URL` and send the session as `Authorization: Bearer` from the httpOnly cookie:
+  - `POST /api/auth/{signup,login,verify-email,resend-verification,google,logout}`: account and
+    session routes; login/verify/google move the token into the cookie and return only `{ me }`.
+  - `POST /api/onboarding` → `POST /v1/me/onboarding` (name, mobile money number, consents).
   - `POST /api/loan-applications` → `POST /v1/loan-applications` (forwards `Idempotency-Key`).
   - `GET /api/loan-applications/{id}` → `GET /v1/loan-applications/{id}`.
+  - `GET /api/me/loan-applications?cursor&limit` → `GET /v1/me/loan-applications` (Home).
+  - `GET /api/reason-codes` → `GET /v1/reason-codes` (only `borrower_text` is shown; general
+    wording is used when the backend refuses, since the contract lists it as staff-only).
   - State-changing proxy routes reject cross-origin requests (Origin check) in addition to
     the `SameSite=Lax` cookie. Backend timeouts map to 504, unreachable backend to 502.
 - **Money:** amounts are strings/BigInt end to end. The form formats with thousands
@@ -59,10 +64,7 @@ The dev-session cookie is marked `Secure` in production builds, so with
 
 ## Known limitations
 
-- **"My applications" is per browser.** The backend has no list endpoint yet, so the list is
-  built from application ids saved in `localStorage` (per borrower id) when you submit or
-  view an application. Applications made on another device, or before clearing site data,
-  do not appear. Each listed status is fetched live from the backend.
+- Loans and Pay are navigation slots with an honest empty state until loan servicing exists.
 - No product catalogue endpoint: product bounds are duplicated from the backend fixture.
 - Status is not pushed; use **Refresh status**.
 
@@ -77,4 +79,6 @@ npm run test:e2e     # Playwright; starts `npm run dev`; proxy routes are mocked
                      # first time: npx playwright install chromium
 ```
 
-The e2e spec runs at desktop size and at 360px width.
+The e2e specs run at 1280 px and 360 px, run axe-core (WCAG 2.2 AA) on each screen and save
+screenshots to `e2e/screenshots/`. If port 3000 is taken by another app, run
+`PORT=3110 npx playwright test`.

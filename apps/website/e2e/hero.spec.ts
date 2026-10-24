@@ -16,7 +16,7 @@ test.describe("hero", () => {
     await expect(hero).toContainText("2.5% a month (30% a year) on a reducing balance");
     await expect(hero.getByTestId("hero-checklist")).toContainText("Loan up to UGX 5,000,000");
 
-    await expect(hero.getByRole("link", { name: "Apply now" })).toHaveAttribute("href", /\/apply$/);
+    await expect(hero.getByRole("link", { name: "Apply now" })).toHaveAttribute("href", /\/signup$/);
     await expect(hero.getByRole("link", { name: "How it works" })).toHaveAttribute("href", "#how-it-works");
     await expect(hero.getByRole("link", { name: "See all our fees" })).toHaveAttribute("href", "#fees");
 

@@ -28,20 +28,26 @@ export function isSameOrigin(request: Request): boolean {
   }
 }
 
+/** How the proxy authenticates to the backend on the borrower's behalf. */
+export type BackendAuth = { kind: "session"; token: string };
+
 interface ForwardOptions {
   method: "GET" | "POST";
   path: string;
-  borrowerId: string;
+  auth: BackendAuth | null;
   body?: string;
   idempotencyKey?: string;
+}
+
+export function authHeaders(auth: BackendAuth | null): Record<string, string> {
+  if (!auth) return {};
+  return { Authorization: `Bearer ${auth.token}` };
 }
 
 export async function forwardToBackend(options: ForwardOptions): Promise<NextResponse> {
   const headers: Record<string, string> = {
     Accept: "application/json",
-    // DEV ONLY: see src/lib/server/dev-auth.ts.
-    "X-Dev-Actor-Id": options.borrowerId,
-    "X-Dev-Actor-Roles": "borrower",
+    ...authHeaders(options.auth),
   };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;

@@ -17,6 +17,13 @@
   --site-mint-wash: #e6f8ee;
   --focus: var(--color-brand-green-text);
 }
+/* Dark theme for website-only surfaces (tokens.css switches the shared palette on the same class). */
+.dark {
+  --site-line: #24364c;
+  --site-mint-wash: rgba(34, 209, 114, 0.12);
+}
+/* `dark:` utilities follow the .dark class (set by the theme script), not only the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 html {
   scroll-behavior: smooth;
@@ -60,7 +67,7 @@ h3 {
 
 @layer components {
   .skip-link {
-    @apply sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-button focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-text;
+    @apply sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-button focus:bg-surface focus:px-4 focus:py-3 focus:font-semibold focus:text-text;
   }
 
   .btn {

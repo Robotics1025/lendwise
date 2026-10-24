@@ -1,27 +1,17 @@
 import { expect, test } from "@playwright/test";
+import { application } from "../src/test/fixtures";
 
 /**
  * Submit -> status flow with the proxy routes mocked via page.route, so no backend is needed.
- * The dev session cookie is set directly because pages check it server-side.
+ * The session cookie is set directly; e2e/mock-backend.mjs answers the server-side /v1/me check.
  */
 test("borrower submits an application and sees its status", async ({ page, context, baseURL }) => {
   await context.addCookies([
-    { name: "dev_borrower_id", value: "borrower-e2e", url: baseURL ?? "http://localhost:3000" },
+    { name: "lw_session", value: "e2e-borrower-session-token", url: baseURL ?? "http://localhost:3100" },
   ]);
 
   const id = "app-e2e-0001";
-  const view = {
-    id,
-    borrower_id: "borrower-e2e",
-    product_id: "personal-loan",
-    product_version: 1,
-    amount: "750000",
-    currency: "UGX",
-    term_months: 6,
-    status: "submitted",
-    submitted_at: "2026-10-24T08:00:00+00:00",
-    decision: null,
-  };
+  const view = application("submitted", { id, amount: "750000", product_version: 1 });
 
   const seenKeys: string[] = [];
   let postedBody: unknown;
@@ -43,8 +33,8 @@ test("borrower submits an application and sees its status", async ({ page, conte
   await page.getByRole("button", { name: "Submit application" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/applications/${id}`));
-  await expect(page.getByText("Your application was submitted.")).toBeVisible();
-  await expect(page.getByText("Submitted, under review")).toBeVisible();
+  await expect(page.getByText("Your application was sent.")).toBeVisible();
+  await expect(page.locator('[aria-current="step"]')).toContainText("Submitted");
 
   expect(seenKeys).toHaveLength(1);
   expect(seenKeys[0].length).toBeGreaterThanOrEqual(8);

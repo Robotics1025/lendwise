@@ -1,0 +1,123 @@
+@import "tailwindcss";
+@import "@zenka/design-tokens/dist/tokens.css";
+/* Generate the utility classes used by the shared components. */
+@source "../../../../packages/ui/src";
+
+/* Fonts come from next/font (self-hosted at build) via CSS variables set on <html>. */
+@theme inline {
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Website-only surfaces derived from the brand navy/mint (hero gradient, hairlines). */
+:root {
+  --site-forest: #0a4a35;
+  --site-forest-deep: #062a24;
+  --site-line: #e2e8ef;
+  --site-mint-wash: #e6f8ee;
+  --focus: var(--color-brand-green-text);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Anchor targets clear the top of the viewport. */
+[id] {
+  scroll-margin-top: 1rem;
+}
+
+/* Visible focus everywhere: green on light, mint on dark. */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.on-dark {
+  --focus: var(--color-brand-mint);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+@layer components {
+  .skip-link {
+    @apply sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-button focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-text;
+  }
+
+  .btn {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-button px-5 py-2.5 font-semibold whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none;
+  }
+  .btn-mint {
+    @apply bg-brand-mint text-brand-navy hover:bg-brand-mint-hover;
+  }
+  .btn-outline-light {
+    @apply border border-white/50 text-white hover:border-white hover:bg-white/10;
+  }
+  .btn-outline {
+    @apply border border-text-muted bg-surface text-text hover:bg-surface-raised;
+  }
+  .btn-green {
+    /* Solid action on light backgrounds: white on brand-green-text (5.4:1). */
+    @apply bg-brand-green-text text-white hover:bg-[#0b6537];
+  }
+
+  .nav-link {
+    @apply inline-flex min-h-11 items-center rounded-md px-3 text-[15px] font-medium text-white/85 hover:text-white;
+  }
+  .mobile-nav-link {
+    @apply flex min-h-12 items-center border-b border-white/10 text-lg font-medium text-white;
+  }
+  .footer-link {
+    @apply inline-flex min-h-11 items-center text-text-on-dark-muted underline-offset-4 hover:text-white hover:underline;
+  }
+  .footer-link-mint {
+    @apply font-semibold text-brand-mint hover:text-brand-mint;
+  }
+
+  .container-site {
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
+  }
+  .section {
+    @apply py-16 sm:py-20;
+  }
+  .section-title {
+    @apply text-center text-[1.75rem] leading-tight font-bold text-text sm:text-4xl;
+  }
+  .section-sub {
+    @apply mx-auto mt-3 max-w-2xl text-center text-text-muted sm:text-lg;
+  }
+  .card-site {
+    @apply rounded-[14px] border border-[var(--site-line)] bg-surface shadow-1;
+  }
+  .icon-tile {
+    @apply inline-flex size-12 shrink-0 items-center justify-center rounded-xl bg-[var(--site-mint-wash)] text-brand-green-text;
+  }
+}
+
+.mobile-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.money {
+  font-family: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}

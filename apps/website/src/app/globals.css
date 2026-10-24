@@ -121,3 +121,44 @@ h3 {
   font-family: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
+
+/* Hero: deep navy into forest green, with a slow mint glow (opacity/transform only). */
+.hero {
+  background:
+    radial-gradient(ellipse 60% 55% at 78% 35%, rgba(34, 209, 114, 0.2), transparent 70%),
+    linear-gradient(180deg, var(--color-brand-navy) 0%, #08332f 55%, var(--site-forest-deep) 100%);
+}
+.hero-glow {
+  position: absolute;
+  inset: -20% -10% auto auto;
+  width: 70%;
+  aspect-ratio: 1;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(34, 209, 114, 0.18), transparent 65%);
+  animation: hero-glow 14s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes hero-glow {
+  from { transform: translate3d(0, 0, 0) scale(1); opacity: 0.7; }
+  to { transform: translate3d(-8%, 10%, 0) scale(1.12); opacity: 1; }
+}
+.hero-blob {
+  position: absolute;
+  right: 4%;
+  top: 8%;
+  width: 82%;
+  aspect-ratio: 1;
+  border-radius: 46% 54% 42% 58% / 55% 45% 55% 45%;
+  background: linear-gradient(160deg, rgba(34, 209, 114, 0.55), rgba(14, 122, 67, 0.25));
+  filter: blur(2px);
+}
+.glass {
+  background: rgba(7, 33, 60, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.5);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-glow { animation: none; }
+}

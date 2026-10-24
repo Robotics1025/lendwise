@@ -1,7 +1,11 @@
-export default function HomePage() {
+import { Hero } from "@/components/hero/Hero";
+import { getProductCatalogue } from "@/lib/products";
+
+export default async function HomePage() {
+  const { primary } = await getProductCatalogue();
   return (
-    <section className="section container-site">
-      <h1 className="section-title">Loans to your mobile money, with every shilling shown</h1>
-    </section>
+    <>
+      <Hero product={primary} />
+    </>
   );
 }

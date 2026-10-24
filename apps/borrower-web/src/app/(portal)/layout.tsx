@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AppHeader } from "@/components/shell/AppHeader";
 import { BottomTabs } from "@/components/shell/BottomTabs";
+import { FocusMemory } from "@/components/shell/FocusMemory";
 import { SideRail } from "@/components/shell/SideRail";
 import { BRAND } from "@/content/brand";
 import { LEGAL } from "@/content/legal";
@@ -13,7 +14,11 @@ export const dynamic = "force-dynamic";
 export default async function PortalLayout({
   children,
   modal,
-}: Readonly<{ children: React.ReactNode; modal: React.ReactNode }>) {
+}: Readonly<{
+  children: React.ReactNode;
+  /** @modal parallel slot: the apply overlay (app/(portal)/@modal). */
+  modal: React.ReactNode;
+}>) {
   const account = await getAccount();
   let accountLabel: string;
   let initials = "";
@@ -45,6 +50,7 @@ export default async function PortalLayout({
       </div>
       <BottomTabs />
       {modal}
+      <FocusMemory />
     </div>
   );
 }

@@ -11,6 +11,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, back: vi.fn(), ref
 
 let n = 0;
 const generateKey = () => `test-key-${++n}`;
+// The quote waits 400 ms after typing stops; give slow CI machines room.
+vi.setConfig({ testTimeout: 15_000 });
 
 beforeEach(() => {
   n = 0;
@@ -56,7 +58,7 @@ describe("ApplyWizard", () => {
     fireEvent.click(screen.getByRole("radio", { name: "3" }));
     fireEvent.click(screen.getByRole("radio", { name: "6" }));
 
-    expect(await screen.findByTestId("quote-total")).toHaveTextContent("UGX 1,089,300");
+    expect(await screen.findByTestId("quote-total", {}, { timeout: 5000 })).toHaveTextContent("UGX 1,089,300");
     const quotes = callsTo(fetchMock, "/api/loan-quotes");
     // 3 months was replaced within 400 ms, so only the 6-month quote was requested.
     expect(quotes).toHaveLength(1);
@@ -102,7 +104,7 @@ describe("ApplyWizard", () => {
     routes({ "/api/loan-quotes": () => jsonResponse(404, { error: "not_found", detail: "gone" }) });
     render(<ApplyWizard generateKey={generateKey} />);
     await fillLoan();
-    expect(await screen.findByRole("button", { name: "Show available loans" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Show available loans" }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getAllByText(/no longer open for applications/).length).toBeGreaterThan(0);
   });
 
@@ -159,7 +161,7 @@ describe("ApplyWizard", () => {
 
   async function reachReview() {
     await fillLoan();
-    await screen.findByTestId("quote-total");
+    await screen.findByTestId("quote-total", {}, { timeout: 5000 });
     fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
     await screen.findByRole("heading", { name: "About you" });
     fillAbout();

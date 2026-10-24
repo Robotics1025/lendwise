@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { lastActivated } from "@/lib/focus-memory";
+
 import { Icon } from "../Icon";
 
 export interface ApplyFrame {
@@ -56,7 +58,11 @@ export function ApplyOverlay({ children }: { children: React.ReactNode }) {
 
   // Return focus to the opener; lock the page behind.
   useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const active = document.activeElement;
+    const opener =
+      active instanceof HTMLElement && active !== document.body && !panelRef.current?.contains(active)
+        ? active
+        : lastActivated();
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
     const frameScroller = document.querySelector<HTMLElement>("[data-portal-scroll]");
@@ -64,10 +70,15 @@ export function ApplyOverlay({ children }: { children: React.ReactNode }) {
     if (frameScroller) frameScroller.style.overflow = "hidden";
     // The wizard focuses its own fields; start on the dialog so screen readers announce it.
     panelRef.current?.focus();
+    const raf = requestAnimationFrame(() => {
+      if (!panelRef.current?.contains(document.activeElement)) panelRef.current?.focus();
+    });
     return () => {
+      cancelAnimationFrame(raf);
       document.body.style.overflow = overflow;
       if (frameScroller) frameScroller.style.overflow = frameOverflow;
-      if (opener?.isConnected) opener.focus();
+      // The page underneath may re-render after the route changes back; wait a frame.
+      if (opener) requestAnimationFrame(() => opener.isConnected && opener.focus());
     };
   }, []);
 
@@ -75,28 +86,43 @@ export function ApplyOverlay({ children }: { children: React.ReactNode }) {
     if (confirming) keepRef.current?.focus();
   }, [confirming]);
 
-  function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      if (confirming) setConfirming(false);
-      else requestClose();
-      return;
+  // Keyboard handling lives on the document so it works wherever focus is (after a route change
+  // the browser may leave focus on <body>): Esc closes, Tab cycles inside the dialog.
+  const confirmingRef = useRef(confirming);
+  confirmingRef.current = confirming;
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const panel = panelRef.current;
+      if (!panel) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (confirmingRef.current) setConfirming(false);
+        else requestClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const scope = (panel.querySelector<HTMLElement>('[role="alertdialog"]') ?? panel) as HTMLElement;
+      const items = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+        (el) => el.getClientRects().length > 0,
+      );
+      if (items.length === 0) return;
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      const active = document.activeElement;
+      if (!scope.contains(active) || active === scope) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
     }
-    if (event.key !== "Tab" || !panelRef.current) return;
-    const items = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-      (el) => el.offsetParent !== null || el === document.activeElement,
-    );
-    if (items.length === 0) return;
-    const first = items[0]!;
-    const last = items[items.length - 1]!;
-    if (event.shiftKey && (document.activeElement === first || document.activeElement === panelRef.current)) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [requestClose]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6" data-testid="apply-overlay">
@@ -111,7 +137,6 @@ export function ApplyOverlay({ children }: { children: React.ReactNode }) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        onKeyDown={onKeyDown}
         className="relative flex h-dvh w-full flex-col overflow-hidden bg-surface text-text shadow-3 outline-none motion-safe:animate-[lw-sheet-up_280ms_cubic-bezier(0.2,0.8,0.2,1)] sm:h-auto sm:max-h-[min(92dvh,960px)] sm:max-w-[720px] sm:rounded-card sm:motion-safe:animate-[lw-pop_200ms_ease-out]"
       >
         <header className="flex items-start gap-3 border-b border-line px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6 sm:pt-4">

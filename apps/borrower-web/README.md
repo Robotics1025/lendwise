@@ -45,6 +45,11 @@ The session cookie `lw_session` is httpOnly, `SameSite=Lax`, and `Secure` in pro
   - `POST /api/loan-applications` → `POST /v1/loan-applications` (forwards `Idempotency-Key`).
   - `GET /api/loan-applications/{id}` → `GET /v1/loan-applications/{id}`.
   - `GET /api/me/loan-applications?cursor&limit` → `GET /v1/me/loan-applications` (Home).
+  - `GET|PUT /api/me/identity`, `POST /api/me/identity/documents` (multipart, forwarded byte for
+    byte, refused over 5 MB), `POST /api/me/identity/submission` → the identity verification
+    endpoints (ADR 0006).
+  - `GET /api/loan-products/published` and `POST /api/loan-quotes` (public) → product list and
+    live, server-computed quotes for the apply wizard.
   - `GET /api/reason-codes` → `GET /v1/reason-codes` (only `borrower_text` is shown; general
     wording is used when the backend refuses, since the contract lists it as staff-only).
   - State-changing proxy routes reject cross-origin requests (Origin check) in addition to
@@ -57,15 +62,23 @@ The session cookie `lw_session` is httpOnly, `SameSite=Lax`, and `Secure` in pro
   attempt, reused for every retry of the same payload (network error, 5xx, 408/409/429).
   A new key is minted when the payload changes, after success, or after a definitive 4xx
   (including `idempotency_conflict`). Submit is disabled, and guarded synchronously, while pending.
-- **Product limits** (`src/lib/product.ts`) mirror the backend's **dev fixture**
-  (personal-loan v1, UGX 100,000–5,000,000, 1–12 months). They are not lending policy;
-  the UI says so and the backend validates authoritatively. Rates and fees are not shown
-  here: they come from the approved product version at offer stage.
+- **Identity verification** (`src/components/identity/`): onboarding step 3 and `/verify-identity`.
+  NIN, card number and date of birth, then ID photos taken with the phone camera
+  (`capture="environment"`, selfie `capture="user"` when the backend requires one). Photos are
+  scaled down in the browser to about 2000 px and kept under 5 MB (`src/lib/image.ts`) and
+  uploaded with progress. The dashboard and Profile show a banner until identity is verified;
+  `/apply` needs identity at least `pending`.
+- **Apply wizard** (`src/components/apply/`): Your loan → About you → Review and submit, with
+  the step in `?step=`. Products and the quote come from the backend; the browser never prices
+  a loan. Submits `ApplicantDetails` only (NIN, date of birth and MoMo number come from the
+  account). Opened from inside the portal, `/apply` is intercepted
+  (`app/(portal)/@modal/(.)apply`) and shown as a dialog over the current page; a direct visit
+  or refresh renders the full page.
 
 ## Known limitations
 
 - Loans and Pay are navigation slots with an honest empty state until loan servicing exists.
-- No product catalogue endpoint: product bounds are duplicated from the backend fixture.
+- `PublishedProduct` has no display name, so the wizard labels products from `product_id`.
 - Status is not pushed; use **Refresh status**.
 
 ## Scripts
@@ -75,10 +88,10 @@ npm run lint         # ESLint (next/core-web-vitals + typescript)
 npm run typecheck    # tsc --noEmit
 npm test             # Vitest + Testing Library unit/component tests
 npm run build        # production build
-npm run test:e2e     # Playwright; starts `npm run dev`; proxy routes are mocked with page.route
+npm run test:e2e     # Playwright on :3100 with e2e/mock-backend.mjs on :8799
                      # first time: npx playwright install chromium
 ```
 
 The e2e specs run at 1280 px and 360 px, run axe-core (WCAG 2.2 AA) on each screen and save
-screenshots to `e2e/screenshots/`. If port 3000 is taken by another app, run
-`PORT=3110 npx playwright test`.
+screenshots to `e2e/screenshots/`. ID photos are PNGs generated at test time. To use another
+port, run `PORT=3110 npx playwright test`.

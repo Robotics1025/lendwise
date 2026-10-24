@@ -60,3 +60,64 @@ export async function mockJson(page: Page, pattern: string, body: unknown, statu
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }),
   );
 }
+
+export async function setTheme(page: Page, theme: "light" | "dark") {
+  await page.addInitScript((t) => localStorage.setItem("lw-theme", t), theme);
+}
+
+/** Signs in as an onboarded borrower who has not verified their identity yet. */
+export async function signInAsUnverified(context: BrowserContext, baseURL: string | undefined) {
+  await context.addCookies([
+    { name: "lw_session", value: "e2e-unverified-session-token", url: baseURL ?? "http://localhost:3100" },
+  ]);
+}
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(buf: Buffer): number {
+  let c = 0xffffffff;
+  for (const byte of buf) c = CRC_TABLE[(c ^ byte) & 0xff]! ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function chunk(type: string, data: Buffer): Buffer {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const typed = Buffer.concat([Buffer.from(type, "latin1"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(typed));
+  return Buffer.concat([len, typed, crc]);
+}
+
+/**
+ * A plain RGB PNG generated at test time (an "ID card": a coloured card with a stripe), so no
+ * binary fixtures are committed. Big enough for the 600 px short-side rule.
+ */
+export function makePng(width = 1000, height = 640, rgb: [number, number, number] = [34, 209, 114]): Buffer {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const zlib = require("node:zlib") as typeof import("node:zlib");
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; // bit depth
+  header[9] = 2; // RGB
+  const row = Buffer.alloc(1 + width * 3);
+  const rows: Buffer[] = [];
+  for (let y = 0; y < height; y++) {
+    const stripe = y < height * 0.18;
+    for (let x = 0; x < width; x++) {
+      row[1 + x * 3] = stripe ? 7 : rgb[0];
+      row[2 + x * 3] = stripe ? 33 : rgb[1];
+      row[3 + x * 3] = stripe ? 60 : rgb[2];
+    }
+    rows.push(Buffer.from(row));
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", zlib.deflateSync(Buffer.concat(rows))),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}

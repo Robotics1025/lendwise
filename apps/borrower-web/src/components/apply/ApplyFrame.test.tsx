@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useContext, useEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -61,7 +61,7 @@ describe("ApplyOverlay", () => {
     expect(back).toHaveBeenCalledTimes(1);
   });
 
-  it("returns focus to the opener when it closes", () => {
+  it("returns focus to the opener when it closes", async () => {
     const opener = document.createElement("button");
     document.body.appendChild(opener);
     opener.focus();
@@ -72,7 +72,7 @@ describe("ApplyOverlay", () => {
     );
     expect(screen.getByRole("dialog")).toHaveFocus();
     unmount();
-    expect(opener).toHaveFocus();
+    await waitFor(() => expect(opener).toHaveFocus());
     opener.remove();
   });
 });

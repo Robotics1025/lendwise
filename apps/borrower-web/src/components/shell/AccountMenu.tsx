@@ -10,10 +10,11 @@ export function AccountMenu({ accountLabel, initials }: { accountLabel: string; 
   return (
     <details className="group relative">
       <summary
-        aria-label="Your account"
         className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full bg-brand-mint font-semibold text-brand-navy ring-2 ring-transparent hover:ring-white/60 [&::-webkit-details-marker]:hidden"
       >
-        {initials ? <span aria-hidden="true">{initials}</span> : <Icon name="user" size={22} />}
+        {/* Visible initials start the accessible name ("SN Your account"), as WCAG 2.5.3 asks. */}
+        {initials ? <span>{initials}</span> : <Icon name="user" size={22} />}
+        <span className="sr-only"> Your account</span>
       </summary>
       <div className="absolute right-0 z-40 mt-2 w-64 rounded-card border border-line bg-surface p-4 text-text shadow-3">
         <p className="text-sm text-text-muted">Signed in as</p>

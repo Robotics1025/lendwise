@@ -129,14 +129,6 @@ export function ApplyForm({ product = DEV_PRODUCT, generateKey }: ApplyFormProps
 
   return (
     <form onSubmit={onSubmit} noValidate aria-busy={pending} className="space-y-6">
-      {product.isDevFixture ? (
-        <p className="notice-dev" role="note">
-          <strong>Development fixture:</strong> the limits below ({formatUGX(product.minAmount)}–
-          {formatUGX(product.maxAmount)}, {product.minTermMonths}–{product.maxTermMonths} months) come
-          from a test product fixture, not approved lending policy.
-        </p>
-      ) : null}
-
       <div>
         <label htmlFor={amountId} className="label">
           Amount to borrow (UGX)

@@ -20,7 +20,8 @@ from .test_loan_product_service import (
 )
 
 READERS = ["officer", "borrower"]
-NON_MANAGERS = [*READERS, "nobody"]
+NON_MANAGERS = [*READERS, "nobody", "checker"]
+NON_APPROVERS = [*READERS, "nobody", "maker"]
 
 
 @pytest.fixture
@@ -34,7 +35,7 @@ def _actor(request: pytest.FixtureRequest, name: str) -> Actor:
     return actor
 
 
-# --- State-changing commands need PRODUCT_MANAGER ------------------------------------------
+# --- Drafting needs PRODUCT_MANAGER; publishing and retiring need PRODUCT_APPROVER -----------------------------------------
 
 
 @pytest.mark.parametrize("who", NON_MANAGERS)
@@ -61,8 +62,8 @@ def test_only_product_managers_can_revise_drafts(
         service.revise_draft(_actor(request, who), command)
 
 
-@pytest.mark.parametrize("who", NON_MANAGERS)
-def test_only_product_managers_can_publish(
+@pytest.mark.parametrize("who", NON_APPROVERS)
+def test_only_product_approvers_can_publish(
     service: LoanProductService,
     store: InMemoryLoanProductStore,
     maker: Actor,
@@ -75,8 +76,8 @@ def test_only_product_managers_can_publish(
     assert store.products[PRODUCT].versions[0].status == "draft"
 
 
-@pytest.mark.parametrize("who", NON_MANAGERS)
-def test_only_product_managers_can_retire(
+@pytest.mark.parametrize("who", NON_APPROVERS)
+def test_only_product_approvers_can_retire(
     service: LoanProductService,
     maker: Actor,
     checker: Actor,
@@ -88,10 +89,10 @@ def test_only_product_managers_can_retire(
         service.retire_version(_actor(request, who), retire_cmd())
 
 
-def test_officer_who_is_also_product_manager_is_still_bound_by_maker_checker(
+def test_manager_who_is_also_approver_is_still_bound_by_maker_checker(
     service: LoanProductService,
 ) -> None:
-    dual = Actor("staff-7", frozenset({Role.LOAN_OFFICER, Role.PRODUCT_MANAGER}))
+    dual = Actor("staff-7", frozenset({Role.PRODUCT_MANAGER, Role.PRODUCT_APPROVER}))
     service.draft_version(dual, draft_cmd())
     with pytest.raises(Exception, match="did not draft"):
         service.publish_version(dual, publish_cmd())
@@ -140,7 +141,7 @@ def test_readers_see_retired_versions_existing_loans_may_pin(
     who: str,
 ) -> None:
     publish_v1(service, maker, checker)
-    service.retire_version(maker, retire_cmd())
+    service.retire_version(checker, retire_cmd())
 
     view = service.get_product(_actor(request, who), PRODUCT)
 
@@ -149,7 +150,7 @@ def test_readers_see_retired_versions_existing_loans_may_pin(
     ]
 
 
-@pytest.mark.parametrize("who", ["maker", *READERS])
+@pytest.mark.parametrize("who", ["maker", "checker", *READERS])
 def test_unknown_product_is_not_found(
     service: LoanProductService, request: pytest.FixtureRequest, who: str
 ) -> None:
@@ -183,3 +184,39 @@ def test_permission_is_checked_before_existence(
     # A caller without access must not learn whether a product exists.
     with pytest.raises(PermissionDenied):
         call(service, nobody)
+
+
+def test_product_approver_sees_drafts_to_review_them(
+    service: LoanProductService, maker: Actor, checker: Actor
+) -> None:
+    service.draft_version(maker, draft_cmd())
+    view = service.get_product(checker, PRODUCT)
+    assert [(v.version, v.status) for v in view.versions] == [(1, "draft")]
+
+
+@pytest.mark.parametrize(
+    "roles",
+    [{Role.LOAN_OFFICER}, {Role.CREDIT_MANAGER}, {Role.AUDITOR}, {Role.PRODUCT_MANAGER}],
+)
+def test_staff_can_list_products(
+    service: LoanProductService, maker: Actor, checker: Actor, roles: set[Role]
+) -> None:
+    publish_v1(service, maker, checker)
+    [product] = service.list_products(Actor("staff-1", frozenset(roles)))
+    assert product.product_id == PRODUCT
+
+
+@pytest.mark.parametrize("who", ["borrower", "nobody"])
+def test_borrowers_and_roleless_actors_cannot_list_products(
+    service: LoanProductService, request: pytest.FixtureRequest, who: str
+) -> None:
+    with pytest.raises(PermissionDenied):
+        service.list_products(_actor(request, who))
+
+
+def test_list_hides_products_that_only_have_drafts_from_non_authors(
+    service: LoanProductService, maker: Actor, officer: Actor
+) -> None:
+    service.draft_version(maker, draft_cmd())
+    assert service.list_products(officer) == []
+    assert [p.product_id for p in service.list_products(maker)] == [PRODUCT]

@@ -31,7 +31,7 @@ from lending.loan_products.infrastructure.in_memory import (
     InMemoryUnitOfWork,
 )
 from lending.shared.application.errors import Conflict, IdempotencyConflict, NotFound
-from lending.shared.application.security import Actor
+from lending.shared.application.security import Actor, Role
 from lending.shared.domain.model import StateConflict
 from lending.shared.domain.money import InvalidMoney
 from tests.support import FixedClock
@@ -213,7 +213,7 @@ def test_drafter_cannot_publish_own_draft(
 ) -> None:
     service.draft_version(maker, draft_cmd())
     with pytest.raises(MakerCheckerViolation):
-        service.publish_version(maker, publish_cmd())
+        service.publish_version(Actor(maker.id, frozenset({Role.PRODUCT_MANAGER, Role.PRODUCT_APPROVER})), publish_cmd())
     assert events_of(store, LoanProductPublished) == []
     assert store.products[PRODUCT].versions[0].status == "draft"
 
@@ -221,9 +221,10 @@ def test_drafter_cannot_publish_own_draft(
 def test_editor_of_draft_cannot_publish_it(
     service: LoanProductService, maker: Actor, checker: Actor
 ) -> None:
+    editor = Actor("pm-checker", frozenset({Role.PRODUCT_MANAGER, Role.PRODUCT_APPROVER}))
     service.draft_version(maker, draft_cmd())
     service.revise_draft(
-        checker,
+        editor,
         ReviseDraft(idempotency_key="rev-1", product_id=PRODUCT, version=1, terms=fixture_terms()),
     )
     with pytest.raises(MakerCheckerViolation):
@@ -283,19 +284,26 @@ def test_retire_closes_version_and_records_actor(
 ) -> None:
     publish_v1(service, maker, checker)
 
-    view = service.retire_version(maker, retire_cmd())
+    view = service.retire_version(checker, retire_cmd())
 
     assert (view.status, view.open_for_applications) == ("retired", False)
-    assert view.retirement is not None and view.retirement.actor_id == "pm-maker"
+    assert view.retirement is not None and view.retirement.actor_id == "pm-checker"
     assert view.retirement.reason == "superseded"
     assert service.get_terms(PRODUCT, 1).status == "retired"
     assert len(events_of(store, ProductVersionRetired)) == 1
 
 
-def test_draft_cannot_be_retired(service: LoanProductService, maker: Actor) -> None:
+def test_draft_cannot_be_retired(service: LoanProductService, maker: Actor, checker: Actor) -> None:
     service.draft_version(maker, draft_cmd())
     with pytest.raises(StateConflict):
-        service.retire_version(maker, retire_cmd())
+        service.retire_version(checker, retire_cmd())
+
+
+def test_author_cannot_retire_their_own_version(service: LoanProductService, maker: Actor) -> None:
+    dual = Actor("pm-maker", frozenset({Role.PRODUCT_MANAGER, Role.PRODUCT_APPROVER}))
+    publish_v1(service, maker, Actor("pm-checker", frozenset({Role.PRODUCT_APPROVER})))
+    with pytest.raises(MakerCheckerViolation):
+        service.retire_version(dual, retire_cmd())
 
 
 # --- Published terms contract --------------------------------------------------------------
@@ -375,8 +383,8 @@ def test_retire_replay_with_same_key_is_idempotent(
     checker: Actor,
 ) -> None:
     publish_v1(service, maker, checker)
-    assert service.retire_version(maker, retire_cmd()) == service.retire_version(
-        maker, retire_cmd()
+    assert service.retire_version(checker, retire_cmd()) == service.retire_version(
+        checker, retire_cmd()
     )
     assert len(events_of(store, ProductVersionRetired)) == 1
 
@@ -402,8 +410,9 @@ def test_publish_key_reuse_with_different_reference_conflicts(
 def test_idempotency_keys_are_scoped_per_actor(
     service: LoanProductService, store: InMemoryLoanProductStore, maker: Actor, checker: Actor
 ) -> None:
+    other_maker = Actor("pm-other", frozenset({Role.PRODUCT_MANAGER}))
     service.draft_version(maker, draft_cmd(key="same"))
-    service.draft_version(checker, draft_cmd(key="same", product_id="business-loan"))
+    service.draft_version(other_maker, draft_cmd(key="same", product_id="business-loan"))
     assert set(store.products) == {PRODUCT, "business-loan"}
 
 

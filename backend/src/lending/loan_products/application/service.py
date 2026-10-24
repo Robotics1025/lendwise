@@ -39,7 +39,7 @@ from lending.shared.application.ports import Clock, IdempotencyRecord
 from lending.shared.application.security import Actor, Role, require_role
 from lending.shared.domain.money import Money
 
-_READER_ROLES = (Role.PRODUCT_MANAGER, Role.LOAN_OFFICER, Role.BORROWER)
+_READER_ROLES = (Role.PRODUCT_MANAGER, Role.PRODUCT_APPROVER, Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.AUDITOR, Role.BORROWER)
 
 _Command = DraftVersion | ReviseDraft | PublishVersion | RetireVersion
 
@@ -87,7 +87,7 @@ class LoanProductService:
 
     def publish_version(self, actor: Actor, command: PublishVersion) -> VersionView:
         """Maker-checker: the approver must not have drafted or edited the version."""
-        require_role(actor, Role.PRODUCT_MANAGER)
+        require_role(actor, Role.PRODUCT_APPROVER)
 
         def attempt(uow: UnitOfWork) -> tuple[LoanProduct, ProductVersion]:
             product = self._load(uow, command.product_id, command.version)
@@ -103,7 +103,7 @@ class LoanProductService:
         return self._run_idempotent(f"loan_products.publish:{actor.id}", command, attempt)
 
     def retire_version(self, actor: Actor, command: RetireVersion) -> VersionView:
-        require_role(actor, Role.PRODUCT_MANAGER)
+        require_role(actor, Role.PRODUCT_APPROVER)
 
         def attempt(uow: UnitOfWork) -> tuple[LoanProduct, ProductVersion]:
             product = self._load(uow, command.product_id, command.version)
@@ -129,12 +129,25 @@ class LoanProductService:
         if product is None:
             raise NotFound(f"product {product_id} not found")
         versions = product.versions
-        if not actor.has(Role.PRODUCT_MANAGER):
+        if not (actor.has(Role.PRODUCT_MANAGER) or actor.has(Role.PRODUCT_APPROVER)):
             versions = tuple(v for v in versions if v.status is not VersionStatus.DRAFT)
             if not versions:
                 # Same answer as a missing product, so unpublished products cannot be probed.
                 raise NotFound(f"product {product_id} not found")
         return ProductView.of(product.id, versions)
+
+    def list_products(self, actor: Actor) -> list[ProductView]:
+        if not any(actor.has(r) for r in _READER_ROLES if r is not Role.BORROWER):
+            raise PermissionDenied("not allowed to list loan products")
+        with self._uow_factory() as uow:
+            ids = [p.id for p in uow.products.list_all()]
+        result = []
+        for product_id in ids:
+            try:
+                result.append(self.get_product(actor, product_id))
+            except NotFound:
+                continue
+        return result
 
     def list_published(self) -> list[PublishedProductView]:
         """Public read: each product's version that is open for new applications."""

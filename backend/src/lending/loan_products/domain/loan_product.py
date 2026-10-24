@@ -194,6 +194,8 @@ class LoanProduct(AggregateRoot):
         self, number: int, *, actor_id: str, reason: str, retired_at: datetime
     ) -> ProductVersion:
         current = self._require(number, VersionStatus.PUBLISHED, "retired")
+        if actor_id in current.authors:
+            raise MakerCheckerViolation("an author cannot retire their own version")
         retirement = Retirement(
             actor_id=_actor(actor_id),
             reason=_text(reason, "retirement reason"),

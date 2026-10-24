@@ -28,7 +28,7 @@ def maker() -> Actor:
 
 @pytest.fixture
 def checker() -> Actor:
-    return Actor("pm-checker", frozenset({Role.PRODUCT_MANAGER}))
+    return Actor("pm-checker", frozenset({Role.PRODUCT_APPROVER}))
 
 
 @pytest.fixture

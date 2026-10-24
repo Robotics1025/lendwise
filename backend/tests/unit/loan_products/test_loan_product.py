@@ -291,6 +291,16 @@ def test_retire_closes_version_and_records_actor_reason_and_time() -> None:
     assert (event.version, event.actor_id, event.reason) == (1, "pm-9", "superseded by v2")
 
 
+@pytest.mark.parametrize("author", ["maker-1", "maker-2"])
+def test_author_of_a_version_cannot_retire_it(author: str) -> None:
+    product = new_product()
+    product.revise_draft(1, terms=fixture_terms(), edited_by="maker-2", edited_at=DRAFTED_AT)
+    product.publish(1, approver_id="checker-1", approval_reference="P", published_at=PUBLISHED_AT)
+    with pytest.raises(MakerCheckerViolation):
+        product.retire(1, actor_id=author, reason="old", retired_at=RETIRED_AT)
+    assert product.versions[0].status is VersionStatus.PUBLISHED
+
+
 def test_draft_cannot_be_retired() -> None:
     product = new_product()
     with pytest.raises(StateConflict):

@@ -26,6 +26,18 @@ OTHER_BORROWER = {"X-Dev-Actor-Id": "borrower-2", "X-Dev-Actor-Roles": "borrower
 OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
 
 
+APPLICANT = {
+    "nin": "CM90012345678A",
+    "date_of_birth": "1990-05-17",
+    "mobile_money_number": "256772123456",
+    "income_source": "salaried",
+    "monthly_income": "1500000",
+    "existing_loans": "0",
+    "purpose": "School fees",
+    "weekly_affordable_repayment": "60000",
+}
+
+
 def submit_body(**overrides: Any) -> dict[str, Any]:
     body: dict[str, Any] = {
         "product_id": "personal-loan",
@@ -33,6 +45,7 @@ def submit_body(**overrides: Any) -> dict[str, Any]:
         "amount": "1000000",
         "currency": "UGX",
         "term_months": 6,
+        "applicant": dict(APPLICANT),
     }
     body.update(overrides)
     return body
@@ -66,10 +79,13 @@ def decide(
     key: str = "decide-key-0001",
     headers: dict[str, str] = OFFICER,
     outcome: str = "approve",
+    codes: list[str] | None = None,
 ) -> Any:
+    if codes is None:
+        codes = ["A01"] if outcome == "approve" else ["R01"]
     return client.post(
         f"{BASE}/{application_id}/decision",
-        json={"outcome": outcome, "reason": "Income verified"},
+        json={"outcome": outcome, "reason_codes": codes, "note": "Income verified"},
         headers=with_key(headers, key),
     )
 
@@ -190,10 +206,12 @@ def test_officer_approves_application(client: TestClient, clock: FixedClock) -> 
     assert body["status"] == "approved"
     assert body["decision"] == {
         "outcome": "approve",
-        "actor_id": "officer-1",
-        "reason": "Income verified",
+        "reason_codes": ["A01"],
         "decided_at": clock.current.isoformat(),
+        "actor_id": "officer-1",
+        "note": "Income verified",
     }
+    assert body["offer"]["quote"]["total_repayable"] == "1089300"
 
 
 def test_second_approval_with_new_key_is_state_conflict(client: TestClient) -> None:
@@ -299,3 +317,159 @@ def test_dev_app_starts_in_development(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DATABASE_URL", raising=False)
     with TestClient(create_dev_app()) as dev_client:
         assert submit(dev_client).status_code == 201
+
+
+# --- Lifecycle over HTTP (Task B4) --------------------------------------------------------
+
+MANAGER = {"X-Dev-Actor-Id": "manager-1", "X-Dev-Actor-Roles": "credit_manager"}
+
+
+def accept(client: TestClient, app_id: str, body: dict[str, Any], key: str = "accept-key-1") -> Any:
+    return client.post(
+        f"{BASE}/{app_id}/offer/acceptance", json=body, headers=with_key(BORROWER, key)
+    )
+
+
+def offer_body(view: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "quote_total_repayable": view["offer"]["quote"]["total_repayable"],
+        "confirmation_text": view["offer"]["confirmation_text_required"],
+    }
+
+
+def test_submit_without_applicant_is_rejected(client: TestClient) -> None:
+    body = submit_body()
+    del body["applicant"]
+    response = client.post(BASE, json=body, headers=with_key(BORROWER, "submit-key-9"))
+    assert response.status_code == 422
+
+
+def test_bad_profile_field_is_named_in_the_error(client: TestClient) -> None:
+    response = submit(client, applicant={**APPLICANT, "nin": "CM123"})
+    assert (response.status_code, response.json()["error"]) == (422, "domain_rule_violation")
+    assert "applicant.nin" in response.json()["detail"]
+
+
+def test_numeric_profile_income_is_rejected(client: TestClient) -> None:
+    assert submit(client, applicant={**APPLICANT, "monthly_income": 1500000}).status_code == 422
+
+
+def test_assignment_endpoint(client: TestClient) -> None:
+    app_id = submit(client).json()["id"]
+
+    own = client.post(
+        f"{BASE}/{app_id}/assignment",
+        json={"assignee_id": "officer-1"},
+        headers=with_key(OFFICER, "assign-key-1"),
+    )
+    other = client.post(
+        f"{BASE}/{app_id}/assignment",
+        json={"assignee_id": "officer-9"},
+        headers=with_key(OFFICER, "assign-key-2"),
+    )
+    by_manager = client.post(
+        f"{BASE}/{app_id}/assignment",
+        json={"assignee_id": "officer-9"},
+        headers=with_key(MANAGER, "assign-key-3"),
+    )
+
+    assert (own.status_code, own.json()["status"]) == (200, "in_review")
+    assert other.status_code == 403
+    assert (by_manager.status_code, by_manager.json()["assignee_id"]) == (200, "officer-9")
+
+
+@pytest.mark.parametrize("codes", [[], ["R01", "R02", "R03", "R04", "R05"]])
+def test_decision_needs_one_to_four_codes(client: TestClient, codes: list[str]) -> None:
+    app_id = submit(client).json()["id"]
+    assert decide(client, app_id, outcome="reject", codes=codes).status_code == 422
+
+
+def test_wrong_outcome_code_is_domain_rule_violation(client: TestClient) -> None:
+    app_id = submit(client).json()["id"]
+    response = decide(client, app_id, outcome="approve", codes=["R01"])
+    assert (response.status_code, response.json()["error"]) == (422, "domain_rule_violation")
+
+
+def test_borrower_get_omits_staff_fields(client: TestClient) -> None:
+    app_id = submit(client).json()["id"]
+    decide(client, app_id)
+
+    borrower_view = client.get(f"{BASE}/{app_id}", headers=BORROWER).json()
+    staff_view = client.get(f"{BASE}/{app_id}", headers=OFFICER).json()
+
+    assert set(borrower_view["decision"]) == {"outcome", "reason_codes", "decided_at"}
+    assert set(staff_view["decision"]) == {
+        "outcome",
+        "reason_codes",
+        "decided_at",
+        "actor_id",
+        "note",
+    }
+    assert set(borrower_view) == {
+        "id",
+        "borrower_id",
+        "product_id",
+        "product_version",
+        "amount",
+        "currency",
+        "term_months",
+        "status",
+        "submitted_at",
+        "sla_due_at",
+        "assignee_id",
+        "applicant",
+        "decision",
+        "offer",
+    }
+    assert set(borrower_view["offer"]) == {
+        "quote",
+        "issued_at",
+        "expires_at",
+        "accepted_at",
+        "confirmation_text_required",
+    }
+
+
+def test_offer_acceptance_happy_path_and_replay(client: TestClient, clock: FixedClock) -> None:
+    app_id = submit(client).json()["id"]
+    approved = decide(client, app_id).json()
+    clock.current += timedelta(hours=3)
+
+    first = accept(client, app_id, offer_body(approved))
+    second = accept(client, app_id, offer_body(approved))
+
+    assert first.status_code == 200
+    assert first.json()["status"] == "offer_accepted"
+    assert first.json()["offer"]["accepted_at"] == clock.current.isoformat()
+    assert "actor_id" not in first.json()["decision"]
+    assert second.json() == first.json()
+
+
+def test_stale_total_or_expired_offer_is_409(client: TestClient, clock: FixedClock) -> None:
+    app_id = submit(client).json()["id"]
+    approved = decide(client, app_id).json()
+
+    stale = accept(client, app_id, {**offer_body(approved), "quote_total_repayable": "1"})
+    clock.current += timedelta(days=8)
+    expired = accept(client, app_id, offer_body(approved), key="accept-key-2")
+
+    assert (stale.status_code, stale.json()["error"]) == (409, "state_conflict")
+    assert (expired.status_code, expired.json()["error"]) == (409, "state_conflict")
+
+
+def test_numeric_acceptance_total_is_rejected(client: TestClient) -> None:
+    app_id = submit(client).json()["id"]
+    approved = decide(client, app_id).json()
+    body = {**offer_body(approved), "quote_total_repayable": 1089300}
+    assert accept(client, app_id, body).status_code == 422
+
+
+def test_acceptance_by_another_borrower_is_404(client: TestClient) -> None:
+    app_id = submit(client).json()["id"]
+    approved = decide(client, app_id).json()
+    response = client.post(
+        f"{BASE}/{app_id}/offer/acceptance",
+        json=offer_body(approved),
+        headers=with_key(OTHER_BORROWER, "accept-key-1"),
+    )
+    assert response.status_code == 404

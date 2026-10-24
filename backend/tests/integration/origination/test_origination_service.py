@@ -4,10 +4,18 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from lending.origination.application.commands import DecideApplication, SubmitApplication
+from lending.origination.application.commands import (
+    ApplicantInput,
+    DecideApplication,
+    SubmitApplication,
+)
 from lending.origination.application.service import OriginationService
 from lending.origination.application.views import ApplicationView
-from lending.origination.domain.events import ApplicationSubmitted, LoanApproved
+from lending.origination.domain.events import (
+    ApplicationRejected,
+    ApplicationSubmitted,
+    LoanApproved,
+)
 from lending.origination.domain.loan_application import InvalidApplication
 from lending.origination.infrastructure.in_memory import (
     InMemoryOriginationStore,
@@ -40,6 +48,21 @@ class RacingStore(InMemoryOriginationStore):
         return _RacingUnitOfWork(self)
 
 
+def applicant_input(**overrides: str) -> ApplicantInput:
+    fields = {
+        "nin": "CM90012345678A",
+        "date_of_birth": "1990-05-17",
+        "mobile_money_number": "256772123456",
+        "income_source": "salaried",
+        "monthly_income": "1500000",
+        "existing_loans": "0",
+        "purpose": "School fees",
+        "weekly_affordable_repayment": "60000",
+    }
+    fields.update(overrides)
+    return ApplicantInput(**fields)
+
+
 def submit_cmd(key: str = "k-1", **overrides: object) -> SubmitApplication:
     fields: dict[str, object] = {
         "idempotency_key": key,
@@ -49,19 +72,27 @@ def submit_cmd(key: str = "k-1", **overrides: object) -> SubmitApplication:
         "amount": "1000000",
         "currency": "UGX",
         "term_months": 6,
+        "applicant": applicant_input(),
     }
     fields.update(overrides)
     return SubmitApplication(**fields)  # type: ignore[arg-type]
 
 
 def decide_cmd(
-    application_id: str, key: str = "d-1", outcome: str = "approve"
+    application_id: str,
+    key: str = "d-1",
+    outcome: str = "approve",
+    codes: tuple[str, ...] | None = None,
+    note: str = "Income verified",
 ) -> DecideApplication:
+    if codes is None:
+        codes = ("A01",) if outcome == "approve" else ("R01",)
     return DecideApplication(
         idempotency_key=key,
         application_id=application_id,
         outcome=outcome,
-        reason="Income verified",
+        reason_codes=codes,
+        note=note,
     )
 
 
@@ -184,7 +215,8 @@ def test_approve_records_decision_and_event(
     assert view.status == "approved"
     assert view.decision is not None
     assert view.decision.actor_id == "officer-1"
-    assert view.decision.reason == "Income verified"
+    assert view.decision.reason_codes == ("A01",)
+    assert view.decision.note == "Income verified"
     assert view.decision.decided_at == clock.current.isoformat()
     assert len(events_of(store, LoanApproved)) == 1
 
@@ -255,8 +287,8 @@ def test_concurrent_approvals_cannot_both_commit(
         a = first.applications.get(app_id)
         b = second.applications.get(app_id)
         assert a is not None and b is not None
-        a.approve(actor_id="officer-1", reason="ok", decided_at=decided_at)
-        b.approve(actor_id="officer-2", reason="ok", decided_at=decided_at)
+        a.reject(actor_id="officer-1", reason_codes=("R01",), note="", decided_at=decided_at)
+        b.reject(actor_id="officer-2", reason_codes=("R01",), note="", decided_at=decided_at)
         for uow, application in ((first, a), (second, b)):
             uow.applications.update(application)
             uow.outbox.append(application.pull_events())
@@ -265,7 +297,7 @@ def test_concurrent_approvals_cannot_both_commit(
         with pytest.raises(Conflict):
             second.commit()
 
-    assert len(events_of(store, LoanApproved)) == 1
+    assert len(events_of(store, ApplicationRejected)) == 1
     stored = store.applications[app_id]
     assert stored.decision is not None and stored.decision.actor_id == "officer-1"
 
@@ -282,7 +314,7 @@ def test_uncommitted_unit_of_work_leaves_no_trace(
     with store.unit_of_work() as uow:
         app = uow.applications.get(app_id)
         assert app is not None
-        app.approve(actor_id="officer-1", reason="ok", decided_at=clock.now())
+        app.reject(actor_id="officer-1", reason_codes=("R01",), note="", decided_at=clock.now())
         uow.applications.update(app)
         uow.outbox.append(app.pull_events())
         # no commit

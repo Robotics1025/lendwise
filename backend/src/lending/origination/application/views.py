@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
+from typing import Any
 
-from lending.origination.domain.loan_application import LoanApplication
+from lending.origination.domain.applicant import ApplicantProfile
+from lending.origination.domain.loan_application import Decision, LoanApplication
+from lending.origination.domain.offer import Offer
 from lending.origination.domain.quote import Quote
+from lending.shared.application.serialization import from_primitive, omit_if_none, to_primitive
 from lending.shared.domain.money import Money
 
 
@@ -78,15 +82,74 @@ class QuoteView:
 
 
 @dataclass(frozen=True, slots=True)
+class ApplicantView:
+    nin: str
+    date_of_birth: str
+    mobile_money_number: str
+    income_source: str
+    monthly_income: str
+    existing_loans: str
+    purpose: str
+    weekly_affordable_repayment: str
+
+    @classmethod
+    def of(cls, profile: ApplicantProfile) -> ApplicantView:
+        return cls(
+            nin=profile.nin,
+            date_of_birth=profile.date_of_birth.isoformat(),
+            mobile_money_number=profile.mobile_money_number,
+            income_source=profile.income_source.value,
+            monthly_income=money_str(profile.monthly_income),
+            existing_loans=money_str(profile.existing_loans),
+            purpose=profile.purpose,
+            weekly_affordable_repayment=money_str(profile.weekly_affordable_repayment),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class DecisionView:
+    """`actor_id` and `note` are staff-only; borrower responses leave them out entirely."""
+
     outcome: str
-    actor_id: str
-    reason: str
+    reason_codes: tuple[str, ...]
     decided_at: str
+    actor_id: str | None = omit_if_none()
+    note: str | None = omit_if_none()
+
+    @classmethod
+    def of(cls, decision: Decision, *, staff: bool) -> DecisionView:
+        return cls(
+            outcome=decision.outcome.value,
+            reason_codes=decision.reason_codes,
+            decided_at=decision.decided_at.isoformat(),
+            actor_id=decision.actor_id if staff else None,
+            note=decision.note if staff else None,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class OfferView:
+    quote: QuoteView
+    issued_at: str
+    expires_at: str
+    accepted_at: str | None
+    confirmation_text_required: str
+
+    @classmethod
+    def of(cls, offer: Offer, accepted_at: str | None) -> OfferView:
+        return cls(
+            quote=QuoteView.of(offer.quote),
+            issued_at=offer.issued_at.isoformat(),
+            expires_at=offer.expires_at.isoformat(),
+            accepted_at=accepted_at,
+            confirmation_text_required=offer.confirmation_text_required,
+        )
 
 
 @dataclass(frozen=True, slots=True)
 class ApplicationView:
+    """API contract `ApplicationView`. Built for one audience: staff, or the borrower."""
+
     id: str
     borrower_id: str
     product_id: str
@@ -96,36 +159,49 @@ class ApplicationView:
     term_months: int
     status: str
     submitted_at: str
+    sla_due_at: str
+    assignee_id: str | None
+    applicant: ApplicantView | None
     decision: DecisionView | None
+    offer: OfferView | None
 
     @classmethod
-    def of(cls, application: LoanApplication) -> ApplicationView:
-        decision = application.decision
+    def of(
+        cls, application: LoanApplication, *, staff: bool, include_applicant: bool = True
+    ) -> ApplicationView:
+        decision, offer, acceptance = (
+            application.decision,
+            application.offer,
+            application.acceptance,
+        )
+        applicant = application.applicant if include_applicant else None
         return cls(
             id=str(application.id),
             borrower_id=application.borrower_id,
             product_id=application.product_id,
             product_version=application.product_version,
-            amount=f"{application.amount.amount:f}",
+            amount=money_str(application.amount),
             currency=application.amount.currency,
             term_months=application.term_months,
             status=application.status.value,
             submitted_at=application.submitted_at.isoformat(),
-            decision=None
-            if decision is None
-            else DecisionView(
-                outcome=decision.outcome.value,
-                actor_id=decision.actor_id,
-                reason=decision.reason,
-                decided_at=decision.decided_at.isoformat(),
+            sla_due_at=application.sla_due_at.isoformat(),
+            assignee_id=application.assignee_id,
+            applicant=None if applicant is None else ApplicantView.of(applicant),
+            decision=None if decision is None else DecisionView.of(decision, staff=staff),
+            offer=None
+            if offer is None
+            else OfferView.of(
+                offer, None if acceptance is None else acceptance.accepted_at.isoformat()
             ),
         )
 
+    def to_dict(self) -> dict[str, Any]:
+        return dict(to_primitive(self))
+
     def to_json(self) -> str:
-        return json.dumps(asdict(self), sort_keys=True)
+        return json.dumps(self.to_dict(), sort_keys=True)
 
     @classmethod
     def from_json(cls, raw: str) -> ApplicationView:
-        fields = json.loads(raw)
-        decision = fields.pop("decision")
-        return cls(**fields, decision=None if decision is None else DecisionView(**decision))
+        return from_primitive(cls, json.loads(raw))

@@ -1,6 +1,7 @@
 """Commands accepted by the origination application service.
 
-Fields are primitives so any transport can build them; the service converts to domain types.
+Fields are primitives so any transport can build them; amounts are decimal strings (never floats).
+The service converts them to domain types.
 """
 
 from __future__ import annotations
@@ -10,8 +11,31 @@ from dataclasses import asdict, dataclass
 from lending.shared.application.ports import fingerprint
 
 
+class _Fingerprinted:
+    __slots__ = ()
+
+    def fingerprint(self) -> str:
+        fields = asdict(self)  # type: ignore[call-overload]
+        del fields["idempotency_key"]
+        return fingerprint(fields)
+
+
 @dataclass(frozen=True, slots=True)
-class SubmitApplication:
+class ApplicantInput:
+    """The self-declared applicant profile, as the borrower typed it."""
+
+    nin: str
+    date_of_birth: str  # YYYY-MM-DD
+    mobile_money_number: str
+    income_source: str
+    monthly_income: str
+    existing_loans: str
+    purpose: str
+    weekly_affordable_repayment: str
+
+
+@dataclass(frozen=True, slots=True)
+class SubmitApplication(_Fingerprinted):
     idempotency_key: str
     borrower_id: str
     product_id: str
@@ -19,24 +43,31 @@ class SubmitApplication:
     amount: str
     currency: str
     term_months: int
-
-    def fingerprint(self) -> str:
-        fields = asdict(self)
-        del fields["idempotency_key"]
-        return fingerprint(fields)
+    applicant: ApplicantInput
 
 
 @dataclass(frozen=True, slots=True)
-class DecideApplication:
+class AssignApplication(_Fingerprinted):
+    idempotency_key: str
+    application_id: str
+    assignee_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class DecideApplication(_Fingerprinted):
     idempotency_key: str
     application_id: str
     outcome: str
-    reason: str
+    reason_codes: tuple[str, ...]
+    note: str = ""  # internal to staff; never shown to the borrower
 
-    def fingerprint(self) -> str:
-        fields = asdict(self)
-        del fields["idempotency_key"]
-        return fingerprint(fields)
+
+@dataclass(frozen=True, slots=True)
+class AcceptOffer(_Fingerprinted):
+    idempotency_key: str
+    application_id: str
+    quote_total_repayable: str  # the total the borrower was shown, as a decimal string
+    confirmation_text: str
 
 
 @dataclass(frozen=True, slots=True)

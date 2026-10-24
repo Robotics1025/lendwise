@@ -49,17 +49,20 @@ from sqlalchemy import (
     text,
     update,
 )
-from sqlalchemy.dialects.postgresql import CHAR, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, CHAR, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
+from lending.origination.domain.applicant import ApplicantProfile, IncomeSource
 from lending.origination.domain.loan_application import (
     ApplicationStatus,
     Decision,
     DecisionOutcome,
     LoanApplication,
 )
+from lending.origination.domain.offer import Acceptance, Offer
+from lending.origination.domain.quote import FeeCharge, Instalment, Quote
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
 from lending.shared.domain.model import DomainEvent
@@ -72,13 +75,28 @@ metadata = MetaData(schema=SCHEMA)
 
 _STATUSES = ", ".join(f"'{s.value}'" for s in ApplicationStatus)
 _OUTCOMES = ", ".join(f"'{o.value}'" for o in DecisionOutcome)
-# A submitted application has no decision; a decided one has a complete decision.
+_OPEN = "status IN ('submitted', 'in_review')"
+# An open application has no decision; a decided one has a complete decision record.
 DECISION_IFF_DECIDED = (
-    "(status = 'submitted' AND decision_outcome IS NULL AND decision_actor_id IS NULL"
-    " AND decision_reason IS NULL AND decided_at IS NULL)"
-    " OR (status <> 'submitted' AND decision_outcome IS NOT NULL"
-    " AND decision_actor_id IS NOT NULL AND decision_reason IS NOT NULL"
-    " AND decided_at IS NOT NULL)"
+    f"({_OPEN} AND decision_outcome IS NULL AND decision_actor_id IS NULL"
+    " AND decision_note IS NULL AND reason_codes IS NULL AND decided_at IS NULL)"
+    f" OR (NOT {_OPEN} AND decision_outcome IS NOT NULL AND decision_actor_id IS NOT NULL"
+    " AND decision_note IS NOT NULL AND reason_codes IS NOT NULL AND decided_at IS NOT NULL)"
+)
+STATUS_MATCHES_OUTCOME = (
+    f"{_OPEN}"
+    " OR (status IN ('approved', 'offer_accepted', 'offer_expired')"
+    " AND decision_outcome = 'approve')"
+    " OR (status = 'rejected' AND decision_outcome = 'reject')"
+)
+OFFER_CONSISTENT = (
+    "(offer IS NULL) = (offer_expires_at IS NULL)"
+    " AND (offer IS NULL OR decision_outcome = 'approve')"
+    " AND (status NOT IN ('offer_accepted', 'offer_expired') OR offer IS NOT NULL)"
+)
+ACCEPTANCE_IFF_ACCEPTED = (
+    "(status = 'offer_accepted') = (acceptance IS NOT NULL)"
+    " AND (acceptance IS NULL) = (offer_accepted_at IS NULL)"
 )
 
 loan_applications = Table(
@@ -95,9 +113,18 @@ loan_applications = Table(
     Column("status", String(16), nullable=False),
     Column("decision_outcome", String(16), nullable=True),
     Column("decision_actor_id", Text, nullable=True),
-    Column("decision_reason", Text, nullable=True),
+    # Internal staff note (was decision_reason before migration 0002). Never shown to borrowers.
+    Column("decision_note", Text, nullable=True),
     Column("decided_at", DateTime(timezone=True), nullable=True),
     Column("version", Integer, nullable=False),
+    Column("applicant", JSONB(none_as_null=True), nullable=True),
+    Column("sla_due_at", DateTime(timezone=True), nullable=False),
+    Column("assignee_id", Text, nullable=True),
+    Column("reason_codes", ARRAY(Text), nullable=True),
+    Column("offer", JSONB(none_as_null=True), nullable=True),
+    Column("offer_expires_at", DateTime(timezone=True), nullable=True),
+    Column("offer_accepted_at", DateTime(timezone=True), nullable=True),
+    Column("acceptance", JSONB(none_as_null=True), nullable=True),
     CheckConstraint("amount > 0", name="ck_loan_applications_amount_positive"),
     CheckConstraint("term_months > 0", name="ck_loan_applications_term_positive"),
     CheckConstraint("product_version > 0", name="ck_loan_applications_product_version_positive"),
@@ -107,15 +134,22 @@ loan_applications = Table(
         f"decision_outcome IS NULL OR decision_outcome IN ({_OUTCOMES})",
         name="ck_loan_applications_decision_outcome",
     ),
+    CheckConstraint(DECISION_IFF_DECIDED, name="ck_loan_applications_decision_iff_decided"),
+    CheckConstraint(STATUS_MATCHES_OUTCOME, name="ck_loan_applications_status_matches_outcome"),
     CheckConstraint(
-        DECISION_IFF_DECIDED,
-        name="ck_loan_applications_decision_iff_decided",
+        "status <> 'in_review' OR assignee_id IS NOT NULL",
+        name="ck_loan_applications_in_review_assigned",
     ),
-    CheckConstraint(
-        "status = 'submitted'"
-        " OR (status = 'approved' AND decision_outcome = 'approve')"
-        " OR (status = 'rejected' AND decision_outcome = 'reject')",
-        name="ck_loan_applications_status_matches_outcome",
+    CheckConstraint(OFFER_CONSISTENT, name="ck_loan_applications_offer_consistent"),
+    CheckConstraint(ACCEPTANCE_IFF_ACCEPTED, name="ck_loan_applications_acceptance_iff_accepted"),
+    # Keyset pagination: newest first, ties broken by id (Task B5).
+    Index("ix_loan_applications_submitted", "submitted_at", "id"),
+    Index("ix_loan_applications_borrower_submitted", "borrower_id", "submitted_at", "id"),
+    # The offer-expiry job scans approved offers by expiry.
+    Index(
+        "ix_loan_applications_offer_due",
+        "offer_expires_at",
+        postgresql_where=text("status = 'approved'"),
     ),
 )
 
@@ -163,6 +197,126 @@ def _utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
+def _money_json(value: Money) -> dict[str, str]:
+    return {"amount": f"{value.amount:f}", "currency": value.currency}
+
+
+def _money_from(data: Mapping[str, str]) -> Money:
+    return Money(Decimal(data["amount"]), data["currency"])
+
+
+def _applicant_json(profile: ApplicantProfile) -> dict[str, Any]:
+    return {
+        "nin": profile.nin,
+        "date_of_birth": profile.date_of_birth.isoformat(),
+        "mobile_money_number": profile.mobile_money_number,
+        "income_source": profile.income_source.value,
+        "monthly_income": _money_json(profile.monthly_income),
+        "existing_loans": _money_json(profile.existing_loans),
+        "purpose": profile.purpose,
+        "weekly_affordable_repayment": _money_json(profile.weekly_affordable_repayment),
+    }
+
+
+def _applicant_from(data: Mapping[str, Any]) -> ApplicantProfile:
+    return ApplicantProfile(
+        nin=data["nin"],
+        date_of_birth=date.fromisoformat(data["date_of_birth"]),
+        mobile_money_number=data["mobile_money_number"],
+        income_source=IncomeSource(data["income_source"]),
+        monthly_income=_money_from(data["monthly_income"]),
+        existing_loans=_money_from(data["existing_loans"]),
+        purpose=data["purpose"],
+        weekly_affordable_repayment=_money_from(data["weekly_affordable_repayment"]),
+    )
+
+
+def _offer_json(offer: Offer) -> dict[str, Any]:
+    """The binding offer exactly as issued: every figure the borrower was shown."""
+    quote = offer.quote
+    return {
+        "issued_at": offer.issued_at.isoformat(),
+        "expires_at": offer.expires_at.isoformat(),
+        "quote": {
+            "product_id": quote.product_id,
+            "product_version": quote.product_version,
+            "currency": quote.currency,
+            "principal": _money_json(quote.principal),
+            "amount_received": _money_json(quote.amount_received),
+            "fees": [{"name": f.name, "amount": _money_json(f.amount)} for f in quote.fees],
+            "total_interest": _money_json(quote.total_interest),
+            "total_repayable": _money_json(quote.total_repayable),
+            "total_cost_of_credit": _money_json(quote.total_cost_of_credit),
+            "monthly_interest_rate": f"{quote.monthly_interest_rate:f}",
+            "annual_interest_rate": f"{quote.annual_interest_rate:f}",
+            "interest_basis": quote.interest_basis,
+            "first_due_date": quote.first_due_date.isoformat(),
+            "instalments": [
+                {
+                    "number": i.number,
+                    "due_date": i.due_date.isoformat(),
+                    "principal": _money_json(i.principal),
+                    "interest": _money_json(i.interest),
+                    "amount": _money_json(i.amount),
+                }
+                for i in quote.instalments
+            ],
+            "quoted_at": quote.quoted_at.isoformat(),
+        },
+    }
+
+
+def _offer_from(data: Mapping[str, Any]) -> Offer:
+    q = data["quote"]
+    quote = Quote(
+        product_id=q["product_id"],
+        product_version=q["product_version"],
+        currency=q["currency"],
+        principal=_money_from(q["principal"]),
+        amount_received=_money_from(q["amount_received"]),
+        fees=tuple(FeeCharge(f["name"], _money_from(f["amount"])) for f in q["fees"]),
+        total_interest=_money_from(q["total_interest"]),
+        total_repayable=_money_from(q["total_repayable"]),
+        total_cost_of_credit=_money_from(q["total_cost_of_credit"]),
+        monthly_interest_rate=Decimal(q["monthly_interest_rate"]),
+        annual_interest_rate=Decimal(q["annual_interest_rate"]),
+        interest_basis=q["interest_basis"],
+        first_due_date=date.fromisoformat(q["first_due_date"]),
+        instalments=tuple(
+            Instalment(
+                number=i["number"],
+                due_date=date.fromisoformat(i["due_date"]),
+                principal=_money_from(i["principal"]),
+                interest=_money_from(i["interest"]),
+                amount=_money_from(i["amount"]),
+            )
+            for i in q["instalments"]
+        ),
+        quoted_at=datetime.fromisoformat(q["quoted_at"]),
+    )
+    return Offer(
+        quote=quote,
+        issued_at=datetime.fromisoformat(data["issued_at"]),
+        expires_at=datetime.fromisoformat(data["expires_at"]),
+    )
+
+
+def _acceptance_json(acceptance: Acceptance) -> dict[str, Any]:
+    return {
+        "accepted_at": acceptance.accepted_at.isoformat(),
+        "total_repayable": _money_json(acceptance.total_repayable),
+        "confirmation_text": acceptance.confirmation_text,
+    }
+
+
+def _acceptance_from(data: Mapping[str, Any]) -> Acceptance:
+    return Acceptance(
+        accepted_at=datetime.fromisoformat(data["accepted_at"]),
+        total_repayable=_money_from(data["total_repayable"]),
+        confirmation_text=data["confirmation_text"],
+    )
+
+
 def _application_from_row(row: Row[Any]) -> LoanApplication:
     m = row._mapping
     decision: Decision | None = None
@@ -170,7 +324,8 @@ def _application_from_row(row: Row[Any]) -> LoanApplication:
         decision = Decision(
             outcome=DecisionOutcome(m["decision_outcome"]),
             actor_id=m["decision_actor_id"],
-            reason=m["decision_reason"],
+            reason_codes=tuple(m["reason_codes"]),
+            note=m["decision_note"],
             decided_at=_utc(m["decided_at"]),
         )
     return LoanApplication(
@@ -181,20 +336,36 @@ def _application_from_row(row: Row[Any]) -> LoanApplication:
         amount=Money(Decimal(m["amount"]), m["currency"]),
         term_months=m["term_months"],
         submitted_at=_utc(m["submitted_at"]),
+        sla_due_at=_utc(m["sla_due_at"]),
         status=ApplicationStatus(m["status"]),
         decision=decision,
+        applicant=None if m["applicant"] is None else _applicant_from(m["applicant"]),
+        assignee_id=m["assignee_id"],
+        offer=None if m["offer"] is None else _offer_from(m["offer"]),
+        acceptance=None if m["acceptance"] is None else _acceptance_from(m["acceptance"]),
         version=m["version"],
     )
 
 
-def _decision_columns(application: LoanApplication) -> dict[str, Any]:
-    decision = application.decision
+def _mutable_columns(application: LoanApplication) -> dict[str, Any]:
+    """Columns a command can change after submission."""
+    decision, offer, acceptance = (
+        application.decision,
+        application.offer,
+        application.acceptance,
+    )
     return {
         "status": application.status.value,
+        "assignee_id": application.assignee_id,
         "decision_outcome": None if decision is None else decision.outcome.value,
         "decision_actor_id": None if decision is None else decision.actor_id,
-        "decision_reason": None if decision is None else decision.reason,
+        "decision_note": None if decision is None else decision.note,
+        "reason_codes": None if decision is None else list(decision.reason_codes),
         "decided_at": None if decision is None else decision.decided_at,
+        "offer": None if offer is None else _offer_json(offer),
+        "offer_expires_at": None if offer is None else offer.expires_at,
+        "offer_accepted_at": None if acceptance is None else acceptance.accepted_at,
+        "acceptance": None if acceptance is None else _acceptance_json(acceptance),
     }
 
 
@@ -305,8 +476,12 @@ class _PostgresApplications:
                         currency=application.amount.currency,
                         term_months=application.term_months,
                         submitted_at=application.submitted_at,
+                        sla_due_at=application.sla_due_at,
+                        applicant=None
+                        if application.applicant is None
+                        else _applicant_json(application.applicant),
                         version=application.version + 1,
-                        **_decision_columns(application),
+                        **_mutable_columns(application),
                     )
                 )
                 continue
@@ -314,7 +489,7 @@ class _PostgresApplications:
                 update(loan_applications)
                 .where(loan_applications.c.id == app_id)
                 .where(loan_applications.c.version == expected)
-                .values(version=expected + 1, **_decision_columns(application))
+                .values(version=expected + 1, **_mutable_columns(application))
             )
             if result.rowcount != 1:
                 raise Conflict(f"application {app_id} was modified concurrently")

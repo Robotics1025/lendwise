@@ -1,11 +1,15 @@
-"""Use cases for submitting, deciding and reading loan applications."""
+"""Use cases for quoting, submitting, assigning, deciding and accepting loan applications."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import asdict
+from datetime import timedelta
 from uuid import UUID, uuid4
 
 from lending.origination.application.commands import (
+    AcceptOffer,
+    AssignApplication,
     DecideApplication,
     QuoteLoan,
     SubmitApplication,
@@ -13,6 +17,7 @@ from lending.origination.application.commands import (
 from lending.origination.application.ports import ProductCatalog, UnitOfWork
 from lending.origination.application.settings import OriginationSettings
 from lending.origination.application.views import ApplicationView, QuoteView
+from lending.origination.domain.applicant import ApplicantProfile
 from lending.origination.domain.loan_application import (
     DecisionOutcome,
     InvalidApplication,
@@ -20,6 +25,8 @@ from lending.origination.domain.loan_application import (
     ProductTerms,
 )
 from lending.origination.domain.quote import compute_quote
+from lending.origination.domain.reason_codes import ReasonCodeCatalog
+from lending.origination.domain.sla import business_deadline
 from lending.shared.application.errors import (
     Conflict,
     IdempotencyConflict,
@@ -28,7 +35,21 @@ from lending.shared.application.errors import (
 )
 from lending.shared.application.ports import Clock, IdempotencyRecord
 from lending.shared.application.security import Actor, Role, require_role
+from lending.shared.domain.model import DomainError
 from lending.shared.domain.money import Money
+
+# Staff who may read applications; deciding and assigning need one of DECIDER_ROLES.
+STAFF_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.AUDITOR)
+DECIDER_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER)
+
+
+def is_staff(actor: Actor) -> bool:
+    return any(actor.has(role) for role in STAFF_ROLES)
+
+
+def require_any_role(actor: Actor, roles: tuple[Role, ...]) -> None:
+    if not any(actor.has(role) for role in roles):
+        raise PermissionDenied(f"requires one of the roles {[r.value for r in roles]}")
 
 
 class OriginationService:
@@ -39,13 +60,17 @@ class OriginationService:
         catalog: ProductCatalog,
         clock: Clock,
         settings: OriginationSettings,
+        reason_codes: ReasonCodeCatalog,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._uow_factory = uow_factory
         self._catalog = catalog
         self._clock = clock
         self._settings = settings
+        self._reason_codes = reason_codes
         self._new_id = new_id
+
+    # --- Public --------------------------------------------------------------------------
 
     def quote(self, command: QuoteLoan) -> QuoteView:
         """Public, non-binding price; the same calculation later prices the binding offer."""
@@ -60,74 +85,157 @@ class OriginationService:
         )
         return QuoteView.of(quote)
 
+    # --- Borrower commands ---------------------------------------------------------------
+
     def submit(self, actor: Actor, command: SubmitApplication) -> ApplicationView:
         require_role(actor, Role.BORROWER)
         if command.borrower_id != actor.id:
             raise PermissionDenied("borrowers may only apply for themselves")
 
-        scope = f"origination.submit:{actor.id}"
-        fingerprint = command.fingerprint()
-
-        def attempt(uow: UnitOfWork) -> ApplicationView:
+        def attempt(uow: UnitOfWork) -> LoanApplication:
             terms = self._terms(command.product_id, command.product_version)
+            now = self._clock.now()
+            profile = ApplicantProfile.parse(asdict(command.applicant), currency=terms.currency)
             application = LoanApplication.submit(
                 id=self._new_id(),
                 borrower_id=command.borrower_id,
                 terms=terms,
                 amount=Money.of(command.amount, command.currency),
                 term_months=command.term_months,
-                submitted_at=self._clock.now(),
+                submitted_at=now,
+                applicant=profile,
+                sla_due_at=business_deadline(
+                    now, self._settings.sla_business_hours, self._settings.calendar
+                ),
             )
             uow.applications.add(application)
-            return self._stage(uow, application, scope, command.idempotency_key, fingerprint)
+            return application
 
-        return self._run_idempotent(scope, command.idempotency_key, fingerprint, attempt)
+        return self._run_idempotent(f"origination.submit:{actor.id}", command, attempt, staff=False)
+
+    def accept_offer(self, actor: Actor, command: AcceptOffer) -> ApplicationView:
+        """The applicant accepts the binding offer exactly as shown (spec §11a.2)."""
+        require_role(actor, Role.BORROWER)
+
+        def attempt(uow: UnitOfWork) -> LoanApplication:
+            application = self._load(uow, command.application_id)
+            if application.borrower_id != actor.id:
+                # Same answer as a missing id, so other borrowers' ids cannot be probed.
+                raise NotFound(f"application {command.application_id} not found")
+            try:
+                total = Money.of(command.quote_total_repayable, application.amount.currency)
+            except DomainError:
+                raise InvalidApplication("quote_total_repayable is not a valid amount") from None
+            application.accept_offer(
+                borrower_id=actor.id,
+                total_repayable=total,
+                confirmation_text=command.confirmation_text,
+                at=self._clock.now(),
+            )
+            uow.applications.update(application)
+            return application
+
+        return self._run_idempotent(f"origination.accept:{actor.id}", command, attempt, staff=False)
+
+    # --- Staff commands ------------------------------------------------------------------
+
+    def assign(self, actor: Actor, command: AssignApplication) -> ApplicationView:
+        """Officers take applications for themselves; credit managers assign anyone."""
+        require_any_role(actor, DECIDER_ROLES)
+        if not actor.has(Role.CREDIT_MANAGER) and command.assignee_id != actor.id:
+            raise PermissionDenied("loan officers may only assign applications to themselves")
+
+        def attempt(uow: UnitOfWork) -> LoanApplication:
+            application = self._load(uow, command.application_id)
+            application.assign(command.assignee_id, at=self._clock.now(), assigned_by=actor.id)
+            uow.applications.update(application)
+            return application
+
+        return self._run_idempotent(f"origination.assign:{actor.id}", command, attempt, staff=True)
 
     def decide(self, actor: Actor, command: DecideApplication) -> ApplicationView:
-        require_role(actor, Role.LOAN_OFFICER)
+        """Record a human decision (ADR 0005). Approval issues a binding offer."""
+        require_any_role(actor, DECIDER_ROLES)
 
-        scope = f"origination.decide:{actor.id}"
-        fingerprint = command.fingerprint()
-
-        def attempt(uow: UnitOfWork) -> ApplicationView:
+        def attempt(uow: UnitOfWork) -> LoanApplication:
             try:
                 outcome = DecisionOutcome(command.outcome)
             except ValueError:
                 raise InvalidApplication(f"unknown outcome {command.outcome!r}") from None
+            codes = self._reason_codes.check(outcome.value, command.reason_codes)
             application = self._load(uow, command.application_id)
-            decide = (
-                application.approve if outcome is DecisionOutcome.APPROVE else application.reject
-            )
-            decide(actor_id=actor.id, reason=command.reason, decided_at=self._clock.now())
+            now = self._clock.now()
+            if outcome is DecisionOutcome.APPROVE:
+                # Priced on the version the borrower applied under, even if since superseded.
+                quote = compute_quote(
+                    self._terms(application.product_id, application.product_version),
+                    application.amount,
+                    application.term_months,
+                    now.astimezone(self._settings.timezone).date(),
+                    quoted_at=now,
+                    require_open=False,
+                )
+                application.approve(
+                    actor_id=actor.id,
+                    reason_codes=codes,
+                    note=command.note,
+                    decided_at=now,
+                    offer_quote=quote,
+                    offer_expires_at=now + timedelta(days=self._settings.offer_validity_days),
+                )
+            else:
+                application.reject(
+                    actor_id=actor.id, reason_codes=codes, note=command.note, decided_at=now
+                )
             uow.applications.update(application)
-            return self._stage(uow, application, scope, command.idempotency_key, fingerprint)
+            return application
 
-        return self._run_idempotent(scope, command.idempotency_key, fingerprint, attempt)
+        return self._run_idempotent(f"origination.decide:{actor.id}", command, attempt, staff=True)
+
+    # --- Queries -------------------------------------------------------------------------
 
     def get(self, actor: Actor, application_id: str) -> ApplicationView:
-        if not (actor.has(Role.LOAN_OFFICER) or actor.has(Role.BORROWER)):
+        """Staff see staff fields; the applicant sees the borrower view of their own application.
+
+        Someone who is both staff and the applicant always gets the borrower view of it.
+        """
+        if not (is_staff(actor) or actor.has(Role.BORROWER)):
             raise PermissionDenied("not allowed to view loan applications")
         with self._uow_factory() as uow:
             application = self._load(uow, application_id)
-        if not actor.has(Role.LOAN_OFFICER) and application.borrower_id != actor.id:
+        if application.borrower_id == actor.id:
+            return ApplicationView.of(application, staff=False)
+        if not is_staff(actor):
             # Same response as a missing id, so other borrowers' ids cannot be probed.
             raise NotFound(f"application {application_id} not found")
-        return ApplicationView.of(application)
+        return ApplicationView.of(application, staff=True)
+
+    # --- Internals -----------------------------------------------------------------------
 
     def _run_idempotent(
         self,
         scope: str,
-        key: str,
-        fingerprint: str,
-        attempt: Callable[[UnitOfWork], ApplicationView],
+        command: SubmitApplication | AssignApplication | DecideApplication | AcceptOffer,
+        attempt: Callable[[UnitOfWork], LoanApplication],
+        *,
+        staff: bool,
     ) -> ApplicationView:
-        """Run `attempt` once per idempotency key; replays return the original response."""
+        """Run `attempt` once per idempotency key; replays return the original response.
+
+        The aggregate change, its outbox events and the idempotency record commit together.
+        """
+        key, fingerprint = command.idempotency_key, command.fingerprint()
         try:
             with self._uow_factory() as uow:
                 replay = self._replay(uow, scope, key, fingerprint)
                 if replay is not None:
                     return replay
-                view = attempt(uow)
+                application = attempt(uow)
+                view = ApplicationView.of(application, staff=staff)
+                uow.outbox.append(application.pull_events())
+                uow.idempotency.put(
+                    scope, key, IdempotencyRecord(fingerprint, str(application.id), view.to_json())
+                )
                 uow.commit()
                 return view
         except IdempotencyConflict:
@@ -139,21 +247,6 @@ class OriginationService:
             if replay is None:
                 raise
             return replay
-
-    @staticmethod
-    def _stage(
-        uow: UnitOfWork,
-        application: LoanApplication,
-        scope: str,
-        key: str,
-        fingerprint: str,
-    ) -> ApplicationView:
-        view = ApplicationView.of(application)
-        uow.outbox.append(application.pull_events())
-        uow.idempotency.put(
-            scope, key, IdempotencyRecord(fingerprint, str(application.id), view.to_json())
-        )
-        return view
 
     @staticmethod
     def _replay(uow: UnitOfWork, scope: str, key: str, fingerprint: str) -> ApplicationView | None:

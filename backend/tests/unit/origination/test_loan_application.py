@@ -23,11 +23,17 @@ from lending.origination.domain.loan_application import (
     ProductTerms,
     SelfDecisionNotAllowed,
 )
+from lending.origination.domain.quote import compute_quote
 from lending.shared.domain.model import DomainError, StateConflict
 from lending.shared.domain.money import Money
 from tests.support import SUBMITTED_AT
 
+from .test_lifecycle import profile
+
 DECIDED_AT = SUBMITTED_AT + timedelta(hours=2)
+
+
+SLA_DUE_AT = SUBMITTED_AT + timedelta(days=1)
 
 
 def submit(terms: ProductTerms, amount: str = "1000000", term: int = 6) -> LoanApplication:
@@ -38,7 +44,26 @@ def submit(terms: ProductTerms, amount: str = "1000000", term: int = 6) -> LoanA
         amount=Money.of(amount, "UGX"),
         term_months=term,
         submitted_at=SUBMITTED_AT,
+        applicant=profile(),
+        sla_due_at=SLA_DUE_AT,
     )
+
+
+def approve(
+    app: LoanApplication, terms: ProductTerms, actor_id: str = "officer-1", note: str = "ok"
+) -> None:
+    app.approve(
+        actor_id=actor_id,
+        reason_codes=("A01",),
+        note=note,
+        decided_at=DECIDED_AT,
+        offer_quote=compute_quote(terms, app.amount, app.term_months, DECIDED_AT.date()),
+        offer_expires_at=DECIDED_AT + timedelta(days=7),
+    )
+
+
+def reject(app: LoanApplication, actor_id: str = "officer-1", note: str = "no") -> None:
+    app.reject(actor_id=actor_id, reason_codes=("R01",), note=note, decided_at=DECIDED_AT)
 
 
 # --- Submission respects the selected product version -------------------------------------
@@ -79,6 +104,8 @@ def test_currency_must_match_product(personal_loan_v1: ProductTerms) -> None:
             amount=Money.of("1000", "USD"),
             term_months=6,
             submitted_at=SUBMITTED_AT,
+            applicant=profile(),
+            sla_due_at=SLA_DUE_AT,
         )
 
 
@@ -97,6 +124,8 @@ def test_naive_submission_time_is_rejected(personal_loan_v1: ProductTerms) -> No
             amount=Money.of("1000000", "UGX"),
             term_months=6,
             submitted_at=datetime(2026, 10, 1, 9, 0),  # noqa: DTZ001
+            applicant=profile(),
+            sla_due_at=SLA_DUE_AT,
         )
 
 
@@ -131,25 +160,26 @@ def test_product_terms_reject_inverted_bounds() -> None:
         )
 
 
-# --- Decisions record actor, reason and timestamp -----------------------------------------
+# --- Decisions record actor, reason codes, note and timestamp -----------------------------
 
 
 def test_approval_records_decision_and_emits_loan_approved(personal_loan_v1: ProductTerms) -> None:
     app = submit(personal_loan_v1)
     app.pull_events()
 
-    app.approve(actor_id="officer-1", reason="  Income verified  ", decided_at=DECIDED_AT)
+    approve(app, personal_loan_v1, note="  Income verified  ")
 
     assert app.status is ApplicationStatus.APPROVED
     assert app.decision is not None
     assert app.decision.actor_id == "officer-1"
-    assert app.decision.reason == "Income verified"
+    assert app.decision.reason_codes == ("A01",)
+    assert app.decision.note == "Income verified"
     assert app.decision.decided_at == DECIDED_AT
     [event] = app.pull_events()
     assert isinstance(event, LoanApproved)
-    assert (event.actor_id, event.reason, event.occurred_at) == (
+    assert (event.actor_id, event.reason_codes, event.occurred_at) == (
         "officer-1",
-        "Income verified",
+        ("A01",),
         DECIDED_AT,
     )
 
@@ -158,20 +188,20 @@ def test_rejection_records_decision_and_emits_event(personal_loan_v1: ProductTer
     app = submit(personal_loan_v1)
     app.pull_events()
 
-    app.reject(actor_id="officer-1", reason="Incomplete documents", decided_at=DECIDED_AT)
+    reject(app, note="Incomplete documents")
 
     assert app.status is ApplicationStatus.REJECTED
     assert app.decision is not None
-    assert (app.decision.actor_id, app.decision.reason, app.decision.decided_at) == (
+    assert (app.decision.actor_id, app.decision.reason_codes, app.decision.decided_at) == (
         "officer-1",
-        "Incomplete documents",
+        ("R01",),
         DECIDED_AT,
     )
     [event] = app.pull_events()
     assert isinstance(event, ApplicationRejected)
-    assert (event.actor_id, event.reason, event.occurred_at) == (
+    assert (event.actor_id, event.reason_codes, event.occurred_at) == (
         "officer-1",
-        "Incomplete documents",
+        ("R01",),
         DECIDED_AT,
     )
 
@@ -185,11 +215,16 @@ def _reconstitute(**overrides: object) -> LoanApplication:
         "amount": Money.of("1000000", "UGX"),
         "term_months": 6,
         "submitted_at": SUBMITTED_AT,
+        "sla_due_at": SLA_DUE_AT,
         "status": ApplicationStatus.SUBMITTED,
         "decision": None,
     }
     fields.update(overrides)
     return LoanApplication(**fields)  # type: ignore[arg-type]
+
+
+def decision(outcome: DecisionOutcome, codes: tuple[str, ...] = ("R01",)) -> Decision:
+    return Decision(outcome, "officer-1", codes, "note", DECIDED_AT)
 
 
 def test_reconstitution_rejects_decided_status_without_decision() -> None:
@@ -198,15 +233,13 @@ def test_reconstitution_rejects_decided_status_without_decision() -> None:
 
 
 def test_reconstitution_rejects_decision_on_undecided_application() -> None:
-    decision = Decision(DecisionOutcome.APPROVE, "officer-1", "ok", DECIDED_AT)
     with pytest.raises(DomainError, match="decision"):
-        _reconstitute(decision=decision)
+        _reconstitute(decision=decision(DecisionOutcome.APPROVE))
 
 
 def test_reconstitution_rejects_outcome_status_mismatch() -> None:
-    decision = Decision(DecisionOutcome.REJECT, "officer-1", "no", DECIDED_AT)
     with pytest.raises(DomainError, match="decision"):
-        _reconstitute(status=ApplicationStatus.APPROVED, decision=decision)
+        _reconstitute(status=ApplicationStatus.APPROVED, decision=decision(DecisionOutcome.REJECT))
 
 
 def test_reconstitution_rejects_naive_submission_time() -> None:
@@ -215,31 +248,39 @@ def test_reconstitution_rejects_naive_submission_time() -> None:
 
 
 def test_reconstitution_accepts_consistent_decided_state() -> None:
-    decision = Decision(DecisionOutcome.REJECT, "officer-1", "no", DECIDED_AT)
-    app = _reconstitute(status=ApplicationStatus.REJECTED, decision=decision)
-    assert app.decision == decision
+    rejected = decision(DecisionOutcome.REJECT)
+    app = _reconstitute(status=ApplicationStatus.REJECTED, decision=rejected)
+    assert app.decision == rejected
 
 
-@pytest.mark.parametrize("reason", ["", "   "])
-def test_decision_requires_reason(personal_loan_v1: ProductTerms, reason: str) -> None:
+def test_reconstitution_accepts_pre_0002_history_without_codes_profile_or_offer() -> None:
+    legacy = decision(DecisionOutcome.APPROVE, codes=())
+    app = _reconstitute(status=ApplicationStatus.APPROVED, decision=legacy)
+    assert (app.applicant, app.offer, app.decision) == (None, None, legacy)
+
+
+def test_decision_requires_reason_codes(personal_loan_v1: ProductTerms) -> None:
     app = submit(personal_loan_v1)
-    with pytest.raises(DomainError, match="reason"):
-        app.approve(actor_id="officer-1", reason=reason, decided_at=DECIDED_AT)
+    with pytest.raises(InvalidApplication, match="reason codes"):
+        app.reject(actor_id="officer-1", reason_codes=(), note="", decided_at=DECIDED_AT)
     assert app.status is ApplicationStatus.SUBMITTED
 
 
 def test_decision_cannot_predate_submission(personal_loan_v1: ProductTerms) -> None:
     app = submit(personal_loan_v1)
     with pytest.raises(InvalidApplication, match="predate"):
-        app.approve(
-            actor_id="officer-1", reason="ok", decided_at=SUBMITTED_AT - timedelta(seconds=1)
+        app.reject(
+            actor_id="officer-1",
+            reason_codes=("R01",),
+            note="",
+            decided_at=SUBMITTED_AT - timedelta(seconds=1),
         )
 
 
 def test_borrower_cannot_decide_own_application(personal_loan_v1: ProductTerms) -> None:
     app = submit(personal_loan_v1)
     with pytest.raises(SelfDecisionNotAllowed):
-        app.approve(actor_id="borrower-1", reason="ok", decided_at=DECIDED_AT)
+        approve(app, personal_loan_v1, actor_id="borrower-1")
 
 
 # --- No application is approved twice -----------------------------------------------------
@@ -247,11 +288,11 @@ def test_borrower_cannot_decide_own_application(personal_loan_v1: ProductTerms) 
 
 def test_approved_application_cannot_be_approved_again(personal_loan_v1: ProductTerms) -> None:
     app = submit(personal_loan_v1)
-    app.approve(actor_id="officer-1", reason="ok", decided_at=DECIDED_AT)
+    approve(app, personal_loan_v1)
     app.pull_events()
 
     with pytest.raises(StateConflict):
-        app.approve(actor_id="officer-2", reason="again", decided_at=DECIDED_AT)
+        approve(app, personal_loan_v1, actor_id="officer-2")
 
     assert app.pull_events() == []
     assert app.decision is not None and app.decision.actor_id == "officer-1"
@@ -263,6 +304,7 @@ def test_decided_application_cannot_be_redecided(
     personal_loan_v1: ProductTerms, first: str, second: str
 ) -> None:
     app = submit(personal_loan_v1)
-    getattr(app, first)(actor_id="officer-1", reason="ok", decided_at=DECIDED_AT)
+    decide = {"approve": lambda: approve(app, personal_loan_v1), "reject": lambda: reject(app)}
+    decide[first]()
     with pytest.raises(StateConflict):
-        getattr(app, second)(actor_id="officer-1", reason="ok", decided_at=DECIDED_AT)
+        decide[second]()

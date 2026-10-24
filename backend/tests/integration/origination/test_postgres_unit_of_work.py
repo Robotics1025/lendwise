@@ -7,10 +7,8 @@ is unavailable.
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterator
 from datetime import timedelta
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -18,9 +16,7 @@ import pytest
 
 pytest.importorskip("testcontainers.postgres")
 
-from alembic import command
 from alembic.autogenerate import compare_metadata
-from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.exc import IntegrityError
@@ -34,7 +30,6 @@ from lending.origination.domain.loan_application import (
 from lending.origination.infrastructure.in_memory import InMemoryProductCatalog
 from lending.origination.infrastructure.postgres import (
     PostgresOriginationStore,
-    create_origination_engine,
     idempotency_keys,
     loan_applications,
     metadata,
@@ -46,52 +41,14 @@ from lending.shared.application.security import Actor, Role
 from lending.shared.domain.model import StateConflict
 from lending.shared.domain.money import Money
 from tests.support import SUBMITTED_AT, FixedClock, make_origination_service
+from tests.unit.origination.test_lifecycle import profile
 
+from .conftest import alembic_config
 from .test_origination_service import decide_cmd, submit_cmd
 
+PROFILE = profile()
+
 pytestmark = pytest.mark.postgres
-
-BACKEND_ROOT = Path(__file__).resolve().parents[3]
-
-
-def _docker_available() -> bool:
-    try:
-        import docker
-
-        docker.from_env().ping()
-    except Exception:
-        return False
-    return True
-
-
-@pytest.fixture(scope="module")
-def engine() -> Iterator[Engine]:
-    if not _docker_available():
-        pytest.skip("Docker is not available; PostgreSQL integration tests skipped")
-    from testcontainers.postgres import PostgresContainer
-
-    with PostgresContainer("postgres:16-alpine", driver="psycopg") as container:
-        url = container.get_connection_url()
-        config = Config(str(BACKEND_ROOT / "alembic.ini"))
-        config.set_main_option("sqlalchemy.url", url)
-        command.upgrade(config, "head")
-        engine = create_origination_engine(url)
-        try:
-            yield engine
-        finally:
-            engine.dispose()
-
-
-@pytest.fixture
-def pg_store(engine: Engine) -> Iterator[PostgresOriginationStore]:
-    yield PostgresOriginationStore(engine)
-    with engine.begin() as conn:
-        conn.execute(
-            text(
-                "TRUNCATE origination.loan_applications, origination.outbox,"
-                " origination.idempotency_keys RESTART IDENTITY"
-            )
-        )
 
 
 @pytest.fixture
@@ -278,7 +235,9 @@ def test_approve_persists_decision_and_one_event(
     assert pg_service.get(officer, app.id) == view
     [approved] = outbox_rows(engine, "LoanApproved")
     assert approved.payload["actor_id"] == "officer-1"
-    assert approved.payload["reason"] == "Income verified"
+    assert approved.payload["reason_codes"] == ["A01"]
+    assert approved.payload["offer_total_repayable"] == {"amount": "1089300", "currency": "UGX"}
+    assert "note" not in approved.payload
 
 
 def test_application_cannot_be_approved_twice(
@@ -336,8 +295,8 @@ def test_concurrent_approvals_cannot_both_commit(
         a = first.applications.get(app_id)
         b = second.applications.get(app_id)
         assert a is not None and b is not None
-        a.approve(actor_id="officer-1", reason="ok", decided_at=decided_at)
-        b.approve(actor_id="officer-2", reason="ok", decided_at=decided_at)
+        a.reject(actor_id="officer-1", reason_codes=("R01",), note="", decided_at=decided_at)
+        b.reject(actor_id="officer-2", reason_codes=("R01",), note="", decided_at=decided_at)
         for uow, application in ((first, a), (second, b)):
             uow.applications.update(application)
             uow.outbox.append(application.pull_events())
@@ -346,7 +305,7 @@ def test_concurrent_approvals_cannot_both_commit(
         with pytest.raises(Conflict):
             second.commit()
 
-    assert len(outbox_rows(engine, "LoanApproved")) == 1
+    assert len(outbox_rows(engine, "ApplicationRejected")) == 1
     stored = load(pg_store, app_id)
     assert stored.decision is not None and stored.decision.actor_id == "officer-1"
     assert stored.version == 2
@@ -399,7 +358,7 @@ def test_uncommitted_unit_of_work_leaves_no_trace(
     with pg_store.unit_of_work() as uow:
         app = uow.applications.get(app_id)
         assert app is not None
-        app.approve(actor_id="officer-1", reason="ok", decided_at=clock.now())
+        app.reject(actor_id="officer-1", reason_codes=("R01",), note="", decided_at=clock.now())
         uow.applications.update(app)
         uow.outbox.append(app.pull_events())
         uow.idempotency.put("scope", "never-committed", record(str(app_id)))
@@ -420,6 +379,8 @@ def test_exception_inside_unit_of_work_rolls_back(
         amount=Money.of("200000", "UGX"),
         term_months=3,
         submitted_at=SUBMITTED_AT,
+        applicant=PROFILE,
+        sla_due_at=SUBMITTED_AT,
     )
     with pytest.raises(RuntimeError, match="boom"), pg_store.unit_of_work() as uow:
         uow.applications.add(application)
@@ -442,6 +403,8 @@ def test_duplicate_application_id_conflicts_and_writes_nothing_else(
             amount=Money.of("200000", "UGX"),
             term_months=3,
             submitted_at=SUBMITTED_AT,
+            applicant=PROFILE,
+            sla_due_at=SUBMITTED_AT,
         )
 
     for attempt in range(2):
@@ -472,6 +435,8 @@ def test_concurrent_claim_of_same_idempotency_key_conflicts(
             amount=Money.of("200000", "UGX"),
             term_months=3,
             submitted_at=SUBMITTED_AT,
+            applicant=PROFILE,
+            sla_due_at=SUBMITTED_AT,
         )
 
     with pg_store.unit_of_work() as first, pg_store.unit_of_work() as second:
@@ -505,6 +470,7 @@ def _raw_application(**overrides: Any) -> dict[str, Any]:
         "currency": "UGX",
         "term_months": 1,
         "submitted_at": SUBMITTED_AT,
+        "sla_due_at": SUBMITTED_AT,
         "status": "submitted",
         "version": 1,
     }
@@ -524,9 +490,28 @@ def _raw_application(**overrides: Any) -> dict[str, Any]:
             "status": "approved",
             "decision_outcome": "reject",
             "decision_actor_id": "o",
-            "decision_reason": "r",
+            "decision_note": "r",
+            "reason_codes": ["R01"],
             "decided_at": SUBMITTED_AT,
         },
+        {"status": "in_review"},  # in review without an assignee
+        {"status": "unknown"},
+        {  # decided without reason codes
+            "status": "rejected",
+            "decision_outcome": "reject",
+            "decision_actor_id": "o",
+            "decision_note": "",
+            "decided_at": SUBMITTED_AT,
+        },
+        {  # accepted without an offer or acceptance record
+            "status": "offer_accepted",
+            "decision_outcome": "approve",
+            "decision_actor_id": "o",
+            "decision_note": "",
+            "reason_codes": ["A01"],
+            "decided_at": SUBMITTED_AT,
+        },
+        {"offer": {}, "offer_expires_at": None},  # offer without expiry
     ],
 )
 def test_schema_rejects_invalid_rows(
@@ -565,3 +550,40 @@ def test_after_conflict_a_fresh_unit_of_work_sees_the_winning_record(
         assert second.idempotency.get("scope", "k") == winner
     with pg_store.unit_of_work() as fresh:
         assert fresh.idempotency.get("scope", "k") == winner
+
+
+# --- Migration 0002 keeps existing rows ----------------------------------------------------
+
+
+def test_0002_upgrades_rows_written_under_0001(
+    pg_store: PostgresOriginationStore, engine: Engine
+) -> None:
+    from alembic import command
+
+    config = alembic_config(engine.url.render_as_string(hide_password=False))
+    command.downgrade(config, "0001")  # type: ignore[arg-type]
+    submitted_id, decided_id = uuid4(), uuid4()
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO origination.loan_applications (id, borrower_id, product_id,"
+                    " product_version, amount, currency, term_months, submitted_at, status,"
+                    " decision_outcome, decision_actor_id, decision_reason, decided_at, version)"
+                    " VALUES (:a, 'b-1', 'personal-loan', 1, 500000, 'UGX', 3, :at, 'submitted',"
+                    " NULL, NULL, NULL, NULL, 1),"
+                    " (:b, 'b-2', 'personal-loan', 1, 900000, 'UGX', 6, :at, 'approved',"
+                    " 'approve', 'officer-1', 'Income verified', :at, 2)"
+                ),
+                {"a": submitted_id, "b": decided_id, "at": SUBMITTED_AT},
+            )
+    finally:
+        command.upgrade(config, "head")  # type: ignore[arg-type]
+
+    legacy_open, legacy_decided = load(pg_store, submitted_id), load(pg_store, decided_id)
+    assert legacy_open.status == "submitted" and legacy_open.applicant is None
+    assert legacy_open.sla_due_at == SUBMITTED_AT
+    assert legacy_decided.status == "approved" and legacy_decided.offer is None
+    assert legacy_decided.decision is not None
+    assert legacy_decided.decision.note == "Income verified"
+    assert legacy_decided.decision.reason_codes == ()

@@ -1,13 +1,24 @@
-"""HTTP API for loan applications. Translates requests to commands; holds no business rules."""
+"""HTTP API for loan applications. Translates requests to commands; holds no business rules.
+
+Responses are rendered from `ApplicationView.to_dict()` so staff-only fields that the service left
+out for a borrower (`decision.actor_id`, `decision.note`) are absent, not null.
+"""
 
 from __future__ import annotations
 
 from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, Header, Request, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from lending.origination.application.commands import DecideApplication, SubmitApplication
+from lending.origination.application.commands import (
+    AcceptOffer,
+    ApplicantInput,
+    AssignApplication,
+    DecideApplication,
+    SubmitApplication,
+)
 from lending.origination.application.service import OriginationService
 from lending.origination.application.views import ApplicationView
 from lending.shared.application.security import Actor
@@ -17,26 +28,53 @@ router = APIRouter(prefix="/v1/loan-applications", tags=["loan-applications"])
 
 CurrentActor = Annotated[Actor, Depends(current_actor)]
 IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)]
+# A decimal string, never a JSON number, so no float ever touches an amount (ADR 0002).
+AMOUNT_PATTERN = r"^\d{1,18}(\.\d{1,4})?$"
 
 
-class SubmitApplicationRequest(BaseModel):
-    """The borrower is the authenticated caller, so it is deliberately not a field here."""
-
+class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class ApplicantRequest(_Strict):
+    """Self-declared profile; formats are checked again, field by field, in the domain."""
+
+    nin: str = Field(max_length=32)
+    date_of_birth: str = Field(max_length=10)
+    mobile_money_number: str = Field(max_length=16)
+    income_source: Literal["salaried", "business", "farming", "casual", "other"]
+    monthly_income: str = Field(pattern=AMOUNT_PATTERN)
+    existing_loans: str = Field(pattern=AMOUNT_PATTERN)
+    purpose: str = Field(max_length=200)
+    weekly_affordable_repayment: str = Field(pattern=AMOUNT_PATTERN)
+
+
+class SubmitApplicationRequest(_Strict):
+    """The borrower is the authenticated caller, so it is deliberately not a field here."""
 
     product_id: str = Field(min_length=1, max_length=64)
     product_version: int = Field(ge=1)
-    # A decimal string, never a JSON number, so no float ever touches the amount (ADR 0002).
-    amount: str = Field(pattern=r"^\d{1,18}(\.\d{1,4})?$")
+    amount: str = Field(pattern=AMOUNT_PATTERN)
     currency: str = Field(pattern=r"^[A-Z]{3}$")
     term_months: int = Field(ge=1)
+    applicant: ApplicantRequest
 
 
-class DecisionRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
+class AssignmentRequest(_Strict):
+    assignee_id: str = Field(min_length=1, max_length=128)
 
+
+class DecisionRequest(_Strict):
     outcome: Literal["approve", "reject"]
-    reason: str = Field(min_length=1, max_length=1000)
+    reason_codes: list[Annotated[str, Field(min_length=1, max_length=16)]] = Field(
+        min_length=1, max_length=4
+    )
+    note: str = Field(default="", max_length=1000)
+
+
+class AcceptanceRequest(_Strict):
+    quote_total_repayable: str = Field(pattern=AMOUNT_PATTERN)
+    confirmation_text: str = Field(min_length=1, max_length=300)
 
 
 def get_service(request: Request) -> OriginationService:
@@ -46,13 +84,17 @@ def get_service(request: Request) -> OriginationService:
 Service = Annotated[OriginationService, Depends(get_service)]
 
 
+def render(view: ApplicationView, status_code: int = status.HTTP_200_OK) -> JSONResponse:
+    return JSONResponse(status_code=status_code, content=view.to_dict())
+
+
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=ApplicationView)
 def submit_application(
     body: SubmitApplicationRequest,
     actor: CurrentActor,
     service: Service,
     idempotency_key: IdempotencyKey,
-) -> ApplicationView:
+) -> JSONResponse:
     command = SubmitApplication(
         idempotency_key=idempotency_key,
         borrower_id=actor.id,
@@ -61,13 +103,30 @@ def submit_application(
         amount=body.amount,
         currency=body.currency,
         term_months=body.term_months,
+        applicant=ApplicantInput(**body.applicant.model_dump()),
     )
-    return service.submit(actor, command)
+    return render(service.submit(actor, command), status.HTTP_201_CREATED)
 
 
 @router.get("/{application_id}", response_model=ApplicationView)
-def get_application(application_id: str, actor: CurrentActor, service: Service) -> ApplicationView:
-    return service.get(actor, application_id)
+def get_application(application_id: str, actor: CurrentActor, service: Service) -> JSONResponse:
+    return render(service.get(actor, application_id))
+
+
+@router.post("/{application_id}/assignment", response_model=ApplicationView)
+def assign_application(
+    application_id: str,
+    body: AssignmentRequest,
+    actor: CurrentActor,
+    service: Service,
+    idempotency_key: IdempotencyKey,
+) -> JSONResponse:
+    command = AssignApplication(
+        idempotency_key=idempotency_key,
+        application_id=application_id,
+        assignee_id=body.assignee_id,
+    )
+    return render(service.assign(actor, command))
 
 
 @router.post("/{application_id}/decision", response_model=ApplicationView)
@@ -77,11 +136,29 @@ def decide_application(
     actor: CurrentActor,
     service: Service,
     idempotency_key: IdempotencyKey,
-) -> ApplicationView:
+) -> JSONResponse:
     command = DecideApplication(
         idempotency_key=idempotency_key,
         application_id=application_id,
         outcome=body.outcome,
-        reason=body.reason,
+        reason_codes=tuple(body.reason_codes),
+        note=body.note,
     )
-    return service.decide(actor, command)
+    return render(service.decide(actor, command))
+
+
+@router.post("/{application_id}/offer/acceptance", response_model=ApplicationView)
+def accept_offer(
+    application_id: str,
+    body: AcceptanceRequest,
+    actor: CurrentActor,
+    service: Service,
+    idempotency_key: IdempotencyKey,
+) -> JSONResponse:
+    command = AcceptOffer(
+        idempotency_key=idempotency_key,
+        application_id=application_id,
+        quote_total_repayable=body.quote_total_repayable,
+        confirmation_text=body.confirmation_text,
+    )
+    return render(service.accept_offer(actor, command))

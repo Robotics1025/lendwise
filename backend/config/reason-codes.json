@@ -1,0 +1,12 @@
+{
+  "status": "draft — needs client approval",
+  "_comment": "DRAFT reason-code catalogue (design spec §11a.6). This is lending policy: the codes, internal labels and borrower-facing wording must be approved by the client and compliance before real use. label is internal; borrower_text is what a borrower may be shown.",
+  "codes": [
+    {"code": "R01", "label": "affordability", "borrower_text": "The requested repayments may be more than your income can support.", "outcome": "reject"},
+    {"code": "R02", "label": "incomplete_information", "borrower_text": "Some information we need was missing from your application.", "outcome": "reject"},
+    {"code": "R03", "label": "identity_unverified", "borrower_text": "We could not confirm your identity.", "outcome": "reject"},
+    {"code": "R04", "label": "existing_debt", "borrower_text": "Your existing loan repayments are too high for a new loan right now.", "outcome": "reject"},
+    {"code": "R05", "label": "outside_product_rules", "borrower_text": "Your request falls outside this loan product's rules.", "outcome": "reject"},
+    {"code": "A01", "label": "meets_criteria", "borrower_text": "Your application meets our criteria and your offer is ready.", "outcome": "approve"}
+  ]
+}

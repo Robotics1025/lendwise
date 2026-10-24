@@ -24,6 +24,7 @@ from lending.origination.application.ports import UnitOfWork
 from lending.origination.application.service import OriginationService
 from lending.origination.application.settings import OriginationSettings
 from lending.origination.domain.loan_application import ProductTerms, QuoteFee
+from lending.origination.domain.reason_codes import ReasonCodeCatalog
 from lending.origination.infrastructure.in_memory import InMemoryOriginationStore
 from lending.origination.infrastructure.postgres import (
     PostgresOriginationStore,
@@ -159,6 +160,8 @@ def create_dev_app() -> FastAPI:
         catalog=PublishedTermsCatalog(products),
         clock=clock,
         settings=OriginationSettings.from_dict(load_config("origination.json")),
+        # DRAFT catalogue: needs client approval before real use (see the file).
+        reason_codes=ReasonCodeCatalog.from_dict(load_config("reason-codes.json")),
     )
     return create_app(
         origination_service=service,

@@ -12,13 +12,13 @@ from sqlalchemy import Engine
 from lending.main import create_dev_app
 
 from .test_http_api import BORROWER, OFFICER, submit
-from .test_postgres_unit_of_work import engine  # noqa: F401  (module-scoped container fixture)
 
 pytestmark = pytest.mark.postgres
 
 
 def test_dev_app_uses_postgres_and_survives_restart(
-    engine: Engine,  # noqa: F811
+    engine: Engine,
+    pg_store: object,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("LENDING_ENV", "development")
@@ -30,7 +30,7 @@ def test_dev_app_uses_postgres_and_survives_restart(
         app_id = created.json()["id"]
         decided = first.post(
             f"/v1/loan-applications/{app_id}/decision",
-            json={"outcome": "approve", "reason": "Income verified"},
+            json={"outcome": "approve", "reason_codes": ["A01"], "note": "Income verified"},
             headers={**OFFICER, "Idempotency-Key": "decide-key-0001"},
         )
         assert decided.status_code == 200
@@ -40,7 +40,12 @@ def test_dev_app_uses_postgres_and_survives_restart(
         fetched = second.get(f"/v1/loan-applications/{app_id}", headers=BORROWER)
         assert fetched.status_code == 200
         assert fetched.json()["status"] == "approved"
-        assert fetched.json()["decision"]["actor_id"] == "officer-1"
+        assert fetched.json()["offer"] == decided.json()["offer"]
+        # Borrower view: staff-only fields are absent, not null.
+        assert "actor_id" not in fetched.json()["decision"]
+        assert "note" not in fetched.json()["decision"]
+        staff = second.get(f"/v1/loan-applications/{app_id}", headers=OFFICER)
+        assert staff.json()["decision"]["actor_id"] == "officer-1"
 
         replay = submit(second)
         assert replay.json() == created.json()

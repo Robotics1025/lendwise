@@ -11,6 +11,7 @@ from lending.shared.application.errors import PermissionDenied
 class Role(StrEnum):
     BORROWER = "borrower"
     LOAN_OFFICER = "loan_officer"
+    PRODUCT_MANAGER = "product_manager"
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,0 +1,147 @@
+id: PROD-001
+title: Implement LoanProduct aggregate with versioned, maker-checker published terms
+source_requirement: FR-02  # placeholder until the SRS is imported from Notion
+module: loan_products
+dependencies: []
+assigned_role: backend-engineer
+branch: feat/prod-001-loan-products
+status: Implemented  # Proposed -> Approved -> Assigned -> Implemented -> Reviewed -> CI Passed -> Human Approved -> Merged
+
+# Every rate, fee and amount/term bound used in the tests below is a TEST FIXTURE, not an approved
+# lending policy (AGENTS.md: rates and fees come only from human-approved, versioned policy).
+
+acceptance_criteria:
+  - id: AC1
+    text: A version's terms are well formed (currency, positive ordered amount and term bounds, rate 0-100 with at most 4 dp, fees, monthly repayment)
+    tests:
+      - backend/tests/unit/loan_products/test_terms.py::test_valid_terms_default_to_monthly_repayment
+      - backend/tests/unit/loan_products/test_terms.py::test_only_monthly_repayment_is_supported
+      - backend/tests/unit/loan_products/test_terms.py::test_amount_bounds_must_use_the_product_currency
+      - backend/tests/unit/loan_products/test_terms.py::test_unsupported_currency_is_rejected
+      - backend/tests/unit/loan_products/test_terms.py::test_amount_bounds_must_be_positive_and_ordered
+      - backend/tests/unit/loan_products/test_terms.py::test_term_bounds_must_be_positive_and_ordered
+      - backend/tests/unit/loan_products/test_terms.py::test_term_bounds_must_be_integers
+      - backend/tests/unit/loan_products/test_terms.py::test_any_amount_bounds_are_accepted_iff_positive_and_ordered
+      - backend/tests/unit/loan_products/test_terms.py::test_any_term_bounds_are_accepted_iff_positive_and_ordered
+      - backend/tests/unit/loan_products/test_terms.py::test_rate_within_range_and_precision_is_accepted
+      - backend/tests/unit/loan_products/test_terms.py::test_rate_outside_zero_to_hundred_is_rejected
+      - backend/tests/unit/loan_products/test_terms.py::test_rate_with_more_than_four_decimal_places_is_rejected
+      - backend/tests/unit/loan_products/test_terms.py::test_rate_must_be_a_finite_decimal
+      - backend/tests/unit/loan_products/test_terms.py::test_any_rate_with_at_most_four_places_in_range_is_accepted
+      - backend/tests/unit/loan_products/test_terms.py::test_any_rate_with_a_fifth_significant_place_is_rejected
+      - backend/tests/unit/loan_products/test_terms.py::test_any_rate_outside_range_is_rejected
+      - backend/tests/unit/loan_products/test_terms.py::test_fixed_fee_must_be_money
+      - backend/tests/unit/loan_products/test_terms.py::test_percentage_fee_must_be_a_decimal
+      - backend/tests/unit/loan_products/test_terms.py::test_percentage_fee_follows_rate_rules
+      - backend/tests/unit/loan_products/test_terms.py::test_fixed_fee_cannot_be_negative
+      - backend/tests/unit/loan_products/test_terms.py::test_fixed_fee_currency_must_match_product
+      - backend/tests/unit/loan_products/test_terms.py::test_fee_names_are_unique_within_a_version
+      - backend/tests/unit/loan_products/test_terms.py::test_fee_requires_a_name
+      - backend/tests/unit/loan_products/test_terms.py::test_fee_name_is_trimmed
+      - backend/tests/unit/loan_products/test_terms.py::test_fee_kind_must_be_known
+      - backend/tests/unit/loan_products/test_terms.py::test_fee_list_is_stored_as_an_immutable_tuple
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_invalid_draft_stores_nothing
+  - id: AC2
+    text: Only a draft is editable; published and retired versions are immutable; new edits create draft version latest+1
+    tests:
+      - backend/tests/unit/loan_products/test_loan_product.py::test_create_drafts_version_one_and_emits_event
+      - backend/tests/unit/loan_products/test_loan_product.py::test_new_draft_after_publication_gets_next_version_number
+      - backend/tests/unit/loan_products/test_loan_product.py::test_only_one_open_draft_at_a_time
+      - backend/tests/unit/loan_products/test_loan_product.py::test_draft_is_editable
+      - backend/tests/unit/loan_products/test_loan_product.py::test_published_version_is_immutable
+      - backend/tests/unit/loan_products/test_loan_product.py::test_retired_version_is_immutable
+      - backend/tests/unit/loan_products/test_loan_product.py::test_published_version_cannot_be_published_again
+      - backend/tests/unit/loan_products/test_loan_product.py::test_unknown_version_is_reported
+      - backend/tests/unit/loan_products/test_loan_product.py::test_product_id_must_be_a_slug
+      - backend/tests/unit/loan_products/test_loan_product.py::test_reconstitution_round_trips_valid_state
+      - backend/tests/unit/loan_products/test_loan_product.py::test_reconstitution_rejects_inconsistent_state
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_draft_on_published_product_creates_next_version
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_second_draft_while_one_is_open_conflicts
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_revise_draft_updates_terms_and_emits_event
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_published_version_cannot_be_revised
+  - id: AC3
+    text: Publishing is maker-checker and records approver, approval reference and UTC timestamp
+    tests:
+      - backend/tests/unit/loan_products/test_loan_product.py::test_publish_records_approval_and_opens_version_for_applications
+      - backend/tests/unit/loan_products/test_loan_product.py::test_drafter_cannot_approve_own_draft
+      - backend/tests/unit/loan_products/test_loan_product.py::test_any_editor_of_the_draft_cannot_approve_it
+      - backend/tests/unit/loan_products/test_loan_product.py::test_publish_requires_an_approval_reference
+      - backend/tests/unit/loan_products/test_loan_product.py::test_publish_requires_an_approver
+      - backend/tests/unit/loan_products/test_loan_product.py::test_publish_cannot_predate_last_edit
+      - backend/tests/unit/loan_products/test_loan_product.py::test_drafter_is_required
+      - backend/tests/unit/loan_products/test_loan_product.py::test_timestamps_must_be_timezone_aware
+      - backend/tests/unit/loan_products/test_loan_product.py::test_timestamps_are_normalised_to_utc
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_publish_records_approver_reference_and_timestamp
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_drafter_cannot_publish_own_draft
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_editor_of_draft_cannot_publish_it
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_publish_requires_approval_reference
+      - backend/tests/integration/loan_products/test_service_permissions.py::test_officer_who_is_also_product_manager_is_still_bound_by_maker_checker
+  - id: AC4
+    text: Several published versions may coexist, but only the newest published one is open for applications; publishing closes the previous one and retiring closes the retired one
+    tests:
+      - backend/tests/unit/loan_products/test_loan_product.py::test_publishing_v2_closes_v1_for_applications
+      - backend/tests/unit/loan_products/test_loan_product.py::test_at_most_one_version_is_open_for_applications
+      - backend/tests/unit/loan_products/test_loan_product.py::test_retire_closes_version_and_records_actor_reason_and_time
+      - backend/tests/unit/loan_products/test_loan_product.py::test_retiring_a_closed_published_version_keeps_newer_version_open
+      - backend/tests/unit/loan_products/test_loan_product.py::test_draft_cannot_be_retired
+      - backend/tests/unit/loan_products/test_loan_product.py::test_retired_version_cannot_be_retired_again
+      - backend/tests/unit/loan_products/test_loan_product.py::test_retirement_requires_a_reason
+      - backend/tests/unit/loan_products/test_loan_product.py::test_retirement_cannot_predate_publication
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_publishing_v2_closes_v1_for_applications
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_retire_closes_version_and_records_actor
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_draft_cannot_be_retired
+  - id: AC5
+    text: Published terms contract exposes only published/retired versions as primitives and decimal strings
+    tests:
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_get_terms_returns_primitive_contract
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_get_terms_hides_drafts_and_unknown_versions
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_publish_unknown_version_or_product_is_not_found
+  - id: AC6
+    text: State-changing commands are idempotent, atomic with the outbox, and safe under concurrency
+    tests:
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_draft_creates_product_and_outbox_event_together
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_draft_replay_with_same_key_returns_same_version_without_new_event
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_publish_replay_with_same_key_is_idempotent
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_retire_replay_with_same_key_is_idempotent
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_replay_returns_the_original_response_even_after_later_changes
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_draft_key_reuse_with_different_terms_conflicts
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_publish_key_reuse_with_different_reference_conflicts
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_idempotency_keys_are_scoped_per_actor
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_concurrent_requests_with_same_key_resolve_to_one_result
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_concurrent_publishes_cannot_both_commit
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_concurrent_creation_of_same_product_cannot_both_commit
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_uncommitted_unit_of_work_leaves_no_trace
+      - backend/tests/integration/loan_products/test_loan_product_service.py::test_reads_do_not_leak_mutable_aggregate_state
+  - id: AC7
+    text: Only product managers draft, publish and retire; officers and borrowers read published versions only, and drafts are invisible to them
+    tests:
+      - backend/tests/integration/loan_products/test_service_permissions.py::test_only_product_managers_can_draft
+      - backend/tests/integration/loan_products/test_service_permissions.py::test_only_product_managers_can_revise_drafts
+      - backend/tests/integration/loan_products/test_service_permissions.py::test_only_product_managers_can_publish
+      - backend/tests/integration/loan_products/test_service_permissions.py::test_only_product_managers_can_retire
+      - backend/tests/integration/loan_products/test_service_permissions.py::test_product_manager_sees_drafts
+      - backend/tests/integration/loan_products/test_service_permissions.py::test_readers_cannot_see_a_product_with_only_drafts
+      - backend/tests/integration/loan_products/test_service_permissions.py::test_readers_see_published_versions_but_not_drafts
+      - backend/tests/integration/loan_products/test_service_permissions.py::test_readers_see_retired_versions_existing_loans_may_pin
+      - backend/tests/integration/loan_products/test_service_permissions.py::test_unknown_product_is_not_found
+      - backend/tests/integration/loan_products/test_service_permissions.py::test_actor_without_a_role_cannot_read_products
+      - backend/tests/integration/loan_products/test_service_permissions.py::test_permission_is_checked_before_existence
+
+quality_gates:
+  - unit_tests
+  - architecture_tests
+  - type_checks
+  - independent_review
+human_approval_required: true
+
+open_questions:
+  - Real SRS requirement id for this work item (FR-02 is a placeholder).
+  - All rates, fees and bounds in tests are fixtures; real products need human-approved policy before publication.
+  - When the open version is retired, should the previous still-published version reopen? Currently nothing reopens.
+  - May a draft be discarded/deleted? Currently a draft can only be revised or published.
+  - Should officers and borrowers see retired versions in get_product? Currently yes (loans pin them); drafts are hidden.
+  - Fee semantics (percentage of principal? charged when? financed or deducted?) and interest rounding mode (ADR 0002 follow-up).
+  - Does a product need a display name, description or eligibility rules in its versions?
+  - Should get_terms (system contract, no caller identity) require a service identity once exposed over HTTP?
+  - Should a version need a minimum/maximum term-months cap or a per-currency amount ceiling?
+  - PostgreSQL adapter for the unit of work must pass the same integration tests.

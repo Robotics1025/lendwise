@@ -61,3 +61,11 @@ export interface IdentityReview { account_id: string; status: IdentityStatus; fu
 export interface IdentityDecisionRequest { outcome: "verify" | "reject"; reason_code: string; note: string }
 /** What the borrower types when applying; NIN, date of birth and MoMo number come from their account. */
 export type ApplicantDetails = Omit<ApplicantProfile, "nin" | "date_of_birth" | "mobile_money_number">;
+
+// Staff accounts and admin sign-in (docs/api/mvp-contract.md, "Staff accounts and admin sign-in").
+export type StaffRole = Exclude<Role, "borrower">;
+export interface StaffMember { id: string; email: string; full_name: string; roles: StaffRole[]; active: boolean;
+  invited_at: string; activated_at: string | null; last_sign_in_at: string | null }
+export interface CreateStaffRequest { email: string; full_name: string; roles: StaffRole[] }
+export interface UpdateStaffRequest { roles?: StaffRole[]; active?: boolean }
+export interface SetPasswordRequest { token: string; password: string }

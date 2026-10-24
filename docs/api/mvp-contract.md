@@ -71,3 +71,22 @@ controlled by Firebase Auth authorised domains). If unset, the Google button ren
 
 Status flow: `not_started` → `in_progress` (details or a document saved) → `pending` (submitted) → `verified` | `rejected` (→ `in_progress` on any change).
 `Me` gains `identity_status`. The verifier is a port (`IdentityVerifier`); the first adapter is manual officer review. Backend config: `KYC_ENCRYPTION_KEY` (Fernet key, required outside tests), `KYC_STORAGE_DIR` (dev filesystem adapter), `KYC_REQUIRE_SELFIE` (default `false`).
+
+## Staff accounts and admin sign-in (added 2026-10-25)
+
+Staff use the same accounts, sessions and `POST /v1/auth/login` as borrowers; their `Me.roles` hold staff roles
+(`loan_officer`, `credit_manager`, `product_manager`, `product_approver`, `operations`, `auditor`, `admin`) and never
+`borrower`. There is no public staff sign-up and no Google sign-in for staff.
+
+| Endpoint | Rule |
+|---|---|
+| `python -m lending.main create-staff --email E --name N --roles r1,r2` | CLI for the first admin and emergencies; creates an unverified staff account and prints a one-time set-password link `{ADMIN_PORTAL_URL}/set-password?token=…` (also emailed) |
+| `POST /v1/staff` | admin + `{email, full_name, roles: StaffRole[1..]}` + Idempotency-Key → `201 StaffMember`; emails an invite with the set-password link (72 h, single use). Existing email → `409 {error: "email_in_use"}` |
+| `GET /v1/staff?cursor&limit` | admin, auditor → `Page<StaffMember>` |
+| `PATCH /v1/staff/{id}` | admin + `{roles?, active?}` → `StaffMember`; an admin cannot remove their own `admin` role or deactivate themselves (`409`); deactivating revokes all sessions |
+| `POST /v1/auth/set-password` | `{token, password}` → `200 Session` (marks email verified; used for staff invites); invalid/expired → `422 {error: "invalid_or_expired_token"}` |
+| `POST /v1/auth/login` | unchanged; a deactivated account → `403 {error: "account_disabled"}`; staff sessions expire after 12 h |
+
+The admin portal (`apps/admin-web`) signs in with `POST /v1/auth/login`, keeps the token only in an httpOnly cookie (`lw_staff_session`), and shows
+"This portal is for LendWise staff" (403 page) when the account has no staff role. Dev header auth is removed from the admin portal.
+Backend config: `ADMIN_PORTAL_URL` (default `http://localhost:3001`).

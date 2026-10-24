@@ -15,7 +15,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Dashboard", shortLabel: "Home", icon: "house", matches: ["/apply", "/applications"] },
   { href: "/loans", label: "My loans", shortLabel: "Loans", icon: "wallet", matches: [] },
   { href: "/pay", label: "Repayments", shortLabel: "Repay", icon: "calendar-check", matches: [] },
-  { href: "/profile", label: "Profile", shortLabel: "Profile", icon: "user", matches: [] },
+  { href: "/profile", label: "Profile", shortLabel: "Profile", icon: "user", matches: ["/verify-identity"] },
   { href: "/help", label: "Support", shortLabel: "Support", icon: "life-buoy", matches: [] },
 ];
 
@@ -29,5 +29,5 @@ export function isActive(item: NavItem, pathname: string): boolean {
   if (item.href === "/") {
     return pathname === "/" || item.matches.some((m) => pathname === m || pathname.startsWith(`${m}/`));
   }
-  return pathname === item.href || pathname.startsWith(`${item.href}/`);
+  return [item.href, ...item.matches].some((m) => pathname === m || pathname.startsWith(`${m}/`));
 }

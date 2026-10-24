@@ -10,7 +10,10 @@ import { getAccount } from "@/lib/server/session";
 // Session-dependent: always render per request.
 export const dynamic = "force-dynamic";
 
-export default async function PortalLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function PortalLayout({
+  children,
+  modal,
+}: Readonly<{ children: React.ReactNode; modal: React.ReactNode }>) {
   const account = await getAccount();
   let accountLabel: string;
   let initials = "";
@@ -30,7 +33,7 @@ export default async function PortalLayout({ children }: Readonly<{ children: Re
       <SideRail />
       <div className="flex min-w-0 flex-1 flex-col">
         <AppHeader accountLabel={accountLabel} initials={initials} />
-        <div className="flex flex-1 flex-col bg-surface-raised lg:overflow-y-auto lg:rounded-tl-3xl">
+        <div data-portal-scroll className="flex flex-1 flex-col bg-surface-raised lg:overflow-y-auto lg:rounded-tl-3xl">
           <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-6 outline-none sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
             {children}
           </main>
@@ -41,6 +44,7 @@ export default async function PortalLayout({ children }: Readonly<{ children: Re
         </div>
       </div>
       <BottomTabs />
+      {modal}
     </div>
   );
 }

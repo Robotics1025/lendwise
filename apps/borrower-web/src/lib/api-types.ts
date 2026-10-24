@@ -2,9 +2,10 @@
  * Wire types for the backend API (proxied through /api/*). Shapes come from the shared contract
  * package `@zenka/api-types` (docs/api/mvp-contract.md); only portal-local request bodies live here.
  */
-import type { ApplicantProfile } from "@zenka/api-types";
+import type { ApplicantDetails } from "@zenka/api-types";
 
 export type {
+  ApplicantDetails,
   ApplicantProfile,
   ApplicationStatus,
   ApplicationView,
@@ -18,6 +19,10 @@ export type {
   Quote,
   ReasonCode,
   Session,
+  IdentityDetailsRequest,
+  IdentityDocumentKind,
+  IdentityStatus,
+  IdentityView,
 } from "@zenka/api-types";
 
 export interface SubmitApplicationBody {
@@ -27,7 +32,8 @@ export interface SubmitApplicationBody {
   amount: string;
   currency: string;
   term_months: number;
-  applicant?: ApplicantProfile;
+  /** What the borrower types. NIN, date of birth and MoMo number come from their account (ADR 0006). */
+  applicant: ApplicantDetails;
 }
 
 export interface QuoteRequestBody {
@@ -45,5 +51,7 @@ export interface OfferAcceptanceBody {
 /** Error body shape. FastAPI request validation returns `detail` as an array instead. */
 export interface ApiErrorBody {
   error?: string;
+  /** `identity_incomplete`: what is still needed before identity can be submitted. */
+  missing?: string[];
   detail?: string | Array<{ msg?: string; loc?: unknown[] }>;
 }

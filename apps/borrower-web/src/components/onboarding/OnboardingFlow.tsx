@@ -9,13 +9,16 @@ import { fullNameError, normaliseUgMobile } from "@/lib/auth/validation";
 
 import { AuthField } from "../auth/AuthField";
 import { Icon } from "../Icon";
+import { IdentityVerification } from "../identity/IdentityVerification";
 
-type Step = 1 | 2 | 3;
+type Step = 1 | 2 | 3 | 4;
 const MUST_AGREE = `You need to agree to this to use ${BRAND.name}.`;
 
 /**
  * Three short steps after the email is confirmed (research: explain why each thing is asked,
- * minimum data, marketing opt-in unticked by default).
+ * minimum data, marketing opt-in unticked by default): details, consents, then identity
+ * verification (ADR 0006). The account counts as onboarded once consents are saved, so identity
+ * can be skipped here and finished later from the dashboard; applying needs it submitted.
  */
 export function OnboardingFlow({ initialName, email }: { initialName: string; email: string | null }) {
   const [step, setStep] = useState<Step>(1);
@@ -29,11 +32,13 @@ export function OnboardingFlow({ initialName, email }: { initialName: string; em
   const [consentErrors, setConsentErrors] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [identitySubmitted, setIdentitySubmitted] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // Move focus to each new step's heading so screen-reader users hear where they are.
   useEffect(() => {
-    headingRef.current?.focus();
+    // Step 3 manages its own headings (loading, form, status).
+    if (step !== 3) headingRef.current?.focus();
   }, [step]);
 
   function continueFromDetails(event: React.FormEvent) {
@@ -85,7 +90,7 @@ export function OnboardingFlow({ initialName, email }: { initialName: string; em
 
   return (
     <div className="flex flex-col gap-8">
-      {step < 3 ? (
+      {step < 4 ? (
         <div>
           <p className="text-sm font-semibold text-brand-green-text">Step {step} of 3</p>
           <div className="mt-2 flex gap-2" aria-hidden="true">
@@ -185,6 +190,42 @@ export function OnboardingFlow({ initialName, email }: { initialName: string; em
       ) : null}
 
       {step === 3 ? (
+        <IdentityVerification
+          variant="onboarding"
+          onSubmitted={() => {
+            setIdentitySubmitted(true);
+            setStep(4);
+          }}
+          onSkip={() => {
+            setIdentitySubmitted(false);
+            setStep(4);
+          }}
+        />
+      ) : null}
+
+      {step === 4 && !identitySubmitted ? (
+        <div className="flex flex-col items-center gap-5 text-center">
+          <span className="flex size-20 items-center justify-center rounded-full bg-mint-wash text-brand-green-text">
+            <Icon name="id-card" size={44} />
+          </span>
+          <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-bold tracking-tight outline-none">
+            Your account is ready{firstName ? `, ${firstName}` : ""}
+          </h1>
+          <p className="max-w-md text-text-muted">
+            One more thing before you can apply: verify your identity with your National ID. It takes about 3 minutes.
+          </p>
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+            <Link href="/verify-identity" className="btn-primary">
+              Verify your identity
+            </Link>
+            <Link href="/" className="btn btn-outline">
+              Go to my dashboard
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {step === 4 && identitySubmitted ? (
         <div className="flex flex-col items-center gap-5 text-center">
           <span className="flex size-20 items-center justify-center rounded-full bg-mint-wash text-brand-green-text">
             <Icon name="circle-check" size={44} />
@@ -193,8 +234,8 @@ export function OnboardingFlow({ initialName, email }: { initialName: string; em
             You&apos;re all set{firstName ? `, ${firstName}` : ""}
           </h1>
           <p className="max-w-md text-text-muted">
-            Your account is ready. When you apply, you&apos;ll see the total you repay, every fee and every payment
-            before you accept anything.
+            We&apos;re checking your ID, usually within 1 working day, and you can apply while we check. When you
+            apply, you&apos;ll see the total you repay, every fee and every payment before you accept anything.
           </p>
           <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
             <Link href="/apply" className="btn-primary">

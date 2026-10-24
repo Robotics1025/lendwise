@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { MoneyText, StatusChip, formatDate } from "@zenka/ui";
-import type { ApplicationView } from "@/lib/api-types";
+import type { ApplicationView, IdentityStatus } from "@/lib/api-types";
 import { listMyApplications } from "@/lib/client-api";
 import { formatTerm } from "@/lib/format";
 import { newestFirst, statusLabel } from "@/lib/status";
 import { formatUgMobile, mobileMoneyProvider } from "@/lib/mobile-money";
 import { useReasonTexts } from "@/lib/use-reason-texts";
 import { Icon } from "../Icon";
+import { IdentityBanner } from "../identity/IdentityBanner";
 import { ApplicationCard } from "./ApplicationCard";
 import { WelcomeArt } from "./WelcomeArt";
 
@@ -27,10 +28,13 @@ export function HomeView({
   now = new Date(),
   firstName = "",
   mobileMoneyNumber = null,
+  identityStatus = null,
 }: {
   now?: Date;
   firstName?: string;
   mobileMoneyNumber?: string | null;
+  /** From Me; a banner shows until identity is verified. */
+  identityStatus?: IdentityStatus | null;
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [loadingMore, setLoadingMore] = useState(false);
@@ -89,6 +93,8 @@ export function HomeView({
           <WelcomeArt className="hidden w-56 shrink-0 text-brand-navy sm:block md:w-72 dark:text-text" />
         </div>
       </section>
+
+      <IdentityBanner status={identityStatus} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 space-y-6">

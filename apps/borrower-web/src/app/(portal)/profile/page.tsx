@@ -3,6 +3,8 @@ import Link from "next/link";
 import { StatusChip } from "@zenka/ui";
 import { Icon } from "@/components/Icon";
 import { SignOutButton } from "@/components/SignOutButton";
+import { IdentityBanner } from "@/components/identity/IdentityBanner";
+import type { IdentityStatus } from "@/lib/api-types";
 import { formatUgMobile, mobileMoneyProvider } from "@/lib/mobile-money";
 import { getAccount } from "@/lib/server/session";
 
@@ -35,6 +37,24 @@ export default async function ProfilePage() {
             </span>
           </Row>
         </dl>
+      </section>
+
+      <section id="identity" aria-labelledby="identity-heading" className="card scroll-mt-24">
+        <h2 id="identity-heading" className="text-lg font-semibold">
+          Identity
+        </h2>
+        <dl className="mt-3 divide-y divide-line">
+          <Row label="National ID">
+            <StatusChip tone={IDENTITY_CHIP[me.identity_status].tone} label={IDENTITY_CHIP[me.identity_status].label} />
+          </Row>
+        </dl>
+        {me.identity_status === "verified" ? (
+          <p className="mt-2 text-sm text-text-muted">We have confirmed your identity against your National ID.</p>
+        ) : (
+          <div className="mt-3">
+            <IdentityBanner status={me.identity_status} headingLevel={3} />
+          </div>
+        )}
       </section>
 
       <section id="mobile-money" aria-labelledby="momo-heading" className="card scroll-mt-24">
@@ -78,3 +98,11 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
     </div>
   );
 }
+
+const IDENTITY_CHIP: Record<IdentityStatus, { label: string; tone: "success" | "info" | "warning" | "neutral" }> = {
+  not_started: { label: "Not verified yet", tone: "warning" },
+  in_progress: { label: "Not sent yet", tone: "warning" },
+  pending: { label: "Being checked", tone: "info" },
+  verified: { label: "Verified", tone: "success" },
+  rejected: { label: "Needs a fix", tone: "warning" },
+};

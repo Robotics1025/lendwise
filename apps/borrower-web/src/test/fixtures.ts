@@ -135,3 +135,26 @@ export const REASON_CODES: ReasonCode[] = [
 
 /** "now" used by tests: 25 Oct 2026, 09:00 EAT. */
 export const NOW = new Date("2026-10-25T06:00:00Z");
+
+export function identityView(overrides: Partial<import("@zenka/api-types").IdentityView> = {}): import("@zenka/api-types").IdentityView {
+  return {
+    status: "not_started",
+    nin_masked: null,
+    card_number_masked: null,
+    date_of_birth: null,
+    documents: [],
+    selfie_required: false,
+    submitted_at: null,
+    decided_at: null,
+    rejection_reason: null,
+    ...overrides,
+  };
+}
+
+/** Details saved, no photos yet. */
+export const IDENTITY_DETAILS_SAVED = {
+  status: "in_progress" as const,
+  nin_masked: "CM•••••••••7AB",
+  card_number_masked: "•••••5678",
+  date_of_birth: "1994-03-12",
+};

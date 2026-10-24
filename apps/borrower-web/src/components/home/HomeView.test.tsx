@@ -121,4 +121,14 @@ describe("HomeView", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/unavailable right now/);
     expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument();
   });
+
+  it("shows the identity banner until identity is verified", async () => {
+    routeFetch({ "/api/me/loan-applications": () => jsonResponse(200, page([])) });
+    const { rerender } = render(<HomeView now={NOW} identityStatus="not_started" />);
+    expect(screen.getByRole("link", { name: "Verify now" })).toHaveAttribute("href", "/verify-identity");
+    rerender(<HomeView now={NOW} identityStatus="pending" />);
+    expect(screen.getByRole("heading", { name: "We're checking your ID" })).toBeInTheDocument();
+    rerender(<HomeView now={NOW} identityStatus="verified" />);
+    expect(screen.queryByTestId("identity-banner")).not.toBeInTheDocument();
+  });
 });

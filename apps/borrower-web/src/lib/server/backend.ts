@@ -32,11 +32,15 @@ export function isSameOrigin(request: Request): boolean {
 export type BackendAuth = { kind: "session"; token: string };
 
 interface ForwardOptions {
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "PUT";
   path: string;
   auth: BackendAuth | null;
-  body?: string;
+  /** A JSON string, or raw bytes sent with `contentType` (multipart uploads). */
+  body?: string | ArrayBuffer;
+  /** Defaults to application/json when a body is given. */
+  contentType?: string;
   idempotencyKey?: string;
+  timeoutMs?: number;
 }
 
 export function authHeaders(auth: BackendAuth | null): Record<string, string> {
@@ -49,7 +53,7 @@ export async function forwardToBackend(options: ForwardOptions): Promise<NextRes
     Accept: "application/json",
     ...authHeaders(options.auth),
   };
-  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (options.body !== undefined) headers["Content-Type"] = options.contentType ?? "application/json";
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
 
   let upstream: Response;
@@ -59,7 +63,7 @@ export async function forwardToBackend(options: ForwardOptions): Promise<NextRes
       headers,
       body: options.body,
       cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS),
     });
   } catch (err) {
     const timedOut = err instanceof Error && err.name === "TimeoutError";

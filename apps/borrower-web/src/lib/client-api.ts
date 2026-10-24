@@ -1,6 +1,9 @@
 import type {
   ApiErrorBody,
   ApplicationView,
+  IdentityDetailsRequest,
+  IdentityDocumentKind,
+  IdentityView,
   OfferAcceptanceBody,
   Page,
   PublishedProduct,
@@ -14,7 +17,7 @@ import type {
 
 export type ApiResult<T> =
   | { ok: true; status: number; data: T }
-  | { ok: false; status: number | undefined; code: string; message: string };
+  | { ok: false; status: number | undefined; code: string; message: string; missing?: string[] };
 
 export function describeError(status: number | undefined, body: ApiErrorBody | null): {
   code: string;
@@ -61,11 +64,12 @@ export async function request<T>(input: string, init?: RequestInit): Promise<Api
     body = null;
   }
   if (response.ok) return { ok: true, status: response.status, data: body as T };
-  return {
-    ok: false,
-    status: response.status,
-    ...describeError(response.status, body as ApiErrorBody | null),
-  };
+  return failure(response.status, body as ApiErrorBody | null);
+}
+
+function failure(status: number, body: ApiErrorBody | null): ApiResult<never> {
+  const missing = Array.isArray(body?.missing) ? body.missing.filter((m) => typeof m === "string") : undefined;
+  return { ok: false, status, ...describeError(status, body), ...(missing ? { missing } : {}) };
 }
 
 function postJson(body: unknown, idempotencyKey?: string, signal?: AbortSignal): RequestInit {
@@ -100,7 +104,78 @@ export function getPublishedProducts(): Promise<ApiResult<PublishedProduct[]>> {
 }
 
 export function getQuote(body: QuoteRequestBody, signal?: AbortSignal): Promise<ApiResult<Quote>> {
-  return request<Quote>("/api/quote", postJson(body, undefined, signal));
+  return request<Quote>("/api/loan-quotes", postJson(body, undefined, signal));
+}
+
+// --- Identity verification (docs/api/mvp-contract.md, "Identity verification") -------------
+
+export function getIdentity(): Promise<ApiResult<IdentityView>> {
+  return request<IdentityView>("/api/me/identity");
+}
+
+export function saveIdentityDetails(
+  body: IdentityDetailsRequest,
+  idempotencyKey: string,
+): Promise<ApiResult<IdentityView>> {
+  return request<IdentityView>("/api/me/identity", { ...postJson(body, idempotencyKey), method: "PUT" });
+}
+
+export function submitIdentity(idempotencyKey: string): Promise<ApiResult<IdentityView>> {
+  return request<IdentityView>("/api/me/identity/submission", {
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+  });
+}
+
+export interface UploadOptions {
+  /** 0–100, from the browser's upload progress events. */
+  onProgress?: (percent: number) => void;
+  idempotencyKey?: string;
+  signal?: AbortSignal;
+}
+
+/**
+ * Uploads one ID photo as multipart/form-data. Uses XMLHttpRequest rather than fetch because only
+ * XHR reports upload progress in today's browsers.
+ */
+export function uploadIdentityDocument(
+  kind: IdentityDocumentKind,
+  file: Blob,
+  filename: string,
+  options: UploadOptions = {},
+): Promise<ApiResult<IdentityView>> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append("kind", kind);
+    form.append("file", file, filename);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/me/identity/documents");
+    xhr.responseType = "text";
+    if (options.idempotencyKey) xhr.setRequestHeader("Idempotency-Key", options.idempotencyKey);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && options.onProgress) {
+        options.onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+    xhr.onload = () => {
+      let body: unknown = null;
+      try {
+        body = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        body = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve({ ok: true, status: xhr.status, data: body as IdentityView });
+      } else {
+        resolve(failure(xhr.status, body as ApiErrorBody | null));
+      }
+    };
+    xhr.onerror = () => resolve({ ok: false, status: undefined, ...describeError(undefined, null) });
+    xhr.ontimeout = xhr.onerror;
+    xhr.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
+    options.signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+    xhr.send(form);
+  });
 }
 
 export function acceptOffer(

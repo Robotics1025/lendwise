@@ -13,12 +13,19 @@ uv run ruff format --check . # formatting
 uv run mypy                  # strict type check of src/
 ```
 
-Run the dev API (in-memory storage, dev header auth, test-only product data):
+Run the dev API with PostgreSQL (dev header auth, test-only product data):
 
 ```bash
+docker compose -f infrastructure/docker-compose.dev.yml up -d --wait
 cd backend
-LENDING_ENV=development uv run uvicorn lending.main:create_dev_app --factory --reload
+export LENDING_ENV=development
+export DATABASE_URL=postgresql+psycopg://lending:lending-dev@127.0.0.1:55432/lending
+uv run alembic upgrade head
+uv run uvicorn lending.main:create_dev_app --factory --reload
 ```
+
+Leave `DATABASE_URL` unset to run on in-memory storage instead.
+On this machine, prefix `uv run` with `env -u PYTHONPATH` (ROS leaks pytest plugins).
 
 ## Conventions
 

@@ -25,22 +25,27 @@ apps/                Next.js borrower and admin apps (not started)
 ```bash
 cd backend
 uv sync
-uv run pytest
-LENDING_ENV=development uv run uvicorn lending.main:create_dev_app --factory --reload
+uv run pytest            # PostgreSQL tests need Docker; they skip without it
+docker compose -f ../infrastructure/docker-compose.dev.yml up -d --wait
+cp .env.example .env && set -a && . ./.env && set +a
+uv run alembic upgrade head
+uv run uvicorn lending.main:create_dev_app --factory --reload
 ```
 
-The dev app uses in-memory storage and header-based dev authentication
+The dev app stores data in PostgreSQL when `DATABASE_URL` is set (in memory otherwise) and uses
+header-based dev authentication
 (`X-Dev-Actor-Id`, `X-Dev-Actor-Roles`). Never deploy it.
 
 ## Implemented so far
 
 | Work item | Scope | State |
 |---|---|---|
-| [ORIG-001](docs/work-items/ORIG-001.yaml) | Loan application submit, approve/reject, read | Implemented, awaiting review |
+| [ORIG-001](docs/work-items/ORIG-001.yaml) | Loan application submit, approve/reject, read; PostgreSQL storage | Implemented, Codex-reviewed |
+| [PROD-001](docs/work-items/PROD-001.yaml) | Versioned loan products, maker-checker publishing | Implemented, awaiting review |
 
 ## Next
 
 1. Independent review of ORIG-001 and green CI.
-2. PostgreSQL adapter for the origination unit of work and outbox.
-3. PROD-001 loan products context with versioned, approved terms.
+2. Outbox relay that publishes stored events.
+3. Connect origination to loan products' published terms; PostgreSQL adapter for loan products.
 4. Borrower and admin Next.js apps.

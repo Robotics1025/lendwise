@@ -297,5 +297,6 @@ def test_dev_app_refuses_to_start_outside_development(monkeypatch: pytest.Monkey
 
 def test_dev_app_starts_in_development(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LENDING_ENV", "development")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     with TestClient(create_dev_app()) as dev_client:
         assert submit(dev_client).status_code == 201

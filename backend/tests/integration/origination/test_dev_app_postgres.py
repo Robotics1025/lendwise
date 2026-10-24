@@ -1,0 +1,46 @@
+"""The dev app persists to PostgreSQL when DATABASE_URL is set, so data survives a restart."""
+
+from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("testcontainers.postgres")
+
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine
+
+from lending.main import create_dev_app
+
+from .test_http_api import BORROWER, OFFICER, submit
+from .test_postgres_unit_of_work import engine  # noqa: F401  (module-scoped container fixture)
+
+pytestmark = pytest.mark.postgres
+
+
+def test_dev_app_uses_postgres_and_survives_restart(
+    engine: Engine,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LENDING_ENV", "development")
+    monkeypatch.setenv("DATABASE_URL", engine.url.render_as_string(hide_password=False))
+
+    with TestClient(create_dev_app()) as first:
+        created = submit(first)
+        assert created.status_code == 201
+        app_id = created.json()["id"]
+        decided = first.post(
+            f"/v1/loan-applications/{app_id}/decision",
+            json={"outcome": "approve", "reason": "Income verified"},
+            headers={**OFFICER, "Idempotency-Key": "decide-key-0001"},
+        )
+        assert decided.status_code == 200
+
+    # A fresh app instance, as after a process restart, reads the same data.
+    with TestClient(create_dev_app()) as second:
+        fetched = second.get(f"/v1/loan-applications/{app_id}", headers=BORROWER)
+        assert fetched.status_code == 200
+        assert fetched.json()["status"] == "approved"
+        assert fetched.json()["decision"]["actor_id"] == "officer-1"
+
+        replay = submit(second)
+        assert replay.json() == created.json()

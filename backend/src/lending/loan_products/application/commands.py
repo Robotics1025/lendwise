@@ -25,7 +25,8 @@ class TermsInput:
     max_amount: str
     min_term_months: int
     max_term_months: int
-    annual_interest_rate: str  # percentage, e.g. "18.5" means 18.5% a year
+    monthly_interest_rate: str  # percentage per month, e.g. "2.5" means 2.5% a month
+    interest_basis: str  # "reducing" or "flat"
     fees: tuple[FeeInput, ...] = ()
     repayment_frequency: str = "monthly"
 

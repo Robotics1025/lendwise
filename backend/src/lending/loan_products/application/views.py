@@ -19,7 +19,9 @@ class TermsView:
     max_amount: str
     min_term_months: int
     max_term_months: int
+    monthly_interest_rate: str
     annual_interest_rate: str
+    interest_basis: str
     repayment_frequency: str
     fees: tuple[PublishedFee, ...]
 
@@ -31,7 +33,9 @@ class TermsView:
             max_amount=decimal_str(terms.max_amount),
             min_term_months=terms.min_term_months,
             max_term_months=terms.max_term_months,
+            monthly_interest_rate=decimal_str(terms.monthly_interest_rate),
             annual_interest_rate=decimal_str(terms.annual_interest_rate),
+            interest_basis=terms.interest_basis.value,
             repayment_frequency=terms.repayment_frequency.value,
             fees=tuple(published_fee(fee) for fee in terms.fees),
         )

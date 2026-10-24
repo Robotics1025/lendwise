@@ -36,7 +36,9 @@ class PublishedTerms:
     max_amount: str
     min_term_months: int
     max_term_months: int
-    annual_interest_rate: str  # percentage with four decimal places, e.g. "18.5000"
+    monthly_interest_rate: str  # percentage with four decimal places, e.g. "2.5000"
+    annual_interest_rate: str  # twelve times the monthly rate, e.g. "30.0000"
+    interest_basis: str  # "reducing" or "flat"
     repayment_frequency: str  # "monthly"
     fees: tuple[PublishedFee, ...]
     approval_reference: str
@@ -57,7 +59,9 @@ class PublishedTerms:
             max_amount=decimal_str(terms.max_amount),
             min_term_months=terms.min_term_months,
             max_term_months=terms.max_term_months,
+            monthly_interest_rate=decimal_str(terms.monthly_interest_rate),
             annual_interest_rate=decimal_str(terms.annual_interest_rate),
+            interest_basis=terms.interest_basis.value,
             repayment_frequency=terms.repayment_frequency.value,
             fees=tuple(published_fee(fee) for fee in terms.fees),
             approval_reference=version.approval.reference,

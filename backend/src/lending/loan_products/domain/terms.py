@@ -33,6 +33,13 @@ class RepaymentFrequency(StrEnum):
     MONTHLY = "monthly"
 
 
+class InterestBasis(StrEnum):
+    """How interest accrues: on the outstanding balance, or on the original principal."""
+
+    REDUCING = "reducing"
+    FLAT = "flat"
+
+
 def percentage(value: object, what: str) -> Decimal:
     """Validate a percentage: a finite Decimal in [0, 100] with at most four decimal places.
 
@@ -85,7 +92,9 @@ class VersionTerms:
     max_amount: Money
     min_term_months: int
     max_term_months: int
-    annual_interest_rate: Decimal
+    # Percentage per month exactly as entered by the product manager, e.g. 2.5 means 2.5%/month.
+    monthly_interest_rate: Decimal
+    interest_basis: InterestBasis
     fees: tuple[Fee, ...] = ()
     repayment_frequency: RepaymentFrequency = RepaymentFrequency.MONTHLY
 
@@ -112,9 +121,17 @@ class VersionTerms:
             raise InvalidProduct("term bounds must be positive and ordered")
         object.__setattr__(
             self,
-            "annual_interest_rate",
-            percentage(self.annual_interest_rate, "annual interest rate"),
+            "monthly_interest_rate",
+            percentage(self.monthly_interest_rate, "monthly interest rate"),
         )
+        try:
+            basis = InterestBasis(self.interest_basis)
+        except ValueError:
+            raise InvalidProduct(
+                f"interest basis must be one of {[b.value for b in InterestBasis]}, "
+                f"got {self.interest_basis!r}"
+            ) from None
+        object.__setattr__(self, "interest_basis", basis)
         object.__setattr__(self, "fees", self._checked_fees(self.fees))
         try:
             frequency = RepaymentFrequency(self.repayment_frequency)
@@ -123,6 +140,11 @@ class VersionTerms:
                 f"unsupported repayment frequency {self.repayment_frequency!r}"
             ) from None
         object.__setattr__(self, "repayment_frequency", frequency)
+
+    @property
+    def annual_interest_rate(self) -> Decimal:
+        """Nominal annual rate: twelve times the monthly rate (not compounded)."""
+        return (self.monthly_interest_rate * 12).quantize(_PERCENT_STEP)
 
     def _checked_fees(self, fees: Iterable[Fee]) -> tuple[Fee, ...]:
         checked = tuple(fees)

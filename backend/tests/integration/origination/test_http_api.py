@@ -170,7 +170,7 @@ def test_request_without_credentials_is_401(client: TestClient) -> None:
 
 
 def test_unknown_role_is_401(client: TestClient) -> None:
-    headers = {"X-Dev-Actor-Id": "x", "X-Dev-Actor-Roles": "borrower,admin"}
+    headers = {"X-Dev-Actor-Id": "x", "X-Dev-Actor-Roles": "borrower,superuser"}
     response = client.get(f"{BASE}/anything", headers=headers)
 
     assert response.status_code == 401

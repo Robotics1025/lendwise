@@ -10,14 +10,18 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from lending.loan_products.application.contracts import PublishedTerms
+from lending.loan_products.domain.loan_product import LoanProduct
 from lending.loan_products.domain.terms import (
     Fee,
     FeeKind,
+    InterestBasis,
     InvalidProduct,
     RepaymentFrequency,
     VersionTerms,
 )
 from lending.shared.domain.money import Money
+from tests.support import SUBMITTED_AT
 
 
 def ugx(amount: str | int) -> Money:
@@ -32,7 +36,8 @@ def fixture_terms(**overrides: object) -> VersionTerms:
         "max_amount": ugx("5000000"),
         "min_term_months": 1,
         "max_term_months": 12,
-        "annual_interest_rate": Decimal("18.5"),
+        "monthly_interest_rate": Decimal("1.5"),
+        "interest_basis": InterestBasis.REDUCING,
         "fees": (
             Fee(name="processing", kind=FeeKind.PERCENTAGE, value=Decimal("1.5")),
             Fee(name="insurance", kind=FeeKind.FIXED, value=ugx("10000")),
@@ -48,7 +53,8 @@ def fixture_terms(**overrides: object) -> VersionTerms:
 def test_valid_terms_default_to_monthly_repayment() -> None:
     terms = fixture_terms()
     assert terms.repayment_frequency is RepaymentFrequency.MONTHLY
-    assert terms.annual_interest_rate == Decimal("18.5")
+    assert terms.monthly_interest_rate == Decimal("1.5")
+    assert terms.interest_basis is InterestBasis.REDUCING
     assert len(terms.fees) == 2
 
 
@@ -116,34 +122,34 @@ def test_any_term_bounds_are_accepted_iff_positive_and_ordered(low: int, high: i
         assert valid
 
 
-# --- Annual interest rate ------------------------------------------------------------------
+# --- Monthly interest rate -----------------------------------------------------------------
 
 
 @pytest.mark.parametrize("rate", ["0", "100", "18.5", "0.0001", "99.9999", "12.50000"])
 def test_rate_within_range_and_precision_is_accepted(rate: str) -> None:
-    assert fixture_terms(annual_interest_rate=Decimal(rate)).annual_interest_rate == Decimal(rate)
+    assert fixture_terms(monthly_interest_rate=Decimal(rate)).monthly_interest_rate == Decimal(rate)
 
 
 @pytest.mark.parametrize("rate", ["-0.0001", "100.0001", "250"])
 def test_rate_outside_zero_to_hundred_is_rejected(rate: str) -> None:
     with pytest.raises(InvalidProduct, match="rate"):
-        fixture_terms(annual_interest_rate=Decimal(rate))
+        fixture_terms(monthly_interest_rate=Decimal(rate))
 
 
 def test_rate_with_more_than_four_decimal_places_is_rejected() -> None:
     with pytest.raises(InvalidProduct, match="decimal places"):
-        fixture_terms(annual_interest_rate=Decimal("18.50001"))
+        fixture_terms(monthly_interest_rate=Decimal("18.50001"))
 
 
 @pytest.mark.parametrize("rate", [18.5, 18, "18.5", Decimal("NaN"), Decimal("Infinity")])
 def test_rate_must_be_a_finite_decimal(rate: object) -> None:
     with pytest.raises(InvalidProduct, match="rate"):
-        fixture_terms(annual_interest_rate=rate)
+        fixture_terms(monthly_interest_rate=rate)
 
 
 @given(st.decimals(min_value=0, max_value=100, places=4, allow_nan=False, allow_infinity=False))
 def test_any_rate_with_at_most_four_places_in_range_is_accepted(rate: Decimal) -> None:
-    assert fixture_terms(annual_interest_rate=rate).annual_interest_rate == rate
+    assert fixture_terms(monthly_interest_rate=rate).monthly_interest_rate == rate
 
 
 @given(
@@ -156,7 +162,7 @@ def test_any_rate_with_a_fifth_significant_place_is_rejected(
 ) -> None:
     rate = Decimal(whole) + extra + fraction
     with pytest.raises(InvalidProduct):
-        fixture_terms(annual_interest_rate=rate)
+        fixture_terms(monthly_interest_rate=rate)
 
 
 @given(
@@ -167,7 +173,49 @@ def test_any_rate_with_a_fifth_significant_place_is_rejected(
 )
 def test_any_rate_outside_range_is_rejected(rate: Decimal) -> None:
     with pytest.raises(InvalidProduct, match="rate"):
-        fixture_terms(annual_interest_rate=rate)
+        fixture_terms(monthly_interest_rate=rate)
+
+
+def test_annual_rate_is_twelve_times_monthly() -> None:
+    terms = fixture_terms(monthly_interest_rate=Decimal("2.5000"))
+    assert terms.annual_interest_rate == Decimal("30.0000")
+    assert f"{terms.annual_interest_rate:f}" == "30.0000"
+
+
+@pytest.mark.parametrize("basis", [None, "", "balloon"])
+def test_interest_basis_required(basis: object) -> None:
+    with pytest.raises(InvalidProduct, match="interest basis"):
+        fixture_terms(interest_basis=basis)
+
+
+@pytest.mark.parametrize("basis", ["reducing", "flat"])
+def test_interest_basis_accepts_known_values(basis: str) -> None:
+    assert fixture_terms(interest_basis=basis).interest_basis is InterestBasis(basis)
+
+
+@given(
+    rate=st.decimals(
+        min_value=0, max_value=Decimal("8.3333"), places=4, allow_nan=False, allow_infinity=False
+    ),
+    basis=st.sampled_from(list(InterestBasis)),
+)
+def test_monthly_rate_round_trips_through_published_terms(
+    rate: Decimal, basis: InterestBasis
+) -> None:
+    product = LoanProduct.create(
+        id="personal-loan",
+        terms=fixture_terms(monthly_interest_rate=rate, interest_basis=basis),
+        drafted_by="maker-1",
+        drafted_at=SUBMITTED_AT,
+    )
+    product.publish(1, approver_id="checker-1", approval_reference="P-1", published_at=SUBMITTED_AT)
+
+    published = PublishedTerms.of("personal-loan", product.versions[0])
+
+    assert Decimal(published.monthly_interest_rate) == rate
+    assert published.monthly_interest_rate == f"{rate.quantize(Decimal('0.0001')):f}"
+    assert Decimal(published.annual_interest_rate) == rate * 12
+    assert published.interest_basis == basis.value
 
 
 # --- Fees ----------------------------------------------------------------------------------

@@ -108,7 +108,7 @@ def test_new_draft_after_publication_gets_next_version_number() -> None:
     product = published_product()
 
     v2 = product.draft_next(
-        terms=fixture_terms(annual_interest_rate=Decimal("17")),
+        terms=fixture_terms(monthly_interest_rate=Decimal("17")),
         drafted_by="maker-1",
         drafted_at=PUBLISHED_AT,
     )
@@ -131,13 +131,13 @@ def test_draft_is_editable() -> None:
 
     product.revise_draft(
         1,
-        terms=fixture_terms(annual_interest_rate=Decimal("20")),
+        terms=fixture_terms(monthly_interest_rate=Decimal("20")),
         edited_by="maker-2",
         edited_at=edited_at,
     )
 
     [v1] = product.versions
-    assert v1.terms.annual_interest_rate == Decimal("20")
+    assert v1.terms.monthly_interest_rate == Decimal("20")
     assert v1.authors == frozenset({"maker-1", "maker-2"})
     assert v1.last_edited_at == edited_at
     [event] = product.pull_events()

@@ -47,7 +47,8 @@ def fixture_terms(**overrides: object) -> TermsInput:
         "max_amount": "5000000",
         "min_term_months": 1,
         "max_term_months": 12,
-        "annual_interest_rate": "18.5",
+        "monthly_interest_rate": "1.5",
+        "interest_basis": "reducing",
         "fees": (
             FeeInput(name="processing", kind="percentage", value="1.5"),
             FeeInput(name="insurance", kind="fixed", value="10000"),
@@ -91,7 +92,9 @@ def test_draft_creates_product_and_outbox_event_together(
     view = service.draft_version(maker, draft_cmd())
 
     assert (view.product_id, view.version, view.status) == (PRODUCT, 1, "draft")
-    assert view.terms.annual_interest_rate == "18.5000"
+    assert view.terms.monthly_interest_rate == "1.5000"
+    assert view.terms.annual_interest_rate == "18.0000"
+    assert view.terms.interest_basis == "reducing"
     assert view.terms.min_amount == "100000"
     assert view.drafted_by == "pm-maker"
     assert PRODUCT in store.products
@@ -104,7 +107,7 @@ def test_draft_on_published_product_creates_next_version(
 ) -> None:
     publish_v1(service, maker, checker)
 
-    view = service.draft_version(maker, draft_cmd(key="draft-2", annual_interest_rate="17"))
+    view = service.draft_version(maker, draft_cmd(key="draft-2", monthly_interest_rate="17"))
 
     assert (view.version, view.status) == (2, "draft")
     assert [v.status for v in service.get_product(maker, PRODUCT).versions] == [
@@ -132,11 +135,11 @@ def test_revise_draft_updates_terms_and_emits_event(
             idempotency_key="rev-1",
             product_id=PRODUCT,
             version=1,
-            terms=fixture_terms(annual_interest_rate="20.25"),
+            terms=fixture_terms(monthly_interest_rate="20.25"),
         ),
     )
 
-    assert view.terms.annual_interest_rate == "20.2500"
+    assert view.terms.monthly_interest_rate == "20.2500"
     assert len(events_of(store, ProductDraftRevised)) == 1
 
 
@@ -156,9 +159,11 @@ def test_published_version_cannot_be_revised(
 @pytest.mark.parametrize(
     ("overrides", "error"),
     [
-        ({"annual_interest_rate": "abc"}, InvalidProduct),
-        ({"annual_interest_rate": "18.12345"}, InvalidProduct),
-        ({"annual_interest_rate": "101"}, InvalidProduct),
+        ({"monthly_interest_rate": "abc"}, InvalidProduct),
+        ({"monthly_interest_rate": "18.12345"}, InvalidProduct),
+        ({"monthly_interest_rate": "101"}, InvalidProduct),
+        ({"interest_basis": "balloon"}, InvalidProduct),
+        ({"interest_basis": ""}, InvalidProduct),
         ({"min_amount": "100000.5"}, InvalidMoney),
         ({"min_term_months": 0}, InvalidProduct),
         ({"repayment_frequency": "weekly"}, InvalidProduct),
@@ -240,14 +245,14 @@ def test_publishing_v2_closes_v1_for_applications(
     checker: Actor,
 ) -> None:
     publish_v1(service, maker, checker)
-    service.draft_version(maker, draft_cmd(key="draft-2", annual_interest_rate="17"))
+    service.draft_version(maker, draft_cmd(key="draft-2", monthly_interest_rate="17"))
 
     service.publish_version(checker, publish_cmd(version=2, key="pub-2", reference="POL-2"))
 
     v1, v2 = service.get_terms(PRODUCT, 1), service.get_terms(PRODUCT, 2)
     assert (v1.status, v1.open_for_applications) == ("published", False)
     assert (v2.status, v2.open_for_applications) == ("published", True)
-    assert v1.annual_interest_rate == "18.5000" and v2.annual_interest_rate == "17.0000"
+    assert v1.monthly_interest_rate == "1.5000" and v2.monthly_interest_rate == "17.0000"
     [_, second] = events_of(store, LoanProductPublished)
     assert isinstance(second, LoanProductPublished) and second.superseded_version == 1
 
@@ -313,7 +318,9 @@ def test_get_terms_returns_primitive_contract(
         max_amount="5000000",
         min_term_months=1,
         max_term_months=12,
-        annual_interest_rate="18.5000",
+        monthly_interest_rate="1.5000",
+        annual_interest_rate="18.0000",
+        interest_basis="reducing",
         repayment_frequency="monthly",
         fees=(
             PublishedFee(name="processing", kind="percentage", value="1.5000"),
@@ -379,7 +386,7 @@ def test_draft_key_reuse_with_different_terms_conflicts(
 ) -> None:
     service.draft_version(maker, draft_cmd())
     with pytest.raises(IdempotencyConflict):
-        service.draft_version(maker, draft_cmd(annual_interest_rate="19"))
+        service.draft_version(maker, draft_cmd(monthly_interest_rate="19"))
     assert len(store.outbox) == 1
 
 

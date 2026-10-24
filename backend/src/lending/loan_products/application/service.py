@@ -20,6 +20,7 @@ from lending.loan_products.domain.loan_product import LoanProduct, ProductVersio
 from lending.loan_products.domain.terms import (
     Fee,
     FeeKind,
+    InterestBasis,
     InvalidProduct,
     RepaymentFrequency,
     VersionTerms,
@@ -215,10 +216,20 @@ def to_terms(data: TermsInput) -> VersionTerms:
         max_amount=Money.of(data.max_amount, data.currency),
         min_term_months=data.min_term_months,
         max_term_months=data.max_term_months,
-        annual_interest_rate=_decimal(data.annual_interest_rate, "annual interest rate"),
+        monthly_interest_rate=_decimal(data.monthly_interest_rate, "monthly interest rate"),
+        interest_basis=_interest_basis(data.interest_basis),
         fees=tuple(_fee(fee, data.currency) for fee in data.fees),
         repayment_frequency=frequency,
     )
+
+
+def _interest_basis(value: str) -> InterestBasis:
+    try:
+        return InterestBasis(value)
+    except ValueError:
+        raise InvalidProduct(
+            f"interest basis must be one of {[b.value for b in InterestBasis]}, got {value!r}"
+        ) from None
 
 
 def _fee(data: FeeInput, currency: str) -> Fee:

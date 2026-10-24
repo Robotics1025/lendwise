@@ -9,9 +9,16 @@ from lending.shared.application.errors import PermissionDenied
 
 
 class Role(StrEnum):
+    """Mirrors the `Role` union in packages/api-types; adding one is a contract change."""
+
     BORROWER = "borrower"
     LOAN_OFFICER = "loan_officer"
+    CREDIT_MANAGER = "credit_manager"
     PRODUCT_MANAGER = "product_manager"
+    PRODUCT_APPROVER = "product_approver"
+    OPERATIONS = "operations"
+    AUDITOR = "auditor"
+    ADMIN = "admin"
 
 
 @dataclass(frozen=True, slots=True)

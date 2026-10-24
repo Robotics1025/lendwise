@@ -81,7 +81,9 @@ class OriginationService:
             except ValueError:
                 raise InvalidApplication(f"unknown outcome {command.outcome!r}") from None
             application = self._load(uow, command.application_id)
-            decide = application.approve if outcome is DecisionOutcome.APPROVE else application.reject
+            decide = (
+                application.approve if outcome is DecisionOutcome.APPROVE else application.reject
+            )
             decide(actor_id=actor.id, reason=command.reason, decided_at=self._clock.now())
 
             uow.applications.update(application)

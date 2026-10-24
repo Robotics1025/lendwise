@@ -29,9 +29,14 @@ class ProductCatalog(Protocol):
 class UnitOfWork(Protocol):
     """Applications, outbox entries and idempotency records commit together or not at all."""
 
-    applications: LoanApplicationRepository
-    outbox: Outbox
-    idempotency: IdempotencyStore
+    @property
+    def applications(self) -> LoanApplicationRepository: ...
+
+    @property
+    def outbox(self) -> Outbox: ...
+
+    @property
+    def idempotency(self) -> IdempotencyStore: ...
 
     def __enter__(self) -> Self: ...
 

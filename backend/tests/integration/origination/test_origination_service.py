@@ -28,7 +28,9 @@ def submit_cmd(key: str = "k-1", **overrides: object) -> SubmitApplication:
     return SubmitApplication(**fields)  # type: ignore[arg-type]
 
 
-def decide_cmd(application_id: str, key: str = "d-1", outcome: str = "approve") -> DecideApplication:
+def decide_cmd(
+    application_id: str, key: str = "d-1", outcome: str = "approve"
+) -> DecideApplication:
     return DecideApplication(
         idempotency_key=key,
         application_id=application_id,

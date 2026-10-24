@@ -22,7 +22,6 @@ from lending.origination.domain.loan_application import (
 )
 from lending.shared.domain.model import DomainError, StateConflict
 from lending.shared.domain.money import Money
-
 from tests.support import SUBMITTED_AT
 
 DECIDED_AT = SUBMITTED_AT + timedelta(hours=2)

@@ -1,0 +1,51 @@
+id: ORIG-001
+title: Implement LoanApplication aggregate and submission/decision vertical slice
+source_requirement: FR-04  # placeholder until the SRS is imported from Notion
+module: origination
+dependencies: [PROD-001]  # loan products context; an in-memory catalog stands in until then
+assigned_role: backend-engineer
+branch: feat/orig-001-application-aggregate
+status: Implemented  # Proposed -> Approved -> Assigned -> Implemented -> Reviewed -> CI Passed -> Human Approved -> Merged
+
+acceptance_criteria:
+  - id: AC1
+    text: No approved application is approved twice
+    tests:
+      - backend/tests/unit/origination/test_loan_application.py::test_approved_application_cannot_be_approved_again
+      - backend/tests/unit/origination/test_loan_application.py::test_decided_application_cannot_be_redecided
+      - backend/tests/integration/origination/test_origination_service.py::test_application_cannot_be_approved_twice
+      - backend/tests/integration/origination/test_origination_service.py::test_decision_replay_with_same_key_is_idempotent
+      - backend/tests/integration/origination/test_origination_service.py::test_concurrent_approvals_cannot_both_commit
+  - id: AC2
+    text: Amount respects the selected loan product version
+    tests:
+      - backend/tests/unit/origination/test_loan_application.py::test_amount_outside_product_bounds_is_rejected
+      - backend/tests/unit/origination/test_loan_application.py::test_term_outside_product_bounds_is_rejected
+      - backend/tests/unit/origination/test_loan_application.py::test_currency_must_match_product
+      - backend/tests/unit/origination/test_loan_application.py::test_closed_product_version_is_rejected
+      - backend/tests/unit/origination/test_loan_application.py::test_any_amount_and_term_within_bounds_is_accepted
+  - id: AC3
+    text: Every decision records actor, reason and timestamp
+    tests:
+      - backend/tests/unit/origination/test_loan_application.py::test_approval_records_decision_and_emits_loan_approved
+      - backend/tests/unit/origination/test_loan_application.py::test_decision_requires_reason
+      - backend/tests/integration/origination/test_origination_service.py::test_approve_records_decision_and_event
+  - id: AC4
+    text: Domain emits a completed-fact event
+    tests:
+      - backend/tests/unit/origination/test_loan_application.py::test_submit_records_product_version_and_emits_event
+      - backend/tests/unit/origination/test_loan_application.py::test_rejection_records_decision_and_emits_event
+      - backend/tests/integration/origination/test_origination_service.py::test_submit_persists_application_and_outbox_event_together
+
+quality_gates:
+  - unit_tests
+  - architecture_tests
+  - type_checks
+  - independent_review
+human_approval_required: true
+
+open_questions:
+  - Real SRS requirement id for this work item (FR-04 is the plan's example).
+  - Product terms are fixtures; PROD-001 must supply approved, versioned products.
+  - Authentication provider for borrowers and officers (dev header auth is a stand-in).
+  - PostgreSQL adapter for the unit of work must pass the same integration tests.

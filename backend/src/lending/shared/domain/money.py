@@ -44,7 +44,9 @@ class Money:
     @classmethod
     def of(cls, amount: str | int | Decimal, currency: str) -> Money:
         if isinstance(amount, bool) or not isinstance(amount, str | int | Decimal):
-            raise InvalidMoney("amount must be a decimal string, int or Decimal; floats are rejected")
+            raise InvalidMoney(
+                "amount must be a decimal string, int or Decimal; floats are rejected"
+            )
         try:
             value = Decimal(amount)
         except InvalidOperation as exc:

@@ -19,6 +19,12 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/help", label: "Support", shortLabel: "Support", icon: "life-buoy", matches: [] },
 ];
 
+/** The side rail groups the same destinations: money first, then account. */
+export const NAV_GROUPS: { title: string | null; items: NavItem[] }[] = [
+  { title: null, items: NAV_ITEMS.slice(0, 3) },
+  { title: "Account", items: NAV_ITEMS.slice(3) },
+];
+
 export function isActive(item: NavItem, pathname: string): boolean {
   if (item.href === "/") {
     return pathname === "/" || item.matches.some((m) => pathname === m || pathname.startsWith(`${m}/`));

@@ -23,18 +23,22 @@ export default async function PortalLayout({ children }: Readonly<{ children: Re
   } else {
     redirect("/signin");
   }
+  // Mailtrap-style frame: dark rail and top bar around a rounded content panel. On desktop only the
+  // panel scrolls, so the frame stays put.
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex min-h-dvh bg-frame lg:h-dvh lg:overflow-hidden">
       <SideRail />
       <div className="flex min-w-0 flex-1 flex-col">
         <AppHeader accountLabel={accountLabel} initials={initials} />
-        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-6 outline-none sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
-          {children}
-        </main>
-        <footer className="mx-auto w-full max-w-6xl px-4 pb-28 text-xs text-text-muted sm:px-6 lg:px-8 lg:pb-8">
-          {BRAND.name} is regulated by the Uganda Microfinance Regulatory Authority (UMRA), licence no.{" "}
-          {LEGAL.umraLicence}. We never ask for your Mobile Money PIN.
-        </footer>
+        <div className="flex flex-1 flex-col bg-surface-raised lg:overflow-y-auto lg:rounded-tl-3xl">
+          <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-6 outline-none sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
+            {children}
+          </main>
+          <footer className="mx-auto w-full max-w-6xl px-4 pb-28 text-xs text-text-muted sm:px-6 lg:px-8 lg:pb-8">
+            {BRAND.name} is regulated by the Uganda Microfinance Regulatory Authority (UMRA), licence no.{" "}
+            {LEGAL.umraLicence}. We never ask for your Mobile Money PIN.
+          </footer>
+        </div>
       </div>
       <BottomTabs />
     </div>

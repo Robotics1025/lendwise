@@ -7,7 +7,7 @@ import { applicationResults, search, type SearchResult } from "@/lib/search";
 import { Icon } from "../Icon";
 
 /**
- * Header search over pages, help topics and the borrower's own applications (loaded once, on
+ * Header search (styled for the dark app frame) over pages, help topics and the borrower's own applications (loaded once, on
  * first focus). A combobox: arrow keys move, Enter opens, Escape closes; "/" focuses it.
  */
 export function PortalSearch({ className = "" }: { className?: string }) {
@@ -82,7 +82,7 @@ export function PortalSearch({ className = "" }: { className?: string }) {
       <Icon
         name="search"
         size={20}
-        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted"
+        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-white/60"
       />
       <input
         ref={inputRef}
@@ -105,11 +105,11 @@ export function PortalSearch({ className = "" }: { className?: string }) {
           void loadApplications();
         }}
         onKeyDown={onKeyDown}
-        className="h-11 w-full rounded-full border border-line bg-surface-raised pl-11 pr-10 text-[0.95rem] text-text placeholder:text-text-muted focus:border-brand-green-text focus:bg-surface focus:outline-none focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
+        className="h-11 w-full rounded-full border border-white/15 bg-white/10 pl-11 pr-10 text-[0.95rem] text-white placeholder:text-white/60 hover:bg-white/15 focus:border-brand-mint focus:bg-white/15 [&::-webkit-search-cancel-button]:hidden"
       />
       <kbd
         aria-hidden="true"
-        className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-line px-1.5 text-xs text-text-muted sm:block"
+        className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-white/25 px-1.5 text-xs text-white/60 sm:block"
       >
         /
       </kbd>
@@ -118,7 +118,7 @@ export function PortalSearch({ className = "" }: { className?: string }) {
           id={listId}
           role="listbox"
           aria-label="Search results"
-          className="absolute left-0 right-0 top-full z-40 mt-2 max-h-[70dvh] overflow-auto rounded-card border border-line bg-surface p-2 shadow-3"
+          className="absolute left-0 right-0 top-full z-40 mt-2 max-h-[70dvh] overflow-auto rounded-card border border-line bg-surface p-2 text-text shadow-3"
         >
           {results.length === 0 ? (
             <li className="px-3 py-4 text-sm text-text-muted">No results for “{query.trim()}”.</li>

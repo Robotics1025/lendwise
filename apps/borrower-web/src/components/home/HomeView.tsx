@@ -11,6 +11,7 @@ import { formatUgMobile, mobileMoneyProvider } from "@/lib/mobile-money";
 import { useReasonTexts } from "@/lib/use-reason-texts";
 import { Icon } from "../Icon";
 import { ApplicationCard } from "./ApplicationCard";
+import { WelcomeArt } from "./WelcomeArt";
 
 type State =
   | { kind: "loading" }
@@ -66,16 +67,28 @@ export function HomeView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="page-title">{firstName ? `Welcome back, ${firstName}!` : "Welcome back!"}</h1>
-          <p className="mt-1 text-text-muted">Here&apos;s your loan overview</p>
+      <section
+        aria-labelledby="welcome-heading"
+        className="relative overflow-hidden rounded-card border border-line bg-gradient-to-br from-mint-wash via-surface to-surface shadow-1"
+      >
+        <div className="flex items-center gap-4 p-5 sm:p-7">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-brand-green-text">Your loan overview</p>
+            <h1 id="welcome-heading" className="page-title mt-1">
+              {firstName ? `Welcome back, ${firstName}!` : "Welcome back!"}
+            </h1>
+            <p className="mt-2 max-w-md text-text-muted">
+              See where your application stands, check what a new loan would cost, and know every fee
+              before you accept.
+            </p>
+            <Link href="/apply" className="btn-primary mt-5">
+              <Icon name="plus" size={20} />
+              Apply for a new loan
+            </Link>
+          </div>
+          <WelcomeArt className="hidden w-56 shrink-0 text-brand-navy sm:block md:w-72 dark:text-text" />
         </div>
-        <Link href="/apply" className="btn-primary shrink-0">
-          <Icon name="plus" size={20} />
-          Apply for a new loan
-        </Link>
-      </div>
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 space-y-6">

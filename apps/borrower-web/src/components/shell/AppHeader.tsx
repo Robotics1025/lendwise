@@ -6,19 +6,20 @@ import { AccountMenu } from "./AccountMenu";
 import { PortalSearch } from "./PortalSearch";
 
 /**
- * Light top bar: brand on phones (the side rail carries it on desktop), search, theme and profile.
- * On phones the search sits on its own row under the brand so it is never squeezed.
+ * Top bar in the dark app frame: brand on phones (the side rail carries it on desktop), search,
+ * and the profile menu. Phones get the theme button here; desktop has the switch in the rail.
+ * On phones the search sits on its own row so it is never squeezed.
  */
 export function AppHeader({ accountLabel, initials }: { accountLabel: string; initials: string }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
-      <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
+    <header className="on-dark sticky top-0 z-30 bg-frame text-white lg:static">
+      <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:pl-2 lg:pr-6">
         <Link href="/" aria-label={`${BRAND.name} home`} className="shrink-0 rounded-button lg:hidden">
-          <Logo />
+          <Logo className="text-white" />
         </Link>
         <PortalSearch className="hidden max-w-xl flex-1 sm:block" />
         <div className="ml-auto flex items-center gap-2">
-          <ThemeToggle />
+          <ThemeToggle className="border-white/20 lg:hidden" />
           <AccountMenu accountLabel={accountLabel} initials={initials} />
         </div>
       </div>

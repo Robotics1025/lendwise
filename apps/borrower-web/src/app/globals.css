@@ -18,8 +18,11 @@
   --info-wash: #eaf1fe;
   --danger-wash: #fdecec;
   --focus: var(--color-brand-green-text);
+  /* App frame (sidebar and top bar) around the rounded content panel. */
+  --frame: var(--color-brand-navy);
 }
 .dark {
+  --frame: #050e18;
   --line: #2a3b50;
   --mint-wash: #10301f;
   --info-wash: #15243d;
@@ -34,7 +37,26 @@
   --color-mint-wash: var(--mint-wash);
   --color-info-wash: var(--info-wash);
   --color-danger-wash: var(--danger-wash);
+  --color-frame: var(--frame);
 }
+
+/* Welcome illustration: gentle, slow motion. Switched off by the reduced-motion rule below. */
+@keyframes lw-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes lw-twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1); }
+}
+@keyframes lw-draw {
+  0% { stroke-dashoffset: 48; }
+  35%, 100% { stroke-dashoffset: 0; }
+}
+.anim-float { animation: lw-float 4s ease-in-out infinite; transform-box: fill-box; }
+.anim-float-slow { animation: lw-float 5.5s ease-in-out infinite 0.8s; transform-box: fill-box; }
+.anim-twinkle { animation: lw-twinkle 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.anim-draw { stroke-dasharray: 48; animation: lw-draw 3.2s ease-out infinite; }
 
 body {
   background: var(--color-surface-raised);

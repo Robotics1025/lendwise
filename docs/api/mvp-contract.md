@@ -40,11 +40,12 @@ to the backend as `Authorization: Bearer <token>`. Browsers never see or store t
 | `POST /v1/auth/google` | `{id_token}` — a **Firebase Authentication** ID token from `signInWithPopup(GoogleAuthProvider)` in the portal → `200 Session`; backend verifies it without any service account: RS256 signature against Google's securetoken JWKS (`https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`), `aud` = `FIREBASE_PROJECT_ID`, `iss` = `https://securetoken.google.com/<FIREBASE_PROJECT_ID>`, `exp`/`iat`/`auth_time` sane, `sub` non-empty, `firebase.sign_in_provider` = `google.com`, `email_verified` true; links to an existing account with the same verified email. If `FIREBASE_PROJECT_ID` is unset → `503 {error: "google_not_configured"}` |
 | `POST /v1/auth/logout` | bearer → `204` (revokes the session) |
 | `GET /v1/me` | bearer → `Me` (now includes `email`, `email_verified`, `display_name`) |
+| `POST /v1/me/onboarding` | bearer + `{full_name, mobile_money_number, consents: {privacy_notice: true, credit_reference_check: true, marketing: boolean}}` → `200 Me` with `onboarding_completed: true`; `privacy_notice` and `credit_reference_check` must be `true` (422 otherwise); stores each consent with its timestamp and the notice version (`config/consents.json`); `full_name` 2–100 chars; `mobile_money_number` matches `^2567[0-9]{8}$`. Idempotent (re-submitting updates the profile and keeps the first consent timestamps) |
 
 Rules: password 10–128 characters, hashed with Argon2id; email normalised (trim, lower-case); verification
 token 32 random bytes, stored hashed, single use, 24 h expiry; verification email sent through an
 `EmailSender` port (dev adapter logs the link; SMTP adapter configured by env — the client uses **Gmail SMTP**: `smtp.gmail.com`, port 587, STARTTLS, Gmail address + 16-character App Password);
-new borrower accounts get role `borrower`. `borrower_id` used across the API is the account id.
+new borrower accounts get role `borrower` and `onboarding_completed: false` until `POST /v1/me/onboarding` succeeds; portals send signed-in borrowers to onboarding until then. `borrower_id` used across the API is the account id.
 
 ### Configuration (never commit real values; `.env` files are gitignored)
 

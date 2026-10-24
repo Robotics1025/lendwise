@@ -27,7 +27,7 @@ export interface Page<T> { items: T[]; next_cursor: string | null }
 export interface ReasonCode { code: string; label: string; borrower_text: string; outcome: "approve" | "reject" }
 export interface ActivityItem { event_type: string; occurred_at: string; actor_id: string | null; summary: string }
 export interface Me { id: string; roles: Role[]; email: string | null; email_verified: boolean; display_name: string | null;
-  mobile_money_number: string | null; onboarding_completed: boolean }
+  mobile_money_number: string | null; onboarding_completed: boolean; identity_status: IdentityStatus }
 export type Role = "borrower" | "loan_officer" | "credit_manager" | "product_manager" | "product_approver" | "operations" | "auditor" | "admin";
 export interface OriginationMetrics { open_applications: number; sla_breaches: number;
   approval_rate_30d: string | null; median_hours_to_decision_30d: string | null;
@@ -44,3 +44,20 @@ export interface VerifyEmailRequest { token: string }
 export interface Session { token: string; expires_at: string; me: Me }
 export interface OnboardingRequest { full_name: string; mobile_money_number: string;
   consents: { privacy_notice: true; credit_reference_check: true; marketing: boolean } }
+
+// Identity verification (docs/api/mvp-contract.md, "Identity verification"; ADR 0006).
+export type IdentityStatus = "not_started" | "in_progress" | "pending" | "verified" | "rejected";
+export type IdentityDocumentKind = "id_front" | "id_back" | "selfie";
+export interface IdentityDetailsRequest { nin: string; card_number: string; date_of_birth: string }
+export interface IdentityView { status: IdentityStatus; nin_masked: string | null; card_number_masked: string | null;
+  date_of_birth: string | null; documents: { kind: IdentityDocumentKind; uploaded_at: string }[];
+  selfie_required: boolean; submitted_at: string | null; decided_at: string | null;
+  /** Borrower-facing wording of the rejection reason; never the officer's note. */
+  rejection_reason: string | null }
+export interface IdentityReview { account_id: string; status: IdentityStatus; full_name: string | null; email: string | null;
+  mobile_money_number: string | null; nin: string | null; card_number: string | null; date_of_birth: string | null;
+  documents: { kind: IdentityDocumentKind; uploaded_at: string }[]; submitted_at: string | null;
+  decided_at: string | null; decided_by: string | null; reason_code: string | null; note: string | null }
+export interface IdentityDecisionRequest { outcome: "verify" | "reject"; reason_code: string; note: string }
+/** What the borrower types when applying; NIN, date of birth and MoMo number come from their account. */
+export type ApplicantDetails = Omit<ApplicantProfile, "nin" | "date_of_birth" | "mobile_money_number">;

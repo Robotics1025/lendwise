@@ -8,11 +8,11 @@ Types: `packages/api-types/src/index.ts`. Amounts are decimal strings in UGX; ti
 |---|---|---|
 | `GET /v1/loan-products/published` | public | → `PublishedProduct[]` (open for applications only) |
 | `POST /v1/loan-quotes` | public | `{product_id, product_version, amount, term_months}` → `Quote` |
-| `POST /v1/loan-applications` | borrower | existing + `applicant: ApplicantProfile` → `ApplicationView` |
+| `POST /v1/loan-applications` | borrower | existing + `applicant: ApplicantDetails` → `ApplicationView`; the backend copies `nin`, `date_of_birth` and `mobile_money_number` into the stored `ApplicantProfile` from the borrower's account; identity must be `pending` or `verified` (else `403 {error: "identity_not_submitted"}`) |
 | `GET /v1/me/loan-applications?cursor&limit` | borrower | → `Page<ApplicationView>` |
 | `GET /v1/loan-applications?status&assignee&cursor&limit` | loan_officer, credit_manager, auditor | → `Page<ApplicationView>` |
 | `POST /v1/loan-applications/{id}/assignment` | loan_officer (self), credit_manager (anyone) | `{assignee_id}` + Idempotency-Key → `ApplicationView` |
-| `POST /v1/loan-applications/{id}/decision` | loan_officer, credit_manager | `{outcome, reason_codes: string[1..4], note}` + Idempotency-Key → `ApplicationView` (approve issues offer) |
+| `POST /v1/loan-applications/{id}/decision` | loan_officer, credit_manager | `{outcome, reason_codes: string[1..4], note}` + Idempotency-Key → `ApplicationView` (approve issues offer; approve → `409 {error: "identity_not_verified"}` unless the borrower's identity is `verified`) |
 | `POST /v1/loan-applications/{id}/offer/acceptance` | borrower (owner) | `{quote_total_repayable, confirmation_text}` + Idempotency-Key → `ApplicationView` |
 | `GET /v1/loan-applications/{id}/activity` | staff | → `ActivityItem[]` |
 | `GET /v1/reason-codes` | staff | → `ReasonCode[]` |
@@ -55,3 +55,19 @@ Backend (`backend/.env`): `FIREBASE_PROJECT_ID`, `SMTP_HOST=smtp.gmail.com`, `SM
 Borrower portal (`apps/borrower-web/.env.local`): `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`,
 `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID` (Firebase web config is public by design; access is
 controlled by Firebase Auth authorised domains). If unset, the Google button renders disabled.
+
+## Identity verification (added 2026-10-24, ADR 0006)
+
+| Endpoint | Rule |
+|---|---|
+| `GET /v1/me/identity` | borrower → `IdentityView` (status `not_started` until anything is saved) |
+| `PUT /v1/me/identity` | borrower + `{nin, card_number, date_of_birth}` → `IdentityView`. `nin`: 14 characters, upper-cased, `^C[MF][A-Z0-9]{12}$`; `card_number`: `^[0-9]{9}$`; `date_of_birth`: ISO date, age 18–75 today (Africa/Kampala). Allowed while status is `not_started`, `in_progress` or `rejected` (else `409 {error: "identity_locked"}`); sets status `in_progress` |
+| `POST /v1/me/identity/documents` | borrower, `multipart/form-data` with `kind` (`id_front`, `id_back`, `selfie`) and `file` (JPEG, PNG or WebP by magic bytes, ≤ 5 MB, ≥ 600 px on the short side) → `201 IdentityView`. Replaces the earlier image of the same kind. Images are re-encoded to JPEG (metadata stripped) and encrypted at rest. Same locking as PUT. `413 {error: "file_too_large"}`, `415 {error: "unsupported_image"}`, `422 {error: "image_too_small"}` |
+| `POST /v1/me/identity/submission` | borrower → `IdentityView` with status `pending`; requires details + `id_front` + `id_back` (+ `selfie` when `KYC_REQUIRE_SELFIE=true`), else `422 {error: "identity_incomplete", missing: string[]}` |
+| `GET /v1/identity-reviews?status&cursor&limit` | loan_officer, credit_manager, auditor → `Page<IdentityReview>` (oldest submitted first) |
+| `GET /v1/identity-reviews/{account_id}` | loan_officer, credit_manager, auditor → `IdentityReview` |
+| `GET /v1/identity-reviews/{account_id}/documents/{kind}` | loan_officer, credit_manager → `image/jpeg` bytes, `Cache-Control: no-store`; every read is recorded in the audit log |
+| `POST /v1/identity-reviews/{account_id}/decision` | loan_officer, credit_manager + `{outcome: "verify" \| "reject", reason_code, note}` + Idempotency-Key → `IdentityReview`. Only from `pending` (else `409`). Reject reason codes (draft, `config/identity_reason_codes.json`): `ID_UNREADABLE`, `ID_DETAILS_MISMATCH`, `NAME_MISMATCH`, `SELFIE_MISMATCH`, `ID_EXPIRED_OR_INVALID`; verify uses `ID_OK`. A rejected borrower can correct and resubmit |
+
+Status flow: `not_started` → `in_progress` (details or a document saved) → `pending` (submitted) → `verified` | `rejected` (→ `in_progress` on any change).
+`Me` gains `identity_status`. The verifier is a port (`IdentityVerifier`); the first adapter is manual officer review. Backend config: `KYC_ENCRYPTION_KEY` (Fernet key, required outside tests), `KYC_STORAGE_DIR` (dev filesystem adapter), `KYC_REQUIRE_SELFIE` (default `false`).

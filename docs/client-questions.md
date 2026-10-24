@@ -54,3 +54,12 @@ becomes a setting in the system; no rebuild is needed.
   friends. UMRA guidelines forbid this, and a Ugandan lender was criminally convicted in 2025
   for misusing borrower data.
 - Every loan shows the total amount to repay before the customer accepts.
+
+## Identity verification (added 2026-10-24, ADR 0006)
+
+1. Which provider should verify National IDs automatically: Smile ID, NIRA directly, or another? Until a contract is signed, loan officers check ID photos by hand.
+2. Is a selfie required, or optional?
+3. Besides the National ID, do you accept a passport or driving permit?
+4. What is the minimum and maximum borrower age? (The system currently uses 18–75.)
+5. How long must ID photos be kept after an account closes, and when must they be deleted?
+6. Please approve the identity rejection reasons: unreadable photo, details don't match the ID, name doesn't match, selfie doesn't match, ID expired or invalid.

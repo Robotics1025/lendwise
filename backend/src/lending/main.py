@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import json
+import logging
 import os
 import sys
 from collections.abc import Callable, Sequence
@@ -10,14 +12,31 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
+from cryptography.fernet import Fernet
 from fastapi import FastAPI
+from PIL import Image
 from sqlalchemy import Engine
 
-from lending.identity.application.ports import EmailSender, GoogleTokenVerifier
+from lending.identity.application.ports import DocumentStore, EmailSender, GoogleTokenVerifier
+from lending.identity.application.ports import UnitOfWork as IdentityUnitOfWork
 from lending.identity.application.service import IdentityService
-from lending.identity.application.settings import IdentitySettings
+from lending.identity.application.settings import IdentitySettings, KycSettings
+from lending.identity.application.verification_service import (
+    DecideIdentity,
+    IdentityVerificationService,
+)
+from lending.identity.domain.account import Account
+from lending.identity.domain.review_codes import ReviewCodeCatalog
+from lending.identity.infrastructure.documents import (
+    EncryptedDocumentStore,
+    FilesystemDocumentStore,
+    InMemoryDocumentStore,
+    generate_key,
+)
 from lending.identity.infrastructure.firebase import FirebaseTokenVerifier
+from lending.identity.infrastructure.images import PillowImageSanitizer
 from lending.identity.infrastructure.in_memory import InMemoryIdentityStore
 from lending.identity.infrastructure.mail import (
     ConsoleEmailSender,
@@ -27,7 +46,12 @@ from lending.identity.infrastructure.mail import (
 )
 from lending.identity.infrastructure.passwords import Argon2PasswordHasher
 from lending.identity.infrastructure.postgres import PostgresIdentityStore
+from lending.identity.infrastructure.verifiers import ManualReviewVerifier
 from lending.identity.presentation.http import router as identity_router
+from lending.identity.presentation.verification_http import me_router as my_identity_router
+from lending.identity.presentation.verification_http import (
+    staff_router as identity_reviews_router,
+)
 from lending.loan_products.application.commands import (
     DraftVersion,
     FeeInput,
@@ -45,7 +69,7 @@ from lending.origination.application.commands import (
     SubmitApplication,
 )
 from lending.origination.application.expire_offers import OfferExpiryJob
-from lending.origination.application.ports import UnitOfWork
+from lending.origination.application.ports import BorrowerIdentity, UnitOfWork
 from lending.origination.application.service import OriginationService
 from lending.origination.application.settings import OriginationSettings
 from lending.origination.application.views import ApplicationView
@@ -73,8 +97,12 @@ from lending.shared.presentation.auth import (
 )
 from lending.shared.presentation.errors import install_error_handlers
 
+logger = logging.getLogger(__name__)
+
 # backend/config, next to src/; override with LENDING_CONFIG_DIR (e.g. in a container image).
 DEFAULT_CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
+# Encrypted ID images in development; override with KYC_STORAGE_DIR. Gitignored.
+DEFAULT_KYC_STORAGE_DIR = Path(__file__).resolve().parents[2] / ".kyc-store"
 
 
 def config_dir() -> Path:
@@ -110,24 +138,50 @@ class PublishedTermsCatalog:
         )
 
 
+class AccountIdentityDirectory:
+    """Origination's `BorrowerIdentities` port, served by the identity context's contract."""
+
+    def __init__(self, verification: IdentityVerificationService) -> None:
+        self._verification = verification
+
+    def get(self, borrower_id: str) -> BorrowerIdentity | None:
+        facts = self._verification.borrower_identity(borrower_id)
+        if facts is None:
+            return None
+        return BorrowerIdentity(
+            status=facts.status,
+            nin=facts.nin,
+            date_of_birth=facts.date_of_birth,
+            mobile_money_number=facts.mobile_money_number,
+        )
+
+
 def create_app(
     *,
     origination_service: OriginationService,
     authenticator: Authenticator,
     loan_product_service: LoanProductService | None = None,
     identity_service: IdentityService | None = None,
+    identity_verification_service: IdentityVerificationService | None = None,
 ) -> FastAPI:
+    """Wire the HTTP app. Identity and its verification must share one store, so pass both
+    or neither (neither: in-memory, with an ephemeral encryption key; tests only)."""
     if loan_product_service is None:
         loan_product_service = LoanProductService(
             uow_factory=InMemoryLoanProductStore().unit_of_work, clock=SystemClock()
+        )
+    if (identity_service is None) != (identity_verification_service is None):
+        raise ValueError("pass identity_service and identity_verification_service together")
+    if identity_service is None or identity_verification_service is None:
+        identity_service, identity_verification_service = in_memory_identity_services(
+            SystemClock(), InMemoryEmailSender()
         )
     app = FastAPI(title="Digital Lending System")
     app.state.origination_service = origination_service
     app.state.loan_product_service = loan_product_service
     app.state.authenticator = authenticator
-    app.state.identity_service = identity_service or in_memory_identity_service(
-        SystemClock(), InMemoryEmailSender()
-    )
+    app.state.identity_service = identity_service
+    app.state.identity_verification_service = identity_verification_service
     install_error_handlers(app)
     app.include_router(quotes_router)
     app.include_router(loan_products_router)
@@ -135,6 +189,8 @@ def create_app(
     app.include_router(my_applications_router)
     app.include_router(origination_staff_router)
     app.include_router(identity_router)
+    app.include_router(my_identity_router)
+    app.include_router(identity_reviews_router)
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -194,15 +250,74 @@ def identity_settings() -> IdentitySettings:
     )
 
 
-def in_memory_identity_service(clock: Clock, email: EmailSender) -> IdentityService:
-    return IdentityService(
-        uow_factory=InMemoryIdentityStore().unit_of_work,
+def kyc_settings() -> KycSettings:
+    return KycSettings(
+        require_selfie=(os.environ.get("KYC_REQUIRE_SELFIE") or "false").strip().lower() == "true"
+    )
+
+
+def identity_review_codes() -> ReviewCodeCatalog:
+    # DRAFT catalogue: needs client approval before real use (see the file).
+    return ReviewCodeCatalog.from_dict(load_config("identity_reason_codes.json"))
+
+
+def kyc_encryption_key() -> str:
+    """`KYC_ENCRYPTION_KEY` (a Fernet key). Required outside development.
+
+    In development only, a missing key is replaced by an ephemeral one with a warning: images
+    stored under it cannot be read after a restart.
+    """
+    key = os.environ.get("KYC_ENCRYPTION_KEY", "").strip()
+    if key:
+        try:
+            Fernet(key)
+        except ValueError:
+            raise RuntimeError("KYC_ENCRYPTION_KEY is not a valid Fernet key") from None
+        return key
+    if os.environ.get("LENDING_ENV") == "development":
+        logger.warning(
+            "KYC_ENCRYPTION_KEY is not set: using an ephemeral key for this process only. "
+            "ID images stored now cannot be read after a restart."
+        )
+        return generate_key()
+    raise RuntimeError("KYC_ENCRYPTION_KEY must be set outside development")
+
+
+def kyc_document_store() -> DocumentStore:
+    """Encrypted ID images on disk under KYC_STORAGE_DIR (default backend/.kyc-store)."""
+    root = Path(os.environ.get("KYC_STORAGE_DIR") or DEFAULT_KYC_STORAGE_DIR)
+    return EncryptedDocumentStore(FilesystemDocumentStore(root), kyc_encryption_key())
+
+
+def identity_verification_service(
+    uow_factory: Callable[[], IdentityUnitOfWork], clock: Clock, documents: DocumentStore
+) -> IdentityVerificationService:
+    return IdentityVerificationService(
+        uow_factory=uow_factory,
+        clock=clock,
+        documents=documents,
+        images=PillowImageSanitizer(),
+        verifier=ManualReviewVerifier(),
+        reason_codes=identity_review_codes(),
+        settings=kyc_settings(),
+    )
+
+
+def in_memory_identity_services(
+    clock: Clock, email: EmailSender
+) -> tuple[IdentityService, IdentityVerificationService]:
+    """Accounts and identity verification in memory; images encrypted under a throwaway key."""
+    uow_factory = InMemoryIdentityStore().unit_of_work
+    identity = IdentityService(
+        uow_factory=uow_factory,
         clock=clock,
         hasher=Argon2PasswordHasher(),
         email=email,
         settings=identity_settings(),
         google=None,
     )
+    documents = EncryptedDocumentStore(InMemoryDocumentStore(), generate_key())
+    return identity, identity_verification_service(uow_factory, clock, documents)
 
 
 def email_sender_from_env() -> EmailSender:
@@ -238,10 +353,9 @@ class _ShiftedClock:
 
 
 # Obviously fake data for local demos only. Never real customer data.
+DEMO_BORROWER_ID = UUID("00000000-0000-4000-8000-00000000de01")
+DEMO_OFFICER = Actor("demo-officer-1", frozenset({Role.LOAN_OFFICER}))
 _DEMO_PROFILE = ApplicantInput(
-    nin="CMDEMO00000000",
-    date_of_birth="1990-01-01",
-    mobile_money_number="256700000000",
     income_source="salaried",
     monthly_income="1500000",
     existing_loans="0",
@@ -250,15 +364,77 @@ _DEMO_PROFILE = ApplicantInput(
 )
 
 
+def _demo_id_photo() -> bytes:
+    """A plain grey 800x600 JPEG standing in for an ID photo. Not a real document."""
+    out = io.BytesIO()
+    Image.new("RGB", (800, 600), (200, 200, 200)).save(out, format="JPEG")
+    return out.getvalue()
+
+
+def seed_demo_borrower(
+    uow_factory: Callable[[], IdentityUnitOfWork],
+    verification: IdentityVerificationService,
+    clock: Clock,
+) -> Actor:
+    """A fake, onboarded demo borrower whose identity is verified, through the normal service.
+
+    Safe to run again after a restart: each step is skipped once done.
+    """
+    with uow_factory() as uow:
+        if uow.accounts.get(DEMO_BORROWER_ID) is None:
+            account = Account(
+                id=DEMO_BORROWER_ID,
+                email="demo-borrower@example.test",
+                email_verified=True,
+                roles=frozenset({Role.BORROWER.value}),
+                created_at=clock.now(),
+            )
+            account.complete_onboarding(
+                full_name="Demo Borrower",
+                mobile_money_number="256700000000",
+                consents={
+                    "privacy_notice": True,
+                    "credit_reference_check": True,
+                    "marketing": False,
+                },
+                notice_versions=dict(identity_settings().notice_versions),
+                at=clock.now(),
+            )
+            uow.accounts.add(account)
+            uow.commit()
+    borrower = Actor(str(DEMO_BORROWER_ID), frozenset({Role.BORROWER}))
+    status = verification.view(borrower).status
+    if status in ("not_started", "in_progress", "rejected"):
+        verification.save_details(
+            borrower, nin="CMDEMO00000000", card_number="000000000", date_of_birth="1990-01-01"
+        )
+        photo = _demo_id_photo()
+        verification.upload_document(borrower, kind="id_front", data=photo)
+        verification.upload_document(borrower, kind="id_back", data=photo)
+        status = verification.submit(borrower).status
+    if status == "pending":
+        verification.decide(
+            DEMO_OFFICER,
+            DecideIdentity(
+                idempotency_key="demo-verify-identity",
+                account_id=str(DEMO_BORROWER_ID),
+                outcome="verify",
+                reason_code="ID_OK",
+                note="Demo identity",
+            ),
+        )
+    return borrower
+
+
 def seed_demo_applications(
-    make_service: Callable[[Clock], OriginationService], clock: Clock
+    make_service: Callable[[Clock], OriginationService], clock: Clock, borrower: Actor
 ) -> None:
     """One application in each status, through the normal services (so events are recorded).
 
     Every command uses a fixed idempotency key, so seeding again after a restart replays.
+    `borrower` must have a verified identity (see `seed_demo_borrower`).
     """
-    borrower = Actor("demo-borrower-1", frozenset({Role.BORROWER}))
-    officer = Actor("demo-officer-1", frozenset({Role.LOAN_OFFICER}))
+    officer = DEMO_OFFICER
     service = make_service(clock)
 
     def submit(svc: OriginationService, name: str, amount: str) -> str:
@@ -318,9 +494,11 @@ def create_dev_app() -> FastAPI:
 
     Stores applications in PostgreSQL when `DATABASE_URL` is set (run `alembic upgrade head`
     first), otherwise in memory, which is lost on restart. Loan products are always in memory
-    and seeded from `config/dev-seed-products.json`. `LENDING_SEED_DEMO=1` adds one demo
-    application in each status. Refuses to start unless `LENDING_ENV=development`, because
-    `DevHeaderAuthenticator` lets any caller claim any identity.
+    and seeded from `config/dev-seed-products.json`. `LENDING_SEED_DEMO=1` adds a fake demo
+    borrower with a verified identity and one demo application in each status. ID images are
+    encrypted with `KYC_ENCRYPTION_KEY` (ephemeral, with a warning, when unset) and stored under
+    `KYC_STORAGE_DIR` (default `backend/.kyc-store`). Refuses to start unless
+    `LENDING_ENV=development`, because `DevHeaderAuthenticator` lets any caller claim any identity.
     """
     if os.environ.get("LENDING_ENV") != "development":
         raise RuntimeError("create_dev_app requires LENDING_ENV=development")
@@ -332,16 +510,20 @@ def create_dev_app() -> FastAPI:
 
     engine = database_engine()
     uow_factory = origination_uow_factory(engine)
-    identity = IdentityService(
-        uow_factory=PostgresIdentityStore(engine).unit_of_work
+    identity_uow = (
+        PostgresIdentityStore(engine).unit_of_work
         if engine is not None
-        else InMemoryIdentityStore().unit_of_work,
+        else InMemoryIdentityStore().unit_of_work
+    )
+    identity = IdentityService(
+        uow_factory=identity_uow,
         clock=clock,
         hasher=Argon2PasswordHasher(),
         email=email_sender_from_env(),
         settings=identity_settings(),
         google=google_verifier_from_env(),
     )
+    verification = identity_verification_service(identity_uow, clock, kyc_document_store())
     # Borrowers sign in with accounts (bearer sessions). Staff keep dev headers until staff
     # accounts exist; dev headers may not claim the borrower role.
     authenticator = CompositeAuthenticator(
@@ -359,10 +541,12 @@ def create_dev_app() -> FastAPI:
             clock=service_clock,
             settings=settings,
             reason_codes=reason_codes,
+            identities=AccountIdentityDirectory(verification),
         )
 
     if os.environ.get("LENDING_SEED_DEMO") == "1":
-        seed_demo_applications(make_service, clock)
+        borrower = seed_demo_borrower(identity_uow, verification, clock)
+        seed_demo_applications(make_service, clock, borrower)
         OfferExpiryJob(uow_factory=uow_factory).expire_due_offers(clock.now())
 
     return create_app(
@@ -370,6 +554,7 @@ def create_dev_app() -> FastAPI:
         authenticator=authenticator,
         loan_product_service=products,
         identity_service=identity,
+        identity_verification_service=verification,
     )
 
 

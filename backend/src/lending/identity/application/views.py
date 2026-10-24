@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from lending.identity.domain.account import Account
+from lending.identity.domain.verification import IdentityStatus
 from lending.shared.application.security import Actor
 
 
@@ -17,9 +18,10 @@ class MeView:
     display_name: str | None
     mobile_money_number: str | None
     onboarding_completed: bool
+    identity_status: str
 
     @classmethod
-    def of_account(cls, account: Account) -> MeView:
+    def of_account(cls, account: Account, identity_status: IdentityStatus) -> MeView:
         return cls(
             id=str(account.id),
             roles=tuple(sorted(account.roles)),
@@ -28,6 +30,7 @@ class MeView:
             display_name=account.display_name,
             mobile_money_number=account.mobile_money_number,
             onboarding_completed=account.onboarding_completed,
+            identity_status=identity_status.value,
         )
 
     @classmethod
@@ -41,6 +44,7 @@ class MeView:
             display_name=actor.display_name,
             mobile_money_number=None,
             onboarding_completed=False,
+            identity_status=IdentityStatus.NOT_STARTED.value,
         )
 
 

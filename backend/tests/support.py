@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from lending.origination.application.ports import ProductCatalog, UnitOfWork
+from lending.origination.application.ports import BorrowerIdentity, ProductCatalog, UnitOfWork
 from lending.origination.application.service import OriginationService
 from lending.origination.application.settings import OriginationSettings
 from lending.origination.domain.reason_codes import ReasonCodeCatalog
@@ -37,6 +37,32 @@ def reason_code_catalog() -> ReasonCodeCatalog:
     return ReasonCodeCatalog.from_dict(load_config("reason-codes.json"))
 
 
+# What the identity context reports for a test borrower (fake data; never a real person).
+VERIFIED_IDENTITY = BorrowerIdentity(
+    status="verified",
+    nin="CM90012345678A",
+    date_of_birth="1990-05-17",
+    mobile_money_number="256772123456",
+)
+
+
+class StubIdentities:
+    """Every borrower has `default` identity unless set otherwise in `by_borrower`."""
+
+    def __init__(self, default: BorrowerIdentity | None = VERIFIED_IDENTITY) -> None:
+        self.default = default
+        self.by_borrower: dict[str, BorrowerIdentity | None] = {}
+
+    def set_status(self, borrower_id: str, status: str) -> None:
+        base = self.by_borrower.get(borrower_id, self.default) or VERIFIED_IDENTITY
+        self.by_borrower[borrower_id] = BorrowerIdentity(
+            status, base.nin, base.date_of_birth, base.mobile_money_number
+        )
+
+    def get(self, borrower_id: str) -> BorrowerIdentity | None:
+        return self.by_borrower.get(borrower_id, self.default)
+
+
 def make_origination_service(
     *,
     uow_factory: Callable[[], UnitOfWork],
@@ -47,6 +73,7 @@ def make_origination_service(
     kwargs: dict[str, Any] = {
         "settings": origination_settings(),
         "reason_codes": reason_code_catalog(),
+        "identities": StubIdentities(),
     }
     kwargs.update(overrides)
     return OriginationService(uow_factory=uow_factory, catalog=catalog, clock=clock, **kwargs)

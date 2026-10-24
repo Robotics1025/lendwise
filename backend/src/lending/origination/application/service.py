@@ -14,7 +14,13 @@ from lending.origination.application.commands import (
     QuoteLoan,
     SubmitApplication,
 )
-from lending.origination.application.ports import ProductCatalog, UnitOfWork
+from lending.origination.application.errors import IdentityNotSubmitted, IdentityNotVerified
+from lending.origination.application.ports import (
+    BorrowerIdentities,
+    BorrowerIdentity,
+    ProductCatalog,
+    UnitOfWork,
+)
 from lending.origination.application.queries import (
     METRICS_WINDOW_DAYS,
     ApplicationFilter,
@@ -77,9 +83,11 @@ class OriginationService:
         clock: Clock,
         settings: OriginationSettings,
         reason_codes: ReasonCodeCatalog,
+        identities: BorrowerIdentities,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._uow_factory = uow_factory
+        self._identities = identities
         self._catalog = catalog
         self._clock = clock
         self._settings = settings
@@ -109,9 +117,16 @@ class OriginationService:
             raise PermissionDenied("borrowers may only apply for themselves")
 
         def attempt(uow: UnitOfWork) -> LoanApplication:
+            identity = self._submitted_identity(actor.id)
             terms = self._terms(command.product_id, command.product_version)
             now = self._clock.now()
-            profile = ApplicantProfile.parse(asdict(command.applicant), currency=terms.currency)
+            fields: dict[str, object] = {
+                **asdict(command.applicant),
+                "nin": identity.nin,
+                "date_of_birth": identity.date_of_birth,
+                "mobile_money_number": identity.mobile_money_number,
+            }
+            profile = ApplicantProfile.parse(fields, currency=terms.currency)
             application = LoanApplication.submit(
                 id=self._new_id(),
                 borrower_id=command.borrower_id,
@@ -182,6 +197,11 @@ class OriginationService:
             application = self._load(uow, command.application_id)
             now = self._clock.now()
             if outcome is DecisionOutcome.APPROVE:
+                identity = self._identities.get(application.borrower_id)
+                if identity is None or not identity.verified:
+                    raise IdentityNotVerified(
+                        "the borrower's identity must be verified before approval"
+                    )
                 # Priced on the version the borrower applied under, even if since superseded.
                 quote = compute_quote(
                     self._terms(application.product_id, application.product_version),
@@ -338,6 +358,14 @@ class OriginationService:
         if record.fingerprint != fingerprint:
             raise IdempotencyConflict("idempotency key was already used for a different request")
         return ApplicationView.from_json(record.response)
+
+    def _submitted_identity(self, borrower_id: str) -> BorrowerIdentity:
+        identity = self._identities.get(borrower_id)
+        if identity is None or not identity.submitted:
+            raise IdentityNotSubmitted("submit your identity for verification before applying")
+        if identity.mobile_money_number is None:
+            raise IdentityNotSubmitted("complete your profile before applying")
+        return identity
 
     def _terms(self, product_id: str, version: int) -> ProductTerms:
         terms = self._catalog.get_terms(product_id, version)

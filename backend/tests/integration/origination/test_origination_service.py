@@ -50,9 +50,6 @@ class RacingStore(InMemoryOriginationStore):
 
 def applicant_input(**overrides: str) -> ApplicantInput:
     fields = {
-        "nin": "CM90012345678A",
-        "date_of_birth": "1990-05-17",
-        "mobile_money_number": "256772123456",
         "income_source": "salaried",
         "monthly_income": "1500000",
         "existing_loans": "0",

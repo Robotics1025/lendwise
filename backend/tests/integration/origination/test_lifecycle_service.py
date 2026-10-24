@@ -57,10 +57,8 @@ def test_submit_stores_profile_and_sla_deadline(
 def test_submit_rejects_a_bad_profile_field_by_name(
     any_service: OriginationService, borrower: Actor
 ) -> None:
-    with pytest.raises(InvalidApplication, match="mobile_money_number"):
-        any_service.submit(
-            borrower, submit_cmd(applicant=applicant_input(mobile_money_number="0772123456"))
-        )
+    with pytest.raises(InvalidApplication, match="purpose"):
+        any_service.submit(borrower, submit_cmd(applicant=applicant_input(purpose="x")))
 
 
 def test_assignment_moves_to_in_review(

@@ -15,6 +15,7 @@ from types import TracebackType
 from typing import Self
 from uuid import UUID
 
+from lending.origination.application.ports import BorrowerIdentity
 from lending.origination.application.queries import (
     ApplicationFilter,
     DecisionFact,
@@ -208,3 +209,13 @@ class InMemoryProductCatalog:
 
     def get_terms(self, product_id: str, version: int) -> ProductTerms | None:
         return self._terms.get((product_id, version))
+
+
+class InMemoryBorrowerIdentities:
+    """`BorrowerIdentities` for tests: borrower id -> identity facts."""
+
+    def __init__(self, identities: dict[str, BorrowerIdentity] | None = None) -> None:
+        self.identities: dict[str, BorrowerIdentity] = dict(identities or {})
+
+    def get(self, borrower_id: str) -> BorrowerIdentity | None:
+        return self.identities.get(borrower_id)

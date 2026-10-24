@@ -39,11 +39,9 @@ class _Strict(BaseModel):
 
 
 class ApplicantRequest(_Strict):
-    """Self-declared profile; formats are checked again, field by field, in the domain."""
+    """Contract `ApplicantDetails`. NIN, date of birth and mobile money number come from the
+    borrower's account, so they are not accepted here."""
 
-    nin: str = Field(max_length=32)
-    date_of_birth: str = Field(max_length=10)
-    mobile_money_number: str = Field(max_length=16)
     income_source: Literal["salaried", "business", "farming", "casual", "other"]
     monthly_income: str = Field(pattern=AMOUNT_PATTERN)
     existing_loans: str = Field(pattern=AMOUNT_PATTERN)

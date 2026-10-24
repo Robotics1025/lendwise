@@ -22,11 +22,12 @@ class _Fingerprinted:
 
 @dataclass(frozen=True, slots=True)
 class ApplicantInput:
-    """The self-declared applicant profile, as the borrower typed it."""
+    """What the borrower types when applying (contract `ApplicantDetails`).
 
-    nin: str
-    date_of_birth: str  # YYYY-MM-DD
-    mobile_money_number: str
+    NIN, date of birth and mobile money number are not typed again: the service copies them from
+    the borrower's account (ADR 0006 decision 5).
+    """
+
     income_source: str
     monthly_income: str
     existing_loans: str

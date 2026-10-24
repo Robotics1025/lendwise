@@ -156,7 +156,7 @@ export function ApplyOverlay({ children }: { children: React.ReactNode }) {
             <Icon name="circle-x" size={24} />
           </button>
         </header>
-        <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6">
           <ApplyFrameContext.Provider value={frame}>{children}</ApplyFrameContext.Provider>
         </div>
 

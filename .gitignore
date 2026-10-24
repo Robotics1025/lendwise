@@ -8,6 +8,8 @@ __pycache__/
 .coverage
 htmlcov/
 dist/
+# Generated design tokens are committed so apps and Flutter need no build step (a test keeps them fresh).
+!packages/design-tokens/dist/
 build/
 .env
 .env.*

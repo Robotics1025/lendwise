@@ -20,6 +20,8 @@ class Clock(Protocol):
 class IdempotencyRecord:
     fingerprint: str
     resource_id: str
+    # Serialized original response, returned verbatim on replay (ADR 0003).
+    response: str
 
 
 def fingerprint(fields: Mapping[str, object]) -> str:

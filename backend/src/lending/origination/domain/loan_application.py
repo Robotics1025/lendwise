@@ -35,6 +35,12 @@ class DecisionOutcome(StrEnum):
     REJECT = "reject"
 
 
+_STATUS_BY_OUTCOME = {
+    DecisionOutcome.APPROVE: ApplicationStatus.APPROVED,
+    DecisionOutcome.REJECT: ApplicationStatus.REJECTED,
+}
+
+
 @dataclass(frozen=True, slots=True)
 class ProductTerms:
     """Origination's snapshot of one loan product version. Owned by the loan products context."""
@@ -96,6 +102,11 @@ class LoanApplication(AggregateRoot):
     ) -> None:
         """Reconstitute an application. Use `submit` to create a new one."""
         super().__init__()
+        submitted_at = require_utc(submitted_at, "submitted_at")
+        if (status is ApplicationStatus.SUBMITTED) != (decision is None):
+            raise DomainError(f"status {status.value} is inconsistent with its decision record")
+        if decision is not None and status is not _STATUS_BY_OUTCOME[decision.outcome]:
+            raise DomainError(f"status {status.value} contradicts decision {decision.outcome}")
         self._id = id
         self._borrower_id = borrower_id
         self._product_id = product_id
@@ -188,11 +199,7 @@ class LoanApplication(AggregateRoot):
         if decision.decided_at < self._submitted_at:
             raise InvalidApplication("a decision cannot predate the submission")
         self._decision = decision
-        self._status = (
-            ApplicationStatus.APPROVED
-            if decision.outcome is DecisionOutcome.APPROVE
-            else ApplicationStatus.REJECTED
-        )
+        self._status = _STATUS_BY_OUTCOME[decision.outcome]
         return decision
 
     @property

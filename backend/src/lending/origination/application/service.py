@@ -13,7 +13,12 @@ from lending.origination.domain.loan_application import (
     InvalidApplication,
     LoanApplication,
 )
-from lending.shared.application.errors import IdempotencyConflict, NotFound, PermissionDenied
+from lending.shared.application.errors import (
+    Conflict,
+    IdempotencyConflict,
+    NotFound,
+    PermissionDenied,
+)
 from lending.shared.application.ports import Clock, IdempotencyRecord
 from lending.shared.application.security import Actor, Role, require_role
 from lending.shared.domain.money import Money
@@ -39,11 +44,9 @@ class OriginationService:
             raise PermissionDenied("borrowers may only apply for themselves")
 
         scope = f"origination.submit:{actor.id}"
-        with self._uow_factory() as uow:
-            replay = self._replay(uow, scope, command.idempotency_key, command.fingerprint())
-            if replay is not None:
-                return replay
+        fingerprint = command.fingerprint()
 
+        def attempt(uow: UnitOfWork) -> ApplicationView:
             terms = self._catalog.get_terms(command.product_id, command.product_version)
             if terms is None:
                 raise NotFound(
@@ -58,24 +61,17 @@ class OriginationService:
                 submitted_at=self._clock.now(),
             )
             uow.applications.add(application)
-            uow.outbox.append(application.pull_events())
-            uow.idempotency.put(
-                scope,
-                command.idempotency_key,
-                IdempotencyRecord(command.fingerprint(), str(application.id)),
-            )
-            uow.commit()
-        return ApplicationView.of(application)
+            return self._stage(uow, application, scope, command.idempotency_key, fingerprint)
+
+        return self._run_idempotent(scope, command.idempotency_key, fingerprint, attempt)
 
     def decide(self, actor: Actor, command: DecideApplication) -> ApplicationView:
         require_role(actor, Role.LOAN_OFFICER)
 
         scope = f"origination.decide:{actor.id}"
-        with self._uow_factory() as uow:
-            replay = self._replay(uow, scope, command.idempotency_key, command.fingerprint())
-            if replay is not None:
-                return replay
+        fingerprint = command.fingerprint()
 
+        def attempt(uow: UnitOfWork) -> ApplicationView:
             try:
                 outcome = DecisionOutcome(command.outcome)
             except ValueError:
@@ -85,16 +81,10 @@ class OriginationService:
                 application.approve if outcome is DecisionOutcome.APPROVE else application.reject
             )
             decide(actor_id=actor.id, reason=command.reason, decided_at=self._clock.now())
-
             uow.applications.update(application)
-            uow.outbox.append(application.pull_events())
-            uow.idempotency.put(
-                scope,
-                command.idempotency_key,
-                IdempotencyRecord(command.fingerprint(), str(application.id)),
-            )
-            uow.commit()
-        return ApplicationView.of(application)
+            return self._stage(uow, application, scope, command.idempotency_key, fingerprint)
+
+        return self._run_idempotent(scope, command.idempotency_key, fingerprint, attempt)
 
     def get(self, actor: Actor, application_id: str) -> ApplicationView:
         if not (actor.has(Role.LOAN_OFFICER) or actor.has(Role.BORROWER)):
@@ -106,15 +96,55 @@ class OriginationService:
             raise NotFound(f"application {application_id} not found")
         return ApplicationView.of(application)
 
-    def _replay(
-        self, uow: UnitOfWork, scope: str, key: str, fingerprint: str
-    ) -> ApplicationView | None:
+    def _run_idempotent(
+        self,
+        scope: str,
+        key: str,
+        fingerprint: str,
+        attempt: Callable[[UnitOfWork], ApplicationView],
+    ) -> ApplicationView:
+        """Run `attempt` once per idempotency key; replays return the original response."""
+        try:
+            with self._uow_factory() as uow:
+                replay = self._replay(uow, scope, key, fingerprint)
+                if replay is not None:
+                    return replay
+                view = attempt(uow)
+                uow.commit()
+                return view
+        except IdempotencyConflict:
+            raise
+        except Conflict:
+            # A concurrent request may have claimed the same key between our check and commit.
+            with self._uow_factory() as uow:
+                replay = self._replay(uow, scope, key, fingerprint)
+            if replay is None:
+                raise
+            return replay
+
+    @staticmethod
+    def _stage(
+        uow: UnitOfWork,
+        application: LoanApplication,
+        scope: str,
+        key: str,
+        fingerprint: str,
+    ) -> ApplicationView:
+        view = ApplicationView.of(application)
+        uow.outbox.append(application.pull_events())
+        uow.idempotency.put(
+            scope, key, IdempotencyRecord(fingerprint, str(application.id), view.to_json())
+        )
+        return view
+
+    @staticmethod
+    def _replay(uow: UnitOfWork, scope: str, key: str, fingerprint: str) -> ApplicationView | None:
         record = uow.idempotency.get(scope, key)
         if record is None:
             return None
         if record.fingerprint != fingerprint:
             raise IdempotencyConflict("idempotency key was already used for a different request")
-        return ApplicationView.of(self._load(uow, record.resource_id))
+        return ApplicationView.from_json(record.response)
 
     @staticmethod
     def _load(uow: UnitOfWork, application_id: str) -> LoanApplication:

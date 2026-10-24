@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import timedelta
 from uuid import UUID, uuid4
 
@@ -5,13 +6,38 @@ import pytest
 
 from lending.origination.application.commands import DecideApplication, SubmitApplication
 from lending.origination.application.service import OriginationService
+from lending.origination.application.views import ApplicationView
 from lending.origination.domain.events import ApplicationSubmitted, LoanApproved
 from lending.origination.domain.loan_application import InvalidApplication
-from lending.origination.infrastructure.in_memory import InMemoryOriginationStore
+from lending.origination.infrastructure.in_memory import (
+    InMemoryOriginationStore,
+    InMemoryProductCatalog,
+    InMemoryUnitOfWork,
+)
 from lending.shared.application.errors import Conflict, IdempotencyConflict, NotFound
 from lending.shared.application.security import Actor
 from lending.shared.domain.model import StateConflict
 from tests.support import FixedClock
+
+
+class RacingStore(InMemoryOriginationStore):
+    """Runs a hook just before the next commit, to interleave a concurrent request."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.before_next_commit: Callable[[], object] | None = None
+
+    def unit_of_work(self) -> InMemoryUnitOfWork:
+        store = self
+
+        class _RacingUnitOfWork(InMemoryUnitOfWork):
+            def commit(self) -> None:
+                hook, store.before_next_commit = store.before_next_commit, None
+                if hook is not None:
+                    hook()
+                super().commit()
+
+        return _RacingUnitOfWork(self)
 
 
 def submit_cmd(key: str = "k-1", **overrides: object) -> SubmitApplication:
@@ -67,6 +93,53 @@ def test_submit_replay_with_same_key_returns_same_application_without_new_event(
     assert first == second
     assert len(store.applications) == 1
     assert len(events_of(store, ApplicationSubmitted)) == 1
+
+
+def test_submit_replay_returns_original_response_after_later_decision(
+    service: OriginationService, borrower: Actor, officer: Actor
+) -> None:
+    original = service.submit(borrower, submit_cmd())
+    service.decide(officer, decide_cmd(original.id))
+
+    replay = service.submit(borrower, submit_cmd())
+
+    assert replay == original
+    assert replay.status == "submitted" and replay.decision is None
+
+
+def test_simultaneous_identical_submissions_replay_instead_of_conflicting(
+    store: InMemoryOriginationStore, clock: FixedClock, borrower: Actor, personal_loan_v1: object
+) -> None:
+    racing_store = RacingStore()
+    service = OriginationService(
+        uow_factory=racing_store.unit_of_work,
+        catalog=InMemoryProductCatalog([personal_loan_v1]),  # type: ignore[list-item]
+        clock=clock,
+    )
+    inner: list[ApplicationView] = []
+    # The identical request commits while the outer one is between its checks and its commit.
+    racing_store.before_next_commit = lambda: inner.append(service.submit(borrower, submit_cmd()))
+
+    outer = service.submit(borrower, submit_cmd())
+
+    assert outer == inner[0]
+    assert len(racing_store.applications) == 1
+    assert len(events_of(racing_store, ApplicationSubmitted)) == 1
+
+
+def test_simultaneous_key_reuse_with_different_payload_still_conflicts(
+    clock: FixedClock, borrower: Actor, personal_loan_v1: object
+) -> None:
+    racing_store = RacingStore()
+    service = OriginationService(
+        uow_factory=racing_store.unit_of_work,
+        catalog=InMemoryProductCatalog([personal_loan_v1]),  # type: ignore[list-item]
+        clock=clock,
+    )
+    racing_store.before_next_commit = lambda: service.submit(borrower, submit_cmd(amount="200000"))
+
+    with pytest.raises(IdempotencyConflict):
+        service.submit(borrower, submit_cmd())
 
 
 def test_submit_reusing_key_with_different_payload_conflicts(

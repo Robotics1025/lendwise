@@ -15,6 +15,8 @@ from lending.origination.domain.events import (
 )
 from lending.origination.domain.loan_application import (
     ApplicationStatus,
+    Decision,
+    DecisionOutcome,
     InvalidApplication,
     LoanApplication,
     ProductTerms,
@@ -154,9 +156,63 @@ def test_rejection_records_decision_and_emits_event(personal_loan_v1: ProductTer
     app.reject(actor_id="officer-1", reason="Incomplete documents", decided_at=DECIDED_AT)
 
     assert app.status is ApplicationStatus.REJECTED
+    assert app.decision is not None
+    assert (app.decision.actor_id, app.decision.reason, app.decision.decided_at) == (
+        "officer-1",
+        "Incomplete documents",
+        DECIDED_AT,
+    )
     [event] = app.pull_events()
     assert isinstance(event, ApplicationRejected)
-    assert event.reason == "Incomplete documents"
+    assert (event.actor_id, event.reason, event.occurred_at) == (
+        "officer-1",
+        "Incomplete documents",
+        DECIDED_AT,
+    )
+
+
+def _reconstitute(**overrides: object) -> LoanApplication:
+    fields: dict[str, object] = {
+        "id": uuid4(),
+        "borrower_id": "borrower-1",
+        "product_id": "personal-loan",
+        "product_version": 1,
+        "amount": Money.of("1000000", "UGX"),
+        "term_months": 6,
+        "submitted_at": SUBMITTED_AT,
+        "status": ApplicationStatus.SUBMITTED,
+        "decision": None,
+    }
+    fields.update(overrides)
+    return LoanApplication(**fields)  # type: ignore[arg-type]
+
+
+def test_reconstitution_rejects_decided_status_without_decision() -> None:
+    with pytest.raises(DomainError, match="decision"):
+        _reconstitute(status=ApplicationStatus.APPROVED)
+
+
+def test_reconstitution_rejects_decision_on_undecided_application() -> None:
+    decision = Decision(DecisionOutcome.APPROVE, "officer-1", "ok", DECIDED_AT)
+    with pytest.raises(DomainError, match="decision"):
+        _reconstitute(decision=decision)
+
+
+def test_reconstitution_rejects_outcome_status_mismatch() -> None:
+    decision = Decision(DecisionOutcome.REJECT, "officer-1", "no", DECIDED_AT)
+    with pytest.raises(DomainError, match="decision"):
+        _reconstitute(status=ApplicationStatus.APPROVED, decision=decision)
+
+
+def test_reconstitution_rejects_naive_submission_time() -> None:
+    with pytest.raises(DomainError, match="timezone"):
+        _reconstitute(submitted_at=datetime(2026, 10, 1, 9, 0))  # noqa: DTZ001
+
+
+def test_reconstitution_accepts_consistent_decided_state() -> None:
+    decision = Decision(DecisionOutcome.REJECT, "officer-1", "no", DECIDED_AT)
+    app = _reconstitute(status=ApplicationStatus.REJECTED, decision=decision)
+    assert app.decision == decision
 
 
 @pytest.mark.parametrize("reason", ["", "   "])

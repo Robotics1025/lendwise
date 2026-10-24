@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+from dataclasses import asdict, dataclass
 
 from lending.origination.domain.loan_application import LoanApplication
 
@@ -50,3 +51,12 @@ class ApplicationView:
                 decided_at=decision.decided_at.isoformat(),
             ),
         )
+
+    def to_json(self) -> str:
+        return json.dumps(asdict(self), sort_keys=True)
+
+    @classmethod
+    def from_json(cls, raw: str) -> ApplicationView:
+        fields = json.loads(raw)
+        decision = fields.pop("decision")
+        return cls(**fields, decision=None if decision is None else DecisionView(**decision))

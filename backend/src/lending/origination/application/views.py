@@ -216,3 +216,35 @@ class ApplicationPage:
 
     def to_dict(self) -> dict[str, Any]:
         return dict(to_primitive(self))
+
+
+@dataclass(frozen=True, slots=True)
+class ActivityItemView:
+    event_type: str
+    occurred_at: str
+    actor_id: str | None
+    summary: str
+
+
+@dataclass(frozen=True, slots=True)
+class ReasonCodeView:
+    code: str
+    label: str
+    borrower_text: str
+    outcome: str
+
+
+@dataclass(frozen=True, slots=True)
+class DayCount:
+    date: str
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
+class MetricsView:
+    open_applications: int
+    sla_breaches: int
+    approval_rate_30d: str | None  # percentage, one decimal place, e.g. "66.7"
+    median_hours_to_decision_30d: str | None
+    p90_hours_to_decision_30d: str | None
+    submitted_per_day: tuple[DayCount, ...]

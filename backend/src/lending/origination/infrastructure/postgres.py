@@ -18,11 +18,9 @@ through its reconstitution constructor. The schema is owned by the Alembic migra
 from __future__ import annotations
 
 import builtins
-import dataclasses
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from enum import Enum
 from types import TracebackType
 from typing import Any, Self
 from uuid import UUID, uuid4
@@ -58,7 +56,9 @@ from sqlalchemy.exc import IntegrityError
 
 from lending.origination.application.queries import (
     ApplicationFilter,
+    DecisionFact,
     Position,
+    RecordedEvent,
     decode_cursor,
     encode_cursor,
 )
@@ -71,6 +71,7 @@ from lending.origination.domain.loan_application import (
 )
 from lending.origination.domain.offer import Acceptance, Offer
 from lending.origination.domain.quote import FeeCharge, Instalment, Quote
+from lending.origination.infrastructure.event_payload import aggregate_id, to_json
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
 from lending.shared.domain.model import DomainEvent
@@ -377,41 +378,14 @@ def _mutable_columns(application: LoanApplication) -> dict[str, Any]:
     }
 
 
-def to_json(value: object) -> Any:
-    """JSON-safe form of an event field. Decimals become strings so no precision is lost."""
-    if value is None or isinstance(value, bool | int | str):
-        return value
-    if isinstance(value, Decimal):
-        return f"{value:f}"
-    if isinstance(value, Money):
-        return {"amount": f"{value.amount:f}", "currency": value.currency}
-    if isinstance(value, UUID):
-        return str(value)
-    if isinstance(value, Enum):
-        return to_json(value.value)
-    if isinstance(value, datetime):
-        return _utc(value).isoformat()
-    if isinstance(value, date):
-        return value.isoformat()
-    if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return {f.name: to_json(getattr(value, f.name)) for f in dataclasses.fields(value)}
-    if isinstance(value, Mapping):
-        return {str(k): to_json(v) for k, v in value.items()}
-    if isinstance(value, list | tuple | frozenset | set):
-        return [to_json(v) for v in value]
-    if isinstance(value, float):
-        raise TypeError("floats are not allowed in event payloads; use Decimal")
-    raise TypeError(f"cannot serialise {type(value).__name__} to JSON")
-
-
 def _outbox_row(event: DomainEvent) -> dict[str, Any]:
-    aggregate_id = getattr(event, "application_id", None)
-    if not isinstance(aggregate_id, UUID):
+    aggregate = aggregate_id(event)
+    if aggregate is None:
         raise TypeError(f"{event.event_type} has no application_id to use as aggregate id")
     return {
         "event_id": uuid4(),
         "event_type": event.event_type,
-        "aggregate_id": aggregate_id,
+        "aggregate_id": aggregate,
         "payload": to_json(event),
         "occurred_at": event.occurred_at,
     }
@@ -527,6 +501,35 @@ class _PostgresQueries:
             return page, None
         last = page[limit - 1]
         return page[:limit], encode_cursor(Position(last.submitted_at, last.id))
+
+    def events(self, application_id: UUID) -> builtins.list[RecordedEvent]:
+        rows = self._session.get().execute(
+            select(outbox.c.event_type, outbox.c.occurred_at, outbox.c.payload)
+            .where(outbox.c.aggregate_id == application_id)
+            .order_by(outbox.c.id)
+        )
+        return [RecordedEvent(r.event_type, _utc(r.occurred_at), r.payload) for r in rows]
+
+    def open_sla_deadlines(self) -> builtins.list[datetime]:
+        c = loan_applications.c
+        rows = self._session.get().execute(
+            select(c.sla_due_at).where(c.status.in_(("submitted", "in_review")))
+        )
+        return [_utc(r.sla_due_at) for r in rows]
+
+    def decisions_since(self, since: datetime) -> builtins.list[DecisionFact]:
+        c = loan_applications.c
+        rows = self._session.get().execute(
+            select(c.submitted_at, c.decided_at, c.decision_outcome).where(c.decided_at > since)
+        )
+        return [
+            DecisionFact(_utc(r.submitted_at), _utc(r.decided_at), r.decision_outcome) for r in rows
+        ]
+
+    def submissions_since(self, since: datetime) -> builtins.list[datetime]:
+        c = loan_applications.c
+        rows = self._session.get().execute(select(c.submitted_at).where(c.submitted_at > since))
+        return [_utc(r.submitted_at) for r in rows]
 
 
 class _PostgresIdempotency:

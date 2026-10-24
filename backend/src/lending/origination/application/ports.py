@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import builtins
+from datetime import datetime
 from types import TracebackType
 from typing import Protocol, Self
 from uuid import UUID
 
-from lending.origination.application.queries import ApplicationFilter
+from lending.origination.application.queries import (
+    ApplicationFilter,
+    DecisionFact,
+    RecordedEvent,
+)
 from lending.origination.domain.loan_application import LoanApplication, ProductTerms
 from lending.shared.application.ports import IdempotencyStore, Outbox
 
@@ -24,12 +30,24 @@ class LoanApplicationRepository(Protocol):
 class ApplicationQueries(Protocol):
     def list(
         self, filter: ApplicationFilter, cursor: str | None, limit: int
-    ) -> tuple[list[LoanApplication], str | None]:
+    ) -> tuple[builtins.list[LoanApplication], str | None]:
         """One page newest first (`submitted_at` desc, `id` desc) and the next page's cursor.
 
         Raises `InvalidRequest` for a cursor that does not decode.
         """
         ...
+
+    def events(self, application_id: UUID) -> builtins.list[RecordedEvent]:
+        """Committed outbox entries for one application, in the order they were recorded."""
+        ...
+
+    def open_sla_deadlines(self) -> builtins.list[datetime]:
+        """`sla_due_at` of every submitted or in-review application."""
+        ...
+
+    def decisions_since(self, since: datetime) -> builtins.list[DecisionFact]: ...
+
+    def submissions_since(self, since: datetime) -> builtins.list[datetime]: ...
 
 
 class ProductCatalog(Protocol):

@@ -6,20 +6,29 @@ application changes, outbox entries and idempotency records atomically, and reje
 
 from __future__ import annotations
 
+import builtins
 import threading
 from collections.abc import Iterable, Sequence
 from copy import deepcopy
+from datetime import datetime
 from types import TracebackType
 from typing import Self
 from uuid import UUID
 
 from lending.origination.application.queries import (
     ApplicationFilter,
+    DecisionFact,
     Position,
+    RecordedEvent,
     decode_cursor,
     encode_cursor,
 )
-from lending.origination.domain.loan_application import LoanApplication, ProductTerms
+from lending.origination.domain.loan_application import (
+    OPEN_STATUSES,
+    LoanApplication,
+    ProductTerms,
+)
+from lending.origination.infrastructure.event_payload import aggregate_id, to_json
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
 from lending.shared.domain.model import DomainEvent
@@ -67,7 +76,7 @@ class _Queries:
 
     def list(
         self, filter: ApplicationFilter, cursor: str | None, limit: int
-    ) -> tuple[list[LoanApplication], str | None]:
+    ) -> tuple[builtins.list[LoanApplication], str | None]:
         after = None if cursor is None else decode_cursor(cursor)
         with self._store.lock:
             candidates = [
@@ -84,6 +93,34 @@ class _Queries:
             return page, None
         last = page[limit - 1]
         return page[:limit], encode_cursor(Position(last.submitted_at, last.id))
+
+    def events(self, application_id: UUID) -> builtins.list[RecordedEvent]:
+        with self._store.lock:
+            mine = [e for e in self._store.outbox if aggregate_id(e) == application_id]
+        return [
+            RecordedEvent(event_type=e.event_type, occurred_at=e.occurred_at, payload=to_json(e))
+            for e in mine
+        ]
+
+    def open_sla_deadlines(self) -> builtins.list[datetime]:
+        with self._store.lock:
+            return [
+                a.sla_due_at for a in self._store.applications.values() if a.status in OPEN_STATUSES
+            ]
+
+    def decisions_since(self, since: datetime) -> builtins.list[DecisionFact]:
+        with self._store.lock:
+            return [
+                DecisionFact(a.submitted_at, d.decided_at, d.outcome.value)
+                for a in self._store.applications.values()
+                if (d := a.decision) is not None and d.decided_at > since
+            ]
+
+    def submissions_since(self, since: datetime) -> builtins.list[datetime]:
+        with self._store.lock:
+            return [
+                a.submitted_at for a in self._store.applications.values() if a.submitted_at > since
+            ]
 
 
 class _StagedIdempotency:

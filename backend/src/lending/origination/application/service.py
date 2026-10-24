@@ -15,9 +15,22 @@ from lending.origination.application.commands import (
     SubmitApplication,
 )
 from lending.origination.application.ports import ProductCatalog, UnitOfWork
-from lending.origination.application.queries import ApplicationFilter, check_limit
+from lending.origination.application.queries import (
+    METRICS_WINDOW_DAYS,
+    ApplicationFilter,
+    activity_item,
+    check_limit,
+    compute_metrics,
+)
 from lending.origination.application.settings import OriginationSettings
-from lending.origination.application.views import ApplicationPage, ApplicationView, QuoteView
+from lending.origination.application.views import (
+    ActivityItemView,
+    ApplicationPage,
+    ApplicationView,
+    MetricsView,
+    QuoteView,
+    ReasonCodeView,
+)
 from lending.origination.domain.applicant import ApplicantProfile
 from lending.origination.domain.loan_application import (
     ApplicationStatus,
@@ -245,6 +258,39 @@ class OriginationService:
         # A staff member's own application still appears with the borrower view of it.
         views = (ApplicationView.of(a, staff=a.borrower_id != actor.id) for a in items)
         return ApplicationPage(items=tuple(views), next_cursor=next_cursor)
+
+    def activity(self, actor: Actor, application_id: str) -> list[ActivityItemView]:
+        require_any_role(actor, STAFF_ROLES)
+        with self._uow_factory() as uow:
+            application = self._load(uow, application_id)
+            events = uow.queries.events(application.id)
+        return [activity_item(event) for event in events]
+
+    def reason_codes(self, actor: Actor) -> list[ReasonCodeView]:
+        require_any_role(actor, STAFF_ROLES)
+        return [
+            ReasonCodeView(
+                code=c.code, label=c.label, borrower_text=c.borrower_text, outcome=c.outcome
+            )
+            for c in self._reason_codes.codes
+        ]
+
+    def metrics(self, actor: Actor) -> MetricsView:
+        require_any_role(actor, STAFF_ROLES)
+        now = self._clock.now()
+        # One extra day so the oldest local calendar day in the window is complete.
+        since = now - timedelta(days=METRICS_WINDOW_DAYS + 1)
+        with self._uow_factory() as uow:
+            deadlines = uow.queries.open_sla_deadlines()
+            decisions = uow.queries.decisions_since(since)
+            submissions = uow.queries.submissions_since(since)
+        return compute_metrics(
+            now=now,
+            timezone=self._settings.timezone,
+            open_sla_deadlines=deadlines,
+            decisions=decisions,
+            submissions=submissions,
+        )
 
     # --- Internals -----------------------------------------------------------------------
 

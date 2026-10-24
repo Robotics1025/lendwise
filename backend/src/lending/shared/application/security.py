@@ -25,6 +25,10 @@ class Role(StrEnum):
 class Actor:
     id: str
     roles: frozenset[Role]
+    # Account details, known when the caller signed in with an account (not dev headers).
+    email: str | None = None
+    email_verified: bool = False
+    display_name: str | None = None
 
     def has(self, role: Role) -> bool:
         return role in self.roles

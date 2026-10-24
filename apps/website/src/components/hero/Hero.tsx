@@ -62,20 +62,28 @@ export function Hero({ product }: { product: PublishedProduct }) {
         <div className="relative mx-auto w-full max-w-[520px] lg:mr-0">
           <div className="relative">
             <div aria-hidden="true" className="hero-blob" />
-            <div className="relative ml-auto w-[78%] overflow-hidden rounded-[36px] lg:w-[74%]">
-              {/* Pre-optimised WebP at two widths; no runtime image optimiser needed. */}
-              {/* eslint-disable-next-line @next/next/no-img-element -- static, pre-sized responsive image */}
-              <img
-                src="/images/hero-800.webp"
-                srcSet="/images/hero-480.webp 480w, /images/hero-800.webp 800w"
-                sizes="(min-width: 1024px) 385px, 78vw"
-                alt="A smiling woman in a green suit checking her loan on a mobile phone"
-                width={800}
-                height={1000}
-                fetchPriority="high"
-                decoding="async"
-                className="block h-auto w-full"
-              />
+            <div className="relative ml-auto w-[70%] lg:w-[66%]">
+              {/* Background-removed cut-out (transparent AVIF, WebP fallback) so the person sits on the
+                  hero's own background. Pre-optimised; no runtime image optimiser needed. */}
+              <picture>
+                <source
+                  type="image/avif"
+                  srcSet="/images/hero-person-380.avif 380w, /images/hero-person-560.avif 560w"
+                  sizes="(min-width: 1024px) 345px, 70vw"
+                />
+                {/* eslint-disable-next-line @next/next/no-img-element -- static, pre-sized responsive image */}
+                <img
+                  src="/images/hero-person-560.webp"
+                  srcSet="/images/hero-person-380.webp 380w, /images/hero-person-560.webp 560w"
+                  sizes="(min-width: 1024px) 345px, 70vw"
+                  alt="A smiling woman in a green suit checking her loan on a mobile phone"
+                  width={560}
+                  height={1030}
+                  fetchPriority="high"
+                  decoding="async"
+                  className="hero-person block h-auto w-full"
+                />
+              </picture>
             </div>
 
             <div className="absolute bottom-[-6%] left-0 w-[46%] max-w-[180px] sm:w-[38%] sm:left-[2%]">

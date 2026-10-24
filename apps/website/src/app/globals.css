@@ -152,6 +152,11 @@ h3 {
   background: linear-gradient(160deg, rgba(34, 209, 114, 0.55), rgba(14, 122, 67, 0.25));
   filter: blur(2px);
 }
+/* The cut-out photo fades into the hero at the bottom instead of ending on a hard edge. */
+.hero-person {
+  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 80%, transparent 100%);
+}
 .glass {
   background: rgba(7, 33, 60, 0.55);
   border: 1px solid rgba(255, 255, 255, 0.14);

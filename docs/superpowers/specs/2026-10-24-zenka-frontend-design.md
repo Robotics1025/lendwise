@@ -275,6 +275,11 @@ budget check for the website).
 
 ## 13. Open questions (owner/counsel)
 
+The developer builds for a business client; these go to the client via
+`docs/client-questions.md`. Every answer is a configuration value, so building proceeds on the
+working defaults below.
+
+
 1. Confirm brand name and legal entity; licence type (money lender vs other) and licence number.
 2. Real rate, fees and product limits. **Working default until decided:** 2.5%/month on a reducing
    balance, monthly equal instalments, each instalment rounded up to the whole shilling with the

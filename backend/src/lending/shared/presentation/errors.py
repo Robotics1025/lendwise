@@ -10,6 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from lending.shared.application.errors import (
+    CodedError,
     Conflict,
     IdempotencyConflict,
     InvalidRequest,
@@ -39,6 +40,14 @@ def _handler(status: int, code: str) -> object:
     return handle
 
 
+async def _coded(request: Request, exc: Exception) -> JSONResponse:
+    error = exc if isinstance(exc, CodedError) else CodedError(str(exc))
+    return JSONResponse(
+        status_code=error.status_code, content={"error": error.error_code, "detail": str(exc)}
+    )
+
+
 def install_error_handlers(app: FastAPI) -> None:
     for exc_type, (status, code) in ERROR_MAP.items():
         app.add_exception_handler(exc_type, _handler(status, code))  # type: ignore[arg-type]
+    app.add_exception_handler(CodedError, _coded)

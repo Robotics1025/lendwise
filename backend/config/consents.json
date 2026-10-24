@@ -1,0 +1,9 @@
+{
+  "status": "draft — needs client and counsel approval",
+  "_comment": "Version identifiers of the notices a borrower agrees to during onboarding. Each recorded consent stores the version shown. Bump a version whenever the notice wording changes.",
+  "notices": {
+    "privacy_notice": "privacy-notice-2026-10-draft",
+    "credit_reference_check": "credit-reference-consent-2026-10-draft",
+    "marketing": "marketing-consent-2026-10-draft"
+  }
+}

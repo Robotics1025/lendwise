@@ -40,10 +40,10 @@ from lending.shared.application.ports import IdempotencyRecord
 from lending.shared.application.security import Actor, Role
 from lending.shared.domain.model import StateConflict
 from lending.shared.domain.money import Money
+from tests.integration.conftest import alembic_config
 from tests.support import SUBMITTED_AT, FixedClock, make_origination_service
 from tests.unit.origination.test_lifecycle import profile
 
-from .conftest import alembic_config
 from .test_origination_service import decide_cmd, submit_cmd
 
 PROFILE = profile()
@@ -587,3 +587,17 @@ def test_0002_upgrades_rows_written_under_0001(
     assert legacy_decided.decision is not None
     assert legacy_decided.decision.note == "Income verified"
     assert legacy_decided.decision.reason_codes == ()
+
+
+def test_identity_migration_matches_adapter_table_definitions(engine: Engine) -> None:
+    from lending.identity.infrastructure.postgres import metadata as identity_metadata
+
+    with engine.connect() as conn:
+        context = MigrationContext.configure(
+            conn,
+            opts={
+                "include_schemas": True,
+                "include_name": lambda name, type_, _: type_ != "schema" or name == "identity",
+            },
+        )
+        assert compare_metadata(context, identity_metadata) == []

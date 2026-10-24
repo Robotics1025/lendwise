@@ -23,3 +23,14 @@ class IdempotencyConflict(Conflict):
 
 class InvalidRequest(ApplicationError):
     """The request is malformed in a way only the application can tell (e.g. a bad cursor)."""
+
+
+class CodedError(ApplicationError):
+    """An error that names its own HTTP status and machine-readable code.
+
+    Lets a context define precise API errors (e.g. `invalid_credentials`) without the shared
+    error mapping importing that context.
+    """
+
+    status_code: int = 400
+    error_code: str = "bad_request"

@@ -1,0 +1,162 @@
+"""In-memory identity storage for tests and local development.
+
+A unit of work holds the store lock from `__enter__` to `__exit__` and works on copies, so it is
+atomic and isolated (by serialising), and leaving without `commit()` changes nothing.
+"""
+
+from __future__ import annotations
+
+import threading
+from copy import deepcopy
+from dataclasses import dataclass, field
+from datetime import datetime
+from types import TracebackType
+from typing import Self
+from uuid import UUID
+
+from lending.identity.domain.account import Account, Session, VerificationToken, with_used
+from lending.shared.application.errors import Conflict
+
+
+@dataclass
+class _State:
+    accounts: dict[UUID, Account] = field(default_factory=dict)
+    tokens: dict[str, VerificationToken] = field(default_factory=dict)
+    sessions: dict[str, Session] = field(default_factory=dict)
+    email_log: list[tuple[str, datetime]] = field(default_factory=list)
+
+
+class InMemoryIdentityStore:
+    def __init__(self) -> None:
+        self.state = _State()
+        self.lock = threading.RLock()
+
+    def unit_of_work(self) -> InMemoryIdentityUnitOfWork:
+        return InMemoryIdentityUnitOfWork(self)
+
+
+class _Accounts:
+    def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
+        self._uow = uow
+
+    def get(self, account_id: UUID) -> Account | None:
+        return self._uow.work.accounts.get(account_id)
+
+    def get_by_email(self, email: str) -> Account | None:
+        return next((a for a in self._uow.work.accounts.values() if a.email == email), None)
+
+    def get_by_google_subject(self, subject: str) -> Account | None:
+        accounts = self._uow.work.accounts.values()
+        return next((a for a in accounts if a.google_subject == subject), None)
+
+    def add(self, account: Account) -> None:
+        if account.id in self._uow.work.accounts or self.get_by_email(account.email) is not None:
+            raise Conflict("account already exists")
+        if account.google_subject and self.get_by_google_subject(account.google_subject):
+            raise Conflict("google account already linked")
+        self._uow.work.accounts[account.id] = account
+        self._uow.changed.add(account.id)
+
+    def update(self, account: Account) -> None:
+        self._uow.work.accounts[account.id] = account
+        self._uow.changed.add(account.id)
+
+
+class _Tokens:
+    def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
+        self._uow = uow
+
+    def add(self, token: VerificationToken) -> None:
+        self._uow.work.tokens[token.token_hash] = token
+
+    def get(self, token_hash: str) -> VerificationToken | None:
+        return self._uow.work.tokens.get(token_hash)
+
+    def mark_used(self, token_hash: str, at: datetime) -> bool:
+        token = self._uow.work.tokens.get(token_hash)
+        if token is None or token.used_at is not None:
+            return False
+        self._uow.work.tokens[token_hash] = with_used(token, at)
+        return True
+
+    def revoke_unused(self, account_id: UUID, at: datetime) -> None:
+        tokens = self._uow.work.tokens
+        for key, token in list(tokens.items()):
+            if token.account_id == account_id and token.used_at is None:
+                tokens[key] = with_used(token, at)
+
+
+class _Sessions:
+    def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
+        self._uow = uow
+
+    def add(self, session: Session) -> None:
+        self._uow.work.sessions[session.token_hash] = session
+
+    def get(self, token_hash: str) -> Session | None:
+        return self._uow.work.sessions.get(token_hash)
+
+    def update(self, session: Session) -> None:
+        stored = self._uow.work.sessions.get(session.token_hash)
+        if stored is not None and stored.revoked_at is not None and session.revoked_at is None:
+            session.revoked_at = stored.revoked_at
+        self._uow.work.sessions[session.token_hash] = session
+
+
+class _EmailLog:
+    def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
+        self._uow = uow
+
+    def count_since(self, email: str, since: datetime) -> int:
+        return sum(1 for to, at in self._uow.work.email_log if to == email and at > since)
+
+    def add(self, email: str, at: datetime) -> None:
+        self._uow.work.email_log.append((email, at))
+
+
+class InMemoryIdentityUnitOfWork:
+    def __init__(self, store: InMemoryIdentityStore) -> None:
+        self._store = store
+        self.work = _State()
+        self.changed: set[UUID] = set()
+        self._accounts = _Accounts(self)
+        self._tokens = _Tokens(self)
+        self._sessions = _Sessions(self)
+        self._email_log = _EmailLog(self)
+
+    @property
+    def accounts(self) -> _Accounts:
+        return self._accounts
+
+    @property
+    def tokens(self) -> _Tokens:
+        return self._tokens
+
+    @property
+    def sessions(self) -> _Sessions:
+        return self._sessions
+
+    @property
+    def email_log(self) -> _EmailLog:
+        return self._email_log
+
+    def __enter__(self) -> Self:
+        self._store.lock.acquire()
+        self.work = deepcopy(self._store.state)
+        self.changed = set()
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.work = _State()
+        self._store.lock.release()
+
+    def commit(self) -> None:
+        for account_id in self.changed:
+            self.work.accounts[account_id].version += 1
+        self._store.state = deepcopy(self.work)
+        self.changed = set()

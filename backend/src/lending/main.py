@@ -12,7 +12,22 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
+from sqlalchemy import Engine
 
+from lending.identity.application.ports import EmailSender, GoogleTokenVerifier
+from lending.identity.application.service import IdentityService
+from lending.identity.application.settings import IdentitySettings
+from lending.identity.infrastructure.firebase import FirebaseTokenVerifier
+from lending.identity.infrastructure.in_memory import InMemoryIdentityStore
+from lending.identity.infrastructure.mail import (
+    ConsoleEmailSender,
+    InMemoryEmailSender,
+    SmtpEmailSender,
+    SmtpSettings,
+)
+from lending.identity.infrastructure.passwords import Argon2PasswordHasher
+from lending.identity.infrastructure.postgres import PostgresIdentityStore
+from lending.identity.presentation.http import router as identity_router
 from lending.loan_products.application.commands import (
     DraftVersion,
     FeeInput,
@@ -50,9 +65,13 @@ from lending.shared.application.ports import Clock
 from lending.shared.application.security import Actor, Role
 from lending.shared.domain.money import Money
 from lending.shared.infrastructure.clock import SystemClock
-from lending.shared.presentation.auth import Authenticator, DevHeaderAuthenticator
+from lending.shared.presentation.auth import (
+    Authenticator,
+    CompositeAuthenticator,
+    DevHeaderAuthenticator,
+    SessionAuthenticator,
+)
 from lending.shared.presentation.errors import install_error_handlers
-from lending.shared.presentation.me_http import router as me_router
 
 # backend/config, next to src/; override with LENDING_CONFIG_DIR (e.g. in a container image).
 DEFAULT_CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
@@ -96,6 +115,7 @@ def create_app(
     origination_service: OriginationService,
     authenticator: Authenticator,
     loan_product_service: LoanProductService | None = None,
+    identity_service: IdentityService | None = None,
 ) -> FastAPI:
     if loan_product_service is None:
         loan_product_service = LoanProductService(
@@ -105,13 +125,16 @@ def create_app(
     app.state.origination_service = origination_service
     app.state.loan_product_service = loan_product_service
     app.state.authenticator = authenticator
+    app.state.identity_service = identity_service or in_memory_identity_service(
+        SystemClock(), InMemoryEmailSender()
+    )
     install_error_handlers(app)
     app.include_router(quotes_router)
     app.include_router(loan_products_router)
     app.include_router(origination_router)
     app.include_router(my_applications_router)
     app.include_router(origination_staff_router)
-    app.include_router(me_router)
+    app.include_router(identity_router)
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -150,12 +173,60 @@ def seed_dev_products(products: LoanProductService, data: dict[str, Any]) -> Non
         )
 
 
-def origination_uow_factory() -> Callable[[], UnitOfWork]:
-    """PostgreSQL when `DATABASE_URL` is set (run `alembic upgrade head` first), else memory."""
+def database_engine() -> Engine | None:
+    """The shared PostgreSQL engine when `DATABASE_URL` is set (run `alembic upgrade head`)."""
     database_url = os.environ.get("DATABASE_URL")
-    if database_url:
-        return PostgresOriginationStore(create_origination_engine(database_url)).unit_of_work
+    return create_origination_engine(database_url) if database_url else None
+
+
+def origination_uow_factory(engine: Engine | None = None) -> Callable[[], UnitOfWork]:
+    """PostgreSQL when an engine is available, else memory."""
+    engine = engine if engine is not None else database_engine()
+    if engine is not None:
+        return PostgresOriginationStore(engine).unit_of_work
     return InMemoryOriginationStore().unit_of_work
+
+
+def identity_settings() -> IdentitySettings:
+    return IdentitySettings(
+        borrower_portal_url=os.environ.get("BORROWER_PORTAL_URL") or "http://localhost:3000",
+        notice_versions=load_config("consents.json")["notices"],
+    )
+
+
+def in_memory_identity_service(clock: Clock, email: EmailSender) -> IdentityService:
+    return IdentityService(
+        uow_factory=InMemoryIdentityStore().unit_of_work,
+        clock=clock,
+        hasher=Argon2PasswordHasher(),
+        email=email,
+        settings=identity_settings(),
+        google=None,
+    )
+
+
+def email_sender_from_env() -> EmailSender:
+    """Gmail (or any) SMTP when SMTP_PASSWORD is set; otherwise log emails to the console."""
+    password = os.environ.get("SMTP_PASSWORD", "")
+    if not password:
+        return ConsoleEmailSender()
+    user = os.environ.get("SMTP_USER", "")
+    return SmtpEmailSender(
+        SmtpSettings(
+            host=os.environ.get("SMTP_HOST") or "smtp.gmail.com",
+            port=int(os.environ.get("SMTP_PORT") or "587"),
+            username=user,
+            password=password,
+            sender=os.environ.get("SMTP_FROM") or user,
+            starttls=(os.environ.get("SMTP_STARTTLS") or "true").lower() != "false",
+        )
+    )
+
+
+def google_verifier_from_env() -> GoogleTokenVerifier | None:
+    """Firebase ID-token verification when FIREBASE_PROJECT_ID is set; else Google is off (503)."""
+    project_id = os.environ.get("FIREBASE_PROJECT_ID", "").strip()
+    return FirebaseTokenVerifier(project_id) if project_id else None
 
 
 class _ShiftedClock:
@@ -259,7 +330,24 @@ def create_dev_app() -> FastAPI:
     # Development fixture only; NOT an approved lending policy.
     seed_dev_products(products, load_config("dev-seed-products.json"))
 
-    uow_factory = origination_uow_factory()
+    engine = database_engine()
+    uow_factory = origination_uow_factory(engine)
+    identity = IdentityService(
+        uow_factory=PostgresIdentityStore(engine).unit_of_work
+        if engine is not None
+        else InMemoryIdentityStore().unit_of_work,
+        clock=clock,
+        hasher=Argon2PasswordHasher(),
+        email=email_sender_from_env(),
+        settings=identity_settings(),
+        google=google_verifier_from_env(),
+    )
+    # Borrowers sign in with accounts (bearer sessions). Staff keep dev headers until staff
+    # accounts exist; dev headers may not claim the borrower role.
+    authenticator = CompositeAuthenticator(
+        SessionAuthenticator(identity),
+        DevHeaderAuthenticator(allowed_roles=frozenset(Role) - {Role.BORROWER}),
+    )
     settings = OriginationSettings.from_dict(load_config("origination.json"))
     # DRAFT catalogue: needs client approval before real use (see the file).
     reason_codes = ReasonCodeCatalog.from_dict(load_config("reason-codes.json"))
@@ -279,8 +367,9 @@ def create_dev_app() -> FastAPI:
 
     return create_app(
         origination_service=make_service(clock),
-        authenticator=DevHeaderAuthenticator(),
+        authenticator=authenticator,
         loan_product_service=products,
+        identity_service=identity,
     )
 
 

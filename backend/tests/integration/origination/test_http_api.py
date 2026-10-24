@@ -18,6 +18,7 @@ from lending.shared.domain.model import DomainError, StateConflict
 from lending.shared.presentation.auth import DevHeaderAuthenticator
 from lending.shared.presentation.errors import install_error_handlers
 from tests.support import FixedClock, make_origination_service
+from tests.support_auth import sign_up_and_in
 
 BASE = "/v1/loan-applications"
 
@@ -69,8 +70,13 @@ def client(
         yield test_client
 
 
-def submit(client: TestClient, key: str = "submit-key-0001", **overrides: Any) -> Any:
-    return client.post(BASE, json=submit_body(**overrides), headers=with_key(BORROWER, key))
+def submit(
+    client: TestClient,
+    key: str = "submit-key-0001",
+    headers: dict[str, str] = BORROWER,
+    **overrides: Any,
+) -> Any:
+    return client.post(BASE, json=submit_body(**overrides), headers=with_key(headers, key))
 
 
 def decide(
@@ -312,11 +318,18 @@ def test_dev_app_refuses_to_start_outside_development(monkeypatch: pytest.Monkey
         create_dev_app()
 
 
-def test_dev_app_starts_in_development(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_dev_app_starts_in_development(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
     monkeypatch.setenv("LENDING_ENV", "development")
     monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("SMTP_PASSWORD", raising=False)
     with TestClient(create_dev_app()) as dev_client:
-        assert submit(dev_client).status_code == 201
+        # Borrowers must use an account session; staff still use dev headers.
+        assert submit(dev_client).status_code == 401
+        borrower = sign_up_and_in(dev_client, caplog)
+        app_id = submit(dev_client, headers=borrower).json()["id"]
+        assert dev_client.get(f"{BASE}/{app_id}", headers=OFFICER).status_code == 200
 
 
 # --- Lifecycle over HTTP (Task B4) --------------------------------------------------------

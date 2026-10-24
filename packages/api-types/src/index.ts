@@ -1,0 +1,34 @@
+// MVP API contract shared by the website and portals. Mirrors backend responses exactly.
+// Source of truth: docs/api/mvp-contract.md. Changing a field is a breaking change for every app.
+
+export type Money = string; // decimal string, UGX
+export interface Instalment { number: number; due_date: string; principal: Money; interest: Money; amount: Money }
+export interface Quote { product_id: string; product_version: number; currency: "UGX"; principal: Money;
+  amount_received: Money; fees: { name: string; amount: Money }[]; total_interest: Money;
+  total_repayable: Money; total_cost_of_credit: Money; monthly_interest_rate: string;
+  annual_interest_rate: string; interest_basis: "reducing" | "flat"; first_due_date: string;
+  instalments: Instalment[]; quoted_at: string }
+export interface PublishedProduct { product_id: string; version: number; currency: "UGX"; min_amount: Money;
+  max_amount: Money; min_term_months: number; max_term_months: number; monthly_interest_rate: string;
+  annual_interest_rate: string; interest_basis: "reducing" | "flat"; fees: { name: string; kind: "fixed" | "percentage"; value: string }[]; published_at: string }
+export type ApplicationStatus = "submitted" | "in_review" | "approved" | "offer_accepted" | "rejected" | "offer_expired";
+export interface ApplicantProfile { nin: string; date_of_birth: string; mobile_money_number: string;
+  income_source: "salaried" | "business" | "farming" | "casual" | "other"; monthly_income: Money;
+  existing_loans: Money; purpose: string; weekly_affordable_repayment: Money }
+export interface Offer { quote: Quote; issued_at: string; expires_at: string; accepted_at: string | null;
+  confirmation_text_required: string }
+export interface DecisionView { outcome: "approve" | "reject"; reason_codes: string[]; decided_at: string;
+  actor_id?: string; note?: string } // actor_id/note: staff responses only
+export interface ApplicationView { id: string; borrower_id: string; product_id: string; product_version: number;
+  amount: Money; currency: "UGX"; term_months: number; status: ApplicationStatus; submitted_at: string;
+  sla_due_at: string; assignee_id: string | null; applicant: ApplicantProfile | null; // null for borrower list items
+  decision: DecisionView | null; offer: Offer | null }
+export interface Page<T> { items: T[]; next_cursor: string | null }
+export interface ReasonCode { code: string; label: string; borrower_text: string; outcome: "approve" | "reject" }
+export interface ActivityItem { event_type: string; occurred_at: string; actor_id: string | null; summary: string }
+export interface Me { id: string; roles: Role[] }
+export type Role = "borrower" | "loan_officer" | "credit_manager" | "product_manager" | "product_approver" | "operations" | "auditor" | "admin";
+export interface OriginationMetrics { open_applications: number; sla_breaches: number;
+  approval_rate_30d: string | null; median_hours_to_decision_30d: string | null;
+  p90_hours_to_decision_30d: string | null; submitted_per_day: { date: string; count: number }[] }
+export interface ApiError { error: string; detail: string }

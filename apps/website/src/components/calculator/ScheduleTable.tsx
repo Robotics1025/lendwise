@@ -4,7 +4,7 @@ import { formatDate, formatUGX } from "@zenka/ui";
 /** Full repayment schedule. Native table so screen readers announce headers per cell. */
 export function ScheduleTable({ instalments }: { instalments: readonly Instalment[] }) {
   return (
-    <div className="overflow-x-auto">
+    <div tabIndex={0} role="region" aria-label="Repayment schedule, scrolls sideways on small screens" className="overflow-x-auto">
       <table className="money w-full min-w-[320px] text-left text-sm">
         <caption className="sr-only">Repayment schedule</caption>
         <thead>

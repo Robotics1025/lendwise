@@ -60,23 +60,25 @@ export function Hero({ product }: { product: PublishedProduct }) {
         </div>
 
         <div className="relative mx-auto w-full max-w-[520px] lg:mr-0">
-          <div aria-hidden="true" className="hero-blob" />
-          <div className="relative ml-auto w-[78%] overflow-hidden rounded-[36px] lg:w-[74%]">
-            {/* Placeholder until licensed photography is supplied (spec §6). */}
-            {/* eslint-disable-next-line @next/next/no-img-element -- static, pre-sized placeholder; no optimiser needed */}
-            <img
-              src="/images/hero-placeholder.webp"
-              alt="Placeholder image: a borrower using a mobile phone"
-              width={800}
-              height={1000}
-              fetchPriority="high"
-              decoding="async"
-              className="block h-auto w-full"
-            />
-          </div>
+          <div className="relative">
+            <div aria-hidden="true" className="hero-blob" />
+            <div className="relative ml-auto w-[78%] overflow-hidden rounded-[36px] lg:w-[74%]">
+              {/* Placeholder until licensed photography is supplied (spec §6). */}
+              {/* eslint-disable-next-line @next/next/no-img-element -- static, pre-sized placeholder; no optimiser needed */}
+              <img
+                src="/images/hero-placeholder.webp"
+                alt="Placeholder image: a borrower using a mobile phone"
+                width={800}
+                height={1000}
+                fetchPriority="high"
+                decoding="async"
+                className="block h-auto w-full"
+              />
+            </div>
 
-          <div className="absolute bottom-[-6%] left-0 w-[38%] max-w-[180px] sm:left-[2%]">
-            <PhoneJourney />
+            <div className="absolute bottom-[-6%] left-0 w-[46%] max-w-[180px] sm:w-[38%] sm:left-[2%]">
+              <PhoneJourney />
+            </div>
           </div>
 
           <ul

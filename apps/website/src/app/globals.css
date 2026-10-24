@@ -219,3 +219,115 @@ h3 {
 @media (prefers-reduced-motion: reduce) {
   .tween { animation: none; }
 }
+
+/* Promise cards: a quiet mint corner mark. */
+.promise-mark {
+  position: absolute;
+  top: -40px;
+  right: -40px;
+  width: 110px;
+  height: 110px;
+  border-radius: 999px;
+  border: 14px solid var(--site-mint-wash);
+}
+
+/* Commitment band */
+.commitment {
+  background:
+    radial-gradient(ellipse 60% 90% at 100% 50%, rgba(34, 209, 114, 0.14), transparent 70%),
+    linear-gradient(120deg, var(--color-brand-navy), #0a2f33);
+}
+.ring-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 999px;
+  border: 3px solid var(--color-brand-mint);
+  color: var(--color-brand-mint);
+  box-shadow: 0 0 0 8px rgba(34, 209, 114, 0.08);
+}
+
+/* How it works: numbered steps joined by a line on wide screens. */
+.step-num {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--color-brand-navy);
+  color: var(--color-brand-mint);
+  font-weight: 700;
+  position: relative;
+  z-index: 1;
+}
+@media (min-width: 768px) {
+  .steps > li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 22px;
+    left: 56px;
+    right: -12px;
+    height: 2px;
+    background: repeating-linear-gradient(90deg, var(--site-line) 0 6px, transparent 6px 12px);
+  }
+}
+
+/* FAQ plus/minus */
+.faq > summary::-webkit-details-marker {
+  display: none;
+}
+.faq-toggle {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--site-mint-wash);
+}
+.faq-toggle::before,
+.faq-toggle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 2px;
+  margin: -1px 0 0 -6px;
+  border-radius: 2px;
+  background: var(--color-brand-green-text);
+  transition: transform 160ms ease-out;
+}
+.faq-toggle::after {
+  transform: rotate(90deg);
+}
+.faq[open] .faq-toggle::after {
+  transform: rotate(0deg);
+}
+
+/* RevealOnScroll: hidden only after the island marks the page ready. */
+.reveal-ready [data-reveal]:not(.is-revealed) {
+  opacity: 0;
+  transform: translateY(12px);
+}
+.reveal-ready [data-reveal] {
+  transition:
+    opacity 240ms ease-out,
+    transform 240ms ease-out;
+  transition-delay: calc(var(--reveal-i, 0) * 40ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal-ready [data-reveal],
+  .reveal-ready [data-reveal]:not(.is-revealed) {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .faq-toggle::before,
+  .faq-toggle::after {
+    transition: none;
+  }
+}

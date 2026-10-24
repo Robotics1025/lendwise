@@ -215,7 +215,7 @@ export function Calculator({
           </div>
         </fieldset>
 
-        <div className="mt-auto flex flex-col gap-3">
+        <div className="flex flex-col gap-3">
           <button type="submit" className="btn btn-outline self-start">
             Update my cost
           </button>

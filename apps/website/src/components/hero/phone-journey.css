@@ -45,10 +45,11 @@
   font-size: 11px;
   line-height: 1.3;
 }
-.pj-frame:nth-child(1) { animation-delay: 0s; }
-.pj-frame:nth-child(2) { animation-delay: 3s; }
-.pj-frame:nth-child(3) { animation-delay: 6s; }
-.pj-frame:nth-child(4) { animation-delay: 9s; }
+/* Offset -0.4 s so frame 1 is already showing at t=0 (never a blank phone, even while paused). */
+.pj-frame:nth-child(1) { animation-delay: -0.4s; }
+.pj-frame:nth-child(2) { animation-delay: 2.6s; }
+.pj-frame:nth-child(3) { animation-delay: 5.6s; }
+.pj-frame:nth-child(4) { animation-delay: 8.6s; }
 .pj[data-playing="true"] .pj-frame,
 .pj[data-playing="true"] .pj-dots span,
 .pj[data-playing="true"] .pj-caret {
@@ -110,9 +111,10 @@
   width: 6px; height: 6px; border-radius: 999px; background: #c7d0da;
   animation: pj-dot 12s infinite both; animation-play-state: paused;
 }
-.pj-dots span:nth-child(2) { animation-delay: 3s; }
-.pj-dots span:nth-child(3) { animation-delay: 6s; }
-.pj-dots span:nth-child(4) { animation-delay: 9s; }
+.pj-dots span:nth-child(1) { animation-delay: -0.4s; }
+.pj-dots span:nth-child(2) { animation-delay: 2.6s; }
+.pj-dots span:nth-child(3) { animation-delay: 5.6s; }
+.pj-dots span:nth-child(4) { animation-delay: 8.6s; }
 @keyframes pj-dot {
   0%, 24% { background: var(--color-brand-green-text); transform: scale(1.25); }
   26%, 100% { background: #c7d0da; transform: none; }

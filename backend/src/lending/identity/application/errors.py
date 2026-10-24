@@ -40,3 +40,49 @@ class AccountRequired(CodedError):
 
     status_code = 403
     error_code = "account_required"
+
+
+# --- Identity verification (docs/api/mvp-contract.md "Identity verification") -------------
+
+
+class IdentityLockedError(CodedError):
+    """Details or documents changed while the identity is pending or verified."""
+
+    status_code = 409
+    error_code = "identity_locked"
+
+
+class IdentityIncompleteError(CodedError):
+    status_code = 422
+    error_code = "identity_incomplete"
+
+    def __init__(self, missing: tuple[str, ...]) -> None:
+        super().__init__(f"identity is incomplete: missing {', '.join(missing)}")
+        self.missing = missing
+
+    def extra(self) -> dict[str, object]:
+        return {"missing": list(self.missing)}
+
+
+class FileTooLarge(CodedError):
+    status_code = 413
+    error_code = "file_too_large"
+
+
+class UnsupportedImage(CodedError):
+    """Not a JPEG, PNG or WebP by its bytes, or the image does not decode."""
+
+    status_code = 415
+    error_code = "unsupported_image"
+
+
+class ImageTooSmall(CodedError):
+    status_code = 422
+    error_code = "image_too_small"
+
+
+class DocumentUnreadable(CodedError):
+    """A stored image exists but cannot be decrypted (e.g. KYC_ENCRYPTION_KEY was changed)."""
+
+    status_code = 500
+    error_code = "document_unreadable"

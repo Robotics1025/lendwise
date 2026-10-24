@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import builtins
+from dataclasses import dataclass
 from datetime import datetime
 from types import TracebackType
 from typing import Protocol, Self
@@ -58,6 +59,32 @@ class ProductCatalog(Protocol):
     """Published product versions, provided by the loan products context."""
 
     def get_terms(self, product_id: str, version: int) -> ProductTerms | None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class BorrowerIdentity:
+    """A borrower's identity as the identity context reports it (ADR 0006)."""
+
+    status: str  # not_started | in_progress | pending | verified | rejected
+    nin: str | None
+    date_of_birth: str | None  # YYYY-MM-DD
+    mobile_money_number: str | None
+
+    @property
+    def submitted(self) -> bool:
+        return self.status in ("pending", "verified")
+
+    @property
+    def verified(self) -> bool:
+        return self.status == "verified"
+
+
+class BorrowerIdentities(Protocol):
+    """Identity facts of borrower accounts, provided by the identity context."""
+
+    def get(self, borrower_id: str) -> BorrowerIdentity | None:
+        """None when the borrower has no account."""
+        ...
 
 
 class UnitOfWork(Protocol):

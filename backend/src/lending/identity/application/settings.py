@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import tzinfo
+from zoneinfo import ZoneInfo
 
 from lending.identity.domain.account import CONSENT_KINDS
 
@@ -19,3 +21,12 @@ class IdentitySettings:
         if missing:
             raise ValueError(f"consent notice versions missing for {missing}")
         object.__setattr__(self, "borrower_portal_url", self.borrower_portal_url.rstrip("/"))
+
+
+@dataclass(frozen=True, slots=True)
+class KycSettings:
+    """Identity verification configuration (`KYC_REQUIRE_SELFIE`, ADR 0006)."""
+
+    require_selfie: bool = False
+    # Ages are counted on the calendar date in Uganda.
+    timezone: tzinfo = field(default_factory=lambda: ZoneInfo("Africa/Kampala"))

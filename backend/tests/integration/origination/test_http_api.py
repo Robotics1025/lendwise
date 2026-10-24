@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -19,6 +20,7 @@ from lending.shared.presentation.auth import DevHeaderAuthenticator
 from lending.shared.presentation.errors import install_error_handlers
 from tests.support import FixedClock, make_origination_service
 from tests.support_auth import sign_up_and_in
+from tests.support_kyc import submit_identity
 
 BASE = "/v1/loan-applications"
 
@@ -28,9 +30,6 @@ OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
 
 
 APPLICANT = {
-    "nin": "CM90012345678A",
-    "date_of_birth": "1990-05-17",
-    "mobile_money_number": "256772123456",
     "income_source": "salaried",
     "monthly_income": "1500000",
     "existing_loans": "0",
@@ -319,15 +318,18 @@ def test_dev_app_refuses_to_start_outside_development(monkeypatch: pytest.Monkey
 
 
 def test_dev_app_starts_in_development(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("LENDING_ENV", "development")
+    monkeypatch.setenv("KYC_STORAGE_DIR", str(tmp_path))
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("SMTP_PASSWORD", raising=False)
     with TestClient(create_dev_app()) as dev_client:
         # Borrowers must use an account session; staff still use dev headers.
         assert submit(dev_client).status_code == 401
         borrower = sign_up_and_in(dev_client, caplog)
+        assert submit(dev_client, headers=borrower).json()["error"] == "identity_not_submitted"
+        submit_identity(dev_client, borrower)
         app_id = submit(dev_client, headers=borrower).json()["id"]
         assert dev_client.get(f"{BASE}/{app_id}", headers=OFFICER).status_code == 200
 
@@ -358,9 +360,16 @@ def test_submit_without_applicant_is_rejected(client: TestClient) -> None:
 
 
 def test_bad_profile_field_is_named_in_the_error(client: TestClient) -> None:
-    response = submit(client, applicant={**APPLICANT, "nin": "CM123"})
+    response = submit(client, applicant={**APPLICANT, "purpose": "x"})
     assert (response.status_code, response.json()["error"]) == (422, "domain_rule_violation")
-    assert "applicant.nin" in response.json()["detail"]
+    assert "applicant.purpose" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("field", ["nin", "date_of_birth", "mobile_money_number"])
+def test_identity_fields_cannot_be_typed_in(client: TestClient, field: str) -> None:
+    """They are copied from the borrower's account (ADR 0006), never taken from the body."""
+    response = submit(client, applicant={**APPLICANT, field: "CM90012345678A"})
+    assert response.status_code == 422
 
 
 def test_numeric_profile_income_is_rejected(client: TestClient) -> None:

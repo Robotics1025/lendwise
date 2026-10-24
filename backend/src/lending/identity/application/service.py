@@ -39,6 +39,7 @@ from lending.identity.domain.account import (
     digest,
     normalise_email,
 )
+from lending.identity.domain.verification import IdentityStatus
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import Clock
 from lending.shared.application.security import Actor, Role
@@ -233,8 +234,15 @@ class IdentityService:
     # --- Profile ---------------------------------------------------------------------------
 
     def me(self, actor: Actor) -> MeView:
-        account = self._account_of(actor)
-        return MeView.of_actor(actor) if account is None else MeView.of_account(account)
+        try:
+            account_id = UUID(actor.id)
+        except ValueError:
+            return MeView.of_actor(actor)
+        with self._uow_factory() as uow:
+            account = uow.accounts.get(account_id)
+            if account is None:
+                return MeView.of_actor(actor)
+            return MeView.of_account(account, identity_status(uow, account.id))
 
     def complete_onboarding(
         self, actor: Actor, *, full_name: str, mobile_money_number: str, consents: dict[str, bool]
@@ -252,18 +260,11 @@ class IdentityService:
                 at=now,
             )
             uow.accounts.update(account)
+            status = identity_status(uow, account.id)
             uow.commit()
-        return MeView.of_account(account)
+        return MeView.of_account(account, status)
 
     # --- Internals -------------------------------------------------------------------------
-
-    def _account_of(self, actor: Actor) -> Account | None:
-        try:
-            account_id = UUID(actor.id)
-        except ValueError:
-            return None
-        with self._uow_factory() as uow:
-            return uow.accounts.get(account_id)
 
     @staticmethod
     def _load_account(uow: UnitOfWork, actor: Actor) -> Account:
@@ -319,8 +320,15 @@ class IdentityService:
         session = Session.start(digest(secret), account.id, now)
         uow.sessions.add(session)
         return SessionView(
-            token=secret, expires_at=session.expires_at.isoformat(), me=MeView.of_account(account)
+            token=secret,
+            expires_at=session.expires_at.isoformat(),
+            me=MeView.of_account(account, identity_status(uow, account.id)),
         )
+
+
+def identity_status(uow: UnitOfWork, account_id: UUID) -> IdentityStatus:
+    verification = uow.verifications.get(account_id)
+    return IdentityStatus.NOT_STARTED if verification is None else verification.status
 
 
 def actor_of(account: Account) -> Actor:

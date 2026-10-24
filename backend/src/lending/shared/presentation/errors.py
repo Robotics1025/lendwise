@@ -42,9 +42,8 @@ def _handler(status: int, code: str) -> object:
 
 async def _coded(request: Request, exc: Exception) -> JSONResponse:
     error = exc if isinstance(exc, CodedError) else CodedError(str(exc))
-    return JSONResponse(
-        status_code=error.status_code, content={"error": error.error_code, "detail": str(exc)}
-    )
+    content: dict[str, object] = {**error.extra(), "error": error.error_code, "detail": str(exc)}
+    return JSONResponse(status_code=error.status_code, content=content)
 
 
 def install_error_handlers(app: FastAPI) -> None:

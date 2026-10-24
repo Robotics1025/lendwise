@@ -61,6 +61,8 @@ def truncate_all(engine: Engine) -> None:
             text(
                 "TRUNCATE origination.loan_applications, origination.outbox,"
                 " origination.idempotency_keys, identity.email_log, identity.sessions,"
-                " identity.email_verification_tokens, identity.accounts RESTART IDENTITY"
+                " identity.email_verification_tokens, identity.identity_documents,"
+                " identity.identity_verifications, identity.audit_log,"
+                " identity.idempotency_keys, identity.accounts RESTART IDENTITY"
             )
         )

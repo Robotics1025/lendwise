@@ -2,13 +2,21 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime
 from types import TracebackType
 from typing import Protocol, Self
 from uuid import UUID
 
 from lending.identity.domain.account import Account, Session, VerificationToken
+from lending.identity.domain.verification import (
+    IdentityStatus,
+    IdentityVerification,
+    ImageType,
+    ReviewOutcome,
+)
+from lending.shared.application.ports import IdempotencyStore
 
 
 class PasswordHasher(Protocol):
@@ -83,6 +91,107 @@ class EmailLog(Protocol):
     def add(self, email: str, at: datetime) -> None: ...
 
 
+# --- Identity verification ----------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class ReviewPosition:
+    """Where a review-queue page ends: oldest submitted first, ties broken by account id."""
+
+    submitted_at: datetime
+    account_id: UUID
+
+
+class IdentityVerifications(Protocol):
+    def get(self, account_id: UUID) -> IdentityVerification | None: ...
+
+    def add(self, verification: IdentityVerification) -> None: ...
+
+    def update(self, verification: IdentityVerification) -> None:
+        """Stage a change; commit fails with `Conflict` if it changed since it was read."""
+        ...
+
+    def list_submitted(
+        self, statuses: Sequence[IdentityStatus], after: ReviewPosition | None, limit: int
+    ) -> list[IdentityVerification]:
+        """Identities with a submission in one of `statuses`, after `after`, oldest first."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class AuditEntry:
+    """Who did what to whose identity; written in the same transaction as the change."""
+
+    occurred_at: datetime
+    actor_id: str
+    action: str
+    account_id: UUID
+    detail: Mapping[str, str] = field(default_factory=dict)
+
+
+class AuditLog(Protocol):
+    def append(self, entry: AuditEntry) -> None: ...
+
+    def for_account(self, account_id: UUID) -> list[AuditEntry]:
+        """Committed entries for one account, oldest first."""
+        ...
+
+
+class DocumentStore(Protocol):
+    """Opaque blob storage for ID images. Adapters are composed to encrypt at rest."""
+
+    def put(self, key: str, data: bytes) -> None: ...
+
+    def get(self, key: str) -> bytes | None: ...
+
+    def delete(self, key: str) -> None:
+        """Remove a blob; a missing key is not an error."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class SanitizedImage:
+    """A re-encoded JPEG with every piece of metadata (EXIF, GPS, ICC, comments) removed."""
+
+    jpeg: bytes
+    width: int
+    height: int
+
+
+class ImageSanitizer(Protocol):
+    def sanitize(self, data: bytes, image_type: ImageType) -> SanitizedImage:
+        """Decode `data` as `image_type` only and re-encode it as a clean JPEG.
+
+        Raises `UnsupportedImage` if it does not decode as that format.
+        """
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class SubmittedIdentity:
+    account_id: UUID
+    full_name: str | None
+    nin: str
+    card_number: str
+    date_of_birth: date
+
+
+@dataclass(frozen=True, slots=True)
+class Assessment:
+    outcome: ReviewOutcome
+    reason_code: str
+    note: str
+    verifier: str  # recorded as `decided_by` = "verifier:<name>"
+
+
+class IdentityVerifier(Protocol):
+    """Checks a submitted identity (ADR 0006). Manual review first; Smile ID or NIRA later."""
+
+    def assess(self, identity: SubmittedIdentity) -> Assessment | None:
+        """A decision, or None to leave the identity pending for an officer to review."""
+        ...
+
+
 class UnitOfWork(Protocol):
     """Everything in one unit of work commits together or not at all."""
 
@@ -97,6 +206,15 @@ class UnitOfWork(Protocol):
 
     @property
     def email_log(self) -> EmailLog: ...
+
+    @property
+    def verifications(self) -> IdentityVerifications: ...
+
+    @property
+    def audit(self) -> AuditLog: ...
+
+    @property
+    def idempotency(self) -> IdempotencyStore: ...
 
     def __enter__(self) -> Self: ...
 

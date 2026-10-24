@@ -34,3 +34,7 @@ class CodedError(ApplicationError):
 
     status_code: int = 400
     error_code: str = "bad_request"
+
+    def extra(self) -> dict[str, object]:
+        """Additional fields for the error body, next to `error` and `detail`."""
+        return {}

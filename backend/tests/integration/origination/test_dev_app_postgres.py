@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 pytest.importorskip("testcontainers.postgres")
 
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
 from lending.main import create_dev_app
 from tests.support_auth import sign_up_and_in
+from tests.support_kyc import decide_identity, submit_identity
 
 from .test_http_api import OFFICER, submit
 
@@ -22,8 +26,12 @@ def test_dev_app_uses_postgres_and_survives_restart(
     pg_store: object,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
+    tmp_path: Path,
 ) -> None:
     monkeypatch.setenv("LENDING_ENV", "development")
+    monkeypatch.setenv("KYC_STORAGE_DIR", str(tmp_path))
+    # A fixed key, so images stored before the restart can be read after it.
+    monkeypatch.setenv("KYC_ENCRYPTION_KEY", Fernet.generate_key().decode())
     monkeypatch.setenv("DATABASE_URL", engine.url.render_as_string(hide_password=False))
     monkeypatch.delenv("SMTP_PASSWORD", raising=False)
     monkeypatch.delenv("LENDING_SEED_DEMO", raising=False)
@@ -32,9 +40,12 @@ def test_dev_app_uses_postgres_and_survives_restart(
         borrower = sign_up_and_in(first, caplog)
         # Dev headers may not claim the borrower role in the dev app.
         assert submit(first).status_code == 401
+        submit_identity(first, borrower)
         created = submit(first, headers=borrower)
         assert created.status_code == 201
         app_id = created.json()["id"]
+        account_id = created.json()["borrower_id"]
+        assert decide_identity(first, account_id).status_code == 200
         decided = first.post(
             f"/v1/loan-applications/{app_id}/decision",
             json={"outcome": "approve", "reason_codes": ["A01"], "note": "Income verified"},
@@ -54,6 +65,11 @@ def test_dev_app_uses_postgres_and_survives_restart(
         assert "note" not in fetched.json()["decision"]
         staff = second.get(f"/v1/loan-applications/{app_id}", headers=OFFICER)
         assert staff.json()["decision"]["actor_id"] == "officer-1"
+
+        # Identity and its encrypted images survived the restart too.
+        assert second.get("/v1/me", headers=borrower).json()["identity_status"] == "verified"
+        image = second.get(f"/v1/identity-reviews/{account_id}/documents/id_front", headers=OFFICER)
+        assert (image.status_code, image.content[:3]) == (200, b"\xff\xd8\xff")
 
         replay = submit(second, headers=borrower)
         assert replay.json() == created.json()

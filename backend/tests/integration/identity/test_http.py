@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from lending.identity.application.ports import UnitOfWork
 from lending.identity.application.service import IdentityService
 from lending.identity.infrastructure.mail import InMemoryEmailSender
-from lending.main import create_app
+from lending.main import AccountIdentityDirectory, create_app
 from lending.origination.domain.loan_application import ProductTerms
 from lending.origination.infrastructure.in_memory import (
     InMemoryOriginationStore,
@@ -26,6 +26,7 @@ from lending.shared.presentation.auth import (
     SessionAuthenticator,
 )
 from tests.support import FixedClock, make_origination_service
+from tests.support_kyc import make_verification_service, submit_identity
 
 from .conftest import PASSWORD, fast_hasher, last_link_token, settings
 
@@ -38,6 +39,7 @@ ME_FIELDS = {
     "display_name",
     "mobile_money_number",
     "onboarding_completed",
+    "identity_status",
 }
 OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
 DEV_BORROWER = {"X-Dev-Actor-Id": "borrower-1", "X-Dev-Actor-Roles": "borrower"}
@@ -63,10 +65,12 @@ def build_client(
         settings=settings(),
         google=google,
     )
+    verification = make_verification_service(uow, clock)
     origination = make_origination_service(
         uow_factory=InMemoryOriginationStore().unit_of_work,
         catalog=InMemoryProductCatalog([personal_loan_v1]),
         clock=clock,
+        identities=AccountIdentityDirectory(verification),
     )
     authenticator = CompositeAuthenticator(
         SessionAuthenticator(identity),
@@ -76,6 +80,7 @@ def build_client(
         origination_service=origination,
         authenticator=authenticator,
         identity_service=identity,
+        identity_verification_service=verification,
     )
     return TestClient(app)
 
@@ -122,6 +127,7 @@ def test_session_shape_and_me(client: TestClient, mailbox: InMemoryEmailSender) 
         "display_name": None,
         "mobile_money_number": None,
         "onboarding_completed": False,
+        "identity_status": "not_started",
     }
 
 
@@ -264,6 +270,7 @@ def test_bearer_borrower_applies_and_borrower_id_is_the_account_id(
 
     session = signed_in(client, mailbox)
     headers = {**bearer(session), "Idempotency-Key": "submit-key-0001"}
+    submit_identity(client, bearer(session))
 
     created = client.post("/v1/loan-applications", json=submit_body(), headers=headers)
     mine = client.get("/v1/me/loan-applications", headers=bearer(session))

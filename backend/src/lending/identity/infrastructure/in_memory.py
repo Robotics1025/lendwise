@@ -7,6 +7,7 @@ atomic and isolated (by serialising), and leaving without `commit()` changes not
 from __future__ import annotations
 
 import threading
+from collections.abc import Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -14,8 +15,11 @@ from types import TracebackType
 from typing import Self
 from uuid import UUID
 
+from lending.identity.application.ports import AuditEntry, ReviewPosition
 from lending.identity.domain.account import Account, Session, VerificationToken, with_used
+from lending.identity.domain.verification import IdentityStatus, IdentityVerification
 from lending.shared.application.errors import Conflict
+from lending.shared.application.ports import IdempotencyRecord
 
 
 @dataclass
@@ -24,6 +28,9 @@ class _State:
     tokens: dict[str, VerificationToken] = field(default_factory=dict)
     sessions: dict[str, Session] = field(default_factory=dict)
     email_log: list[tuple[str, datetime]] = field(default_factory=list)
+    verifications: dict[UUID, IdentityVerification] = field(default_factory=dict)
+    audit: list[AuditEntry] = field(default_factory=list)
+    idempotency: dict[tuple[str, str], IdempotencyRecord] = field(default_factory=dict)
 
 
 class InMemoryIdentityStore:
@@ -114,15 +121,86 @@ class _EmailLog:
         self._uow.work.email_log.append((email, at))
 
 
+class _Verifications:
+    def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
+        self._uow = uow
+
+    def get(self, account_id: UUID) -> IdentityVerification | None:
+        return self._uow.work.verifications.get(account_id)
+
+    def add(self, verification: IdentityVerification) -> None:
+        if verification.account_id in self._uow.work.verifications:
+            raise Conflict("identity verification already exists")
+        self._uow.work.verifications[verification.account_id] = verification
+        self._uow.changed_verifications.add(verification.account_id)
+
+    def update(self, verification: IdentityVerification) -> None:
+        self._uow.work.verifications[verification.account_id] = verification
+        self._uow.changed_verifications.add(verification.account_id)
+
+    def list_submitted(
+        self, statuses: Sequence[IdentityStatus], after: ReviewPosition | None, limit: int
+    ) -> list[IdentityVerification]:
+        rows = sorted(
+            (
+                (ReviewPosition(v.submitted_at, v.account_id), v)
+                for v in self._uow.work.verifications.values()
+                if v.submitted_at is not None and v.status in statuses
+            ),
+            key=lambda pair: pair[0],
+        )
+        return [v for position, v in rows if after is None or position > after][:limit]
+
+
+class _Audit:
+    def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
+        self._uow = uow
+
+    def append(self, entry: AuditEntry) -> None:
+        self._uow.work.audit.append(entry)
+
+    def for_account(self, account_id: UUID) -> list[AuditEntry]:
+        return [e for e in self._uow.work.audit if e.account_id == account_id]
+
+
+class _Idempotency:
+    def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
+        self._uow = uow
+
+    def get(self, scope: str, key: str) -> IdempotencyRecord | None:
+        return self._uow.work.idempotency.get((scope, key))
+
+    def put(self, scope: str, key: str, record: IdempotencyRecord) -> None:
+        if (scope, key) in self._uow.work.idempotency:
+            raise Conflict("idempotency key already used")
+        self._uow.work.idempotency[(scope, key)] = record
+
+
 class InMemoryIdentityUnitOfWork:
     def __init__(self, store: InMemoryIdentityStore) -> None:
         self._store = store
         self.work = _State()
         self.changed: set[UUID] = set()
+        self.changed_verifications: set[UUID] = set()
         self._accounts = _Accounts(self)
         self._tokens = _Tokens(self)
         self._sessions = _Sessions(self)
         self._email_log = _EmailLog(self)
+        self._verifications = _Verifications(self)
+        self._audit = _Audit(self)
+        self._idempotency = _Idempotency(self)
+
+    @property
+    def verifications(self) -> _Verifications:
+        return self._verifications
+
+    @property
+    def audit(self) -> _Audit:
+        return self._audit
+
+    @property
+    def idempotency(self) -> _Idempotency:
+        return self._idempotency
 
     @property
     def accounts(self) -> _Accounts:
@@ -144,6 +222,7 @@ class InMemoryIdentityUnitOfWork:
         self._store.lock.acquire()
         self.work = deepcopy(self._store.state)
         self.changed = set()
+        self.changed_verifications = set()
         return self
 
     def __exit__(
@@ -158,5 +237,8 @@ class InMemoryIdentityUnitOfWork:
     def commit(self) -> None:
         for account_id in self.changed:
             self.work.accounts[account_id].version += 1
+        for account_id in self.changed_verifications:
+            self.work.verifications[account_id].version += 1
         self._store.state = deepcopy(self.work)
         self.changed = set()
+        self.changed_verifications = set()

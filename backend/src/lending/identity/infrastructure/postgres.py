@@ -1,4 +1,4 @@
-"""PostgreSQL identity storage (schema `identity`). Tables must match migration 0003.
+"""PostgreSQL identity storage (schema `identity`). Tables must match migrations 0003 and 0004.
 
 One transaction per unit of work: statements run on the unit of work's connection and become
 visible only on `commit()`. Unique violations (email, Google subject) surface as `Conflict`;
@@ -7,7 +7,7 @@ account updates use optimistic concurrency on `version`.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from types import TracebackType
 from typing import Any, Self
@@ -16,7 +16,9 @@ from uuid import UUID
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     Column,
+    Date,
     DateTime,
     Engine,
     ForeignKey,
@@ -24,12 +26,16 @@ from sqlalchemy import (
     Index,
     Integer,
     MetaData,
+    PrimaryKeyConstraint,
     Row,
+    String,
     Table,
     Text,
+    delete,
     func,
     insert,
     select,
+    tuple_,
     update,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, CHAR, JSONB
@@ -37,6 +43,7 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
+from lending.identity.application.ports import AuditEntry, ReviewPosition
 from lending.identity.domain.account import (
     Account,
     Consent,
@@ -44,7 +51,17 @@ from lending.identity.domain.account import (
     Session,
     VerificationToken,
 )
+from lending.identity.domain.verification import (
+    DocumentKind,
+    IdentityDetails,
+    IdentityDocument,
+    IdentityStatus,
+    IdentityVerification,
+    Review,
+    ReviewOutcome,
+)
 from lending.shared.application.errors import Conflict
+from lending.shared.application.ports import IdempotencyRecord
 
 SCHEMA = "identity"
 UNIQUE_VIOLATION = "23505"
@@ -96,6 +113,73 @@ email_log = Table(
     Column("email", Text, nullable=False),
     Column("sent_at", DateTime(timezone=True), nullable=False),
     Index("ix_email_log_email_sent", "email", "sent_at"),
+)
+
+
+_VERIFICATION_STATUSES = ", ".join(f"'{s.value}'" for s in IdentityStatus)
+_DOCUMENT_KINDS = ", ".join(f"'{k.value}'" for k in DocumentKind)
+
+identity_verifications = Table(
+    "identity_verifications",
+    metadata,
+    Column("account_id", PG_UUID(as_uuid=True), ForeignKey(accounts.c.id), primary_key=True),
+    Column("status", String(16), nullable=False),
+    Column("nin", Text, nullable=True),
+    Column("card_number", Text, nullable=True),
+    Column("date_of_birth", Date, nullable=True),
+    Column("submitted_at", DateTime(timezone=True), nullable=True),
+    Column("review_outcome", String(8), nullable=True),
+    Column("review_reason_code", Text, nullable=True),
+    Column("review_note", Text, nullable=True),
+    Column("reviewed_by", Text, nullable=True),
+    Column("reviewed_at", DateTime(timezone=True), nullable=True),
+    Column("version", Integer, nullable=False),
+    CheckConstraint(
+        f"status IN ({_VERIFICATION_STATUSES})", name="ck_identity_verifications_status"
+    ),
+    CheckConstraint("version > 0", name="ck_identity_verifications_version_positive"),
+    # Oldest-first review queue (keyset pagination on submitted_at, account_id).
+    Index("ix_identity_verifications_queue", "status", "submitted_at", "account_id"),
+)
+
+identity_documents = Table(
+    "identity_documents",
+    metadata,
+    Column("account_id", PG_UUID(as_uuid=True), ForeignKey(accounts.c.id), nullable=False),
+    Column("kind", String(16), nullable=False),
+    # Names the encrypted blob in the document store; the image itself is never in the database.
+    Column("storage_key", Text, nullable=False, unique=True),
+    Column("uploaded_at", DateTime(timezone=True), nullable=False),
+    Column("size_bytes", Integer, nullable=False),
+    Column("width", Integer, nullable=False),
+    Column("height", Integer, nullable=False),
+    Column("sha256", CHAR(64), nullable=False),
+    PrimaryKeyConstraint("account_id", "kind", name="pk_identity_documents"),
+    CheckConstraint(f"kind IN ({_DOCUMENT_KINDS})", name="ck_identity_documents_kind"),
+)
+
+audit_log = Table(
+    "audit_log",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("occurred_at", DateTime(timezone=True), nullable=False),
+    Column("actor_id", Text, nullable=False),
+    Column("action", Text, nullable=False),
+    Column("account_id", PG_UUID(as_uuid=True), nullable=False),
+    Column("detail", JSONB, nullable=False),
+    Index("ix_audit_log_account", "account_id", "id"),
+)
+
+idempotency_keys = Table(
+    "idempotency_keys",
+    metadata,
+    Column("scope", Text, nullable=False),
+    Column("key", Text, nullable=False),
+    Column("fingerprint", Text, nullable=False),
+    Column("resource_id", Text, nullable=False),
+    Column("response", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    PrimaryKeyConstraint("scope", "key", name="pk_identity_idempotency_keys"),
 )
 
 
@@ -181,9 +265,9 @@ class _Repo:
     def __init__(self, uow: PostgresIdentityUnitOfWork) -> None:
         self._uow = uow
 
-    def _run(self, statement: Any) -> Any:
+    def _run(self, statement: Any, parameters: Any = None) -> Any:
         try:
-            return self._uow.connection.execute(statement)
+            return self._uow.connection.execute(statement, parameters)
         except IntegrityError as error:
             if getattr(error.orig, "sqlstate", None) == UNIQUE_VIOLATION:
                 raise Conflict("conflicting identity write") from error
@@ -324,6 +408,180 @@ class _EmailLog(_Repo):
         self._run(insert(email_log).values(email=email, sent_at=at))
 
 
+def _verification_values(v: IdentityVerification) -> dict[str, Any]:
+    details, review = v.details, v.review
+    return {
+        "status": v.status.value,
+        "nin": None if details is None else details.nin,
+        "card_number": None if details is None else details.card_number,
+        "date_of_birth": None if details is None else details.date_of_birth,
+        "submitted_at": v.submitted_at,
+        "review_outcome": None if review is None else review.outcome.value,
+        "review_reason_code": None if review is None else review.reason_code,
+        "review_note": None if review is None else review.note,
+        "reviewed_by": None if review is None else review.decided_by,
+        "reviewed_at": None if review is None else review.decided_at,
+    }
+
+
+def _document_from(row: Row[Any]) -> IdentityDocument:
+    m = row._mapping
+    return IdentityDocument(
+        kind=DocumentKind(m["kind"]),
+        storage_key=m["storage_key"],
+        uploaded_at=_utc(m["uploaded_at"]),
+        size_bytes=m["size_bytes"],
+        width=m["width"],
+        height=m["height"],
+        sha256=m["sha256"],
+    )
+
+
+class _Verifications(_Repo):
+    def _build(self, row: Row[Any]) -> IdentityVerification:
+        m = row._mapping
+        details = None
+        if m["nin"] is not None:
+            details = IdentityDetails(m["nin"], m["card_number"], m["date_of_birth"])
+        review = None
+        if m["review_outcome"] is not None:
+            review = Review(
+                outcome=ReviewOutcome(m["review_outcome"]),
+                reason_code=m["review_reason_code"],
+                note=m["review_note"],
+                decided_by=m["reviewed_by"],
+                decided_at=_utc(m["reviewed_at"]),
+            )
+        d = identity_documents.c
+        documents = [
+            _document_from(r)
+            for r in self._run(select(identity_documents).where(d.account_id == m["account_id"]))
+        ]
+        return IdentityVerification(
+            account_id=m["account_id"],
+            status=IdentityStatus(m["status"]),
+            details=details,
+            documents={doc.kind: doc for doc in documents},
+            submitted_at=None if m["submitted_at"] is None else _utc(m["submitted_at"]),
+            review=review,
+            version=m["version"],
+        )
+
+    def get(self, account_id: UUID) -> IdentityVerification | None:
+        v = identity_verifications.c
+        row = self._run(
+            select(identity_verifications).where(v.account_id == account_id)
+        ).one_or_none()
+        return None if row is None else self._build(row)
+
+    def _write_documents(self, verification: IdentityVerification) -> None:
+        d = identity_documents.c
+        self._run(delete(identity_documents).where(d.account_id == verification.account_id))
+        if verification.documents:
+            self._run(
+                insert(identity_documents),
+                [
+                    {
+                        "account_id": verification.account_id,
+                        "kind": doc.kind.value,
+                        "storage_key": doc.storage_key,
+                        "uploaded_at": doc.uploaded_at,
+                        "size_bytes": doc.size_bytes,
+                        "width": doc.width,
+                        "height": doc.height,
+                        "sha256": doc.sha256,
+                    }
+                    for doc in verification.documents.values()
+                ],
+            )
+
+    def add(self, verification: IdentityVerification) -> None:
+        self._run(
+            insert(identity_verifications).values(
+                account_id=verification.account_id,
+                version=verification.version + 1,
+                **_verification_values(verification),
+            )
+        )
+        self._write_documents(verification)
+        verification.version += 1
+
+    def update(self, verification: IdentityVerification) -> None:
+        v = identity_verifications.c
+        result = self._run(
+            update(identity_verifications)
+            .where(v.account_id == verification.account_id, v.version == verification.version)
+            .values(version=verification.version + 1, **_verification_values(verification))
+        )
+        if result.rowcount != 1:
+            raise Conflict(f"identity of {verification.account_id} was modified concurrently")
+        self._write_documents(verification)
+        verification.version += 1
+
+    def list_submitted(
+        self, statuses: Sequence[IdentityStatus], after: ReviewPosition | None, limit: int
+    ) -> list[IdentityVerification]:
+        v = identity_verifications.c
+        query = select(identity_verifications).where(
+            v.submitted_at.is_not(None), v.status.in_([s.value for s in statuses])
+        )
+        if after is not None:
+            query = query.where(
+                tuple_(v.submitted_at, v.account_id) > tuple_(after.submitted_at, after.account_id)
+            )
+        query = query.order_by(v.submitted_at, v.account_id).limit(limit)
+        return [self._build(row) for row in self._run(query).all()]
+
+
+class _Audit(_Repo):
+    def append(self, entry: AuditEntry) -> None:
+        self._run(
+            insert(audit_log).values(
+                occurred_at=entry.occurred_at,
+                actor_id=entry.actor_id,
+                action=entry.action,
+                account_id=entry.account_id,
+                detail=dict(entry.detail),
+            )
+        )
+
+    def for_account(self, account_id: UUID) -> list[AuditEntry]:
+        a = audit_log.c
+        rows = self._run(select(audit_log).where(a.account_id == account_id).order_by(a.id))
+        return [
+            AuditEntry(
+                occurred_at=_utc(r.occurred_at),
+                actor_id=r.actor_id,
+                action=r.action,
+                account_id=r.account_id,
+                detail=dict(r.detail),
+            )
+            for r in rows
+        ]
+
+
+class _Idempotency(_Repo):
+    def get(self, scope: str, key: str) -> IdempotencyRecord | None:
+        i = idempotency_keys.c
+        row = self._run(
+            select(idempotency_keys).where(i.scope == scope, i.key == key)
+        ).one_or_none()
+        if row is None:
+            return None
+        return IdempotencyRecord(row.fingerprint, row.resource_id, row.response)
+
+    def put(self, scope: str, key: str, record: IdempotencyRecord) -> None:
+        self._run(
+            insert(idempotency_keys).values(
+                scope=scope,
+                key=key,
+                fingerprint=record.fingerprint,
+                resource_id=record.resource_id,
+                response=record.response,
+            )
+        )
+
+
 class PostgresIdentityUnitOfWork:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
@@ -332,6 +590,21 @@ class PostgresIdentityUnitOfWork:
         self._tokens = _Tokens(self)
         self._sessions = _Sessions(self)
         self._email_log = _EmailLog(self)
+        self._verifications = _Verifications(self)
+        self._audit = _Audit(self)
+        self._idempotency = _Idempotency(self)
+
+    @property
+    def verifications(self) -> _Verifications:
+        return self._verifications
+
+    @property
+    def audit(self) -> _Audit:
+        return self._audit
+
+    @property
+    def idempotency(self) -> _Idempotency:
+        return self._idempotency
 
     @property
     def connection(self) -> Connection:

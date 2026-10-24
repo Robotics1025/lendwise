@@ -1,0 +1,12 @@
+{
+  "status": "draft — needs client approval",
+  "_comment": "DRAFT identity review reason codes (ADR 0006, docs/api/mvp-contract.md 'Identity verification'). This is compliance policy: the codes, internal labels and borrower-facing wording must be approved by the client and compliance before real use. label is internal; borrower_text is what a borrower may be shown. The reviewer's note is never shown to the borrower.",
+  "codes": [
+    {"code": "ID_OK", "label": "identity_confirmed", "borrower_text": "Your identity has been confirmed.", "outcome": "verify"},
+    {"code": "ID_UNREADABLE", "label": "id_photo_unreadable", "borrower_text": "We could not read your ID photos. Please upload clear, well-lit photos of the front and back of your National ID.", "outcome": "reject"},
+    {"code": "ID_DETAILS_MISMATCH", "label": "id_details_mismatch", "borrower_text": "The NIN, card number or date of birth you entered does not match your ID. Please check them and try again.", "outcome": "reject"},
+    {"code": "NAME_MISMATCH", "label": "name_mismatch", "borrower_text": "The name on your account does not match the name on your ID. Please update your profile name to match your ID.", "outcome": "reject"},
+    {"code": "SELFIE_MISMATCH", "label": "selfie_mismatch", "borrower_text": "We could not match your selfie to the photo on your ID. Please take a new, clear selfie.", "outcome": "reject"},
+    {"code": "ID_EXPIRED_OR_INVALID", "label": "id_expired_or_invalid", "borrower_text": "Your ID appears to be expired or not valid. Please upload a current National ID.", "outcome": "reject"}
+  ]
+}

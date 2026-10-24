@@ -1,0 +1,11 @@
+# Architecture Decision Records
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-modular-monolith-hexagonal.md) | Modular monolith with DDD and hexagonal boundaries | Proposed |
+| [0002](0002-money-decimal-explicit-currency.md) | Money is Decimal with an explicit currency | Proposed |
+| [0003](0003-idempotency-and-transactional-outbox.md) | Idempotency keys and transactional outbox | Proposed |
+| [0004](0004-payment-verification-before-activation.md) | Loans activate only on verified disbursement | Proposed |
+| [0005](0005-human-recorded-origination-decisions.md) | Origination decisions are recorded human decisions | Proposed |
+
+An ADR moves from Proposed to Accepted only when the product owner approves it.

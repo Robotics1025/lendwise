@@ -1,0 +1,18 @@
+import pytest
+
+from lending.origination.domain.loan_application import ProductTerms
+from lending.shared.domain.money import Money
+
+
+@pytest.fixture
+def personal_loan_v1() -> ProductTerms:
+    # Test fixture only; not an approved lending policy.
+    return ProductTerms(
+        product_id="personal-loan",
+        version=1,
+        min_amount=Money.of("100000", "UGX"),
+        max_amount=Money.of("5000000", "UGX"),
+        min_term_months=1,
+        max_term_months=12,
+        open_for_applications=True,
+    )

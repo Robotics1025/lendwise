@@ -7,7 +7,12 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from lending.loan_products.application.contracts import PublishedFee, decimal_str, published_fee
+from lending.loan_products.application.contracts import (
+    PublishedFee,
+    PublishedTerms,
+    decimal_str,
+    published_fee,
+)
 from lending.loan_products.domain.loan_product import ProductVersion
 from lending.loan_products.domain.terms import VersionTerms
 
@@ -130,3 +135,38 @@ class ProductView:
     @classmethod
     def of(cls, product_id: str, versions: Iterable[ProductVersion]) -> ProductView:
         return cls(product_id, tuple(VersionView.of(product_id, v) for v in versions))
+
+
+@dataclass(frozen=True, slots=True)
+class PublishedProductView:
+    """A version open for applications, as shown to the public (API contract `PublishedProduct`)."""
+
+    product_id: str
+    version: int
+    currency: str
+    min_amount: str
+    max_amount: str
+    min_term_months: int
+    max_term_months: int
+    monthly_interest_rate: str
+    annual_interest_rate: str
+    interest_basis: str
+    fees: tuple[PublishedFee, ...]
+    published_at: str
+
+    @classmethod
+    def of(cls, terms: PublishedTerms) -> PublishedProductView:
+        return cls(
+            product_id=terms.product_id,
+            version=terms.version,
+            currency=terms.currency,
+            min_amount=terms.min_amount,
+            max_amount=terms.max_amount,
+            min_term_months=terms.min_term_months,
+            max_term_months=terms.max_term_months,
+            monthly_interest_rate=terms.monthly_interest_rate,
+            annual_interest_rate=terms.annual_interest_rate,
+            interest_basis=terms.interest_basis,
+            fees=terms.fees,
+            published_at=terms.published_at,
+        )

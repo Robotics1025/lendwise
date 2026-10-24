@@ -7,7 +7,7 @@ from lending.origination.infrastructure.in_memory import (
     InMemoryProductCatalog,
 )
 from lending.shared.application.security import Actor, Role
-from tests.support import FixedClock
+from tests.support import FixedClock, make_origination_service
 
 
 @pytest.fixture
@@ -24,7 +24,7 @@ def clock() -> FixedClock:
 def service(
     store: InMemoryOriginationStore, clock: FixedClock, personal_loan_v1: ProductTerms
 ) -> OriginationService:
-    return OriginationService(
+    return make_origination_service(
         uow_factory=store.unit_of_work,
         catalog=InMemoryProductCatalog([personal_loan_v1]),
         clock=clock,

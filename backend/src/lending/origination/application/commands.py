@@ -37,3 +37,13 @@ class DecideApplication:
         fields = asdict(self)
         del fields["idempotency_key"]
         return fingerprint(fields)
+
+
+@dataclass(frozen=True, slots=True)
+class QuoteLoan:
+    """A non-binding price for an amount and term under one product version."""
+
+    product_id: str
+    product_version: int
+    amount: str
+    term_months: int

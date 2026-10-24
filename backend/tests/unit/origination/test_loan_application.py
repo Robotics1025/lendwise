@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from datetime import datetime, timedelta
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -109,6 +110,8 @@ def test_any_amount_and_term_within_bounds_is_accepted(amount: int, term: int) -
         min_term_months=1,
         max_term_months=12,
         open_for_applications=True,
+        monthly_interest_rate=Decimal("2.5"),
+        interest_basis="reducing",
     )
     assert submit(terms, amount=str(amount), term=term).status is ApplicationStatus.SUBMITTED
 
@@ -123,6 +126,8 @@ def test_product_terms_reject_inverted_bounds() -> None:
             min_term_months=1,
             max_term_months=12,
             open_for_applications=True,
+            monthly_interest_rate=Decimal("2.5"),
+            interest_basis="reducing",
         )
 
 

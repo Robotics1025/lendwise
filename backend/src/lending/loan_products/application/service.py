@@ -15,7 +15,11 @@ from lending.loan_products.application.commands import (
 )
 from lending.loan_products.application.contracts import PublishedTerms
 from lending.loan_products.application.ports import UnitOfWork
-from lending.loan_products.application.views import ProductView, VersionView
+from lending.loan_products.application.views import (
+    ProductView,
+    PublishedProductView,
+    VersionView,
+)
 from lending.loan_products.domain.loan_product import LoanProduct, ProductVersion, VersionStatus
 from lending.loan_products.domain.terms import (
     Fee,
@@ -131,6 +135,16 @@ class LoanProductService:
                 # Same answer as a missing product, so unpublished products cannot be probed.
                 raise NotFound(f"product {product_id} not found")
         return ProductView.of(product.id, versions)
+
+    def list_published(self) -> list[PublishedProductView]:
+        """Public read: each product's version that is open for new applications."""
+        with self._uow_factory() as uow:
+            products = uow.products.list_all()
+        return [
+            PublishedProductView.of(PublishedTerms.of(product.id, open_version))
+            for product in products
+            if (open_version := product.open_version) is not None
+        ]
 
     def get_terms(self, product_id: str, version: int) -> PublishedTerms:
         """Published integration contract: terms of a published or retired version.

@@ -45,7 +45,7 @@ from lending.shared.application.ports import IdempotencyRecord
 from lending.shared.application.security import Actor, Role
 from lending.shared.domain.model import StateConflict
 from lending.shared.domain.money import Money
-from tests.support import SUBMITTED_AT, FixedClock
+from tests.support import SUBMITTED_AT, FixedClock, make_origination_service
 
 from .test_origination_service import decide_cmd, submit_cmd
 
@@ -98,7 +98,7 @@ def pg_store(engine: Engine) -> Iterator[PostgresOriginationStore]:
 def pg_service(
     pg_store: PostgresOriginationStore, clock: FixedClock, personal_loan_v1: ProductTerms
 ) -> OriginationService:
-    return OriginationService(
+    return make_origination_service(
         uow_factory=pg_store.unit_of_work,
         catalog=InMemoryProductCatalog([personal_loan_v1]),
         clock=clock,
@@ -240,8 +240,10 @@ def test_two_decimal_currency_round_trips_exactly(
         min_term_months=1,
         max_term_months=12,
         open_for_applications=True,
+        monthly_interest_rate=Decimal("2.5"),
+        interest_basis="reducing",
     )
-    service = OriginationService(
+    service = make_origination_service(
         uow_factory=pg_store.unit_of_work, catalog=InMemoryProductCatalog([usd]), clock=clock
     )
     view = service.submit(

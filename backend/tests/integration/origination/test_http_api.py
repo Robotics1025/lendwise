@@ -9,7 +9,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from lending.main import create_app, create_dev_app
-from lending.origination.application.service import OriginationService
 from lending.origination.domain.loan_application import ProductTerms
 from lending.origination.infrastructure.in_memory import (
     InMemoryOriginationStore,
@@ -18,7 +17,7 @@ from lending.origination.infrastructure.in_memory import (
 from lending.shared.domain.model import DomainError, StateConflict
 from lending.shared.presentation.auth import DevHeaderAuthenticator
 from lending.shared.presentation.errors import install_error_handlers
-from tests.support import FixedClock
+from tests.support import FixedClock, make_origination_service
 
 BASE = "/v1/loan-applications"
 
@@ -47,7 +46,7 @@ def with_key(headers: dict[str, str], key: str) -> dict[str, str]:
 def client(
     store: InMemoryOriginationStore, clock: FixedClock, personal_loan_v1: ProductTerms
 ) -> Iterator[TestClient]:
-    service = OriginationService(
+    service = make_origination_service(
         uow_factory=store.unit_of_work,
         catalog=InMemoryProductCatalog([personal_loan_v1]),
         clock=clock,

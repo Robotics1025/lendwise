@@ -6,6 +6,75 @@ import json
 from dataclasses import asdict, dataclass
 
 from lending.origination.domain.loan_application import LoanApplication
+from lending.origination.domain.quote import Quote
+from lending.shared.domain.money import Money
+
+
+def money_str(value: Money) -> str:
+    return f"{value.amount:f}"
+
+
+@dataclass(frozen=True, slots=True)
+class InstalmentView:
+    number: int
+    due_date: str
+    principal: str
+    interest: str
+    amount: str
+
+
+@dataclass(frozen=True, slots=True)
+class FeeChargeView:
+    name: str
+    amount: str
+
+
+@dataclass(frozen=True, slots=True)
+class QuoteView:
+    product_id: str
+    product_version: int
+    currency: str
+    principal: str
+    amount_received: str
+    fees: tuple[FeeChargeView, ...]
+    total_interest: str
+    total_repayable: str
+    total_cost_of_credit: str
+    monthly_interest_rate: str
+    annual_interest_rate: str
+    interest_basis: str
+    first_due_date: str
+    instalments: tuple[InstalmentView, ...]
+    quoted_at: str
+
+    @classmethod
+    def of(cls, quote: Quote) -> QuoteView:
+        return cls(
+            product_id=quote.product_id,
+            product_version=quote.product_version,
+            currency=quote.currency,
+            principal=money_str(quote.principal),
+            amount_received=money_str(quote.amount_received),
+            fees=tuple(FeeChargeView(f.name, money_str(f.amount)) for f in quote.fees),
+            total_interest=money_str(quote.total_interest),
+            total_repayable=money_str(quote.total_repayable),
+            total_cost_of_credit=money_str(quote.total_cost_of_credit),
+            monthly_interest_rate=f"{quote.monthly_interest_rate:f}",
+            annual_interest_rate=f"{quote.annual_interest_rate:f}",
+            interest_basis=quote.interest_basis,
+            first_due_date=quote.first_due_date.isoformat(),
+            instalments=tuple(
+                InstalmentView(
+                    number=i.number,
+                    due_date=i.due_date.isoformat(),
+                    principal=money_str(i.principal),
+                    interest=money_str(i.interest),
+                    amount=money_str(i.amount),
+                )
+                for i in quote.instalments
+            ),
+            quoted_at=quote.quoted_at.isoformat(),
+        )
 
 
 @dataclass(frozen=True, slots=True)

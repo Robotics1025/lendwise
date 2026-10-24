@@ -17,7 +17,7 @@ from lending.origination.infrastructure.in_memory import (
 from lending.shared.application.errors import Conflict, IdempotencyConflict, NotFound
 from lending.shared.application.security import Actor
 from lending.shared.domain.model import StateConflict
-from tests.support import FixedClock
+from tests.support import FixedClock, make_origination_service
 
 
 class RacingStore(InMemoryOriginationStore):
@@ -111,7 +111,7 @@ def test_simultaneous_identical_submissions_replay_instead_of_conflicting(
     store: InMemoryOriginationStore, clock: FixedClock, borrower: Actor, personal_loan_v1: object
 ) -> None:
     racing_store = RacingStore()
-    service = OriginationService(
+    service = make_origination_service(
         uow_factory=racing_store.unit_of_work,
         catalog=InMemoryProductCatalog([personal_loan_v1]),  # type: ignore[list-item]
         clock=clock,
@@ -131,7 +131,7 @@ def test_simultaneous_key_reuse_with_different_payload_still_conflicts(
     clock: FixedClock, borrower: Actor, personal_loan_v1: object
 ) -> None:
     racing_store = RacingStore()
-    service = OriginationService(
+    service = make_origination_service(
         uow_factory=racing_store.unit_of_work,
         catalog=InMemoryProductCatalog([personal_loan_v1]),  # type: ignore[list-item]
         clock=clock,

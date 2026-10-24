@@ -42,6 +42,12 @@ class _StagedProducts:
             stored = self._store.products.get(product_id)
             return deepcopy(stored) if stored is not None else None
 
+    def list_all(self) -> list[LoanProduct]:
+        with self._store.lock:
+            ids = sorted(self._store.products)
+        found = (self.get(product_id) for product_id in ids)
+        return [product for product in found if product is not None]
+
     def add(self, product: LoanProduct) -> None:
         if product.id in self.staged:
             raise Conflict(f"product {product.id} already staged")

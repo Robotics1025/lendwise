@@ -1,0 +1,8 @@
+{
+  "_comment": "Working defaults (design spec §11a.8 and §13), not approved policy. Every value is configuration; changing one needs owner sign-off.",
+  "sla_business_hours": 24,
+  "offer_validity_days": 7,
+  "business_day_start": "08:00",
+  "business_day_end": "17:00",
+  "timezone": "Africa/Kampala"
+}

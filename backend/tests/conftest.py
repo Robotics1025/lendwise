@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 
 from lending.origination.domain.loan_application import ProductTerms
@@ -15,4 +17,6 @@ def personal_loan_v1() -> ProductTerms:
         min_term_months=1,
         max_term_months=12,
         open_for_applications=True,
+        monthly_interest_rate=Decimal("2.5"),
+        interest_basis="reducing",
     )

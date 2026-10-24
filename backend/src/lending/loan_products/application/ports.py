@@ -12,6 +12,10 @@ from lending.shared.application.ports import IdempotencyStore, Outbox
 class LoanProductRepository(Protocol):
     def get(self, product_id: str) -> LoanProduct | None: ...
 
+    def list_all(self) -> list[LoanProduct]:
+        """Every stored product, ordered by id."""
+        ...
+
     def add(self, product: LoanProduct) -> None: ...
 
     def update(self, product: LoanProduct) -> None:
@@ -22,9 +26,14 @@ class LoanProductRepository(Protocol):
 class UnitOfWork(Protocol):
     """Products, outbox entries and idempotency records commit together or not at all."""
 
-    products: LoanProductRepository
-    outbox: Outbox
-    idempotency: IdempotencyStore
+    @property
+    def products(self) -> LoanProductRepository: ...
+
+    @property
+    def outbox(self) -> Outbox: ...
+
+    @property
+    def idempotency(self) -> IdempotencyStore: ...
 
     def __enter__(self) -> Self: ...
 

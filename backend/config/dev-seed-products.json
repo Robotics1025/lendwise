@@ -1,0 +1,20 @@
+{
+  "_comment": "DEVELOPMENT FIXTURE ONLY, loaded by create_dev_app. NOT an approved lending policy: the working pricing default from design spec §13 (2.5%/month, reducing balance, no fees) until the client decides real rates, fees and limits.",
+  "products": [
+    {
+      "product_id": "personal-loan",
+      "approval_reference": "DEV-FIXTURE-NOT-POLICY",
+      "terms": {
+        "currency": "UGX",
+        "min_amount": "100000",
+        "max_amount": "5000000",
+        "min_term_months": 1,
+        "max_term_months": 12,
+        "monthly_interest_rate": "2.5000",
+        "interest_basis": "reducing",
+        "fees": [],
+        "repayment_frequency": "monthly"
+      }
+    }
+  ]
+}

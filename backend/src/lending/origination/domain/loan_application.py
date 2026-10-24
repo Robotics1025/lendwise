@@ -12,12 +12,20 @@ from lending.origination.domain.events import (
     ApplicationSubmitted,
     LoanApproved,
 )
+from lending.origination.domain.product_terms import (
+    InvalidApplication as InvalidApplication,
+)
+from lending.origination.domain.product_terms import (
+    ProductTerms as ProductTerms,
+)
+from lending.origination.domain.product_terms import (
+    QuoteFee as QuoteFee,
+)
+from lending.origination.domain.product_terms import (
+    ensure_within_terms,
+)
 from lending.shared.domain.model import AggregateRoot, DomainError, StateConflict, require_utc
 from lending.shared.domain.money import Money
-
-
-class InvalidApplication(DomainError):
-    pass
 
 
 class SelfDecisionNotAllowed(DomainError):
@@ -39,33 +47,6 @@ _STATUS_BY_OUTCOME = {
     DecisionOutcome.APPROVE: ApplicationStatus.APPROVED,
     DecisionOutcome.REJECT: ApplicationStatus.REJECTED,
 }
-
-
-@dataclass(frozen=True, slots=True)
-class ProductTerms:
-    """Origination's snapshot of one loan product version. Owned by the loan products context."""
-
-    product_id: str
-    version: int
-    min_amount: Money
-    max_amount: Money
-    min_term_months: int
-    max_term_months: int
-    open_for_applications: bool
-
-    def __post_init__(self) -> None:
-        if not self.product_id or self.version < 1:
-            raise DomainError("product id and a positive version are required")
-        if self.min_amount.currency != self.max_amount.currency:
-            raise DomainError("product amount bounds must share one currency")
-        if not self.min_amount.is_positive() or self.min_amount > self.max_amount:
-            raise DomainError("product amount bounds must be positive and ordered")
-        if not 1 <= self.min_term_months <= self.max_term_months:
-            raise DomainError("product term bounds must be positive and ordered")
-
-    @property
-    def currency(self) -> str:
-        return self.min_amount.currency
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,7 +114,7 @@ class LoanApplication(AggregateRoot):
         if not borrower_id:
             raise InvalidApplication("borrower is required")
         submitted_at = require_utc(submitted_at, "submitted_at")
-        _ensure_within_terms(terms, amount, term_months)
+        ensure_within_terms(terms, amount, term_months)
 
         application = cls(
             id=id,
@@ -237,20 +218,3 @@ class LoanApplication(AggregateRoot):
     @property
     def decision(self) -> Decision | None:
         return self._decision
-
-
-def _ensure_within_terms(terms: ProductTerms, amount: Money, term_months: int) -> None:
-    if not terms.open_for_applications:
-        raise InvalidApplication(
-            f"product {terms.product_id} v{terms.version} is not open for applications"
-        )
-    if amount.currency != terms.currency:
-        raise InvalidApplication(f"currency must be {terms.currency}, got {amount.currency}")
-    if not terms.min_amount <= amount <= terms.max_amount:
-        raise InvalidApplication(
-            f"amount must be between {terms.min_amount} and {terms.max_amount}"
-        )
-    if not terms.min_term_months <= term_months <= terms.max_term_months:
-        raise InvalidApplication(
-            f"term must be between {terms.min_term_months} and {terms.max_term_months} months"
-        )

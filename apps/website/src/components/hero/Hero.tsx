@@ -63,11 +63,13 @@ export function Hero({ product }: { product: PublishedProduct }) {
           <div className="relative">
             <div aria-hidden="true" className="hero-blob" />
             <div className="relative ml-auto w-[78%] overflow-hidden rounded-[36px] lg:w-[74%]">
-              {/* Placeholder until licensed photography is supplied (spec §6). */}
-              {/* eslint-disable-next-line @next/next/no-img-element -- static, pre-sized placeholder; no optimiser needed */}
+              {/* Pre-optimised WebP at two widths; no runtime image optimiser needed. */}
+              {/* eslint-disable-next-line @next/next/no-img-element -- static, pre-sized responsive image */}
               <img
-                src="/images/hero-placeholder.webp"
-                alt="Placeholder image: a borrower using a mobile phone"
+                src="/images/hero-800.webp"
+                srcSet="/images/hero-480.webp 480w, /images/hero-800.webp 800w"
+                sizes="(min-width: 1024px) 385px, 78vw"
+                alt="A smiling woman in a green suit checking her loan on a mobile phone"
                 width={800}
                 height={1000}
                 fetchPriority="high"
@@ -83,7 +85,7 @@ export function Hero({ product }: { product: PublishedProduct }) {
 
           <ul
             data-testid="hero-checklist"
-            className="glass mt-14 flex flex-col gap-3.5 rounded-2xl p-5 text-[15px] lg:absolute lg:right-0 xl:right-[-8%] lg:top-[6%] lg:mt-0 lg:w-[230px]"
+            className="glass mt-14 flex flex-col gap-3.5 rounded-2xl p-5 text-[15px] xl:absolute xl:right-[-17%] xl:top-[4%] xl:mt-0 xl:w-[230px]"
           >
             {checklist.map((item, i) => (
               <li key={i} className="flex items-start gap-3">
@@ -97,7 +99,7 @@ export function Hero({ product }: { product: PublishedProduct }) {
 
           <p
             data-testid="regulator-badge"
-            className="glass mt-3 flex items-center gap-3 rounded-2xl px-4 py-3 text-sm lg:absolute lg:bottom-[4%] lg:right-0 xl:right-[-8%] lg:mt-0"
+            className="glass mt-3 flex items-center gap-3 rounded-2xl px-4 py-3 text-sm xl:absolute xl:bottom-[4%] xl:right-[-8%] xl:mt-0"
           >
             <Icon name="shield-check" size={26} className="shrink-0 text-brand-mint" />
             <span>

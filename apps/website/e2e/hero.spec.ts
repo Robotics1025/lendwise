@@ -58,7 +58,7 @@ test.describe("hero", () => {
     await context.close();
   });
 
-  test("hero images are small, sized and described", async ({ page }) => {
+  test("hero image is small, sized and described", async ({ page }) => {
     const sizes: number[] = [];
     page.on("response", async (response) => {
       if (response.request().resourceType() === "image" && response.url().includes("hero")) {
@@ -72,6 +72,10 @@ test.describe("hero", () => {
     await expect(img).toHaveAttribute("alt", /.+/);
     await expect(img).toHaveAttribute("width", /\d+/);
     await expect(img).toHaveAttribute("height", /\d+/);
-    expect(sizes.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(20_000);
+    // The photo must actually load (a 404 would also be "small").
+    expect(await img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+    expect(sizes.length).toBeGreaterThan(0);
+    // Real photography, pre-optimised: the largest responsive variant is ~29 KB.
+    expect(sizes.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(35_000);
   });
 });

@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // @zenka/ui ships TypeScript source from the npm workspace.
+  transpilePackages: ["@zenka/ui"],
 };
 
 export default nextConfig;

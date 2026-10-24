@@ -26,9 +26,18 @@ export interface ApplicationView { id: string; borrower_id: string; product_id: 
 export interface Page<T> { items: T[]; next_cursor: string | null }
 export interface ReasonCode { code: string; label: string; borrower_text: string; outcome: "approve" | "reject" }
 export interface ActivityItem { event_type: string; occurred_at: string; actor_id: string | null; summary: string }
-export interface Me { id: string; roles: Role[] }
+export interface Me { id: string; roles: Role[]; email: string | null; email_verified: boolean; display_name: string | null }
 export type Role = "borrower" | "loan_officer" | "credit_manager" | "product_manager" | "product_approver" | "operations" | "auditor" | "admin";
 export interface OriginationMetrics { open_applications: number; sla_breaches: number;
   approval_rate_30d: string | null; median_hours_to_decision_30d: string | null;
   p90_hours_to_decision_30d: string | null; submitted_per_day: { date: string; count: number }[] }
 export interface ApiError { error: string; detail: string }
+
+// Accounts and sign-in (docs/api/mvp-contract.md, "Accounts and sign-in").
+export interface SignupRequest { email: string; password: string }
+export interface LoginRequest { email: string; password: string }
+export interface GoogleSignInRequest { id_token: string }
+export interface VerifyEmailRequest { token: string }
+/** Returned by verify-email, login and google. `token` is forwarded by portals as a bearer token
+ *  and stored only in an httpOnly cookie; never exposed to browser JavaScript. */
+export interface Session { token: string; expires_at: string; me: Me }

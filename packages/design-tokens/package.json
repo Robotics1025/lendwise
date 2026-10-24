@@ -1,0 +1,16 @@
+{
+  "name": "@zenka/design-tokens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Zenka design tokens: one tokens.json, generated CSS variables (web) and Dart (Flutter).",
+  "files": [
+    "tokens.json",
+    "dist",
+    "scripts"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test \"test/**/*.test.mjs\""
+  }
+}

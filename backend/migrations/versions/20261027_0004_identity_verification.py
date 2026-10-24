@@ -29,8 +29,8 @@ REVIEW_CONSISTENT = (
     " AND (review_outcome IS NULL) = (review_reason_code IS NULL)"
     " AND (review_outcome IS NULL) = (review_note IS NULL)"
     " AND (review_outcome IS NULL OR review_outcome IN ('verify', 'reject'))"
-    " AND (status <> 'verified' OR review_outcome = 'verify')"
-    " AND (status <> 'rejected' OR review_outcome = 'reject')"
+    " AND (status <> 'verified' OR review_outcome IS NOT DISTINCT FROM 'verify')"
+    " AND (status <> 'rejected' OR review_outcome IS NOT DISTINCT FROM 'reject')"
     " AND (status <> 'pending' OR (submitted_at IS NOT NULL AND review_outcome IS NULL))"
 )
 DETAILS_TOGETHER = (

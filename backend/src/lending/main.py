@@ -497,8 +497,8 @@ def create_dev_app() -> FastAPI:
     and seeded from `config/dev-seed-products.json`. `LENDING_SEED_DEMO=1` adds a fake demo
     borrower with a verified identity and one demo application in each status. ID images are
     encrypted with `KYC_ENCRYPTION_KEY` (ephemeral, with a warning, when unset) and stored under
-    `KYC_STORAGE_DIR` (default `backend/.kyc-store`). Refuses to start unless `LENDING_ENV=development`, because
-    `DevHeaderAuthenticator` lets any caller claim any identity.
+    `KYC_STORAGE_DIR` (default `backend/.kyc-store`). Refuses to start unless
+    `LENDING_ENV=development`, because `DevHeaderAuthenticator` lets any caller claim any identity.
     """
     if os.environ.get("LENDING_ENV") != "development":
         raise RuntimeError("create_dev_app requires LENDING_ENV=development")

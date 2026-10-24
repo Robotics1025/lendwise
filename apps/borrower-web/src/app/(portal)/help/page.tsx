@@ -1,28 +1,10 @@
 import type { Metadata } from "next";
 import { Icon, type IconName } from "@/components/Icon";
 import { BRAND } from "@/content/brand";
+import { FAQ } from "@/content/help";
 import { LEGAL, UMRA } from "@/content/legal";
 
 export const metadata: Metadata = { title: "Help" };
-
-const FAQ: { q: string; a: string }[] = [
-  {
-    q: "How long does a decision take?",
-    a: "We aim to decide within one working day of starting the review. Your application's progress is always shown on Home.",
-  },
-  {
-    q: "What will my loan cost?",
-    a: "Before you apply you see an estimate of the total you would repay. If we approve you, your offer shows the exact total, every fee and every payment date. Nothing is final until you accept it.",
-  },
-  {
-    q: "Can I repay early?",
-    a: "Yes. You can repay part or all of your loan early at any time. Early repayment is your legal right.",
-  },
-  {
-    q: "What happens if I pay late?",
-    a: "Talk to us as early as you can. Late charges are simple interest only, never compounded, and capped. We never shame you or contact your family or friends.",
-  },
-];
 
 const CONTACTS: { icon: IconName; label: string; value: string }[] = [
   { icon: "phone", label: "Call us", value: LEGAL.phone },
@@ -35,7 +17,7 @@ export default function HelpPage() {
     <div className="space-y-8">
       <h1 className="page-title">Help</h1>
 
-      <section aria-labelledby="contact-heading" className="card space-y-4">
+      <section id="contact" aria-labelledby="contact-heading" className="card scroll-mt-24 space-y-4">
         <h2 id="contact-heading" className="text-lg font-semibold">
           Talk to us
         </h2>
@@ -58,7 +40,7 @@ export default function HelpPage() {
         </h2>
         <div className="divide-y divide-line rounded-card border border-line bg-surface">
           {FAQ.map((item) => (
-            <details key={item.q} className="group px-4">
+            <details key={item.id} id={item.id} className="group scroll-mt-24 px-4">
               <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 font-medium [&::-webkit-details-marker]:hidden">
                 {item.q}
                 <Icon name="chevron-down" size={20} className="shrink-0 transition-transform group-open:rotate-180" />
@@ -69,7 +51,7 @@ export default function HelpPage() {
         </div>
       </section>
 
-      <section aria-labelledby="complain-heading" className="card space-y-3">
+      <section id="complain" aria-labelledby="complain-heading" className="card scroll-mt-24 space-y-3">
         <h2 id="complain-heading" className="text-lg font-semibold">
           How to complain
         </h2>

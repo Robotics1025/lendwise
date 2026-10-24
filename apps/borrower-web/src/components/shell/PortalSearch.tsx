@@ -1,0 +1,153 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState } from "react";
+import { listMyApplications } from "@/lib/client-api";
+import { applicationResults, search, type SearchResult } from "@/lib/search";
+import { Icon } from "../Icon";
+
+/**
+ * Header search over pages, help topics and the borrower's own applications (loaded once, on
+ * first focus). A combobox: arrow keys move, Enter opens, Escape closes; "/" focuses it.
+ */
+export function PortalSearch({ className = "" }: { className?: string }) {
+  const router = useRouter();
+  const listId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [apps, setApps] = useState<SearchResult[] | null>(null);
+
+  const results = search(query, apps ?? []);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      const typing = target?.closest("input, textarea, select, [contenteditable]");
+      if (event.key === "/" && !typing) {
+        event.preventDefault();
+        inputRef.current?.focus();
+      }
+    }
+    function onPointer(event: PointerEvent) {
+      if (!boxRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, []);
+
+  async function loadApplications() {
+    if (apps !== null) return;
+    setApps([]);
+    const result = await listMyApplications();
+    if (result.ok) setApps(applicationResults(result.data.items));
+  }
+
+  function go(result: SearchResult) {
+    setOpen(false);
+    setQuery("");
+    inputRef.current?.blur();
+    router.push(result.href);
+  }
+
+  function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setOpen(true);
+      setActive((i) => Math.min(i + 1, results.length - 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActive((i) => Math.max(i - 1, 0));
+    } else if (event.key === "Enter" && results[active]) {
+      event.preventDefault();
+      go(results[active]);
+    } else if (event.key === "Escape") {
+      setOpen(false);
+    }
+  }
+
+  const showList = open && query.trim().length > 0;
+
+  return (
+    <div ref={boxRef} className={`relative ${className}`}>
+      <label htmlFor={`${listId}-input`} className="sr-only">
+        Search
+      </label>
+      <Icon
+        name="search"
+        size={20}
+        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted"
+      />
+      <input
+        ref={inputRef}
+        id={`${listId}-input`}
+        type="search"
+        role="combobox"
+        autoComplete="off"
+        aria-expanded={showList}
+        aria-controls={listId}
+        aria-activedescendant={showList && results[active] ? `${listId}-${active}` : undefined}
+        placeholder="Search loans, payments, help…"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setActive(0);
+          setOpen(true);
+        }}
+        onFocus={() => {
+          setOpen(true);
+          void loadApplications();
+        }}
+        onKeyDown={onKeyDown}
+        className="h-11 w-full rounded-full border border-line bg-surface-raised pl-11 pr-10 text-[0.95rem] text-text placeholder:text-text-muted focus:border-brand-green-text focus:bg-surface focus:outline-none focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
+      />
+      <kbd
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-line px-1.5 text-xs text-text-muted sm:block"
+      >
+        /
+      </kbd>
+      {showList ? (
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label="Search results"
+          className="absolute left-0 right-0 top-full z-40 mt-2 max-h-[70dvh] overflow-auto rounded-card border border-line bg-surface p-2 shadow-3"
+        >
+          {results.length === 0 ? (
+            <li className="px-3 py-4 text-sm text-text-muted">No results for “{query.trim()}”.</li>
+          ) : (
+            results.map((result, i) => (
+              <li
+                key={`${result.group}-${result.href}`}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={i === active}
+                onPointerMove={() => setActive(i)}
+                onClick={() => go(result)}
+                className={`flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-button px-3 py-2 ${
+                  i === active ? "bg-mint-wash" : ""
+                }`}
+              >
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{result.title}</span>
+                  <span className="block truncate text-xs text-text-muted">
+                    {result.group}
+                    {result.detail ? ` · ${result.detail}` : ""}
+                  </span>
+                </span>
+                <Icon name="chevron-right" size={18} className="shrink-0 text-text-muted" />
+              </li>
+            ))
+          )}
+        </ul>
+      ) : null}
+    </div>
+  );
+}

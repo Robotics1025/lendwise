@@ -37,7 +37,7 @@ export default async function ProfilePage() {
         </dl>
       </section>
 
-      <section id="mobile-money" aria-labelledby="momo-heading" className="card">
+      <section id="mobile-money" aria-labelledby="momo-heading" className="card scroll-mt-24">
         <h2 id="momo-heading" className="text-lg font-semibold">
           Mobile money
         </h2>

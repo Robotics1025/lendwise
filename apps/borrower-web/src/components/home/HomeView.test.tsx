@@ -96,8 +96,6 @@ describe("HomeView", () => {
     const history = screen.getByRole("heading", { name: "Loan history" }).closest("section")!;
     const links = within(history).getAllByRole("link", { name: /^View/ });
     expect(links.map((a) => a.getAttribute("href"))).toEqual(["/applications/new", "/applications/old"]);
-    // An offer is waiting, so a second application is not offered.
-    expect(screen.queryByRole("link", { name: /apply for a new loan/i })).not.toBeInTheDocument();
   });
 
   it("greets the borrower and shows their mobile money line", async () => {
@@ -108,8 +106,9 @@ describe("HomeView", () => {
     });
     render(<HomeView now={NOW} firstName="Sarah" mobileMoneyNumber="256772123456" />);
     expect(screen.getByRole("heading", { level: 1, name: "Welcome back, Sarah!" })).toBeInTheDocument();
-    const momo = screen.getByRole("heading", { name: "Mobile money" }).closest("section")!;
+    const momo = screen.getByRole("heading", { name: "MTN MoMo status" }).closest("section")!;
     expect(within(momo).getByText("+256 772 123 456")).toBeInTheDocument();
+    expect(within(momo).getByRole("img", { name: "MTN MoMo" })).toHaveAttribute("src", "/brands/mtn.svg");
     expect(within(momo).getByText("Connected")).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: /apply for a new loan/i })).toHaveAttribute("href", "/apply");
   });

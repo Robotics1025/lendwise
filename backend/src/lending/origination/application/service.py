@@ -15,10 +15,12 @@ from lending.origination.application.commands import (
     SubmitApplication,
 )
 from lending.origination.application.ports import ProductCatalog, UnitOfWork
+from lending.origination.application.queries import ApplicationFilter, check_limit
 from lending.origination.application.settings import OriginationSettings
-from lending.origination.application.views import ApplicationView, QuoteView
+from lending.origination.application.views import ApplicationPage, ApplicationView, QuoteView
 from lending.origination.domain.applicant import ApplicantProfile
 from lending.origination.domain.loan_application import (
+    ApplicationStatus,
     DecisionOutcome,
     InvalidApplication,
     LoanApplication,
@@ -30,6 +32,7 @@ from lending.origination.domain.sla import business_deadline
 from lending.shared.application.errors import (
     Conflict,
     IdempotencyConflict,
+    InvalidRequest,
     NotFound,
     PermissionDenied,
 )
@@ -209,6 +212,39 @@ class OriginationService:
             # Same response as a missing id, so other borrowers' ids cannot be probed.
             raise NotFound(f"application {application_id} not found")
         return ApplicationView.of(application, staff=True)
+
+    def list_mine(self, actor: Actor, *, cursor: str | None, limit: int) -> ApplicationPage:
+        """The borrower's own applications, newest first. Items omit the applicant profile."""
+        require_role(actor, Role.BORROWER)
+        filter = ApplicationFilter(borrower_id=actor.id)
+        with self._uow_factory() as uow:
+            items, next_cursor = uow.queries.list(filter, cursor, check_limit(limit))
+        views = (ApplicationView.of(a, staff=False, include_applicant=False) for a in items)
+        return ApplicationPage(items=tuple(views), next_cursor=next_cursor)
+
+    def list_applications(
+        self,
+        actor: Actor,
+        *,
+        statuses: tuple[str, ...],
+        assignee: str | None,
+        cursor: str | None,
+        limit: int,
+    ) -> ApplicationPage:
+        """Staff queue. `assignee="me"` means the caller."""
+        require_any_role(actor, STAFF_ROLES)
+        known = {s.value for s in ApplicationStatus}
+        unknown = sorted(set(statuses) - known)
+        if unknown:
+            raise InvalidRequest(f"unknown status filter {unknown}; expected {sorted(known)}")
+        filter = ApplicationFilter(
+            statuses=statuses, assignee_id=actor.id if assignee == "me" else assignee
+        )
+        with self._uow_factory() as uow:
+            items, next_cursor = uow.queries.list(filter, cursor, check_limit(limit))
+        # A staff member's own application still appears with the borrower view of it.
+        views = (ApplicationView.of(a, staff=a.borrower_id != actor.id) for a in items)
+        return ApplicationPage(items=tuple(views), next_cursor=next_cursor)
 
     # --- Internals -----------------------------------------------------------------------
 

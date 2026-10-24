@@ -30,6 +30,7 @@ from lending.origination.infrastructure.postgres import (
     PostgresOriginationStore,
     create_origination_engine,
 )
+from lending.origination.presentation.http import me_router as my_applications_router
 from lending.origination.presentation.http import router as origination_router
 from lending.origination.presentation.quotes_http import router as quotes_router
 from lending.shared.application.errors import NotFound
@@ -95,6 +96,7 @@ def create_app(
     app.include_router(quotes_router)
     app.include_router(loan_products_router)
     app.include_router(origination_router)
+    app.include_router(my_applications_router)
 
     @app.get("/health")
     def health() -> dict[str, str]:

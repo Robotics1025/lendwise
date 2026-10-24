@@ -19,3 +19,7 @@ class Conflict(ApplicationError):
 
 class IdempotencyConflict(Conflict):
     """An idempotency key was reused with a different request."""
+
+
+class InvalidRequest(ApplicationError):
+    """The request is malformed in a way only the application can tell (e.g. a bad cursor)."""

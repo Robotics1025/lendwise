@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, cast
 
-from fastapi import APIRouter, Depends, Header, Request, status
+from fastapi import APIRouter, Depends, Header, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -19,12 +19,14 @@ from lending.origination.application.commands import (
     DecideApplication,
     SubmitApplication,
 )
+from lending.origination.application.queries import MAX_LIMIT
 from lending.origination.application.service import OriginationService
-from lending.origination.application.views import ApplicationView
+from lending.origination.application.views import ApplicationPage, ApplicationView
 from lending.shared.application.security import Actor
 from lending.shared.presentation.auth import current_actor
 
 router = APIRouter(prefix="/v1/loan-applications", tags=["loan-applications"])
+me_router = APIRouter(prefix="/v1/me", tags=["loan-applications"])
 
 CurrentActor = Annotated[Actor, Depends(current_actor)]
 IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)]
@@ -86,6 +88,36 @@ Service = Annotated[OriginationService, Depends(get_service)]
 
 def render(view: ApplicationView, status_code: int = status.HTTP_200_OK) -> JSONResponse:
     return JSONResponse(status_code=status_code, content=view.to_dict())
+
+
+Limit = Annotated[int, Query(ge=1, le=MAX_LIMIT)]
+Cursor = Annotated[str | None, Query(max_length=512)]
+
+
+@me_router.get("/loan-applications", response_model=ApplicationPage)
+def list_my_applications(
+    actor: CurrentActor, service: Service, cursor: Cursor = None, limit: Limit = 20
+) -> JSONResponse:
+    return JSONResponse(service.list_mine(actor, cursor=cursor, limit=limit).to_dict())
+
+
+@router.get("", response_model=ApplicationPage)
+def list_applications(
+    actor: CurrentActor,
+    service: Service,
+    status_filter: Annotated[
+        str | None,
+        Query(alias="status", max_length=200, description="comma-separated statuses"),
+    ] = None,
+    assignee: Annotated[str | None, Query(max_length=128, description='an id, or "me"')] = None,
+    cursor: Cursor = None,
+    limit: Limit = 20,
+) -> JSONResponse:
+    statuses = tuple(s for s in (status_filter or "").split(",") if s)
+    page = service.list_applications(
+        actor, statuses=statuses, assignee=assignee, cursor=cursor, limit=limit
+    )
+    return JSONResponse(page.to_dict())
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=ApplicationView)

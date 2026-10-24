@@ -205,3 +205,14 @@ class ApplicationView:
     @classmethod
     def from_json(cls, raw: str) -> ApplicationView:
         return from_primitive(cls, json.loads(raw))
+
+
+@dataclass(frozen=True, slots=True)
+class ApplicationPage:
+    """API contract `Page<ApplicationView>`."""
+
+    items: tuple[ApplicationView, ...]
+    next_cursor: str | None
+
+    def to_dict(self) -> dict[str, Any]:
+        return dict(to_primitive(self))

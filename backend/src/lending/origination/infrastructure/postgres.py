@@ -17,6 +17,7 @@ through its reconstitution constructor. The schema is owned by the Alembic migra
 
 from __future__ import annotations
 
+import builtins
 import dataclasses
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
@@ -47,6 +48,7 @@ from sqlalchemy import (
     insert,
     select,
     text,
+    tuple_,
     update,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, CHAR, JSONB
@@ -54,6 +56,12 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
+from lending.origination.application.queries import (
+    ApplicationFilter,
+    Position,
+    decode_cursor,
+    encode_cursor,
+)
 from lending.origination.domain.applicant import ApplicantProfile, IncomeSource
 from lending.origination.domain.loan_application import (
     ApplicationStatus,
@@ -495,6 +503,32 @@ class _PostgresApplications:
                 raise Conflict(f"application {app_id} was modified concurrently")
 
 
+class _PostgresQueries:
+    def __init__(self, session: _Session) -> None:
+        self._session = session
+
+    def list(
+        self, filter: ApplicationFilter, cursor: str | None, limit: int
+    ) -> builtins.tuple[builtins.list[LoanApplication], str | None]:
+        c = loan_applications.c
+        query = select(loan_applications)
+        if filter.borrower_id is not None:
+            query = query.where(c.borrower_id == filter.borrower_id)
+        if filter.statuses:
+            query = query.where(c.status.in_(filter.statuses))
+        if filter.assignee_id is not None:
+            query = query.where(c.assignee_id == filter.assignee_id)
+        if cursor is not None:
+            after = decode_cursor(cursor)
+            query = query.where(tuple_(c.submitted_at, c.id) < tuple_(after.submitted_at, after.id))
+        query = query.order_by(c.submitted_at.desc(), c.id.desc()).limit(limit + 1)
+        page = [_application_from_row(row) for row in self._session.get().execute(query)]
+        if len(page) <= limit:
+            return page, None
+        last = page[limit - 1]
+        return page[:limit], encode_cursor(Position(last.submitted_at, last.id))
+
+
 class _PostgresIdempotency:
     def __init__(self, session: _Session) -> None:
         self._session = session
@@ -558,12 +592,17 @@ class PostgresUnitOfWork:
         self._engine = engine
         self._session = _Session()
         self._applications = _PostgresApplications(self._session)
+        self._queries = _PostgresQueries(self._session)
         self._idempotency = _PostgresIdempotency(self._session)
         self._outbox = _PostgresOutbox()
 
     @property
     def applications(self) -> _PostgresApplications:
         return self._applications
+
+    @property
+    def queries(self) -> _PostgresQueries:
+        return self._queries
 
     @property
     def idempotency(self) -> _PostgresIdempotency:

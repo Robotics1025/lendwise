@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from lending.shared.application.errors import (
     Conflict,
     IdempotencyConflict,
+    InvalidRequest,
     NotFound,
     PermissionDenied,
 )
@@ -27,6 +28,7 @@ ERROR_MAP: dict[type[Exception], tuple[int, str]] = {
     IdempotencyConflict: (409, "idempotency_conflict"),
     StateConflict: (409, "state_conflict"),
     DomainError: (422, "domain_rule_violation"),
+    InvalidRequest: (422, "invalid_request"),
 }
 
 

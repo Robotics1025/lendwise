@@ -13,6 +13,12 @@ from types import TracebackType
 from typing import Self
 from uuid import UUID
 
+from lending.origination.application.queries import (
+    ApplicationFilter,
+    Position,
+    decode_cursor,
+    encode_cursor,
+)
 from lending.origination.domain.loan_application import LoanApplication, ProductTerms
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
@@ -53,6 +59,33 @@ class _StagedApplications:
         self.staged[application.id] = (application, expected)
 
 
+class _Queries:
+    """Reads committed state only, like the PostgreSQL adapter's queries."""
+
+    def __init__(self, store: InMemoryOriginationStore) -> None:
+        self._store = store
+
+    def list(
+        self, filter: ApplicationFilter, cursor: str | None, limit: int
+    ) -> tuple[list[LoanApplication], str | None]:
+        after = None if cursor is None else decode_cursor(cursor)
+        with self._store.lock:
+            candidates = [
+                a
+                for a in self._store.applications.values()
+                if (filter.borrower_id is None or a.borrower_id == filter.borrower_id)
+                and (not filter.statuses or a.status.value in filter.statuses)
+                and (filter.assignee_id is None or a.assignee_id == filter.assignee_id)
+                and (after is None or Position(a.submitted_at, a.id) < after)
+            ]
+            candidates.sort(key=lambda a: Position(a.submitted_at, a.id), reverse=True)
+            page = deepcopy(candidates[: limit + 1])
+        if len(page) <= limit:
+            return page, None
+        last = page[limit - 1]
+        return page[:limit], encode_cursor(Position(last.submitted_at, last.id))
+
+
 class _StagedIdempotency:
     def __init__(self, store: InMemoryOriginationStore) -> None:
         self._store = store
@@ -80,6 +113,7 @@ class InMemoryUnitOfWork:
     def __init__(self, store: InMemoryOriginationStore) -> None:
         self._store = store
         self.applications = _StagedApplications(store)
+        self.queries = _Queries(store)
         self.idempotency = _StagedIdempotency(store)
         self.outbox = _StagedOutbox()
 

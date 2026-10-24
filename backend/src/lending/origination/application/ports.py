@@ -6,6 +6,7 @@ from types import TracebackType
 from typing import Protocol, Self
 from uuid import UUID
 
+from lending.origination.application.queries import ApplicationFilter
 from lending.origination.domain.loan_application import LoanApplication, ProductTerms
 from lending.shared.application.ports import IdempotencyStore, Outbox
 
@@ -20,6 +21,17 @@ class LoanApplicationRepository(Protocol):
         ...
 
 
+class ApplicationQueries(Protocol):
+    def list(
+        self, filter: ApplicationFilter, cursor: str | None, limit: int
+    ) -> tuple[list[LoanApplication], str | None]:
+        """One page newest first (`submitted_at` desc, `id` desc) and the next page's cursor.
+
+        Raises `InvalidRequest` for a cursor that does not decode.
+        """
+        ...
+
+
 class ProductCatalog(Protocol):
     """Published product versions, provided by the loan products context."""
 
@@ -31,6 +43,9 @@ class UnitOfWork(Protocol):
 
     @property
     def applications(self) -> LoanApplicationRepository: ...
+
+    @property
+    def queries(self) -> ApplicationQueries: ...
 
     @property
     def outbox(self) -> Outbox: ...

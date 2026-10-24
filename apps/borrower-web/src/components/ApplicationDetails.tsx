@@ -1,30 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { MoneyText, StatusChip, formatDate } from "@zenka/ui";
 import type { ApplicationView } from "@/lib/api-types";
 import { getApplication } from "@/lib/client-api";
 import { formatDateTime, formatTerm } from "@/lib/format";
-import { formatUGX } from "@/lib/money";
-import { forgetApplication, rememberApplication } from "@/lib/recent-applications";
-import { StatusBadge } from "./StatusBadge";
+import { statusLabel } from "@/lib/status";
+import { useReasonTexts } from "@/lib/use-reason-texts";
+import { Icon } from "./Icon";
+import { ReasonList } from "./home/ReasonList";
+import { StatusStepper } from "./home/StatusStepper";
 
 type State =
   | { kind: "loading" }
   | { kind: "loaded"; data: ApplicationView; refreshedAt: Date }
   | { kind: "error"; status: number | undefined; message: string };
 
-export function ApplicationDetails({
-  id,
-  borrowerId,
-  justSubmitted,
-}: {
-  id: string;
-  borrowerId: string;
-  justSubmitted: boolean;
-}) {
-  const router = useRouter();
+/**
+ * Application status. Shows only borrower-facing fields: never the officer id, the assignee or
+ * the officer's internal note, even if a backend response were to include them.
+ */
+export function ApplicationDetails({ id, justSubmitted }: { id: string; justSubmitted: boolean }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [refreshing, setRefreshing] = useState(false);
 
@@ -32,23 +29,26 @@ export function ApplicationDetails({
     setRefreshing(true);
     const result = await getApplication(id);
     if (result.ok) {
-      rememberApplication(borrowerId, result.data.id);
       setState({ kind: "loaded", data: result.data, refreshedAt: new Date() });
     } else {
       setState({ kind: "error", status: result.status, message: result.message });
     }
     setRefreshing(false);
-  }, [id, borrowerId]);
+  }, [id]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  const app = state.kind === "loaded" ? state.data : null;
+  const reasons = useReasonTexts(app?.decision ?? null);
+
   return (
     <div className="space-y-6">
       {justSubmitted ? (
-        <p className="alert-success" role="status">
-          Your application was submitted. We will review it and show the decision here.
+        <p className="alert-success flex items-start gap-2" role="status">
+          <Icon name="circle-check" size={20} className="mt-0.5 shrink-0 text-brand-green-text" />
+          Your application was sent. We will review it and show the decision here.
         </p>
       ) : null}
 
@@ -58,75 +58,80 @@ export function ApplicationDetails({
         {state.kind === "error" ? (
           <div className="alert-error" role="alert">
             <p>{state.message}</p>
-            {state.status === 404 ? (
-              <button
-                type="button"
-                className="btn-secondary mt-3"
-                onClick={() => {
-                  forgetApplication(borrowerId, id);
-                  router.push("/applications");
-                }}
-              >
-                Remove from my list
-              </button>
-            ) : null}
             {state.status === 401 ? (
               <p className="mt-2">
-                <Link className="link" href="/dev-sign-in">
-                  Go to dev sign-in
+                <Link className="link" href="/signin">
+                  Sign in again
                 </Link>
               </p>
             ) : null}
           </div>
         ) : null}
 
-        {state.kind === "loaded" ? (
-          <article className="card space-y-4" aria-labelledby="application-heading">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="application-heading" className="text-lg font-semibold">
-                {formatUGX(state.data.amount)} over {formatTerm(state.data.term_months)}
-              </h2>
-              <StatusBadge status={state.data.status} />
-            </div>
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
-              <Field label="Application id" value={<code className="break-all">{state.data.id}</code>} />
-              <Field label="Submitted" value={formatDateTime(state.data.submitted_at)} />
-              <Field
-                label="Product"
-                value={`${state.data.product_id} (version ${state.data.product_version})`}
-              />
-              <Field label="Currency" value={state.data.currency} />
-            </dl>
+        {app ? (
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+            <article className="card space-y-5" aria-labelledby="application-heading">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <h2 id="application-heading" className="text-lg font-semibold sm:text-xl">
+                  <MoneyText amount={app.amount} /> over {formatTerm(app.term_months)}
+                </h2>
+                <StatusChip {...statusLabel(app.status)} />
+              </div>
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+                <Field label="Submitted" value={formatDateTime(app.submitted_at)} />
+                <Field label="Reference" value={<code className="break-all text-sm">{app.id}</code>} />
+              </dl>
 
-            {state.data.decision ? (
-              <section aria-labelledby="decision-heading" className="border-t border-slate-200 pt-4">
-                <h3 id="decision-heading" className="font-semibold">
-                  Decision
-                </h3>
-                <dl className="mt-2 grid grid-cols-1 gap-y-3">
-                  <Field label="Reason" value={state.data.decision.reason} />
-                  <Field label="Decided" value={formatDateTime(state.data.decision.decided_at)} />
-                </dl>
-                {state.data.status === "approved" ? (
-                  <p className="hint mt-3">
-                    Your loan offer, including the interest rate and all fees, will be shown before
-                    you accept.
+              {app.status === "approved" && app.offer ? (
+                <div className="rounded-card bg-mint-wash p-4">
+                  <p className="eyebrow">Total to repay</p>
+                  <p className="text-[2rem] font-bold leading-tight">
+                    <MoneyText amount={app.offer.quote.total_repayable} />
                   </p>
-                ) : null}
-              </section>
-            ) : (
-              <p className="hint">No decision yet. Check back later or refresh.</p>
-            )}
-          </article>
+                  <p className="mt-2 text-sm">Open until {formatDate(app.offer.expires_at)}.</p>
+                  <Link
+                    href={`/applications/${encodeURIComponent(app.id)}/offer`}
+                    className="btn btn-mint mt-4 w-full sm:w-auto"
+                  >
+                    Review your offer
+                    <Icon name="arrow-right" size={20} />
+                  </Link>
+                </div>
+              ) : null}
+
+              {app.status === "rejected" ? (
+                <section aria-labelledby="decision-heading" className="border-t border-line pt-4">
+                  <h3 id="decision-heading" className="font-semibold">
+                    Why we could not offer a loan
+                  </h3>
+                  <div className="mt-2">
+                    <ReasonList reasons={reasons} />
+                  </div>
+                </section>
+              ) : null}
+
+              {app.status === "offer_accepted" && app.offer?.accepted_at ? (
+                <p>You accepted your offer on {formatDate(app.offer.accepted_at)}.</p>
+              ) : null}
+            </article>
+
+            <section aria-labelledby="progress-heading" className="card">
+              <h2 id="progress-heading" className="mb-4 font-semibold">
+                Progress
+              </h2>
+              <StatusStepper status={app.status} />
+            </section>
+          </div>
         ) : null}
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="btn-secondary" onClick={() => void load()} disabled={refreshing}>
+          <Icon name="refresh-cw" size={18} />
           {refreshing ? "Refreshing…" : "Refresh status"}
         </button>
         {state.kind === "loaded" ? (
-          <span className="hint">Last checked {state.refreshedAt.toLocaleTimeString("en-UG")}</span>
+          <span className="hint mt-0">Last checked {state.refreshedAt.toLocaleTimeString("en-UG")}</span>
         ) : null}
       </div>
     </div>
@@ -136,7 +141,7 @@ export function ApplicationDetails({
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-sm text-slate-600">{label}</dt>
+      <dt className="text-sm text-text-muted">{label}</dt>
       <dd className="font-medium">{value}</dd>
     </div>
   );

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Icon } from "./Icon";
 
 export function SignOutButton() {
   const router = useRouter();
@@ -9,7 +10,7 @@ export function SignOutButton() {
   return (
     <button
       type="button"
-      className="btn-secondary"
+      className="btn-secondary w-full"
       disabled={pending}
       onClick={async () => {
         setPending(true);
@@ -21,6 +22,7 @@ export function SignOutButton() {
         }
       }}
     >
+      <Icon name="log-out" size={18} />
       {pending ? "Signing out…" : "Sign out"}
     </button>
   );

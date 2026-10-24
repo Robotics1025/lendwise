@@ -12,7 +12,6 @@ import {
 } from "@/lib/idempotency";
 import { formatAmountInput, formatUGX, parseAmountInput } from "@/lib/money";
 import { DEV_PRODUCT, type Product } from "@/lib/product";
-import { rememberApplication } from "@/lib/recent-applications";
 import { formatTerm } from "@/lib/format";
 import {
   validateApplication,
@@ -21,7 +20,6 @@ import {
 } from "@/lib/validation";
 
 interface ApplyFormProps {
-  borrowerId: string;
   product?: Product;
   /** Injectable for tests; defaults to crypto.randomUUID. */
   generateKey?: KeyGenerator;
@@ -33,7 +31,7 @@ interface SubmitFailure {
   needsSignIn: boolean;
 }
 
-export function ApplyForm({ borrowerId, product = DEV_PRODUCT, generateKey }: ApplyFormProps) {
+export function ApplyForm({ product = DEV_PRODUCT, generateKey }: ApplyFormProps) {
   const router = useRouter();
   const ids = useId();
   const amountId = `${ids}-amount`;
@@ -101,7 +99,6 @@ export function ApplyForm({ borrowerId, product = DEV_PRODUCT, generateKey }: Ap
 
     if (response.ok) {
       keyStore.reset();
-      rememberApplication(borrowerId, response.data.id);
       // Stay "pending" while navigating so the button cannot be pressed again.
       router.push(`/applications/${encodeURIComponent(response.data.id)}?submitted=1`);
       return;

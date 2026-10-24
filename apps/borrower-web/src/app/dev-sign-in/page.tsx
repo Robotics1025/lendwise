@@ -5,11 +5,13 @@ import { getDevBorrowerId, isDevAuthEnabled } from "@/lib/server/dev-auth";
 
 export const metadata: Metadata = { title: "Dev sign-in" };
 
+export const dynamic = "force-dynamic";
+
 export default async function DevSignInPage() {
   if (!isDevAuthEnabled()) notFound();
   const current = await getDevBorrowerId();
   return (
-    <div className="space-y-6">
+    <main id="main" tabIndex={-1} className="mx-auto max-w-xl space-y-6 px-4 py-8 outline-none">
       <h1 className="page-title">Dev sign-in</h1>
       <div className="notice-dev" role="note">
         <p className="font-semibold">DEV ONLY: this is not real authentication.</p>
@@ -23,6 +25,6 @@ export default async function DevSignInPage() {
       <div className="card">
         <DevSignInForm initialId={current ?? undefined} />
       </div>
-    </div>
+    </main>
   );
 }

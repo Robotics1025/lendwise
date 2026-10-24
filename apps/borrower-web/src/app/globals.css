@@ -3,79 +3,130 @@
 /* Generate the utility classes used by the shared components. */
 @source "../../../../packages/ui/src";
 
+/* Fonts come from next/font (self-hosted at build) via a CSS variable set on <html>. */
+@theme inline {
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+}
+
+/*
+ * Portal-only derived tokens. Components never use raw hex: they use the design tokens or these.
+ * `--line` is a hairline that stays visible in both themes.
+ */
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --brand: #0b5d3b;
-  --brand-hover: #084a2f;
-  --focus: #1d4ed8;
+  --line: #dde3ea;
+  --mint-wash: #e8f8ef;
+  --info-wash: #eaf1fe;
+  --danger-wash: #fdecec;
+  --focus: var(--color-brand-green-text);
+}
+.dark {
+  --line: #2a3b50;
+  --mint-wash: #10301f;
+  --info-wash: #15243d;
+  --danger-wash: #3a1717;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-brand: var(--brand);
+  --color-line: var(--line);
+  --color-mint-wash: var(--mint-wash);
+  --color-info-wash: var(--info-wash);
+  --color-danger-wash: var(--danger-wash);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  /* Removes the 300 ms tap delay on older Android browsers. */
+  touch-action: manipulation;
 }
 
-/* Visible focus for every keyboard-focusable element. */
+/* Visible focus everywhere: green on light, mint on dark surfaces. */
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
+  border-radius: 6px;
+}
+.on-dark,
+.dark {
+  --focus: var(--color-brand-mint);
+}
+
+/* All money uses tabular figures. */
+.tabular-nums,
+[data-money] {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @layer components {
   .skip-link {
-    @apply absolute left-2 top-2 z-50 -translate-y-20 rounded bg-white px-3 py-2 font-medium text-slate-900 shadow focus:translate-y-0;
+    @apply sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-button focus:bg-surface focus:px-4 focus:py-3 focus:font-semibold focus:text-text;
   }
   .dev-banner {
-    @apply bg-amber-300 px-4 py-2 text-center text-sm font-semibold text-amber-950;
+    @apply bg-[#FCD34D] px-4 py-2 text-center text-sm font-semibold text-brand-navy;
   }
   .page-title {
-    @apply text-2xl font-bold tracking-tight text-slate-900;
+    @apply text-2xl font-bold tracking-tight text-text sm:text-[2rem] sm:leading-tight;
   }
   .card {
-    @apply rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-6;
+    @apply rounded-card border border-line bg-surface p-4 text-text shadow-1 sm:p-6;
   }
   .label {
-    @apply block font-medium text-slate-900;
+    @apply block font-medium text-text;
   }
   .hint {
-    @apply mt-1 text-sm text-slate-600;
+    @apply mt-1 text-sm text-text-muted;
   }
   .input {
-    @apply mt-2 block w-full rounded-md border border-slate-400 bg-white px-3 py-2.5 text-base text-slate-900 disabled:bg-slate-100 aria-invalid:border-rose-700 aria-invalid:ring-1 aria-invalid:ring-rose-700;
+    @apply mt-2 block min-h-12 w-full rounded-button border border-text-muted bg-surface px-3 py-2.5 text-base text-text placeholder:text-text-muted disabled:bg-surface-raised aria-invalid:border-danger aria-invalid:ring-1 aria-invalid:ring-danger;
   }
   .field-error {
-    @apply mt-2 text-sm font-medium text-rose-800;
+    @apply mt-2 text-sm font-medium text-danger;
   }
-  .btn-primary {
-    @apply inline-flex min-h-11 items-center justify-center rounded-md bg-brand px-5 py-2.5 font-semibold text-white hover:bg-[var(--brand-hover)] disabled:cursor-not-allowed disabled:opacity-60;
+  .btn {
+    @apply inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-button px-5 py-2.5 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none;
+  }
+  .btn-mint {
+    @apply bg-brand-mint text-brand-navy hover:bg-brand-mint-hover;
+  }
+  .btn-outline {
+    @apply border border-text-muted bg-surface text-text hover:bg-surface-raised;
   }
   .btn-secondary {
-    @apply inline-flex min-h-10 items-center justify-center rounded-md border border-slate-400 bg-white px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-button border border-text-muted bg-surface px-4 py-2 text-sm font-semibold text-text hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60;
   }
   .link {
-    @apply font-medium text-[var(--brand)] underline underline-offset-2 hover:text-[var(--brand-hover)];
+    @apply font-medium text-brand-green-text underline underline-offset-2 hover:no-underline;
   }
   .notice-dev {
-    @apply rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950;
+    @apply rounded-button border border-warning bg-surface p-3 text-sm text-text;
   }
   .notice-info {
-    @apply rounded-md border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950;
-  }
-  .disclosure {
-    @apply rounded-md border border-slate-300 bg-slate-50 p-4 text-sm text-slate-800;
+    @apply rounded-button border border-info/40 bg-info-wash p-3 text-sm text-text;
   }
   .alert-error {
-    @apply rounded-md border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900;
+    @apply rounded-button border border-danger/50 bg-danger-wash p-3 text-sm text-text;
   }
   .alert-success {
-    @apply rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900;
+    @apply rounded-button border border-brand-green-text/40 bg-mint-wash p-3 text-sm text-text;
+  }
+  .disclosure {
+    @apply rounded-card border border-line bg-surface-raised p-4 text-sm text-text;
+  }
+  .eyebrow {
+    @apply text-sm font-medium text-text-muted;
   }
 }

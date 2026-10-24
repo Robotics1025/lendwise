@@ -58,7 +58,7 @@ describe("ApplyForm", () => {
 
   it("formats the amount with thousands separators but sends a plain integer string", async () => {
     fetchMock.mockResolvedValue(jsonResponse(201, view));
-    render(<ApplyForm borrowerId="b-1" generateKey={generateKey} />);
+    render(<ApplyForm generateKey={generateKey} />);
     const user = await fillValid();
     expect(screen.getByLabelText("Amount to borrow (UGX)")).toHaveValue("500,000");
     await user.click(screen.getByRole("button", { name: "Submit application" }));
@@ -73,11 +73,10 @@ describe("ApplyForm", () => {
       currency: "UGX",
       term_months: 6,
     });
-    expect(window.localStorage.getItem("borrower-web:applications:b-1")).toContain("app-1");
   });
 
   it("shows inline validation errors and does not call the API", async () => {
-    render(<ApplyForm borrowerId="b-1" generateKey={generateKey} />);
+    render(<ApplyForm generateKey={generateKey} />);
     const user = userEvent.setup();
     await user.type(screen.getByLabelText("Amount to borrow (UGX)"), "50000");
     await user.click(screen.getByRole("button", { name: "Submit application" }));
@@ -93,7 +92,7 @@ describe("ApplyForm", () => {
   it("ignores a double-click and disables submit while pending", async () => {
     let resolve!: (r: Response) => void;
     fetchMock.mockReturnValue(new Promise<Response>((r) => (resolve = r)));
-    render(<ApplyForm borrowerId="b-1" generateKey={generateKey} />);
+    render(<ApplyForm generateKey={generateKey} />);
     await fillValid();
     const button = screen.getByRole("button", { name: "Submit application" });
     const form = button.closest("form")!;
@@ -112,7 +111,7 @@ describe("ApplyForm", () => {
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce(jsonResponse(502, { error: "backend_unavailable", detail: "down" }))
       .mockResolvedValueOnce(jsonResponse(201, view));
-    render(<ApplyForm borrowerId="b-1" generateKey={generateKey} />);
+    render(<ApplyForm generateKey={generateKey} />);
     const user = await fillValid();
     const submit = () => user.click(screen.getByRole("button", { name: "Submit application" }));
 
@@ -131,7 +130,7 @@ describe("ApplyForm", () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(503, { error: "x", detail: "y" }))
       .mockResolvedValueOnce(jsonResponse(201, view));
-    render(<ApplyForm borrowerId="b-1" generateKey={generateKey} />);
+    render(<ApplyForm generateKey={generateKey} />);
     const user = await fillValid();
     await user.click(screen.getByRole("button", { name: "Submit application" }));
     await screen.findByRole("alert");
@@ -145,7 +144,7 @@ describe("ApplyForm", () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(422, { error: "domain_rule_violation", detail: "nope" }))
       .mockResolvedValueOnce(jsonResponse(201, view));
-    render(<ApplyForm borrowerId="b-1" generateKey={generateKey} />);
+    render(<ApplyForm generateKey={generateKey} />);
     const user = await fillValid();
     await user.click(screen.getByRole("button", { name: "Submit application" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("nope");

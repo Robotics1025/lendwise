@@ -32,7 +32,7 @@ export function DevSignInForm({ initialId }: { initialId?: string }) {
         setPending(false);
         return;
       }
-      router.push("/apply");
+      router.push("/");
       router.refresh();
     } catch {
       setError("Could not reach this app's server.");

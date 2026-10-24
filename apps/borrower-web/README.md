@@ -42,6 +42,9 @@ The dev-session cookie is marked `Secure` in production builds, so with
   - `POST /api/dev-session` / `DELETE /api/dev-session`: set/clear the dev borrower cookie.
   - `POST /api/loan-applications` → `POST /v1/loan-applications` (forwards `Idempotency-Key`).
   - `GET /api/loan-applications/{id}` → `GET /v1/loan-applications/{id}`.
+  - `GET /api/me/loan-applications?cursor&limit` → `GET /v1/me/loan-applications` (Home).
+  - `GET /api/reason-codes` → `GET /v1/reason-codes` (only `borrower_text` is shown; general
+    wording is used when the backend refuses, since the contract lists it as staff-only).
   - State-changing proxy routes reject cross-origin requests (Origin check) in addition to
     the `SameSite=Lax` cookie. Backend timeouts map to 504, unreachable backend to 502.
 - **Money:** amounts are strings/BigInt end to end. The form formats with thousands
@@ -59,10 +62,7 @@ The dev-session cookie is marked `Secure` in production builds, so with
 
 ## Known limitations
 
-- **"My applications" is per browser.** The backend has no list endpoint yet, so the list is
-  built from application ids saved in `localStorage` (per borrower id) when you submit or
-  view an application. Applications made on another device, or before clearing site data,
-  do not appear. Each listed status is fetched live from the backend.
+- Loans and Pay are navigation slots with an honest empty state until loan servicing exists.
 - No product catalogue endpoint: product bounds are duplicated from the backend fixture.
 - Status is not pushed; use **Refresh status**.
 
@@ -77,4 +77,6 @@ npm run test:e2e     # Playwright; starts `npm run dev`; proxy routes are mocked
                      # first time: npx playwright install chromium
 ```
 
-The e2e spec runs at desktop size and at 360px width.
+The e2e specs run at 1280 px and 360 px, run axe-core (WCAG 2.2 AA) on each screen and save
+screenshots to `e2e/screenshots/`. If port 3000 is taken by another app, run
+`PORT=3110 npx playwright test`.

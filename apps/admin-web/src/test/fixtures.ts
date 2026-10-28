@@ -1,5 +1,7 @@
 import type { ApplicationView, IdentityReview, Me, Role, StaffMember } from "@zenka/api-types";
 
+import type { ProductView, VersionView } from "@/lib/products";
+
 /** Fixtures only: product terms and amounts here are test data, not approved lending policy. */
 export function staffMe(roles: Role[] = ["loan_officer"], overrides: Partial<Me> = {}): Me {
   return {
@@ -93,4 +95,36 @@ export const REASON_CODES = [
 
 export function page<T>(items: T[], next_cursor: string | null = null) {
   return { items, next_cursor };
+}
+
+export function version(overrides: Partial<VersionView> = {}): VersionView {
+  return {
+    product_id: "salary-advance",
+    version: 1,
+    status: "published",
+    open_for_applications: true,
+    terms: {
+      currency: "UGX",
+      min_amount: "100000",
+      max_amount: "5000000",
+      min_term_months: 1,
+      max_term_months: 12,
+      monthly_interest_rate: "2.5",
+      annual_interest_rate: "30",
+      interest_basis: "reducing",
+      repayment_frequency: "monthly",
+      fees: [],
+    },
+    drafted_by: "staff-pm",
+    drafted_at: "2026-10-20T08:00:00Z",
+    authors: ["staff-pm"],
+    last_edited_at: "2026-10-20T08:00:00Z",
+    approval: { approver_id: "staff-checker", reference: "CRC-2026-14", approved_at: "2026-10-21T08:00:00Z" },
+    retirement: null,
+    ...overrides,
+  };
+}
+
+export function product(versions: VersionView[] = [version(), version({ version: 2, status: "draft", open_for_applications: false, approval: null })]): ProductView {
+  return { product_id: "salary-advance", versions };
 }

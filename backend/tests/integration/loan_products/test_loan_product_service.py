@@ -5,6 +5,7 @@ Rates, fees and bounds below are TEST FIXTURES, not approved lending policy.
 
 from collections.abc import Callable
 from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 
@@ -17,6 +18,7 @@ from lending.loan_products.application.commands import (
     TermsInput,
 )
 from lending.loan_products.application.contracts import PublishedFee, PublishedTerms
+from lending.loan_products.application.errors import RateAboveCap
 from lending.loan_products.application.service import LoanProductService, to_terms
 from lending.loan_products.domain.events import (
     LoanProductPublished,
@@ -554,3 +556,69 @@ def test_reads_do_not_leak_mutable_aggregate_state(
             1, approver_id="checker-1", approval_reference="P", published_at=clock.now()
         )
     assert store.products[PRODUCT].versions[0].status == "draft"
+
+
+# --- Interest cap (ADR 0007) ---------------------------------------------------------------
+
+
+def test_publishing_above_the_cap_is_refused_and_stores_nothing(
+    service: LoanProductService, store: InMemoryLoanProductStore, maker: Actor, checker: Actor
+) -> None:
+    service.draft_version(maker, draft_cmd(monthly_interest_rate="2.8001"))
+    outbox_before = len(store.outbox)
+
+    with pytest.raises(RateAboveCap) as raised:
+        service.publish_version(checker, publish_cmd())
+
+    assert raised.value.extra() == {"cap": "2.8"}
+    assert service.get_product(maker, PRODUCT).versions[0].status == "draft"
+    assert len(store.outbox) == outbox_before
+
+
+def test_publishing_exactly_at_the_cap_is_allowed(
+    service: LoanProductService, maker: Actor, checker: Actor
+) -> None:
+    service.draft_version(maker, draft_cmd(monthly_interest_rate="2.8"))
+    assert service.publish_version(checker, publish_cmd()).status == "published"
+
+
+def test_cap_is_configurable(store: InMemoryLoanProductStore, maker: Actor, checker: Actor) -> None:
+    strict = LoanProductService(
+        uow_factory=store.unit_of_work, clock=FixedClock(), interest_cap_monthly=Decimal("1")
+    )
+    strict.draft_version(maker, draft_cmd(monthly_interest_rate="1.5"))
+    with pytest.raises(RateAboveCap, match="cap of 1%"):
+        strict.publish_version(checker, publish_cmd())
+
+
+def test_drafts_above_the_cap_may_be_saved_but_not_published(
+    service: LoanProductService, maker: Actor
+) -> None:
+    assert service.draft_version(maker, draft_cmd(monthly_interest_rate="5")).status == "draft"
+
+
+def test_day_product_draft_round_trips_through_the_published_contract(
+    service: LoanProductService, maker: Actor, checker: Actor
+) -> None:
+    service.draft_version(
+        maker,
+        draft_cmd(
+            term_unit="day",
+            allowed_terms=(7, 14, 30),
+            repayment_style="single",
+            interest_basis="flat",
+            min_amount="50000",
+            max_amount="2000000",
+            fees=(),
+        ),
+    )
+    service.publish_version(checker, publish_cmd())
+
+    terms = service.get_terms(PRODUCT, 1)
+    assert (terms.term_unit, terms.allowed_terms, terms.repayment_style) == (
+        "day",
+        (7, 14, 30),
+        "single",
+    )
+    [published] = service.list_published()
+    assert published.allowed_terms == (7, 14, 30) and published.term_unit == "day"

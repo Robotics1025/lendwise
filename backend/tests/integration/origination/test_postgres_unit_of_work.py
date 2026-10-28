@@ -606,3 +606,106 @@ def test_identity_migration_matches_adapter_table_definitions(engine: Engine) ->
             },
         )
         assert compare_metadata(context, identity_metadata) == []
+
+
+# --- Migration 0006 and day terms (ADR 0007) -----------------------------------------------
+
+
+def quick_loan_v1() -> ProductTerms:
+    # Placeholder "Quick loan" shape (ADR 0007); a test fixture, not lending policy.
+    return ProductTerms(
+        product_id="quick-loan",
+        version=1,
+        min_amount=Money.of("50000", "UGX"),
+        max_amount=Money.of("2000000", "UGX"),
+        term_unit="day",
+        allowed_terms=(7, 14, 30),
+        open_for_applications=True,
+        monthly_interest_rate=Decimal("2.5"),
+        interest_basis="flat",
+    )
+
+
+def test_day_term_application_and_offer_round_trip(
+    pg_store: PostgresOriginationStore,
+    clock: FixedClock,
+    personal_loan_v1: ProductTerms,
+    borrower: Actor,
+    officer: Actor,
+) -> None:
+    service = make_origination_service(
+        uow_factory=pg_store.unit_of_work,
+        catalog=InMemoryProductCatalog([personal_loan_v1, quick_loan_v1()]),
+        clock=clock,
+    )
+    view = service.submit(
+        borrower,
+        submit_cmd(product_id="quick-loan", amount="100000", term=14, term_unit="day"),
+    )
+    clock.current += timedelta(hours=1)
+    decided = service.decide(officer, decide_cmd(view.id))
+
+    stored = load(pg_store, UUID(view.id))
+    assert (stored.term, stored.term_unit) == (14, "day")
+    assert stored.offer is not None
+    assert (stored.offer.quote.term, stored.offer.quote.term_unit) == (14, "day")
+    assert stored.offer.quote.total_repayable == Money.of("101167", "UGX")
+    assert decided.offer is not None and decided.offer.quote.term_unit == "day"
+    assert service.get(officer, view.id) == decided
+
+
+def test_schema_rejects_an_unknown_term_unit(
+    pg_store: PostgresOriginationStore, engine: Engine
+) -> None:
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.execute(loan_applications.insert().values(**_raw_application(term_unit="week")))
+
+
+def test_0006_turns_term_months_into_month_terms_and_keeps_offers(
+    pg_store: PostgresOriginationStore,
+    pg_service: OriginationService,
+    engine: Engine,
+    borrower: Actor,
+    officer: Actor,
+    clock: FixedClock,
+) -> None:
+    from alembic import command
+
+    view = pg_service.submit(borrower, submit_cmd())
+    clock.current += timedelta(hours=1)
+    approved = pg_service.decide(officer, decide_cmd(view.id))
+    config = alembic_config(engine.url.render_as_string(hide_password=False))
+    command.downgrade(config, "0005")  # type: ignore[arg-type]
+    try:
+        with engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    "SELECT term_months, offer -> 'quote' ? 'term' AS has_term"
+                    " FROM origination.loan_applications WHERE id = :id"
+                ),
+                {"id": UUID(view.id)},
+            ).one()
+        assert (row.term_months, row.has_term) == (6, False)
+    finally:
+        command.upgrade(config, "head")  # type: ignore[arg-type]
+
+    stored = load(pg_store, UUID(view.id))
+    assert (stored.term, stored.term_unit) == (6, "month")
+    assert stored.offer is not None and stored.offer.quote.term == 6
+    assert pg_service.get(officer, view.id) == approved
+
+
+def test_0006_downgrade_refuses_while_day_terms_exist(
+    pg_store: PostgresOriginationStore, engine: Engine
+) -> None:
+    from alembic import command
+
+    with engine.begin() as conn:
+        conn.execute(
+            loan_applications.insert().values(**_raw_application(term=14, term_unit="day"))
+        )
+    config = alembic_config(engine.url.render_as_string(hide_password=False))
+    with pytest.raises(RuntimeError, match="day terms"):
+        command.downgrade(config, "0005")  # type: ignore[arg-type]
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() != "0005"

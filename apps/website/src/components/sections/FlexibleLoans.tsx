@@ -1,15 +1,15 @@
 import type { PublishedProduct } from "@lendwise/api-types";
 
 import { applyUrl } from "@/content/site";
-import { productCopy } from "@/lib/product-copy";
+import { productCopy, termSpan } from "@/lib/product-copy";
 
 import { Icon } from "../Icon";
 
-export function FlexibleLoans({ product }: { product: PublishedProduct }) {
+export function FlexibleLoans({ product, products = [product] }: { product: PublishedProduct; products?: readonly PublishedProduct[] }) {
   const copy = productCopy(product);
   const points = [
     "Clear eligibility and loan information",
-    `Flexible repayment, from ${copy.terms}`,
+    `Flexible repayment, from ${termSpan(products)}`,
     "Simple application from your phone",
     "Support when you need it",
   ];

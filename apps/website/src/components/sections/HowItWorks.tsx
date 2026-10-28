@@ -38,7 +38,7 @@ export function HowItWorks() {
           <p className="mt-2 rounded-2xl rounded-bl-sm bg-surface p-3 text-sm shadow-1">
             <span className="block text-xs font-bold text-brand-green-text">{BRAND.name}</span>
             Payment of <span className="money font-semibold">{formatUGX(EXAMPLE.instalments[0].amount)}</span> received for
-            instalment 1 of {EXAMPLE.termMonths}. Thank you.
+            instalment 1 of {EXAMPLE.term}. Thank you.
           </p>
         </div>
       </div>

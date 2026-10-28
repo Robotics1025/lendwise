@@ -1,3 +1,4 @@
+import type { TermUnit } from "@lendwise/api-types";
 import { formatUGX } from "@lendwise/ui";
 
 /** "5000000" → "5,000,000" (whole shillings, no currency). */
@@ -17,4 +18,18 @@ export function formatPercent(rate: string): string {
   const whole = match[1].replace(/^0+(?=\d)/, "");
   const fraction = (match[2] ?? "").replace(/0+$/, "");
   return `${whole}${fraction ? `.${fraction}` : ""}%`;
+}
+
+/** "14 days", "1 month", "6 months": every term carries its unit (ADR 0007). */
+export function formatTerm(term: number, unit: TermUnit): string {
+  const word = unit === "day" ? "day" : "month";
+  return `${term} ${term === 1 ? word : `${word}s`}`;
+}
+
+/** "1 to 12 months" / "7 to 30 days" from a product's ascending `allowed_terms`; one term reads "14 days". */
+export function formatTermRange(terms: readonly number[], unit: TermUnit): string {
+  if (terms.length === 0) return "";
+  const first = terms[0]!;
+  const last = terms[terms.length - 1]!;
+  return first === last ? formatTerm(first, unit) : `${first} to ${formatTerm(last, unit)}`;
 }

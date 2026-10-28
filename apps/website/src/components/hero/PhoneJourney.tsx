@@ -2,6 +2,7 @@ import { formatUGX } from "@lendwise/ui";
 
 import { BRAND } from "@/content/brand";
 import { JOURNEY } from "@/content/journey";
+import { formatTerm } from "@/lib/format";
 
 import { Icon } from "../Icon";
 import { JourneyPlayer } from "./JourneyPlayer";
@@ -28,7 +29,7 @@ export function PhoneJourney() {
             <p className="pj-label">Months</p>
             <div className="pj-chips">
               <span>3</span>
-              <span className="pj-chip-on">{JOURNEY.termMonths}</span>
+              <span className="pj-chip-on">{JOURNEY.term}</span>
               <span>9</span>
               <span>12</span>
             </div>
@@ -52,8 +53,8 @@ export function PhoneJourney() {
                 <dd className="money">UGX 0</dd>
               </div>
               <div>
-                <dt>Months</dt>
-                <dd className="money">{JOURNEY.termMonths}</dd>
+                <dt>Term</dt>
+                <dd className="money">{formatTerm(JOURNEY.term, JOURNEY.termUnit)}</dd>
               </div>
             </dl>
           </div>

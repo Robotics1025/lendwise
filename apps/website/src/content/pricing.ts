@@ -11,8 +11,9 @@ export const FALLBACK_PRODUCT: PublishedProduct = {
   currency: "UGX",
   min_amount: "100000",
   max_amount: "5000000",
-  min_term_months: 1,
-  max_term_months: 12,
+  term_unit: "month",
+  allowed_terms: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  repayment_style: "monthly_instalments",
   monthly_interest_rate: "2.5000",
   annual_interest_rate: "30.0000",
   interest_basis: "reducing",
@@ -30,7 +31,8 @@ export const PRIMARY_PRODUCT_ID = "personal-loan";
  */
 export const EXAMPLE = {
   amount: "1000000",
-  termMonths: 6,
+  term: 6,
+  termUnit: "month",
   totalInterest: "89300",
   totalRepayable: "1089300",
   instalments: [
@@ -44,4 +46,4 @@ export const EXAMPLE = {
 } as const;
 
 export const DEFAULT_AMOUNT = EXAMPLE.amount;
-export const DEFAULT_TERM_MONTHS = EXAMPLE.termMonths;
+export const DEFAULT_TERM = EXAMPLE.term;

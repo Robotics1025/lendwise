@@ -90,3 +90,28 @@ Staff use the same accounts, sessions and `POST /v1/auth/login` as borrowers; th
 The admin portal (`apps/admin-web`) signs in with `POST /v1/auth/login`, keeps the token only in an httpOnly cookie (`lw_staff_session`), and shows
 "This portal is for LendWise staff" (403 page) when the account has no staff role. Dev header auth is removed from the admin portal.
 Backend config: `ADMIN_PORTAL_URL` (default `http://localhost:3001`).
+
+## Borrowing limits and short-term products (added 2026-10-28, ADR 0007)
+
+**Breaking change:** every `term_months` field (quote request and `Quote`, application request and `ApplicationView`,
+`PublishedProduct.min_term_months/max_term_months`) is replaced by `term: number` plus `term_unit: "day" | "month"`.
+`PublishedProduct` gains `term_unit`, `allowed_terms: number[]` (ascending) and `repayment_style: "single" | "monthly_instalments"`
+and drops `min_term_months`/`max_term_months`. A `single` product's quote has exactly one instalment due `term` days after disbursement.
+Day products: interest = principal × monthly_interest_rate × term / 30 (flat, rounded to whole UGX the same way as today), plus fees.
+
+| Endpoint | Rule |
+|---|---|
+| `GET /v1/me/borrowing-limit` | borrower → `BorrowingLimit` |
+| `POST /v1/loan-quotes` | public; unchanged apart from `term`/`term_unit`; `422 term_not_allowed` if the term is not in `allowed_terms` |
+| `POST /v1/loan-applications` | as before; `422 {error: "amount_above_limit", limit}` when amount > the borrower's current limit; `403 {error: "borrowing_frozen"}` when frozen |
+| `GET /v1/borrowers/{id}/borrowing-limit` | loan_officer, credit_manager, auditor → `BorrowingLimit` + `history: LimitChange[]` (newest first) |
+| `POST /v1/borrowers/{id}/borrowing-limit/adjustments` | credit_manager + `{limit, reason}` (reason 5–500 chars) + Idempotency-Key → `BorrowingLimit`; limit must be ≥ 0 and ≤ the highest product maximum; audited |
+| `GET /v1/limit-policies` | product_manager, product_approver, credit_manager, auditor → `LimitPolicyView[]` (all versions) |
+| `POST /v1/limit-policies` | product_manager + `LimitPolicyTerms` + Idempotency-Key → draft `LimitPolicyView` |
+| `PATCH /v1/limit-policies/{version}` | product_manager (author) edits a draft |
+| `POST /v1/limit-policies/{version}/publication` | product_approver who is not the author + Idempotency-Key → published (previous published version retired) |
+| Product publication | `422 {error: "rate_above_cap", cap}` when `monthly_interest_rate` > `INTEREST_CAP_MONTHLY` (backend env, default `2.8`) |
+
+Draft seed policy (placeholder, needs client approval): levels UGX 100,000 · 200,000 · 400,000 · 700,000 · 1,000,000 · 2,000,000;
+start level 1; promote one level per on-time full repayment; `default_after_days` 30. Seed products (placeholders): "Quick loan"
+(day, allowed_terms [7, 14, 30], single, 2.5%/month, UGX 50,000–2,000,000) and the existing "Personal loan" (month, [1..12], monthly_instalments).

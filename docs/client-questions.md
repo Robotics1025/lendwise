@@ -63,3 +63,12 @@ becomes a setting in the system; no rebuild is needed.
 4. What is the minimum and maximum borrower age? (The system currently uses 18–75.)
 5. How long must ID photos be kept after an account closes, and when must they be deleted?
 6. Please approve the identity rejection reasons: unreadable photo, details don't match the ID, name doesn't match, selfie doesn't match, ID expired or invalid.
+
+## Borrowing limits and short loans (added 2026-10-28, ADR 0007)
+
+1. Starting limit for a new borrower, and the limit levels after each on-time repayment. (Placeholder: 100,000 → 200,000 → 400,000 → 700,000 → 1,000,000 → 2,000,000.)
+2. Loan terms to offer: days (7, 14, 30?), months (1–12?), or both?
+3. Interest and fees per product. The legal cap for money lenders is 2.8% per month; do fees count towards it? Please confirm with your compliance adviser.
+4. What happens when a borrower repays late or defaults: keep the level, drop to the start level, or block new loans? After how many days overdue is a loan "defaulted"?
+5. Late fees: how much, and when? UMRA rules cap total charges on a defaulted loan at 50% of the amount lent.
+6. Is a first loan discounted or interest-free (some lenders do this to attract new borrowers)?

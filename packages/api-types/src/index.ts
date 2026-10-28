@@ -69,3 +69,18 @@ export interface StaffMember { id: string; email: string; full_name: string; rol
 export interface CreateStaffRequest { email: string; full_name: string; roles: StaffRole[] }
 export interface UpdateStaffRequest { roles?: StaffRole[]; active?: boolean }
 export interface SetPasswordRequest { token: string; password: string }
+
+// Borrowing limits and short-term products (docs/api/mvp-contract.md; ADR 0007).
+// NOTE: `term_months` fields elsewhere in this file are replaced by `term` + `term_unit` (see contract).
+export type TermUnit = "day" | "month";
+export type RepaymentStyle = "single" | "monthly_instalments";
+export interface LimitLevel { level: number; limit: Money }
+export interface BorrowingLimit { borrower_id: string; currency: "UGX"; limit: Money; level: number | null;
+  status: "active" | "frozen"; source: "policy" | "manual"; levels: LimitLevel[]; next_limit: Money | null;
+  /** Borrower-facing sentence, e.g. "Repay on time to unlock UGX 400,000". */
+  how_to_increase: string | null; updated_at: string }
+export interface LimitChange { at: string; from_limit: Money; to_limit: Money;
+  cause: "policy_start" | "promotion" | "hold" | "demotion" | "manual" | "policy_change"; actor_id: string | null; reason: string | null }
+export interface LimitPolicyTerms { levels: LimitLevel[]; start_level: number; default_after_days: number }
+export interface LimitPolicyView extends LimitPolicyTerms { version: number; status: "draft" | "published" | "retired";
+  author_id: string; approver_id: string | null; created_at: string; published_at: string | null }

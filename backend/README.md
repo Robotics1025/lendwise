@@ -22,6 +22,14 @@ Configuration lives in `backend/.env` (see `.env.example`; never commit real val
 `LENDING_SEED_DEMO=1` adds a fake demo borrower and demo applications. It never creates staff
 accounts or any account with a known password.
 
+Borrowing limits (ADR 0007): on first start the dev app publishes a PLACEHOLDER limit policy
+(`config/dev-seed-limit-policy.json`, author `system-seed`, approver `system-seed-approver`), so
+every borrower starts at UGX 100,000 and applications above their limit get
+`422 amount_above_limit`. The products in `config/dev-seed-products.json` ("Personal loan",
+months; "Quick loan", days) are placeholders too. `INTEREST_CAP_MONTHLY` (default `2.8`) blocks
+publishing a product above that monthly rate. Run `alembic upgrade head` after pulling: migration
+0006 renames `term_months` to `term` + `term_unit`, and 0007 adds the `credit` schema.
+
 ## Staff accounts: create the first admin
 
 Staff (admins, loan officers, auditors and the rest) sign in to the admin portal with

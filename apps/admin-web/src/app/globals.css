@@ -3,58 +3,226 @@
 /* Generate the utility classes used by the shared components. */
 @source "../../../../packages/ui/src";
 
-:root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+/* Fonts come from next/font (self-hosted at build) via a CSS variable set on <html>. */
+@theme inline {
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #020617;
-    --foreground: #e2e8f0;
-  }
+/*
+ * Console-only derived tokens (as in the borrower portal). Components never use raw hex: they use
+ * the design tokens or these. `--line` is a hairline that stays visible in both themes.
+ */
+:root {
+  --line: #dde3ea;
+  --mint-wash: #e8f8ef;
+  --info-wash: #eaf1fe;
+  --warning-wash: #fdf3e4;
+  --danger-wash: #fdecec;
+  --coral-wash: #fdeee6;
+  --focus: var(--color-brand-green-text);
+  /* App frame (sidebar and top bar) around the rounded content panel. */
+  --frame: var(--color-brand-navy);
 }
+.dark {
+  --frame: #050e18;
+  --line: #2a3b50;
+  --mint-wash: #10301f;
+  --info-wash: #15243d;
+  --warning-wash: #33260f;
+  --danger-wash: #3a1717;
+  --coral-wash: #3a2a22;
+}
+
+/* `dark:` utilities follow the .dark class (set by the theme script), not only the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-line: var(--line);
+  --color-mint-wash: var(--mint-wash);
+  --color-info-wash: var(--info-wash);
+  --color-warning-wash: var(--warning-wash);
+  --color-danger-wash: var(--danger-wash);
+  --color-coral-wash: var(--coral-wash);
+  --color-frame: var(--frame);
+}
+
+@keyframes lw-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes lw-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes lw-slide-in {
+  from { transform: translateX(-100%); }
+  to { transform: none; }
+}
+@keyframes lw-shimmer {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  touch-action: manipulation;
 }
 
-/* Visible focus for every interactive element. */
+/* Visible focus everywhere: green on light, mint on dark surfaces. */
 :focus-visible {
-  outline: 3px solid #2563eb;
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
+  border-radius: 6px;
+}
+.on-dark,
+.dark {
+  --focus: var(--color-brand-mint);
+}
+
+/* All money uses tabular figures. */
+.tabular-nums,
+[data-money] {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * Responsive data tables: a real <table> from 768 px; below that each row becomes a card and every
+ * cell shows its column name from data-label. One DOM, so tests and screen readers see one copy.
+ */
+@media (max-width: 767px) {
+  .rtable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .rtable,
+  .rtable tbody,
+  .rtable tr,
+  .rtable td {
+    display: block;
+    width: 100%;
+  }
+  .rtable tr {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    padding: 0.25rem 1rem;
+    margin-bottom: 0.75rem;
+  }
+  .rtable td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.25rem 1rem;
+    padding: 0.625rem 0;
+    border: 0;
+    text-align: right;
+  }
+  .rtable td + td {
+    border-top: 1px solid var(--line);
+  }
+  .rtable td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    text-align: left;
+  }
 }
 
 @layer components {
+  .skip-link {
+    @apply sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-button focus:bg-surface focus:px-4 focus:py-3 focus:font-semibold focus:text-text;
+  }
+  .page-title {
+    @apply text-2xl font-bold tracking-tight text-text sm:text-[1.75rem] sm:leading-tight;
+  }
+  .page-lead {
+    @apply mt-1 text-text-muted;
+  }
   .card {
-    @apply rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900;
+    @apply rounded-card border border-line bg-surface p-4 text-text shadow-1 sm:p-6;
   }
   .card-title {
     @apply mb-3 text-lg font-semibold;
   }
-  .btn {
-    @apply inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  .label {
+    @apply block text-sm font-semibold text-text;
+  }
+  .hint {
+    @apply mt-1 text-sm text-text-muted;
+  }
+  .input {
+    @apply mt-1.5 block min-h-11 w-full rounded-button border border-text-muted bg-surface px-3 py-2 text-base text-text placeholder:text-text-muted disabled:bg-surface-raised disabled:opacity-70 aria-invalid:border-danger aria-invalid:ring-1 aria-invalid:ring-danger;
+  }
+  .field-error {
+    @apply mt-1.5 flex items-center gap-1.5 text-sm font-medium text-danger;
   }
   .btn-primary {
-    @apply bg-blue-700 text-white hover:bg-blue-800;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-button px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none bg-brand-mint text-brand-navy hover:bg-brand-mint-hover;
   }
   .btn-secondary {
-    @apply border border-slate-400 bg-white text-slate-900 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-button px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none border border-text-muted bg-surface text-text hover:bg-surface-raised;
   }
-  .btn-approve {
-    @apply bg-emerald-700 text-white hover:bg-emerald-800;
+  .btn-danger {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-button px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none bg-danger text-white hover:opacity-90 dark:text-brand-navy;
   }
-  .btn-reject {
-    @apply bg-red-700 text-white hover:bg-red-800;
+  .btn-ghost {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-button px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none text-text hover:bg-surface-raised;
   }
-  .skip-link {
-    @apply sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:p-2 focus:text-slate-900;
+  .btn-sm {
+    @apply min-h-10 px-3 py-1.5 text-sm;
+  }
+  .link {
+    @apply font-medium text-brand-green-text underline underline-offset-2 hover:no-underline;
+  }
+  .auth-input {
+    @apply block min-h-12 w-full rounded-button border border-text-muted bg-surface px-3 py-2.5 text-base text-text placeholder:text-text-muted aria-invalid:border-danger aria-invalid:ring-1 aria-invalid:ring-danger;
+  }
+  .notice-info {
+    @apply rounded-button border border-info/40 bg-info-wash p-3 text-sm text-text;
+  }
+  .notice-warning {
+    @apply rounded-button border border-warning/50 bg-warning-wash p-3 text-sm text-text;
+  }
+  .alert-error {
+    @apply rounded-button border border-danger/50 bg-danger-wash p-3 text-sm text-text;
+  }
+  .alert-success {
+    @apply rounded-button border border-brand-green-text/40 bg-mint-wash p-3 text-sm text-text;
+  }
+  .eyebrow {
+    @apply text-xs font-semibold uppercase tracking-wider text-text-muted;
+  }
+  .dl-label {
+    @apply text-xs font-semibold uppercase tracking-wide text-text-muted;
+  }
+  .th {
+    @apply border-b border-line px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-text-muted;
+  }
+  .td {
+    @apply border-b border-line px-3 py-3 align-middle;
+  }
+  .skeleton {
+    @apply rounded-button bg-line motion-safe:animate-[lw-shimmer_1.4s_ease-in-out_infinite];
   }
 }

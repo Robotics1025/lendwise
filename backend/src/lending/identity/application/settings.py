@@ -30,3 +30,13 @@ class KycSettings:
     require_selfie: bool = False
     # Ages are counted on the calendar date in Uganda.
     timezone: tzinfo = field(default_factory=lambda: ZoneInfo("Africa/Kampala"))
+
+
+@dataclass(frozen=True, slots=True)
+class StaffSettings:
+    """Staff administration configuration (`ADMIN_PORTAL_URL`)."""
+
+    admin_portal_url: str  # invite links point here: {url}/set-password?token=...
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "admin_portal_url", self.admin_portal_url.rstrip("/"))

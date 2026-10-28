@@ -86,3 +86,32 @@ class DocumentUnreadable(CodedError):
 
     status_code = 500
     error_code = "document_unreadable"
+
+
+# --- Staff accounts (docs/api/mvp-contract.md "Staff accounts and admin sign-in") ---------
+
+
+class AccountDisabled(CodedError):
+    """The account was deactivated by an admin. Only said after the password is proven."""
+
+    status_code = 403
+    error_code = "account_disabled"
+
+
+class EmailInUse(CodedError):
+    status_code = 409
+    error_code = "email_in_use"
+
+
+class SelfLockout(CodedError):
+    """An admin tried to remove their own `admin` role or deactivate themselves."""
+
+    status_code = 409
+    error_code = "cannot_modify_self"
+
+
+class StaffGoogleSignIn(CodedError):
+    """Staff sign in with email and password only; never with Google."""
+
+    status_code = 403
+    error_code = "staff_password_sign_in_only"

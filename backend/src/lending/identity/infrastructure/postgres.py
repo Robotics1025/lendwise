@@ -1,4 +1,4 @@
-"""PostgreSQL identity storage (schema `identity`). Tables must match migrations 0003 and 0004.
+"""PostgreSQL identity storage (schema `identity`). Tables must match migrations 0003 to 0005.
 
 One transaction per unit of work: statements run on the unit of work's connection and become
 visible only on `commit()`. Unique violations (email, Google subject) surface as `Conflict`;
@@ -35,6 +35,8 @@ from sqlalchemy import (
     func,
     insert,
     select,
+    text,
+    true,
     tuple_,
     update,
 )
@@ -43,12 +45,14 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
-from lending.identity.application.ports import AuditEntry, ReviewPosition
+from lending.identity.application.ports import AuditEntry, ReviewPosition, StaffPosition
 from lending.identity.domain.account import (
+    STAFF_ROLES,
     Account,
     Consent,
     Onboarding,
     Session,
+    TokenPurpose,
     VerificationToken,
 )
 from lending.identity.domain.verification import (
@@ -81,6 +85,15 @@ accounts = Table(
     Column("onboarding", JSONB(none_as_null=True), nullable=True),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("version", Integer, nullable=False),
+    Column("active", Boolean, nullable=False, server_default=true()),
+    Column("invited_at", DateTime(timezone=True), nullable=True),
+    Column("activated_at", DateTime(timezone=True), nullable=True),
+    Column("last_sign_in_at", DateTime(timezone=True), nullable=True),
+    # A borrower or staff, never both (the domain enforces the same rule).
+    CheckConstraint(
+        "NOT ('borrower' = ANY(roles) AND cardinality(roles) > 1)",
+        name="ck_accounts_roles_exclusive",
+    ),
 )
 
 verification_tokens = Table(
@@ -91,7 +104,12 @@ verification_tokens = Table(
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("expires_at", DateTime(timezone=True), nullable=False),
     Column("used_at", DateTime(timezone=True), nullable=True),
+    Column("purpose", String(16), nullable=False, server_default=text("'verify_email'")),
     Index("ix_email_verification_tokens_account", "account_id"),
+    CheckConstraint(
+        "purpose IN ('verify_email', 'set_password')",
+        name="ck_email_verification_tokens_purpose",
+    ),
 )
 
 sessions = Table(
@@ -187,6 +205,10 @@ def _utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
+def _utc_or_none(value: datetime | None) -> datetime | None:
+    return None if value is None else value.astimezone(UTC)
+
+
 def _onboarding_json(onboarding: Onboarding | None) -> dict[str, Any] | None:
     if onboarding is None:
         return None
@@ -238,6 +260,10 @@ def _account_from(row: Row[Any]) -> Account:
         display_name=m["display_name"],
         onboarding=_onboarding_from(m["onboarding"]),
         version=m["version"],
+        active=m["active"],
+        invited_at=_utc_or_none(m["invited_at"]),
+        activated_at=_utc_or_none(m["activated_at"]),
+        last_sign_in_at=_utc_or_none(m["last_sign_in_at"]),
     )
 
 
@@ -250,6 +276,10 @@ def _account_values(account: Account) -> dict[str, Any]:
         "google_subject": account.google_subject,
         "display_name": account.display_name,
         "onboarding": _onboarding_json(account.onboarding),
+        "active": account.active,
+        "invited_at": account.invited_at,
+        "activated_at": account.activated_at,
+        "last_sign_in_at": account.last_sign_in_at,
     }
 
 
@@ -309,6 +339,20 @@ class _Accounts(_Repo):
             raise Conflict(f"account {account.id} was modified concurrently")
         account.version += 1
 
+    def record_sign_in(self, account_id: UUID, at: datetime) -> None:
+        self._run(update(accounts).where(accounts.c.id == account_id).values(last_sign_in_at=at))
+
+    def list_staff(self, after: StaffPosition | None, limit: int) -> list[Account]:
+        a = accounts.c
+        staff_roles = sorted(STAFF_ROLES)
+        query = select(accounts).where(a.roles.overlap(staff_roles))
+        if after is not None:
+            query = query.where(
+                tuple_(a.created_at, a.id) > tuple_(after.created_at, after.account_id)
+            )
+        query = query.order_by(a.created_at, a.id).limit(limit)
+        return [_account_from(row) for row in self._run(query).all()]
+
 
 class _Tokens(_Repo):
     def add(self, token: VerificationToken) -> None:
@@ -319,6 +363,7 @@ class _Tokens(_Repo):
                 created_at=token.created_at,
                 expires_at=token.expires_at,
                 used_at=token.used_at,
+                purpose=token.purpose.value,
             )
         )
 
@@ -335,6 +380,7 @@ class _Tokens(_Repo):
             created_at=_utc(m["created_at"]),
             expires_at=_utc(m["expires_at"]),
             used_at=None if m["used_at"] is None else _utc(m["used_at"]),
+            purpose=TokenPurpose(m["purpose"]),
         )
 
     def mark_used(self, token_hash: str, at: datetime) -> bool:
@@ -394,6 +440,15 @@ class _Sessions(_Repo):
                 revoked_at=func.coalesce(s.revoked_at, session.revoked_at),
             )
         )
+
+    def revoke_all(self, account_id: UUID, at: datetime) -> int:
+        s = sessions.c
+        result = self._run(
+            update(sessions)
+            .where(s.account_id == account_id, s.revoked_at.is_(None))
+            .values(revoked_at=at)
+        )
+        return int(result.rowcount)
 
 
 class _EmailLog(_Repo):

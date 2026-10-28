@@ -47,6 +47,14 @@ class GoogleTokenVerifier(Protocol):
         ...
 
 
+@dataclass(frozen=True, slots=True, order=True)
+class StaffPosition:
+    """Where a staff page ends: oldest account first, ties broken by account id."""
+
+    created_at: datetime
+    account_id: UUID
+
+
 class Accounts(Protocol):
     def get(self, account_id: UUID) -> Account | None: ...
 
@@ -58,6 +66,14 @@ class Accounts(Protocol):
 
     def update(self, account: Account) -> None:
         """Stage a change; commit fails with `Conflict` if the account changed since read."""
+        ...
+
+    def record_sign_in(self, account_id: UUID, at: datetime) -> None:
+        """Store `last_sign_in_at` without a version bump, so parallel sign-ins never conflict."""
+        ...
+
+    def list_staff(self, after: StaffPosition | None, limit: int) -> list[Account]:
+        """Accounts holding a staff role, after `after`, oldest first."""
         ...
 
 
@@ -82,6 +98,10 @@ class Sessions(Protocol):
 
     def update(self, session: Session) -> None:
         """Store expiry/last-seen; a revocation once stored is never undone."""
+        ...
+
+    def revoke_all(self, account_id: UUID, at: datetime) -> int:
+        """Revoke every active session of the account; returns how many were revoked."""
         ...
 
 

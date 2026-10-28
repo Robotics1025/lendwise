@@ -15,7 +15,7 @@ from types import TracebackType
 from typing import Self
 from uuid import UUID
 
-from lending.identity.application.ports import AuditEntry, ReviewPosition
+from lending.identity.application.ports import AuditEntry, ReviewPosition, StaffPosition
 from lending.identity.domain.account import Account, Session, VerificationToken, with_used
 from lending.identity.domain.verification import IdentityStatus, IdentityVerification
 from lending.shared.application.errors import Conflict
@@ -68,6 +68,22 @@ class _Accounts:
         self._uow.work.accounts[account.id] = account
         self._uow.changed.add(account.id)
 
+    def record_sign_in(self, account_id: UUID, at: datetime) -> None:
+        account = self._uow.work.accounts.get(account_id)
+        if account is not None:
+            account.last_sign_in_at = at
+
+    def list_staff(self, after: StaffPosition | None, limit: int) -> list[Account]:
+        rows = sorted(
+            (
+                (StaffPosition(a.created_at, a.id), a)
+                for a in self._uow.work.accounts.values()
+                if a.is_staff
+            ),
+            key=lambda pair: pair[0],
+        )
+        return [a for position, a in rows if after is None or position > after][:limit]
+
 
 class _Tokens:
     def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
@@ -108,6 +124,14 @@ class _Sessions:
         if stored is not None and stored.revoked_at is not None and session.revoked_at is None:
             session.revoked_at = stored.revoked_at
         self._uow.work.sessions[session.token_hash] = session
+
+    def revoke_all(self, account_id: UUID, at: datetime) -> int:
+        revoked = 0
+        for session in self._uow.work.sessions.values():
+            if session.account_id == account_id and session.revoked_at is None:
+                session.revoke(at)
+                revoked += 1
+        return revoked
 
 
 class _EmailLog:

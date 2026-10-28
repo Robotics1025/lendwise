@@ -2,4 +2,11 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
 
+// Shared next/navigation stand-in; tests import { router, nav } from "@/test/next-mocks" to inspect it.
+import "./next-mocks";
+
+// jsdom lacks these; defined directly (not stubbed) so tests that unstub their own globals keep them.
+window.scrollTo = () => {};
+window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+
 afterEach(() => cleanup());

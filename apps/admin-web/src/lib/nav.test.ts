@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+
+import { isActive, navFor, NAV_ITEMS } from "./nav";
+import { can } from "./roles";
+
+const labels = (roles: Parameters<typeof navFor>[0]) => navFor(roles).flatMap((g) => g.items.map((i) => i.label));
+
+describe("role-aware navigation", () => {
+  it("loan officers see origination, not Staff", () => {
+    const l = labels(["loan_officer"]);
+    expect(l).toEqual(expect.arrayContaining(["Home", "Applications", "ID checks", "Products", "Loans", "Customers"]));
+    expect(l).not.toContain("Staff");
+    expect(l).not.toContain("Audit log");
+  });
+  it("auditors see Applications, ID checks and Audit log, and cannot draft products", () => {
+    const l = labels(["auditor"]);
+    expect(l).toEqual(expect.arrayContaining(["Applications", "ID checks", "Audit log", "Products"]));
+    expect(can(["auditor"], "draftProducts")).toBe(false);
+    expect(can(["auditor"], "decideApplications")).toBe(false);
+    expect(can(["auditor"], "identityDocuments")).toBe(false);
+  });
+  it("only admins see Staff", () => {
+    expect(labels(["admin"])).toContain("Staff");
+    expect(labels(["credit_manager", "product_approver"])).not.toContain("Staff");
+  });
+  it("product people see Products but not Applications", () => {
+    const l = labels(["product_manager"]);
+    expect(l).toContain("Products");
+    expect(l).not.toContain("Applications");
+  });
+  it("borrowers see nothing", () => {
+    expect(navFor(["borrower"])).toEqual([]);
+  });
+  it("phase items are marked coming soon", () => {
+    expect(NAV_ITEMS.filter((i) => i.phase !== "mvp").map((i) => i.label)).toEqual(["Loans", "Collections", "Payments", "Portfolio", "Customers", "Audit log"]);
+  });
+  it("Home is only active on /", () => {
+    const home = NAV_ITEMS[0];
+    expect(isActive(home, "/")).toBe(true);
+    expect(isActive(home, "/applications")).toBe(false);
+    expect(isActive(NAV_ITEMS[1], "/applications/app-1")).toBe(true);
+  });
+});

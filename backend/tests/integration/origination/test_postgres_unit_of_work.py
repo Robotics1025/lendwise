@@ -705,7 +705,12 @@ def test_0006_downgrade_refuses_while_day_terms_exist(
             loan_applications.insert().values(**_raw_application(term=14, term_unit="day"))
         )
     config = alembic_config(engine.url.render_as_string(hide_password=False))
-    with pytest.raises(RuntimeError, match="day terms"):
-        command.downgrade(config, "0005")  # type: ignore[arg-type]
-    with engine.connect() as conn:
-        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() != "0005"
+    try:
+        with pytest.raises(RuntimeError, match="day terms"):
+            command.downgrade(config, "0005")  # type: ignore[arg-type]
+        with engine.connect() as conn:
+            # 0007 was undone, but 0006 refused and rolled back.
+            version = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        assert version == "0006"
+    finally:
+        command.upgrade(config, "head")  # type: ignore[arg-type]

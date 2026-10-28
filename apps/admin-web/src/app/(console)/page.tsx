@@ -1,7 +1,5 @@
-import { PageHeader } from "@/components/StateViews";
-import { currentMe } from "@/lib/server/page";
+import { HomeView } from "@/components/home/HomeView";
 
-export default async function HomePage() {
-  const me = await currentMe();
-  return <PageHeader title={`Welcome, ${me.display_name ?? me.email ?? "colleague"}`} lead="Choose an area from the menu." />;
+export default function HomePage() {
+  return <HomeView />;
 }

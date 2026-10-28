@@ -22,6 +22,8 @@
   --focus: var(--color-brand-green-text);
   /* App frame (sidebar and top bar) around the rounded content panel. */
   --frame: var(--color-brand-navy);
+  /* Chart mark colour, validated with the dataviz palette checks against each surface. */
+  --chart-bar: #0e7a43;
 }
 .dark {
   --frame: #050e18;
@@ -31,6 +33,7 @@
   --warning-wash: #33260f;
   --danger-wash: #3a1717;
   --coral-wash: #3a2a22;
+  --chart-bar: #1aa85c;
 }
 
 /* `dark:` utilities follow the .dark class (set by the theme script), not only the OS setting. */

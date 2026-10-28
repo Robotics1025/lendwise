@@ -16,13 +16,17 @@ from lending.origination.application.commands import (
     SubmitApplication,
 )
 from lending.origination.application.errors import (
+    AmountAboveLimit,
+    BorrowingFrozen,
     IdentityNotSubmitted,
     IdentityNotVerified,
+    LimitsUnavailable,
     TermNotOffered,
 )
 from lending.origination.application.ports import (
     BorrowerIdentities,
     BorrowerIdentity,
+    BorrowingLimits,
     ProductCatalog,
     UnitOfWork,
 )
@@ -99,10 +103,12 @@ class OriginationService:
         settings: OriginationSettings,
         reason_codes: ReasonCodeCatalog,
         identities: BorrowerIdentities,
+        limits: BorrowingLimits,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._uow_factory = uow_factory
         self._identities = identities
+        self._limits = limits
         self._catalog = catalog
         self._clock = clock
         self._settings = settings
@@ -144,6 +150,7 @@ class OriginationService:
                 "mobile_money_number": identity.mobile_money_number,
             }
             profile = ApplicantProfile.parse(fields, currency=terms.currency)
+            self._check_limit(actor.id, Money.of(command.amount, command.currency))
             with _term_errors():
                 application = LoanApplication.submit(
                     id=self._new_id(),
@@ -386,6 +393,22 @@ class OriginationService:
         if identity.mobile_money_number is None:
             raise IdentityNotSubmitted("complete your profile before applying")
         return identity
+
+    def _check_limit(self, borrower_id: str, amount: Money) -> None:
+        """Refuse a frozen borrower, or an amount above their limit (ADR 0007).
+
+        The product's own range still applies on top (checked by the aggregate).
+        """
+        current = self._limits.get(borrower_id)
+        if current is None:
+            raise LimitsUnavailable("borrowing limits are not available yet; try again later")
+        if current.frozen:
+            raise BorrowingFrozen("repay your overdue loan in full before applying again")
+        if amount.currency == current.limit.currency and amount > current.limit:
+            raise AmountAboveLimit(
+                f"the amount is above your borrowing limit of {current.limit}",
+                limit=f"{current.limit.amount:f}",
+            )
 
     def _terms(self, product_id: str, version: int) -> ProductTerms:
         terms = self._catalog.get_terms(product_id, version)

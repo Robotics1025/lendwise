@@ -1,0 +1,13 @@
+{
+  "_comment": "PLACEHOLDER, loaded by create_dev_app when no limit policy exists. NOT an approved lending policy: the draft ladder from ADR 0007 / docs/api/mvp-contract.md until the client approves real levels. Published by system-seed (author) and system-seed-approver.",
+  "levels": [
+    {"level": 1, "limit": "100000"},
+    {"level": 2, "limit": "200000"},
+    {"level": 3, "limit": "400000"},
+    {"level": 4, "limit": "700000"},
+    {"level": 5, "limit": "1000000"},
+    {"level": 6, "limit": "2000000"}
+  ],
+  "start_level": 1,
+  "default_after_days": 30
+}

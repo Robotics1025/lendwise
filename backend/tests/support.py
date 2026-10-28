@@ -6,10 +6,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from lending.origination.application.ports import BorrowerIdentity, ProductCatalog, UnitOfWork
+from lending.origination.application.ports import (
+    BorrowerIdentity,
+    BorrowerLimit,
+    ProductCatalog,
+    UnitOfWork,
+)
 from lending.origination.application.service import OriginationService
 from lending.origination.application.settings import OriginationSettings
 from lending.origination.domain.reason_codes import ReasonCodeCatalog
+from lending.origination.infrastructure.in_memory import FixedBorrowingLimits
+from lending.shared.domain.money import Money
 
 SUBMITTED_AT = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 CONFIG_DIR = Path(__file__).resolve().parents[1] / "config"
@@ -46,6 +53,10 @@ VERIFIED_IDENTITY = BorrowerIdentity(
 )
 
 
+# Tests that are not about limits run with a limit above every test product's maximum.
+GENEROUS_LIMIT = BorrowerLimit(limit=Money.of("100000000", "UGX"), frozen=False)
+
+
 class StubIdentities:
     """Every borrower has `default` identity unless set otherwise in `by_borrower`."""
 
@@ -74,6 +85,7 @@ def make_origination_service(
         "settings": origination_settings(),
         "reason_codes": reason_code_catalog(),
         "identities": StubIdentities(),
+        "limits": FixedBorrowingLimits(GENEROUS_LIMIT),
     }
     kwargs.update(overrides)
     return OriginationService(uow_factory=uow_factory, catalog=catalog, clock=clock, **kwargs)

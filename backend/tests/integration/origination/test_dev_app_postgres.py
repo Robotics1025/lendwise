@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -16,7 +17,16 @@ from lending.main import create_dev_app
 from tests.support_auth import sign_up_and_in
 from tests.support_kyc import decide_identity, submit_identity
 
-from .test_http_api import OFFICER, submit
+from .test_http_api import OFFICER
+from .test_http_api import submit as submit_any
+
+# The seeded placeholder policy starts every borrower at UGX 100,000 (ADR 0007).
+START_LIMIT = "100000"
+
+
+def submit(client: TestClient, **kwargs: Any) -> Any:
+    return submit_any(client, amount=START_LIMIT, **kwargs)
+
 
 pytestmark = pytest.mark.postgres
 

@@ -20,6 +20,20 @@ from fastapi import FastAPI
 from PIL import Image
 from sqlalchemy import Engine
 
+from lending.credit.application.commands import (
+    AdjustLimit,
+    DraftPolicy,
+    LevelInput,
+    PolicyTermsInput,
+    PublishPolicy,
+)
+from lending.credit.application.ports import UnitOfWork as CreditUnitOfWork
+from lending.credit.application.service import CreditService
+from lending.credit.infrastructure.in_memory import InMemoryCreditStore
+from lending.credit.infrastructure.postgres import PostgresCreditStore
+from lending.credit.presentation.http import borrowers_router as borrower_limits_router
+from lending.credit.presentation.http import me_router as my_limit_router
+from lending.credit.presentation.http import policies_router as limit_policies_router
 from lending.identity.application.ports import DocumentStore, EmailSender, GoogleTokenVerifier
 from lending.identity.application.ports import UnitOfWork as IdentityUnitOfWork
 from lending.identity.application.service import IdentityService
@@ -73,7 +87,7 @@ from lending.origination.application.commands import (
     SubmitApplication,
 )
 from lending.origination.application.expire_offers import OfferExpiryJob
-from lending.origination.application.ports import BorrowerIdentity, UnitOfWork
+from lending.origination.application.ports import BorrowerIdentity, BorrowerLimit, UnitOfWork
 from lending.origination.application.service import OriginationService
 from lending.origination.application.settings import OriginationSettings
 from lending.origination.application.views import ApplicationView
@@ -162,6 +176,58 @@ class AccountIdentityDirectory:
         )
 
 
+class CreditLimitDirectory:
+    """Origination's `BorrowingLimits` port, served by the credit context's contract."""
+
+    def __init__(self, credit: CreditService) -> None:
+        self._credit = credit
+
+    def get(self, borrower_id: str) -> BorrowerLimit | None:
+        facts = self._credit.limit_facts(borrower_id)
+        if facts is None:
+            return None
+        return BorrowerLimit(limit=Money.of(facts.limit, facts.currency), frozen=facts.frozen)
+
+
+class PublishedProductCeiling:
+    """Credit's `ProductCeiling` port: the highest maximum of the products open for applications."""
+
+    def __init__(self, products: LoanProductService) -> None:
+        self._products = products
+
+    def highest_maximum(self) -> Money | None:
+        maxima = [
+            Money.of(p.max_amount, p.currency)
+            for p in self._products.list_published()
+            if p.currency == "UGX"
+        ]
+        return max(maxima, key=lambda m: m.amount) if maxima else None
+
+
+class AccountBorrowerDirectory:
+    """Credit's `BorrowerDirectory` port: any existing account id (identity context)."""
+
+    def __init__(self, verification: IdentityVerificationService) -> None:
+        self._verification = verification
+
+    def is_borrower(self, borrower_id: str) -> bool:
+        return self._verification.borrower_identity(borrower_id) is not None
+
+
+def credit_service(
+    uow_factory: Callable[[], CreditUnitOfWork],
+    clock: Clock,
+    products: LoanProductService,
+    verification: IdentityVerificationService,
+) -> CreditService:
+    return CreditService(
+        uow_factory=uow_factory,
+        clock=clock,
+        ceiling=PublishedProductCeiling(products),
+        borrowers=AccountBorrowerDirectory(verification),
+    )
+
+
 def create_app(
     *,
     origination_service: OriginationService,
@@ -170,6 +236,7 @@ def create_app(
     identity_service: IdentityService | None = None,
     identity_verification_service: IdentityVerificationService | None = None,
     staff_service: StaffService | None = None,
+    credit_service: CreditService | None = None,
 ) -> FastAPI:
     """Wire the HTTP app. Identity and its verification must share one store, so pass both
     or neither (neither: in-memory, with an ephemeral encryption key; tests only).
@@ -189,7 +256,16 @@ def create_app(
         identity_service, identity_verification_service, staff_service = (
             in_memory_identity_services(SystemClock(), InMemoryEmailSender())
         )
+    if credit_service is None:
+        # No policy is published in this default store, so limit reads answer 503 until one is.
+        credit_service = CreditService(
+            uow_factory=InMemoryCreditStore().unit_of_work,
+            clock=SystemClock(),
+            ceiling=PublishedProductCeiling(loan_product_service),
+            borrowers=AccountBorrowerDirectory(identity_verification_service),
+        )
     app = FastAPI(title="Digital Lending System")
+    app.state.credit_service = credit_service
     app.state.origination_service = origination_service
     app.state.loan_product_service = loan_product_service
     app.state.authenticator = authenticator
@@ -205,6 +281,9 @@ def create_app(
     app.include_router(identity_router)
     app.include_router(my_identity_router)
     app.include_router(identity_reviews_router)
+    app.include_router(my_limit_router)
+    app.include_router(borrower_limits_router)
+    app.include_router(limit_policies_router)
     if staff_service is not None:
         app.include_router(staff_router)
 
@@ -266,6 +345,34 @@ def loan_product_service(clock: Clock) -> LoanProductService:
         uow_factory=InMemoryLoanProductStore().unit_of_work,
         clock=clock,
         interest_cap_monthly=interest_cap_monthly(),
+    )
+
+
+# Placeholder seed policy: author and approver are system accounts, never real staff.
+SEED_POLICY_AUTHOR = Actor("system-seed", frozenset({Role.PRODUCT_MANAGER}))
+SEED_POLICY_APPROVER = Actor("system-seed-approver", frozenset({Role.PRODUCT_APPROVER}))
+
+
+def seed_limit_policy(credit: CreditService, data: dict[str, Any]) -> None:
+    """Draft and publish the PLACEHOLDER limit policy when no policy exists yet.
+
+    Goes through the normal service with a separate author and approver, so maker-checker holds.
+    Skipped once any policy version exists (for example after a restart on PostgreSQL).
+    """
+    if credit.list_policies(SEED_POLICY_AUTHOR):
+        return
+    logger.warning(
+        "Seeding the PLACEHOLDER borrowing-limit policy (author system-seed). "
+        "Its amounts are drafts that need client approval (ADR 0007)."
+    )
+    terms = PolicyTermsInput(
+        levels=tuple(LevelInput(int(lv["level"]), str(lv["limit"])) for lv in data["levels"]),
+        start_level=int(data["start_level"]),
+        default_after_days=int(data["default_after_days"]),
+    )
+    draft = credit.draft_policy(SEED_POLICY_AUTHOR, DraftPolicy("seed-limit-policy-draft", terms))
+    credit.publish_policy(
+        SEED_POLICY_APPROVER, PublishPolicy("seed-limit-policy-publish", draft.version)
     )
 
 
@@ -488,6 +595,22 @@ def seed_demo_borrower(
     return borrower
 
 
+DEMO_CREDIT_MANAGER = Actor("demo-credit-manager", frozenset({Role.CREDIT_MANAGER}))
+
+
+def seed_demo_limit(credit: CreditService, borrower: Actor) -> None:
+    """Raise the fake demo borrower's limit by hand (audited) so every demo amount fits."""
+    credit.adjust_limit(
+        DEMO_CREDIT_MANAGER,
+        AdjustLimit(
+            idempotency_key="demo-borrower-limit",
+            borrower_id=borrower.id,
+            limit="2000000",
+            reason="Demo borrower (fake data)",
+        ),
+    )
+
+
 def seed_demo_applications(
     make_service: Callable[[Clock], OriginationService], clock: Clock, borrower: Actor
 ) -> None:
@@ -594,6 +717,14 @@ def create_dev_app() -> FastAPI:
     )
     verification = identity_verification_service(identity_uow, clock, kyc_document_store())
     staff = staff_service(identity_uow, clock, email)
+    credit_uow = (
+        PostgresCreditStore(engine).unit_of_work
+        if engine is not None
+        else InMemoryCreditStore().unit_of_work
+    )
+    credit = credit_service(credit_uow, clock, products, verification)
+    # Development placeholder only; NOT an approved limit policy (ADR 0007).
+    seed_limit_policy(credit, load_config("dev-seed-limit-policy.json"))
     # Borrowers and staff sign in with accounts (bearer sessions); a bearer token always wins.
     # Without one, development headers may still claim operational staff roles (scripts and
     # tests), but never `borrower` and never `admin`: staff administration needs a real account.
@@ -613,10 +744,12 @@ def create_dev_app() -> FastAPI:
             settings=settings,
             reason_codes=reason_codes,
             identities=AccountIdentityDirectory(verification),
+            limits=CreditLimitDirectory(credit),
         )
 
     if os.environ.get("LENDING_SEED_DEMO") == "1":
         borrower = seed_demo_borrower(identity_uow, verification, clock)
+        seed_demo_limit(credit, borrower)
         seed_demo_applications(make_service, clock, borrower)
         OfferExpiryJob(uow_factory=uow_factory).expire_due_offers(clock.now())
 
@@ -627,6 +760,7 @@ def create_dev_app() -> FastAPI:
         identity_service=identity,
         identity_verification_service=verification,
         staff_service=staff,
+        credit_service=credit,
     )
 
 

@@ -22,3 +22,31 @@ class TermNotOffered(CodedError):
 
     status_code = 422
     error_code = "term_not_allowed"
+
+
+class AmountAboveLimit(CodedError):
+    """The amount is above the borrower's current borrowing limit (ADR 0007)."""
+
+    status_code = 422
+    error_code = "amount_above_limit"
+
+    def __init__(self, detail: str, *, limit: str) -> None:
+        super().__init__(detail)
+        self.limit = limit
+
+    def extra(self) -> dict[str, object]:
+        return {"limit": self.limit}
+
+
+class BorrowingFrozen(CodedError):
+    """New applications are frozen until the borrower repays a defaulted loan (ADR 0007)."""
+
+    status_code = 403
+    error_code = "borrowing_frozen"
+
+
+class LimitsUnavailable(CodedError):
+    """No limit policy is in force, so no application can be checked against a limit."""
+
+    status_code = 503
+    error_code = "limit_policy_missing"

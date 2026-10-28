@@ -1,15 +1,21 @@
-"""Borrower accounts, email verification tokens, sessions and consents (Task B8).
+"""Accounts, email verification and staff invite tokens, sessions and consents.
+
+Borrower accounts (Task B8) and staff accounts (docs/api/mvp-contract.md "Staff accounts") share
+this model. An account is either a borrower (exactly the `borrower` role) or staff (one or more
+staff roles), never both.
 
 Secrets never live here in clear: passwords are stored as a hash computed by an infrastructure
-adapter, and verification and session tokens only as their SHA-256 digest.
+adapter, and verification, invite and session tokens only as their SHA-256 digest.
 """
 
 from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from enum import StrEnum
 from uuid import UUID
 
 from lending.shared.domain.model import DomainError, require_utc
@@ -21,7 +27,24 @@ _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 UGANDA_MSISDN = re.compile(r"2567[0-9]{8}")
 FULL_NAME_LENGTH = (2, 100)
 VERIFICATION_TTL = timedelta(hours=24)
+INVITE_TTL = timedelta(hours=72)
 SESSION_TTL = timedelta(days=30)
+# Staff sessions are absolute: they never slide past 12 hours from sign-in.
+STAFF_SESSION_TTL = timedelta(hours=12)
+BORROWER_ROLE = "borrower"
+# Mirrors `StaffRole` in packages/api-types (every `Role` except `borrower`).
+STAFF_ROLES = frozenset(
+    {
+        "loan_officer",
+        "credit_manager",
+        "product_manager",
+        "product_approver",
+        "operations",
+        "auditor",
+        "admin",
+    }
+)
+ADMIN_ROLE = "admin"
 REQUIRED_CONSENTS = ("privacy_notice", "credit_reference_check")
 CONSENT_KINDS = (*REQUIRED_CONSENTS, "marketing")
 
@@ -41,6 +64,24 @@ def check_password_policy(password: str) -> None:
     low, high = PASSWORD_LENGTH
     if not isinstance(password, str) or not low <= len(password) <= high:
         raise InvalidAccount(f"password must be {low} to {high} characters")
+
+
+def check_staff_roles(roles: Iterable[str]) -> frozenset[str]:
+    """One or more staff roles, and nothing else (never `borrower`)."""
+    wanted = frozenset(roles)
+    if not wanted:
+        raise InvalidAccount("staff need at least one role")
+    unknown = sorted(wanted - STAFF_ROLES)
+    if unknown:
+        raise InvalidAccount(f"not staff roles: {unknown}")
+    return wanted
+
+
+def check_full_name(raw: str) -> str:
+    name = " ".join(raw.split()) if isinstance(raw, str) else ""
+    if not FULL_NAME_LENGTH[0] <= len(name) <= FULL_NAME_LENGTH[1]:
+        raise InvalidAccount("full_name must be 2 to 100 characters")
+    return name
 
 
 def digest(secret: str) -> str:
@@ -69,10 +110,7 @@ class Onboarding:
     completed_at: datetime
 
     def __post_init__(self) -> None:
-        name = " ".join(self.full_name.split()) if isinstance(self.full_name, str) else ""
-        if not FULL_NAME_LENGTH[0] <= len(name) <= FULL_NAME_LENGTH[1]:
-            raise InvalidAccount("full_name must be 2 to 100 characters")
-        object.__setattr__(self, "full_name", name)
+        object.__setattr__(self, "full_name", check_full_name(self.full_name))
         if not isinstance(self.mobile_money_number, str) or not UGANDA_MSISDN.fullmatch(
             self.mobile_money_number
         ):
@@ -89,7 +127,7 @@ class Onboarding:
 
 @dataclass(slots=True)
 class Account:
-    """A person who can sign in. Borrower accounts get the `borrower` role."""
+    """A person who can sign in: a borrower (role `borrower`) or staff (staff roles only)."""
 
     id: UUID
     email: str
@@ -101,10 +139,68 @@ class Account:
     display_name: str | None = None
     onboarding: Onboarding | None = None
     version: int = 0
+    active: bool = True
+    invited_at: datetime | None = None  # staff: when the invite was issued
+    activated_at: datetime | None = None  # staff: when the password was first set
+    last_sign_in_at: datetime | None = None
 
     def __post_init__(self) -> None:
         self.email = normalise_email(self.email)
         self.created_at = require_utc(self.created_at, "created_at")
+        self.roles = frozenset(self.roles)
+        if BORROWER_ROLE in self.roles and len(self.roles) > 1:
+            raise InvalidAccount("an account is a borrower or staff, never both")
+        for name in ("invited_at", "activated_at", "last_sign_in_at"):
+            value = getattr(self, name)
+            if value is not None:
+                setattr(self, name, require_utc(value, name))
+
+    @classmethod
+    def invite_staff(
+        cls, *, id: UUID, email: str, full_name: str, roles: frozenset[str], at: datetime
+    ) -> Account:
+        """An unverified staff account without a password, until the invite is accepted."""
+        at = require_utc(at, "at")
+        return cls(
+            id=id,
+            email=email,
+            email_verified=False,
+            roles=check_staff_roles(roles),
+            created_at=at,
+            display_name=check_full_name(full_name),
+            invited_at=at,
+        )
+
+    @property
+    def is_staff(self) -> bool:
+        return bool(self.roles & STAFF_ROLES)
+
+    @property
+    def is_admin(self) -> bool:
+        return ADMIN_ROLE in self.roles
+
+    @property
+    def session_ttl(self) -> timedelta:
+        return STAFF_SESSION_TTL if self.is_staff else SESSION_TTL
+
+    def change_staff_roles(self, roles: frozenset[str]) -> None:
+        if not self.is_staff:
+            raise InvalidAccount("only staff accounts have staff roles")
+        self.roles = check_staff_roles(roles)
+
+    def deactivate(self) -> None:
+        self.active = False
+
+    def reactivate(self) -> None:
+        self.active = True
+
+    def set_password(self, password_hash: str, at: datetime) -> None:
+        """Accept a staff invite (or a reset link): proves the email and sets the password."""
+        at = require_utc(at, "at")
+        self.password_hash = password_hash
+        self.email_verified = True
+        if self.activated_at is None:
+            self.activated_at = at
 
     @property
     def onboarding_completed(self) -> bool:
@@ -166,6 +262,16 @@ class Account:
         self.display_name = self.onboarding.full_name
 
 
+class TokenPurpose(StrEnum):
+    """What a single-use emailed token may be redeemed for; one can never stand in for another."""
+
+    VERIFY_EMAIL = "verify_email"
+    SET_PASSWORD = "set_password"
+
+
+_TOKEN_TTL = {TokenPurpose.VERIFY_EMAIL: VERIFICATION_TTL, TokenPurpose.SET_PASSWORD: INVITE_TTL}
+
+
 @dataclass(frozen=True, slots=True)
 class VerificationToken:
     token_hash: str
@@ -173,14 +279,21 @@ class VerificationToken:
     created_at: datetime
     expires_at: datetime
     used_at: datetime | None = None
+    purpose: TokenPurpose = TokenPurpose.VERIFY_EMAIL
 
     @classmethod
-    def issue(cls, token_hash: str, account_id: UUID, at: datetime) -> VerificationToken:
+    def issue(
+        cls,
+        token_hash: str,
+        account_id: UUID,
+        at: datetime,
+        purpose: TokenPurpose = TokenPurpose.VERIFY_EMAIL,
+    ) -> VerificationToken:
         at = require_utc(at, "at")
-        return cls(token_hash, account_id, at, at + VERIFICATION_TTL)
+        return cls(token_hash, account_id, at, at + _TOKEN_TTL[purpose], purpose=purpose)
 
-    def usable(self, at: datetime) -> bool:
-        return self.used_at is None and at < self.expires_at
+    def usable(self, at: datetime, purpose: TokenPurpose = TokenPurpose.VERIFY_EMAIL) -> bool:
+        return self.purpose is purpose and self.used_at is None and at < self.expires_at
 
 
 @dataclass(slots=True)
@@ -193,9 +306,11 @@ class Session:
     last_seen_at: datetime | None = field(default=None)
 
     @classmethod
-    def start(cls, token_hash: str, account_id: UUID, at: datetime) -> Session:
+    def start(
+        cls, token_hash: str, account_id: UUID, at: datetime, ttl: timedelta = SESSION_TTL
+    ) -> Session:
         at = require_utc(at, "at")
-        return cls(token_hash, account_id, at, at + SESSION_TTL, last_seen_at=at)
+        return cls(token_hash, account_id, at, at + ttl, last_seen_at=at)
 
     def active(self, at: datetime) -> bool:
         return self.revoked_at is None and at < self.expires_at

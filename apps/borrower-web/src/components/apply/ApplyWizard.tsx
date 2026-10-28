@@ -4,16 +4,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 
-import type { PublishedProduct } from "@/lib/api-types";
-import { getPublishedProducts, submitApplication } from "@/lib/client-api";
-import { formatTerm } from "@/lib/format";
+import type { BorrowingLimit, PublishedProduct } from "@/lib/api-types";
+import { getBorrowingLimit, getPublishedProducts, submitApplication } from "@/lib/client-api";
+import { formatTerm, formatTermRange } from "@/lib/format";
 import {
   createIdempotencyKeyStore,
   shouldKeepKeyAfterFailure,
   type IdempotencyKeyStore,
   type KeyGenerator,
 } from "@/lib/idempotency";
-import { groupDigits, parseAmountInput } from "@/lib/money";
+import { decimalStringToBigInt, groupDigits, parseAmountInput } from "@/lib/money";
 import { useQuote } from "@/lib/use-quote";
 import {
   ABOUT_FIELDS,
@@ -25,6 +25,7 @@ import {
   amountChips,
   buildSubmitBody,
   formatUGX,
+  limitCaps,
   productBounds,
   productLabel,
   sliderStep,
@@ -58,11 +59,28 @@ type Products =
   | { kind: "error"; message: string }
   | { kind: "loaded"; items: PublishedProduct[] };
 
+type LimitState =
+  | { kind: "loading" }
+  | { kind: "error"; message: string }
+  /** `none`: no limit on record yet (404); the product's own range applies and the backend decides. */
+  | { kind: "none" }
+  | { kind: "loaded"; limit: BorrowingLimit };
+
 interface SubmitFailure {
   message: string;
   retryable: boolean;
   needsSignIn: boolean;
   needsIdentity: boolean;
+  /** 403 borrowing_frozen: point to Support. */
+  needsSupport?: boolean;
+  /** 422 amount_above_limit / term_not_allowed: the fix is on step 1. */
+  editLoan?: boolean;
+}
+
+/** "Quick loan: 7–30 days, one payment, 2.5% a month" — every figure is the product's published value. */
+export function productHint(p: PublishedProduct): string {
+  const repay = p.repayment_style === "single" ? "one payment" : "monthly payments";
+  return `${formatUGX(p.min_amount)} to ${formatUGX(p.max_amount)} · ${formatTermRange(p.allowed_terms, p.term_unit)}, ${repay} · ${p.monthly_interest_rate}% a month`;
 }
 
 const productKey = (p: PublishedProduct) => `${p.product_id}@${p.version}`;
@@ -88,7 +106,10 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
   const [products, setProducts] = useState<Products>({ kind: "loading" });
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
-  const [termMonths, setTermMonths] = useState<number | null>(null);
+  const [term, setTerm] = useState<number | null>(null);
+  const [limitState, setLimitState] = useState<LimitState>({ kind: "loading" });
+  /** The limit the backend reported with a 422 amount_above_limit; newer than limitState. */
+  const [limitOverride, setLimitOverride] = useState<string | null>(null);
   const [loanErrors, setLoanErrors] = useState<LoanErrors>({});
   const [about, setAbout] = useState<AboutInput>(EMPTY_ABOUT);
   const [aboutErrors, setAboutErrors] = useState<AboutErrors>({});
@@ -123,9 +144,23 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
     });
   }, []);
 
+  const loadLimit = useCallback(async () => {
+    setLimitState({ kind: "loading" });
+    const result = await getBorrowingLimit();
+    if (result.ok) setLimitState({ kind: "loaded", limit: result.data });
+    else if (result.status === 404) setLimitState({ kind: "none" });
+    else setLimitState({ kind: "error", message: result.message });
+  }, []);
+
   useEffect(() => {
     void loadProducts();
-  }, [loadProducts]);
+    void loadLimit();
+  }, [loadProducts, loadLimit]);
+
+  const frozen = limitState.kind === "loaded" && limitState.limit.status === "frozen";
+  const limitAmount: string | null =
+    limitOverride ?? (limitState.kind === "loaded" ? limitState.limit.limit : null);
+  const limit = limitAmount === null ? null : decimalStringToBigInt(limitAmount);
 
   const product =
     products.kind === "loaded" ? (products.items.find((p) => productKey(p) === selectedKey) ?? null) : null;
@@ -140,7 +175,7 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
     }
   }, []);
 
-  const loan = product ? validateLoan({ amount, termMonths }, product) : null;
+  const loan = product ? validateLoan({ amount, term }, product, limit) : null;
   const aboutResult = validateAbout(about);
   const furthestAllowed: WizardStep = loan?.ok ? (aboutResult.ok ? 3 : 2) : 1;
 
@@ -162,10 +197,17 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
   }, []);
 
   const firstStepRender = useRef(true);
+  /** After a 422 amount_above_limit, land on the amount field rather than the step heading. */
+  const focusAmountNext = useRef(false);
   useEffect(() => {
     frame?.setStep(step);
     if (firstStepRender.current) {
       firstStepRender.current = false;
+      return;
+    }
+    if (focusAmountNext.current && step === 1) {
+      focusAmountNext.current = false;
+      amountRef.current?.focus();
       return;
     }
     headingRef.current?.focus();
@@ -173,7 +215,7 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
 
   const dirty =
     amount !== "" ||
-    termMonths !== null ||
+    term !== null ||
     confirmed ||
     ABOUT_FIELDS.some((f) => about[f] !== EMPTY_ABOUT[f]);
   useEffect(() => {
@@ -182,8 +224,8 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
 
   // --- Quote -------------------------------------------------------------------------------
   const quoteInput = useMemo(
-    () => (product && loan?.ok ? { product, amount: loan.amount, termMonths: loan.termMonths } : null),
-    [product, loan?.ok, loan && loan.ok ? loan.amount : null, loan && loan.ok ? loan.termMonths : null], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (product && loan?.ok ? { product, amount: loan.amount, term: loan.term } : null),
+    [product, loan?.ok, loan && loan.ok ? loan.amount : null, loan && loan.ok ? loan.term : null], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const { state: quoteState, retry: retryQuote } = useQuote(quoteInput);
   const quote = quoteState.kind === "ready" ? quoteState.quote : null;
@@ -191,7 +233,8 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
   // --- Step actions ------------------------------------------------------------------------
   function continueFromLoan(event: React.FormEvent) {
     event.preventDefault();
-    const result = validateLoan({ amount, termMonths }, product);
+    if (frozen) return;
+    const result = validateLoan({ amount, term }, product, limit);
     if (!result.ok) {
       setLoanErrors(result.errors);
       if (result.errors.product) productRef.current?.focus();
@@ -199,11 +242,17 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
       else termRef.current?.focus();
       return;
     }
+    if (quoteState.kind === "error" && quoteState.code === "term_not_allowed") {
+      setLoanErrors({ term: quoteState.message });
+      termRef.current?.focus();
+      return;
+    }
     if (quoteState.kind === "error" && quoteState.unavailable) {
       productRef.current?.focus();
       return;
     }
     setLoanErrors({});
+    setFailure(null);
     goTo(2);
   }
 
@@ -223,7 +272,7 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (inFlightRef.current || !product) return;
-    const loanResult = validateLoan({ amount, termMonths }, product);
+    const loanResult = validateLoan({ amount, term }, product, limit);
     const aboutCheck = validateAbout(about);
     if (!loanResult.ok) return goTo(1);
     if (!aboutCheck.ok) return goTo(2);
@@ -250,14 +299,41 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
     const retryable = shouldKeepKeyAfterFailure(response.status, response.code);
     if (!retryable) keyStore.reset();
     const needsIdentity = response.code === "identity_not_submitted";
-    setFailure({
-      message: needsIdentity
-        ? "Before you can apply, please verify your identity with your National ID."
-        : response.message,
-      retryable,
-      needsSignIn: response.status === 401,
-      needsIdentity,
-    });
+    const base = { retryable, needsSignIn: response.status === 401, needsIdentity };
+    if (response.code === "amount_above_limit") {
+      const reported = response.limit ?? limitAmount;
+      if (response.limit) setLimitOverride(response.limit);
+      const message = reported
+        ? `You can borrow up to ${formatUGX(reported)} right now. Please lower the amount.`
+        : "This amount is above your borrowing limit. Please lower the amount.";
+      setLoanErrors({ amount: message });
+      setFailure({ ...base, retryable: false, message, editLoan: true });
+      inFlightRef.current = false;
+      setPending(false);
+      focusAmountNext.current = true;
+      goTo(1);
+      return;
+    } else if (response.code === "borrowing_frozen") {
+      void loadLimit();
+      setFailure({
+        ...base,
+        retryable: false,
+        needsSupport: true,
+        message:
+          "New loans are paused on your account until an overdue loan is repaid. Our Support team can help you with a plan.",
+      });
+    } else if (response.code === "term_not_allowed") {
+      const message = `That term isn't available for this loan any more. Please choose one of the terms shown.`;
+      setLoanErrors({ term: message });
+      setFailure({ ...base, retryable: false, message, editLoan: true });
+    } else {
+      setFailure({
+        ...base,
+        message: needsIdentity
+          ? "Before you can apply, please verify your identity with your National ID."
+          : response.message,
+      });
+    }
     inFlightRef.current = false;
     setPending(false);
   }
@@ -281,6 +357,11 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
       {step === 1 ? (
         <form noValidate onSubmit={continueFromLoan} className="flex flex-col gap-6">
           {heading}
+          {failure?.editLoan ? (
+            <div className="alert-error" role="alert">
+              <p>{failure.message}</p>
+            </div>
+          ) : null}
           {products.kind === "loading" ? (
             <div aria-busy="true">
               <p role="status" className="sr-only">
@@ -312,31 +393,36 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
               firstRef={productRef}
               value={selectedKey}
               onChange={(key) => {
+                if (key !== selectedKey) setTerm(null);
                 setSelectedKey(key);
-                setLoanErrors((e) => ({ ...e, product: undefined }));
+                setLoanErrors((e) => ({ ...e, product: undefined, term: undefined }));
               }}
               error={loanErrors.product}
+              columns="sm:grid-cols-1"
               options={products.items.map((p) => ({
                 value: productKey(p),
                 label: productLabel(p.product_id),
-                hint: `${formatUGX(p.min_amount)} to ${formatUGX(p.max_amount)} · ${p.min_term_months}–${p.max_term_months} months`,
-                icon: "banknote" as const,
+                hint: productHint(p),
+                icon: p.term_unit === "day" ? ("clock" as const) : ("calendar-check" as const),
               }))}
             />
           ) : null}
 
-          {product ? (
+          <LimitNotice state={limitState} frozen={frozen} limitAmount={limitAmount} onRetry={() => void loadLimit()} />
+
+          {product && !frozen ? (
             <LoanFields
               product={product}
+              limit={limit}
               amount={amount}
               setAmount={(v) => {
                 setAmount(v);
                 if (loanErrors.amount) setLoanErrors((e) => ({ ...e, amount: undefined }));
               }}
-              termMonths={termMonths}
-              setTermMonths={(t) => {
-                setTermMonths(t);
-                if (loanErrors.termMonths) setLoanErrors((e) => ({ ...e, termMonths: undefined }));
+              term={term}
+              setTerm={(t) => {
+                setTerm(t);
+                if (loanErrors.term) setLoanErrors((e) => ({ ...e, term: undefined }));
               }}
               errors={loanErrors}
               amountRef={amountRef}
@@ -345,7 +431,7 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
             />
           ) : null}
 
-          {product ? (
+          {product && !frozen ? (
             <section aria-labelledby={`${ids}-quote`} className="flex flex-col gap-3">
               <h3 id={`${ids}-quote`} className="text-base font-semibold">
                 What it costs
@@ -391,7 +477,7 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
             <button
               type="submit"
               className="btn-primary w-full sm:w-auto"
-              disabled={products.kind !== "loaded" || products.items.length === 0}
+              disabled={products.kind !== "loaded" || products.items.length === 0 || frozen}
             >
               Continue
               <Icon name="arrow-right" size={20} />
@@ -497,7 +583,7 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
           <ReviewSection title="Your loan" onEdit={() => goTo(1)} editLabel="Edit your loan">
             <ReviewRow label="Loan">{productLabel(product.product_id)}</ReviewRow>
             <ReviewRow label="Amount">{formatUGX(BigInt(loan.amount))}</ReviewRow>
-            <ReviewRow label="Term">{formatTerm(loan.termMonths)}</ReviewRow>
+            <ReviewRow label="Term">{formatTerm(loan.term, product.term_unit)}</ReviewRow>
           </ReviewSection>
           {quote ? (
             <QuoteSummary quote={quote} />
@@ -572,6 +658,20 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
                     </Link>
                   </p>
                 ) : null}
+                {failure.editLoan ? (
+                  <p className="mt-1">
+                    <button type="button" className="link min-h-11" onClick={() => goTo(1)}>
+                      Change your loan
+                    </button>
+                  </p>
+                ) : null}
+                {failure.needsSupport ? (
+                  <p className="mt-1">
+                    <Link href="/help#contact" className="link">
+                      Contact Support
+                    </Link>
+                  </p>
+                ) : null}
                 {failure.needsIdentity ? (
                   <p className="mt-1">
                     <Link href="/verify-identity?next=apply" className="link">
@@ -625,30 +725,36 @@ export function StepIndicator({ step, compact = false }: { step: WizardStep; com
 
 function LoanFields({
   product,
+  limit,
   amount,
   setAmount,
-  termMonths,
-  setTermMonths,
+  term,
+  setTerm,
   errors,
   amountRef,
   termRef,
   single,
 }: {
   product: PublishedProduct;
+  /** The borrower's current limit (ADR 0007), or null when unknown: the backend still enforces it. */
+  limit: bigint | null;
   amount: string;
   setAmount: (v: string) => void;
-  termMonths: number | null;
-  setTermMonths: (t: number) => void;
+  term: number | null;
+  setTerm: (t: number) => void;
   errors: LoanErrors;
   amountRef: React.Ref<HTMLInputElement>;
   termRef: React.Ref<HTMLInputElement>;
   single: boolean;
 }) {
   const id = useId();
-  const { min, max } = productBounds(product);
-  const chips = amountChips(product);
+  const { min, max } = productBounds(product, limit);
+  const chips = amountChips(product, limit);
   const parsed = parseAmountInput(amount);
-  const step = sliderStep(product);
+  const step = sliderStep(product, limit);
+  const capped = limitCaps(product, limit);
+  const unavailable = max < min;
+  const days = product.term_unit === "day";
   const sliderOk = max <= BigInt(Number.MAX_SAFE_INTEGER) && max > min;
   const sliderValue = parsed && BigInt(parsed) >= min && BigInt(parsed) <= max ? Number(parsed) : Number(min);
   const terms = termOptions(product);
@@ -661,13 +767,33 @@ function LoanFields({
           {productLabel(product.product_id)}
         </p>
       ) : null}
+      {limit !== null && !unavailable ? (
+        <p className="flex items-center gap-2 rounded-card bg-mint-wash px-4 py-3 font-semibold" data-testid="borrow-up-to">
+          <Icon name="wallet" size={20} className="shrink-0 text-brand-green-text" />
+          <span>
+            You can borrow up to <span className="tabular-nums">{formatUGX(max)}</span>
+            {capped ? null : <span className="font-normal text-text-muted"> (this loan&apos;s maximum)</span>}
+          </span>
+        </p>
+      ) : null}
+      {unavailable ? (
+        <div className="notice-info" role="status">
+          <p className="font-semibold">This loan starts at {formatUGX(min)}.</p>
+          <p className="mt-1">
+            Your borrowing limit is {formatUGX(max)} right now. Repay on time to raise it, or choose another loan if one is
+            shown.
+          </p>
+        </div>
+      ) : null}
       <div className="flex flex-col gap-3">
         <MoneyField
           ref={amountRef}
           label="How much do you want to borrow?"
           name="amount"
           large
-          hint={`Between ${formatUGX(min)} and ${formatUGX(max)}, whole shillings.`}
+          hint={
+            unavailable ? undefined : `Between ${formatUGX(min)} and ${formatUGX(max)}, whole shillings.`
+          }
           value={amount}
           onChange={setAmount}
           error={errors.amount}
@@ -719,21 +845,79 @@ function LoanFields({
       </div>
 
       <ChoiceGroup
-        legend="Over how many months?"
-        why="Longer terms mean smaller payments but more interest in total."
-        name="term_months"
+        legend={days ? "When will you repay?" : "Over how many months?"}
+        why={
+          product.repayment_style === "single"
+            ? "You repay everything in one payment at the end. A shorter term costs less interest."
+            : "Longer terms mean smaller payments but more interest in total."
+        }
+        name="term"
         variant="buttons"
         firstRef={termRef}
-        value={termMonths === null ? null : String(termMonths)}
-        onChange={(v) => setTermMonths(Number(v))}
-        error={errors.termMonths}
-        options={terms.map((t) => ({ value: String(t), label: String(t) }))}
+        value={term === null ? null : String(term)}
+        onChange={(v) => setTerm(Number(v))}
+        error={errors.term}
+        options={terms.map((t) => ({ value: String(t), label: days ? formatTerm(t, "day") : String(t) }))}
       />
       <p className="-mt-4 text-xs text-text-muted">
-        {termMonths ? `${formatTerm(termMonths)} selected.` : "Months to repay over."}
+        {term ? `${formatTerm(term, product.term_unit)} selected.` : days ? "Days until your one payment is due." : "Months to repay over."}
       </p>
     </>
   );
+}
+
+/** Loading, error and frozen states of the borrower's limit on step 1. */
+function LimitNotice({
+  state,
+  frozen,
+  limitAmount,
+  onRetry,
+}: {
+  state: LimitState;
+  frozen: boolean;
+  limitAmount: string | null;
+  onRetry: () => void;
+}) {
+  if (state.kind === "loading") {
+    return (
+      <div aria-busy="true">
+        <p role="status" className="sr-only">
+          Checking your borrowing limit…
+        </p>
+        <div className="h-12 animate-pulse rounded-card bg-surface-raised" aria-hidden="true" />
+      </div>
+    );
+  }
+  if (state.kind === "error") {
+    return (
+      <div className="notice-info space-y-2" role="status">
+        <p>We couldn&apos;t check your borrowing limit just now. You can still continue: we check it again when you apply.</p>
+        <button type="button" className="btn-secondary" onClick={onRetry}>
+          <Icon name="refresh-cw" size={18} />
+          Check again
+        </button>
+      </div>
+    );
+  }
+  if (frozen) {
+    return (
+      <div className="rounded-card border border-line bg-surface-raised p-4" role="status" data-testid="limit-frozen">
+        <p className="flex items-start gap-2 font-semibold">
+          <Icon name="info" size={18} className="mt-0.5 shrink-0 text-brand-green-text" />
+          New loans are paused for now
+        </p>
+        <p className="mt-1 text-sm text-text-muted">
+          This happens when a loan is well past its due date. Once it is repaid you can apply again
+          {limitAmount ? <> for up to {formatUGX(limitAmount)}</> : null}. We&apos;re here to help with a payment plan.
+        </p>
+        <Link href="/help#contact" className="link mt-2 inline-flex min-h-11 items-center gap-1 font-semibold">
+          Contact Support
+          <Icon name="arrow-right" size={18} />
+        </Link>
+      </div>
+    );
+  }
+  return null;
 }
 
 function PurposeOther({

@@ -27,8 +27,7 @@ async function fillLoan(page: Page) {
   await pick(page, /Personal loan/);
   await page.getByLabel("How much do you want to borrow?").fill("1000000");
   await pick(page, "6");
-  // The first quote compiles the proxy route in the dev server; allow for it.
-  await expect(page.getByTestId("quote-total")).toHaveText("UGX 1,150,000", { timeout: 60_000 });
+  await expect(page.getByTestId("quote-total")).toHaveText("UGX 1,150,000");
 }
 
 async function fillAbout(page: Page) {
@@ -121,14 +120,15 @@ test("the wizard end to end in the overlay: quote, about you, review, submit", a
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Your application was sent.")).toBeVisible();
 
-  const bodies = (await (await request.get("http://localhost:8799/__e2e/applications")).json()) as Record<string, unknown>[];
+  const bodies = (await (await request.get(`http://localhost:${process.env.MOCK_BACKEND_PORT ?? 8799}/__e2e/applications`)).json()) as Record<string, unknown>[];
   const sent = bodies.find((b) => (b.applicant as { weekly_affordable_repayment?: string })?.weekly_affordable_repayment === "60000");
   expect(sent).toEqual({
     product_id: "personal-loan",
     product_version: 3,
     amount: "1000000",
     currency: "UGX",
-    term_months: 6,
+    term: 6,
+    term_unit: "month",
     applicant: {
       income_source: "business",
       monthly_income: "1500000",

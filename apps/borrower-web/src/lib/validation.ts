@@ -40,58 +40,75 @@ export const PURPOSE_MAX = 200;
 
 export interface LoanInput {
   amount: string;
-  termMonths: number | null;
+  term: number | null;
 }
 export interface LoanErrors {
   product?: string;
   amount?: string;
-  termMonths?: string;
+  term?: string;
 }
-export type LoanResult =
-  | { ok: true; amount: string; termMonths: number }
-  | { ok: false; errors: LoanErrors };
+export type LoanResult = { ok: true; amount: string; term: number } | { ok: false; errors: LoanErrors };
 
-export function productBounds(product: PublishedProduct): { min: bigint; max: bigint } {
-  return {
-    min: decimalStringToBigInt(product.min_amount) ?? BigInt(0),
-    max: decimalStringToBigInt(product.max_amount) ?? BigInt(0),
-  };
+/**
+ * The amounts this borrower can choose for a product: the product's range, with the top capped at
+ * the borrower's personal limit (ADR 0007) when one is known. `max` may end up below `min` when the
+ * limit is smaller than the product's minimum; callers treat that as "not available right now".
+ */
+export function productBounds(product: PublishedProduct, limit: bigint | null = null): { min: bigint; max: bigint } {
+  const min = decimalStringToBigInt(product.min_amount) ?? BigInt(0);
+  const productMax = decimalStringToBigInt(product.max_amount) ?? BigInt(0);
+  const max = limit !== null && limit < productMax ? limit : productMax;
+  return { min, max };
 }
 
-export function amountError(raw: string, product: PublishedProduct): string | null {
+/** True when the borrower's limit is what caps the amount (not the product's maximum). */
+export function limitCaps(product: PublishedProduct, limit: bigint | null): boolean {
+  if (limit === null) return false;
+  const productMax = decimalStringToBigInt(product.max_amount) ?? BigInt(0);
+  return limit < productMax;
+}
+
+export function amountError(raw: string, product: PublishedProduct, limit: bigint | null = null): string | null {
   if (raw.trim() === "") return "Enter the amount you want to borrow.";
   const amount = parseAmountInput(raw);
   if (amount === null) return "Enter a whole number of Uganda shillings, without decimals.";
-  const { min, max } = productBounds(product);
+  const { min, max } = productBounds(product, limit);
   const value = BigInt(amount);
+  if (max < min) return `Your borrowing limit is ${formatUGX(max)}, below this loan's minimum of ${formatUGX(min)}.`;
   if (value < min) return `The minimum amount is ${formatUGX(min)}.`;
-  if (value > max) return `The maximum amount is ${formatUGX(max)}.`;
+  if (value > max) {
+    return limitCaps(product, limit)
+      ? `You can borrow up to ${formatUGX(max)} right now.`
+      : `The maximum amount is ${formatUGX(max)}.`;
+  }
   return null;
 }
 
-export function validateLoan(input: LoanInput, product: PublishedProduct | null): LoanResult {
+export function validateLoan(input: LoanInput, product: PublishedProduct | null, limit: bigint | null = null): LoanResult {
   if (!product) return { ok: false, errors: { product: "Choose a loan." } };
   const errors: LoanErrors = {};
-  const aError = amountError(input.amount, product);
+  const aError = amountError(input.amount, product, limit);
   if (aError) errors.amount = aError;
-  const term = input.termMonths;
-  if (term === null) errors.termMonths = "Choose how many months you want to repay over.";
-  else if (!Number.isInteger(term) || term < product.min_term_months || term > product.max_term_months) {
-    errors.termMonths = `Choose a term between ${product.min_term_months} and ${product.max_term_months} months.`;
+  const term = input.term;
+  const unitWord = product.term_unit === "day" ? "days" : "months";
+  if (term === null) errors.term = `Choose how many ${unitWord} you want to repay over.`;
+  else if (!product.allowed_terms.includes(term)) {
+    errors.term = `Choose one of the terms shown: ${product.allowed_terms.join(", ")} ${unitWord}.`;
   }
-  if (errors.amount || errors.termMonths || term === null) return { ok: false, errors };
-  return { ok: true, amount: parseAmountInput(input.amount)!, termMonths: term };
+  if (errors.amount || errors.term || term === null) return { ok: false, errors };
+  return { ok: true, amount: parseAmountInput(input.amount)!, term };
 }
 
-/** Up to five round amounts inside the product's limits, for one-tap choice. */
-export function amountChips(product: PublishedProduct, count = 5): bigint[] {
-  const { min, max } = productBounds(product);
-  const candidates = [
+/** Up to five round amounts inside the product's limits (and the borrower's limit), for one-tap choice. */
+export function amountChips(product: PublishedProduct, limit: bigint | null = null, count = 5): bigint[] {
+  const { min, max } = productBounds(product, limit);
+  const round = [
     50_000, 100_000, 200_000, 300_000, 500_000, 750_000, 1_000_000, 1_500_000, 2_000_000, 3_000_000, 5_000_000,
     7_500_000, 10_000_000, 20_000_000, 50_000_000,
-  ]
-    .map((n) => BigInt(n))
-    .filter((n) => n >= min && n <= max);
+  ].map((n) => BigInt(n));
+  const candidates = round.filter((n) => n >= min && n <= max);
+  // The borrower's own limit is always offered as the top chip ("borrow up to …").
+  if (limitCaps(product, limit) && max >= min && !candidates.includes(max)) candidates.push(max);
   if (candidates.length <= count) return candidates;
   // Spread the picks across the range, always keeping the smallest and largest.
   const picks: bigint[] = [];
@@ -102,18 +119,14 @@ export function amountChips(product: PublishedProduct, count = 5): bigint[] {
   return picks;
 }
 
-/** Term buttons: every month up to 12 options, otherwise the common terms inside the range. */
+/** Term buttons: exactly the product's `allowed_terms` (ascending, from the contract). */
 export function termOptions(product: PublishedProduct): number[] {
-  const { min_term_months: min, max_term_months: max } = product;
-  if (max < min) return [];
-  if (max - min + 1 <= 12) return Array.from({ length: max - min + 1 }, (_, i) => min + i);
-  const common = [1, 2, 3, 4, 6, 9, 12, 18, 24, 36, 48, 60].filter((t) => t > min && t < max);
-  return [min, ...common, max];
+  return [...product.allowed_terms].sort((a, b) => a - b);
 }
 
 /** Slider step: about 1/500 of the range, rounded to a whole power of ten, at least 1,000. */
-export function sliderStep(product: PublishedProduct): number {
-  const { min, max } = productBounds(product);
+export function sliderStep(product: PublishedProduct, limit: bigint | null = null): number {
+  const { min, max } = productBounds(product, limit);
   const span = Number(max - min);
   if (span <= 0) return 1000;
   return Math.max(1000, 10 ** Math.floor(Math.log10(span / 500)));
@@ -201,7 +214,7 @@ export function validateAbout(input: AboutInput): AboutResult {
 /** The POST /v1/loan-applications body: loan terms plus ApplicantDetails only (ADR 0006). */
 export function buildSubmitBody(
   product: PublishedProduct,
-  loan: { amount: string; termMonths: number },
+  loan: { amount: string; term: number },
   details: ApplicantDetails,
 ): SubmitApplicationBody {
   return {
@@ -209,7 +222,8 @@ export function buildSubmitBody(
     product_version: product.version,
     amount: loan.amount,
     currency: product.currency,
-    term_months: loan.termMonths,
+    term: loan.term,
+    term_unit: product.term_unit,
     applicant: {
       income_source: details.income_source,
       monthly_income: details.monthly_income,

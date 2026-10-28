@@ -5,11 +5,12 @@ export type Money = string; // decimal string, UGX
 export interface Instalment { number: number; due_date: string; principal: Money; interest: Money; amount: Money }
 export interface Quote { product_id: string; product_version: number; currency: "UGX"; principal: Money;
   amount_received: Money; fees: { name: string; amount: Money }[]; total_interest: Money;
-  total_repayable: Money; total_cost_of_credit: Money; monthly_interest_rate: string;
+  total_repayable: Money; total_cost_of_credit: Money; term: number; term_unit: TermUnit; monthly_interest_rate: string;
   annual_interest_rate: string; interest_basis: "reducing" | "flat"; first_due_date: string;
   instalments: Instalment[]; quoted_at: string }
 export interface PublishedProduct { product_id: string; version: number; currency: "UGX"; min_amount: Money;
-  max_amount: Money; min_term_months: number; max_term_months: number; monthly_interest_rate: string;
+  max_amount: Money; term_unit: TermUnit; /** Ascending. */ allowed_terms: number[]; repayment_style: RepaymentStyle;
+  monthly_interest_rate: string;
   annual_interest_rate: string; interest_basis: "reducing" | "flat"; fees: { name: string; kind: "fixed" | "percentage"; value: string }[]; published_at: string }
 export type ApplicationStatus = "submitted" | "in_review" | "approved" | "offer_accepted" | "rejected" | "offer_expired";
 export interface ApplicantProfile { nin: string; date_of_birth: string; mobile_money_number: string;
@@ -20,7 +21,7 @@ export interface Offer { quote: Quote; issued_at: string; expires_at: string; ac
 export interface DecisionView { outcome: "approve" | "reject"; reason_codes: string[]; decided_at: string;
   actor_id?: string; note?: string } // actor_id/note: staff responses only
 export interface ApplicationView { id: string; borrower_id: string; product_id: string; product_version: number;
-  amount: Money; currency: "UGX"; term_months: number; status: ApplicationStatus; submitted_at: string;
+  amount: Money; currency: "UGX"; term: number; term_unit: TermUnit; status: ApplicationStatus; submitted_at: string;
   sla_due_at: string; assignee_id: string | null; applicant: ApplicantProfile | null; // null for borrower list items
   decision: DecisionView | null; offer: Offer | null }
 export interface Page<T> { items: T[]; next_cursor: string | null }
@@ -33,6 +34,15 @@ export interface OriginationMetrics { open_applications: number; sla_breaches: n
   approval_rate_30d: string | null; median_hours_to_decision_30d: string | null;
   p90_hours_to_decision_30d: string | null; submitted_per_day: { date: string; count: number }[] }
 export interface ApiError { error: string; detail: string }
+/** POST /v1/loan-quotes body. `term_not_allowed` (422) when `term` is not in the product's `allowed_terms`. */
+export interface QuoteRequest { product_id: string; product_version: number; amount: Money; term: number; term_unit: TermUnit }
+/** POST /v1/loan-applications body. `amount_above_limit` (422, with `limit`) and `borrowing_frozen` (403). */
+export interface SubmitApplicationRequest { product_id: string; product_version: number; amount: Money; currency: "UGX";
+  term: number; term_unit: TermUnit; applicant: ApplicantDetails }
+/** `422 {error: "amount_above_limit", detail, limit}` from POST /v1/loan-applications. */
+export interface AmountAboveLimitError extends ApiError { error: "amount_above_limit"; limit: Money }
+/** `422 {error: "rate_above_cap", detail, cap}` from product publication. */
+export interface RateAboveCapError extends ApiError { error: "rate_above_cap"; cap: string }
 
 // Accounts and sign-in (docs/api/mvp-contract.md, "Accounts and sign-in").
 export interface SignupRequest { email: string; password: string }
@@ -71,7 +81,7 @@ export interface UpdateStaffRequest { roles?: StaffRole[]; active?: boolean }
 export interface SetPasswordRequest { token: string; password: string }
 
 // Borrowing limits and short-term products (docs/api/mvp-contract.md; ADR 0007).
-// NOTE: `term_months` fields elsewhere in this file are replaced by `term` + `term_unit` (see contract).
+// `term_months` was replaced everywhere by `term` + `term_unit` (breaking change, see contract).
 export type TermUnit = "day" | "month";
 export type RepaymentStyle = "single" | "monthly_instalments";
 export interface LimitLevel { level: number; limit: Money }
@@ -82,5 +92,8 @@ export interface BorrowingLimit { borrower_id: string; currency: "UGX"; limit: M
 export interface LimitChange { at: string; from_limit: Money; to_limit: Money;
   cause: "policy_start" | "promotion" | "hold" | "demotion" | "manual" | "policy_change"; actor_id: string | null; reason: string | null }
 export interface LimitPolicyTerms { levels: LimitLevel[]; start_level: number; default_after_days: number }
+/** GET /v1/borrowers/{id}/borrowing-limit (staff). */
+export interface BorrowerLimitView extends BorrowingLimit { history: LimitChange[] }
+export interface LimitAdjustmentRequest { limit: Money; reason: string }
 export interface LimitPolicyView extends LimitPolicyTerms { version: number; status: "draft" | "published" | "retired";
   author_id: string; approver_id: string | null; created_at: string; published_at: string | null }

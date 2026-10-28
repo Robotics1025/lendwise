@@ -73,7 +73,7 @@ export function ApplicationDetails({ id, justSubmitted }: { id: string; justSubm
             <article className="card space-y-5" aria-labelledby="application-heading">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <h2 id="application-heading" className="text-lg font-semibold sm:text-xl">
-                  <MoneyText amount={app.amount} /> over {formatTerm(app.term_months)}
+                  <MoneyText amount={app.amount} /> over {formatTerm(app.term, app.term_unit)}
                 </h2>
                 <StatusChip {...statusLabel(app.status)} />
               </div>

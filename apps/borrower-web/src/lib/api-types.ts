@@ -2,7 +2,7 @@
  * Wire types for the backend API (proxied through /api/*). Shapes come from the shared contract
  * package `@lendwise/api-types` (docs/api/mvp-contract.md); only portal-local request bodies live here.
  */
-import type { ApplicantDetails } from "@lendwise/api-types";
+import type { QuoteRequest, SubmitApplicationRequest } from "@lendwise/api-types";
 
 export type {
   ApplicantDetails,
@@ -23,25 +23,17 @@ export type {
   IdentityDocumentKind,
   IdentityStatus,
   IdentityView,
+  BorrowingLimit,
+  LimitLevel,
+  RepaymentStyle,
+  TermUnit,
 } from "@lendwise/api-types";
 
-export interface SubmitApplicationBody {
-  product_id: string;
-  product_version: number;
-  /** Plain integer string, e.g. "500000". */
-  amount: string;
-  currency: string;
-  term_months: number;
-  /** What the borrower types. NIN, date of birth and MoMo number come from their account (ADR 0006). */
-  applicant: ApplicantDetails;
-}
+/** POST /v1/loan-applications body: loan terms plus ApplicantDetails only (ADR 0006, 0007). */
+export type SubmitApplicationBody = SubmitApplicationRequest;
 
-export interface QuoteRequestBody {
-  product_id: string;
-  product_version: number;
-  amount: string;
-  term_months: number;
-}
+/** POST /v1/loan-quotes body. */
+export type QuoteRequestBody = QuoteRequest;
 
 export interface OfferAcceptanceBody {
   quote_total_repayable: string;
@@ -53,5 +45,7 @@ export interface ApiErrorBody {
   error?: string;
   /** `identity_incomplete`: what is still needed before identity can be submitted. */
   missing?: string[];
+  /** `amount_above_limit`: the borrower's current limit, a decimal string. */
+  limit?: string;
   detail?: string | Array<{ msg?: string; loc?: unknown[] }>;
 }

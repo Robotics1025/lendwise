@@ -6,6 +6,7 @@ import type {
   ApplicantProfile,
   ApplicationStatus,
   ApplicationView,
+  BorrowingLimit,
   Page,
   PublishedProduct,
   Quote,
@@ -21,13 +22,73 @@ export function product(overrides: Partial<PublishedProduct> = {}): PublishedPro
     currency: "UGX",
     min_amount: "100000",
     max_amount: "5000000",
-    min_term_months: 1,
-    max_term_months: 12,
+    term_unit: "month",
+    allowed_terms: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    repayment_style: "monthly_instalments",
     monthly_interest_rate: "2.5",
     annual_interest_rate: "30",
     interest_basis: "reducing",
     fees: [],
     published_at: "2026-10-01T06:00:00Z",
+    ...overrides,
+  };
+}
+
+/** Placeholder "Quick loan" seed product from the contract: days, one payment. */
+export function dayProduct(overrides: Partial<PublishedProduct> = {}): PublishedProduct {
+  return product({
+    product_id: "quick-loan",
+    version: 1,
+    min_amount: "50000",
+    max_amount: "2000000",
+    term_unit: "day",
+    allowed_terms: [7, 14, 30],
+    repayment_style: "single",
+    monthly_interest_rate: "2.5",
+    annual_interest_rate: "30",
+    interest_basis: "flat",
+    ...overrides,
+  });
+}
+
+/** A single-payment quote for UGX 300,000 over 14 days (figures are fixtures, not computed). */
+export function dayQuote(overrides: Partial<Quote> = {}): Quote {
+  return quote({
+    product_id: "quick-loan",
+    product_version: 1,
+    principal: "300000",
+    amount_received: "300000",
+    total_interest: "3500",
+    total_repayable: "303500",
+    total_cost_of_credit: "3500",
+    interest_basis: "flat",
+    term: 14,
+    term_unit: "day",
+    first_due_date: "2026-11-11",
+    instalments: [{ number: 1, due_date: "2026-11-11", principal: "300000", interest: "3500", amount: "303500" }],
+    ...overrides,
+  });
+}
+
+export function borrowingLimit(overrides: Partial<BorrowingLimit> = {}): BorrowingLimit {
+  return {
+    borrower_id: "borrower-1",
+    currency: "UGX",
+    limit: "400000",
+    level: 3,
+    status: "active",
+    source: "policy",
+    levels: [
+      { level: 1, limit: "100000" },
+      { level: 2, limit: "200000" },
+      { level: 3, limit: "400000" },
+      { level: 4, limit: "700000" },
+      { level: 5, limit: "1000000" },
+      { level: 6, limit: "2000000" },
+    ],
+    next_limit: "700000",
+    how_to_increase: "Repay on time to unlock UGX 700,000",
+    updated_at: "2026-10-20T08:00:00Z",
     ...overrides,
   };
 }
@@ -43,6 +104,8 @@ export function quote(overrides: Partial<Quote> = {}): Quote {
     total_interest: "89300",
     total_repayable: "1089300",
     total_cost_of_credit: "89300",
+    term: 6,
+    term_unit: "month",
     monthly_interest_rate: "2.5",
     annual_interest_rate: "30",
     interest_basis: "reducing",
@@ -86,7 +149,8 @@ export function application(
     product_version: 3,
     amount: "1000000",
     currency: "UGX",
-    term_months: 6,
+    term: 6,
+    term_unit: "month",
     status,
     submitted_at: "2026-10-24T08:00:00Z",
     sla_due_at: "2026-10-27T08:00:00Z",

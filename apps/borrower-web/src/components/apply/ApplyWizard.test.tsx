@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { application, product, quote } from "@/test/fixtures";
+import { application, borrowingLimit, dayProduct, dayQuote, product, quote } from "@/test/fixtures";
 import { jsonResponse, routeFetch } from "@/test/http";
 
 import { ApplyWizard } from "./ApplyWizard";
@@ -24,6 +24,7 @@ afterEach(() => vi.unstubAllGlobals());
 function routes(overrides: Record<string, (init?: RequestInit) => Response | Promise<Response>> = {}) {
   return routeFetch({
     "/api/loan-products/published": () => jsonResponse(200, [product()]),
+    "/api/me/borrowing-limit": () => jsonResponse(200, borrowingLimit({ limit: "5000000", level: 6 })),
     "/api/loan-quotes": () => jsonResponse(200, quote()),
     "/api/loan-applications": () => jsonResponse(201, application("submitted", { id: "app-77" })),
     ...overrides,
@@ -66,7 +67,8 @@ describe("ApplyWizard", () => {
       product_id: "personal-loan",
       product_version: 3,
       amount: "1000000",
-      term_months: 6,
+      term: 6,
+      term_unit: "month",
     });
     expect(screen.getByText(/Total you repay UGX 1,089,300, 6 payments/)).toBeInTheDocument();
   });
@@ -90,6 +92,7 @@ describe("ApplyWizard", () => {
     routes({
       "/api/loan-products/published": () =>
         jsonResponse(200, [product(), product({ product_id: "business-boost", version: 1, max_amount: "10000000" })]),
+      "/api/me/borrowing-limit": () => jsonResponse(200, borrowingLimit({ limit: "20000000" })),
     });
     render(<ApplyWizard generateKey={generateKey} />);
     const group = await screen.findByRole("group", { name: "Which loan?" });
@@ -114,7 +117,7 @@ describe("ApplyWizard", () => {
     const amount = await screen.findByLabelText("How much do you want to borrow?");
     fireEvent.change(amount, { target: { value: "50000" } });
     fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
-    expect(amount).toHaveFocus();
+    await waitFor(() => expect(amount).toHaveFocus());
     expect(amount).toHaveAttribute("aria-invalid", "true");
     expect(amount).toHaveAccessibleDescription(/minimum amount is UGX 100,000/);
     expect(screen.getByText("Choose how many months you want to repay over.")).toBeInTheDocument();
@@ -192,7 +195,8 @@ describe("ApplyWizard", () => {
       product_version: 3,
       amount: "1000000",
       currency: "UGX",
-      term_months: 6,
+      term: 6,
+      term_unit: "month",
       applicant: {
         income_source: "business",
         monthly_income: "1500000",
@@ -246,5 +250,102 @@ describe("ApplyWizard", () => {
       "href",
       "/verify-identity?next=apply",
     );
+  });
+
+  it("caps the amount at the borrower's limit and says so", async () => {
+    routes({ "/api/me/borrowing-limit": () => jsonResponse(200, borrowingLimit()) });
+    render(<ApplyWizard generateKey={generateKey} />);
+    expect(await screen.findByTestId("borrow-up-to")).toHaveTextContent("You can borrow up to UGX 400,000");
+    const slider = screen.getByLabelText("Amount slider");
+    expect(slider).toHaveAttribute("max", "400000");
+    const chips = within(screen.getByRole("group", { name: "Quick amounts" })).getAllByRole("button");
+    expect(chips.at(-1)).toHaveTextContent("UGX 400,000");
+    fireEvent.change(screen.getByLabelText("How much do you want to borrow?"), { target: { value: "500000" } });
+    fireEvent.click(screen.getByRole("radio", { name: "6" }));
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    expect(await screen.findByText("You can borrow up to UGX 400,000 right now.")).toBeInTheDocument();
+  });
+
+  it("offers product cards with term range and price, day buttons and a single-payment quote", async () => {
+    const fetchMock = routes({
+      "/api/loan-products/published": () => jsonResponse(200, [dayProduct(), product()]),
+      "/api/me/borrowing-limit": () => jsonResponse(200, borrowingLimit()),
+      "/api/loan-quotes": () => jsonResponse(200, dayQuote()),
+    });
+    render(<ApplyWizard generateKey={generateKey} />);
+    const quick = await screen.findByRole("radio", { name: /Quick loan/ });
+    expect(quick).toHaveAccessibleName(/7–30 days, one payment · 2.5% a month/);
+    expect(screen.getByRole("radio", { name: /Personal loan/ })).toHaveAccessibleName(/1–12 months, monthly payments/);
+    fireEvent.click(quick);
+    expect(await screen.findByRole("group", { name: "When will you repay?" })).toBeInTheDocument();
+    for (const label of ["7 days", "14 days", "30 days"]) expect(screen.getByRole("radio", { name: label })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("How much do you want to borrow?"), { target: { value: "300000" } });
+    fireEvent.click(screen.getByRole("radio", { name: "14 days" }));
+    expect(await screen.findByTestId("quote-single", {}, { timeout: 5000 })).toHaveTextContent(
+      "One payment of UGX 303,500 on 11 Nov 2026",
+    );
+    expect(screen.queryByText("See the full repayment schedule")).not.toBeInTheDocument();
+    const [, init] = callsTo(fetchMock, "/api/loan-quotes")[0]!;
+    expect(JSON.parse(String(init!.body))).toEqual({
+      product_id: "quick-loan",
+      product_version: 1,
+      amount: "300000",
+      term: 14,
+      term_unit: "day",
+    });
+  });
+
+  it("shows term_not_allowed from the quote next to the term", async () => {
+    routes({
+      "/api/loan-quotes": () => jsonResponse(422, { error: "term_not_allowed", detail: "Term not allowed." }),
+    });
+    render(<ApplyWizard generateKey={generateKey} />);
+    await fillLoan();
+    expect((await screen.findAllByText(/That term isn't available for this loan/, {}, { timeout: 5000 })).length).toBeGreaterThan(0);
+  });
+
+  it("shows the limit from a 422 amount_above_limit and sends the borrower back to the amount", async () => {
+    routes({
+      "/api/loan-applications": () =>
+        jsonResponse(422, { error: "amount_above_limit", detail: "Amount above limit.", limit: "700000" }),
+    });
+    render(<ApplyWizard generateKey={generateKey} />);
+    await reachReview();
+    fireEvent.click(screen.getByRole("checkbox", { name: "The information I've given is true." }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit application" }));
+    // The amount no longer fits, so the borrower is taken back to step 1 with the new limit shown.
+    const amount = await screen.findByLabelText("How much do you want to borrow?");
+    await waitFor(() => expect(amount).toHaveFocus());
+    expect(screen.getByRole("alert")).toHaveTextContent("You can borrow up to UGX 700,000 right now.");
+    expect(screen.getByTestId("borrow-up-to")).toHaveTextContent("UGX 700,000");
+    expect(amount).toHaveAccessibleDescription(/up to UGX 700,000/);
+  });
+
+  it("explains a 403 borrowing_frozen calmly with a link to Support", async () => {
+    routes({
+      "/api/loan-applications": () => jsonResponse(403, { error: "borrowing_frozen", detail: "Frozen." }),
+    });
+    render(<ApplyWizard generateKey={generateKey} />);
+    await reachReview();
+    fireEvent.click(screen.getByRole("checkbox", { name: "The information I've given is true." }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit application" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("New loans are paused");
+    expect(within(alert).getByRole("link", { name: "Contact Support" })).toHaveAttribute("href", "/help#contact");
+  });
+
+  it("pauses step 1 when the limit is frozen", async () => {
+    routes({ "/api/me/borrowing-limit": () => jsonResponse(200, borrowingLimit({ status: "frozen" })) });
+    render(<ApplyWizard generateKey={generateKey} />);
+    expect(await screen.findByTestId("limit-frozen")).toHaveTextContent("New loans are paused for now");
+    expect(screen.queryByLabelText("How much do you want to borrow?")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Continue/ })).toBeDisabled();
+  });
+
+  it("lets the borrower continue if the limit cannot be checked, with a retry", async () => {
+    routes({ "/api/me/borrowing-limit": () => jsonResponse(502, { error: "backend_unavailable", detail: "down" }) });
+    render(<ApplyWizard generateKey={generateKey} />);
+    expect(await screen.findByRole("button", { name: "Check again" })).toBeInTheDocument();
+    expect(screen.getByLabelText("How much do you want to borrow?")).toBeEnabled();
   });
 });

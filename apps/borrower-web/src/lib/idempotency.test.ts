@@ -15,7 +15,8 @@ const body = {
   product_version: 1,
   amount: "500000",
   currency: "UGX",
-  term_months: 6,
+  term: 6,
+      term_unit: "month",
 };
 
 describe("createIdempotencyKeyStore", () => {
@@ -30,7 +31,8 @@ describe("createIdempotencyKeyStore", () => {
     const store = createIdempotencyKeyStore(counter());
     const first = store.keyFor(body);
     const reordered = {
-      term_months: 6,
+      term: 6,
+      term_unit: "month",
       currency: "UGX",
       amount: "500000",
       product_version: 1,

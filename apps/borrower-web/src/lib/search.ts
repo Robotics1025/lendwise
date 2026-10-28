@@ -37,7 +37,7 @@ export function applicationResults(apps: ApplicationView[]): SearchResult[] {
     const status = statusLabel(app.status).label;
     return {
       group: "Your applications",
-      title: `${amount} over ${formatTerm(app.term_months)}`,
+      title: `${amount} over ${formatTerm(app.term, app.term_unit)}`,
       detail: `${status} · ${formatDate(app.submitted_at)}`,
       href: `/applications/${encodeURIComponent(app.id)}`,
       // Digits without separators so "500000" and "500,000" both match.

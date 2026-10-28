@@ -12,12 +12,12 @@ export type QuoteState =
   | { kind: "loading"; previous: Quote | null }
   | { kind: "ready"; quote: Quote }
   /** `unavailable`: the product version is gone (404) — the borrower must pick again. */
-  | { kind: "error"; message: string; unavailable: boolean; previous: Quote | null };
+  | { kind: "error"; message: string; unavailable: boolean; previous: Quote | null; code?: string };
 
 export interface QuoteInput {
   product: PublishedProduct;
   amount: string;
-  termMonths: number;
+  term: number;
 }
 
 /**
@@ -28,7 +28,7 @@ export function useQuote(input: QuoteInput | null): { state: QuoteState; retry: 
   const [state, setState] = useState<QuoteState>({ kind: "idle" });
   const [attempt, setAttempt] = useState(0);
   const lastQuote = useRef<Quote | null>(null);
-  const key = input ? `${input.product.product_id}@${input.product.version}|${input.amount}|${input.termMonths}` : null;
+  const key = input ? `${input.product.product_id}@${input.product.version}|${input.amount}|${input.term}` : null;
 
   useEffect(() => {
     if (!input || key === null) {
@@ -44,7 +44,8 @@ export function useQuote(input: QuoteInput | null): { state: QuoteState; retry: 
             product_id: input.product.product_id,
             product_version: input.product.version,
             amount: input.amount,
-            term_months: input.termMonths,
+            term: input.term,
+            term_unit: input.product.term_unit,
           },
           controller.signal,
         );
@@ -58,9 +59,12 @@ export function useQuote(input: QuoteInput | null): { state: QuoteState; retry: 
             kind: "error",
             unavailable,
             previous: null,
+            code: result.code,
             message: unavailable
               ? "This loan is no longer open for applications. Please choose again."
-              : result.status === undefined || (result.status ?? 0) >= 500
+              : result.code === "term_not_allowed"
+                ? "That term isn't available for this loan. Please choose one of the terms shown."
+                : result.status === undefined || (result.status ?? 0) >= 500
                   ? "We couldn't get a price just now. Check your connection and try again."
                   : result.message,
           });

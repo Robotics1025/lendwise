@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { getProduct, listProducts, type ApiFailure } from "@/lib/client-api";
-import { formatDateTime, formatTerm, money } from "@/lib/format";
-import type { ProductView, VersionView } from "@/lib/products";
+import { formatDateTime, formatTermRange, money } from "@/lib/format";
+import { repaymentLabel, type ProductView, type TermsView, type VersionView } from "@/lib/products";
 import { can } from "@/lib/roles";
 
 import { VersionStatusChip } from "../Chips";
@@ -16,7 +16,8 @@ import { TermsForm } from "./TermsForm";
 import { PublishDialog, RetireDialog } from "./VersionActions";
 
 const range = (min: string, max: string) => `${money(min)} – ${money(max)}`;
-const terms = (min: number, max: number) => (min === max ? formatTerm(min) : `${min}–${formatTerm(max)}`);
+/** "7–30 days · One payment", from the version's allowed terms (ADR 0007). */
+const terms = (t: TermsView) => `${formatTermRange(t.allowed_terms, t.term_unit)} · ${repaymentLabel(t.repayment_style)}`;
 
 function OpenMarker() {
   return (
@@ -100,7 +101,7 @@ export function ProductList() {
                     </div>
                     <div>
                       <dt className="dl-label">Term</dt>
-                      <dd>{terms(live.terms.min_term_months, live.terms.max_term_months)}</dd>
+                      <dd>{terms(live.terms)}</dd>
                     </div>
                   </dl>
                 ) : (
@@ -216,7 +217,7 @@ export function ProductDetail({ productId }: { productId: string }) {
                       {range(v.terms.min_amount, v.terms.max_amount)}
                     </td>
                     <td className="td" data-label="Term">
-                      {terms(v.terms.min_term_months, v.terms.max_term_months)}
+                      {terms(v.terms)}
                     </td>
                     <td className="td" data-label="Rate">
                       <span className="text-right md:text-left">

@@ -1,4 +1,4 @@
-import type { ApplicationView, IdentityReview, Me, Role, StaffMember } from "@lendwise/api-types";
+import type { ApplicationView, BorrowerLimitView, IdentityReview, LimitPolicyView, Me, Role, StaffMember } from "@lendwise/api-types";
 
 import type { ProductView, VersionView } from "@/lib/products";
 
@@ -25,7 +25,8 @@ export function application(overrides: Partial<ApplicationView> = {}): Applicati
     product_version: 2,
     amount: "1000000",
     currency: "UGX",
-    term_months: 6,
+    term: 6,
+    term_unit: "month",
     status: "submitted",
     submitted_at: "2026-10-27T08:30:00Z",
     sla_due_at: "2026-10-28T13:30:00Z",
@@ -107,12 +108,12 @@ export function version(overrides: Partial<VersionView> = {}): VersionView {
       currency: "UGX",
       min_amount: "100000",
       max_amount: "5000000",
-      min_term_months: 1,
-      max_term_months: 12,
+      term_unit: "month",
+      allowed_terms: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      repayment_style: "monthly_instalments",
       monthly_interest_rate: "2.5",
       annual_interest_rate: "30",
       interest_basis: "reducing",
-      repayment_frequency: "monthly",
       fees: [],
     },
     drafted_by: "staff-pm",
@@ -127,4 +128,41 @@ export function version(overrides: Partial<VersionView> = {}): VersionView {
 
 export function product(versions: VersionView[] = [version(), version({ version: 2, status: "draft", open_for_applications: false, approval: null })]): ProductView {
   return { product_id: "salary-advance", versions };
+}
+
+const LEVELS = ["100000", "200000", "400000", "700000", "1000000", "2000000"].map((limit, i) => ({ level: i + 1, limit }));
+
+export function borrowerLimit(overrides: Partial<BorrowerLimitView> = {}): BorrowerLimitView {
+  return {
+    borrower_id: "acc-sarah",
+    currency: "UGX",
+    limit: "400000",
+    level: 3,
+    status: "active",
+    source: "policy",
+    levels: LEVELS,
+    next_limit: "700000",
+    how_to_increase: "Repay on time to unlock UGX 700,000",
+    updated_at: "2026-10-20T08:00:00Z",
+    history: [
+      { at: "2026-10-20T08:00:00Z", from_limit: "200000", to_limit: "400000", cause: "promotion", actor_id: null, reason: null },
+      { at: "2026-09-01T08:00:00Z", from_limit: "0", to_limit: "100000", cause: "policy_start", actor_id: null, reason: null },
+    ],
+    ...overrides,
+  };
+}
+
+export function limitPolicy(overrides: Partial<LimitPolicyView> = {}): LimitPolicyView {
+  return {
+    version: 1,
+    status: "published",
+    levels: LEVELS,
+    start_level: 1,
+    default_after_days: 30,
+    author_id: "system-seed",
+    approver_id: "system-seed-approver",
+    created_at: "2026-10-28T06:00:00Z",
+    published_at: "2026-10-28T06:00:00Z",
+    ...overrides,
+  };
 }

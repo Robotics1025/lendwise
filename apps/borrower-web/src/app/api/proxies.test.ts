@@ -169,7 +169,7 @@ describe("product and quote proxies", () => {
     expect(calledHeaders().Authorization).toBeUndefined();
 
     fetchMock.mockClear();
-    const body = JSON.stringify({ product_id: "personal-loan", product_version: 3, amount: "500000", term_months: 6 });
+    const body = JSON.stringify({ product_id: "personal-loan", product_version: 3, amount: "500000", term: 6, term_unit: "month" });
     await quote(new Request("http://localhost/api/loan-quotes", { method: "POST", headers: sameOrigin, body }));
     expect(calledUrl()).toBe("http://localhost:8000/v1/loan-quotes");
     expect(calledInit().body).toBe(body);

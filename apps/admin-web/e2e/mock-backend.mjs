@@ -16,6 +16,8 @@ export const TOKENS = {
   officer: "e2e-officer-session-token",
   auditor: "e2e-auditor-session-token",
   pm: "e2e-product-manager-token",
+  /** Product manager AND approver: the maker of draft limit policy v2, so publish is blocked for them. */
+  maker: "e2e-maker-checker-token",
   borrower: "e2e-borrower-session-token",
 };
 const PEOPLE = {
@@ -23,6 +25,7 @@ const PEOPLE = {
   [TOKENS.officer]: { id: "staff-officer", email: "officer@lendwise.test", name: "Ann Mukasa", roles: ["loan_officer"] },
   [TOKENS.auditor]: { id: "staff-auditor", email: "auditor@lendwise.test", name: "Peter Ouma", roles: ["auditor"] },
   [TOKENS.pm]: { id: "staff-pm", email: "pm@lendwise.test", name: "Rita Nalwoga", roles: ["product_manager"] },
+  [TOKENS.maker]: { id: "staff-pm", email: "pm2@lendwise.test", name: "Rita Nalwoga", roles: ["product_manager", "product_approver"] },
   [TOKENS.borrower]: { id: "acc-borrower", email: "borrower@example.com", name: "Sarah Namutebi", roles: ["borrower"] },
 };
 const PASSWORD = "correct-horse-1";
@@ -55,7 +58,8 @@ const app = (id, o = {}) => ({
   product_version: 1,
   amount: "1000000",
   currency: "UGX",
-  term_months: 6,
+  term: 6,
+  term_unit: "month",
   status: "submitted",
   submitted_at: iso(now - 20 * H),
   sla_due_at: iso(now + 10 * H),
@@ -67,8 +71,10 @@ const app = (id, o = {}) => ({
 });
 const APPS = [
   app("app-1001"),
-  app("app-1002", { amount: "2500000", term_months: 12, status: "in_review", assignee_id: "staff-officer", sla_due_at: iso(now + 3 * H), borrower_id: "acc-john" }),
-  app("app-1003", { amount: "450000", term_months: 3, sla_due_at: iso(now - 2 * H), borrower_id: "acc-john" }),
+  app("app-1002", { amount: "2500000", term: 12, status: "in_review", assignee_id: "staff-officer", sla_due_at: iso(now + 3 * H), borrower_id: "acc-john" }),
+  app("app-1003", { amount: "450000", product_id: "quick-loan", term: 14, term_unit: "day", sla_due_at: iso(now - 2 * H), borrower_id: "acc-john" }),
+  // Used only by the adjust-limit e2e (it changes this borrower's limit in the mock).
+  app("app-1004", { amount: "300000", product_id: "quick-loan", term: 7, term_unit: "day", borrower_id: "acc-grace", submitted_at: iso(now - 2 * H) }),
   app("app-unverified", { amount: "800000", borrower_id: "acc-pending", submitted_at: iso(now - 5 * H) }),
   app("app-0990", {
     status: "approved",
@@ -110,12 +116,12 @@ const terms = (o = {}) => ({
   currency: "UGX",
   min_amount: "100000",
   max_amount: "5000000",
-  min_term_months: 1,
-  max_term_months: 12,
+  term_unit: "month",
+  allowed_terms: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  repayment_style: "monthly_instalments",
   monthly_interest_rate: "2.5",
   annual_interest_rate: "30",
   interest_basis: "reducing",
-  repayment_frequency: "monthly",
   fees: [],
   ...o,
 });
@@ -140,8 +146,84 @@ const PRODUCTS = [
       version({ version: 2, status: "draft", open_for_applications: false, approval: null, terms: terms({ monthly_interest_rate: "2.4", fees: [{ name: "Processing", kind: "fixed", value: "10000" }] }) }),
     ],
   },
-  { product_id: "boda-loan", versions: [version({ product_id: "boda-loan", version: 1, status: "draft", open_for_applications: false, approval: null, terms: terms({ min_amount: "300000", max_amount: "3000000", max_term_months: 9 }) })] },
+  { product_id: "boda-loan", versions: [version({ product_id: "boda-loan", version: 1, status: "draft", open_for_applications: false, approval: null, terms: terms({ min_amount: "300000", max_amount: "3000000", allowed_terms: [3, 6, 9] }) })] },
+  {
+    product_id: "quick-loan",
+    versions: [
+      version({ product_id: "quick-loan", version: 1, terms: terms({ min_amount: "50000", max_amount: "2000000", term_unit: "day", allowed_terms: [7, 14, 30], repayment_style: "single", interest_basis: "flat" }) }),
+      // A draft above the 2.8% cap: publication is refused with 422 rate_above_cap.
+      version({ product_id: "quick-loan", version: 2, status: "draft", open_for_applications: false, approval: null, terms: terms({ min_amount: "50000", max_amount: "2000000", term_unit: "day", allowed_terms: [7, 14, 30], repayment_style: "single", interest_basis: "flat", monthly_interest_rate: "3.1", annual_interest_rate: "37.2" }) }),
+    ],
+  },
 ];
+
+// --- Borrowing limits (ADR 0007). Placeholder seed values, not approved policy. -------------------------
+const LEVELS = ["100000", "200000", "400000", "700000", "1000000", "2000000"].map((limit, i) => ({ level: i + 1, limit }));
+const POLICIES = [
+  { version: 1, status: "published", levels: LEVELS, start_level: 1, default_after_days: 30, author_id: "system-seed", approver_id: "system-seed-approver", created_at: iso(now - 300 * H), published_at: iso(now - 300 * H) },
+  {
+    version: 2,
+    status: "draft",
+    levels: ["150000", "300000", "500000", "800000", "1200000", "2000000"].map((limit, i) => ({ level: i + 1, limit })),
+    start_level: 1,
+    default_after_days: 45,
+    author_id: "staff-pm",
+    approver_id: null,
+    created_at: iso(now - 20 * H),
+    published_at: null,
+  },
+];
+const LIMITS = {
+  "acc-grace": {
+    limit: "200000",
+    level: 2,
+    status: "active",
+    source: "policy",
+    history: [{ at: iso(now - 90 * H), from_limit: "0", to_limit: "200000", cause: "policy_start", actor_id: null, reason: null }],
+  },
+  "acc-sarah": {
+    limit: "400000",
+    level: 3,
+    status: "active",
+    source: "policy",
+    history: [
+      { at: iso(now - 100 * H), from_limit: "200000", to_limit: "400000", cause: "promotion", actor_id: null, reason: null },
+      { at: iso(now - 200 * H), from_limit: "100000", to_limit: "200000", cause: "promotion", actor_id: null, reason: null },
+      { at: iso(now - 300 * H), from_limit: "0", to_limit: "100000", cause: "policy_start", actor_id: null, reason: null },
+    ],
+  },
+  "acc-john": {
+    limit: "100000",
+    level: 1,
+    status: "frozen",
+    source: "policy",
+    history: [
+      { at: iso(now - 50 * H), from_limit: "700000", to_limit: "100000", cause: "demotion", actor_id: null, reason: null },
+      { at: iso(now - 400 * H), from_limit: "0", to_limit: "100000", cause: "policy_start", actor_id: null, reason: null },
+    ],
+  },
+};
+function limitView(id) {
+  const l = LIMITS[id];
+  const next = l.level !== null && l.status === "active" ? LEVELS[l.level] ?? null : null;
+  return {
+    borrower_id: id,
+    currency: "UGX",
+    limit: l.limit,
+    level: l.level,
+    status: l.status,
+    source: l.source,
+    levels: LEVELS,
+    next_limit: next ? next.limit : null,
+    how_to_increase:
+      l.status === "frozen"
+        ? "Repay your overdue loan in full to borrow again."
+        : next && l.source === "policy"
+          ? `Repay on time to unlock UGX ${Number(next.limit).toLocaleString("en-US")}`
+          : null,
+    updated_at: l.history[0]?.at ?? iso(now),
+  };
+}
 const STAFF = [
   { id: "staff-admin", email: "admin@lendwise.test", full_name: "Grace Akello", roles: ["admin", "credit_manager", "product_approver"], active: true, invited_at: iso(now - 900 * H), activated_at: iso(now - 899 * H), last_sign_in_at: iso(now - 1 * H) },
   { id: "staff-officer", email: "officer@lendwise.test", full_name: "Ann Mukasa", roles: ["loan_officer"], active: true, invited_at: iso(now - 500 * H), activated_at: iso(now - 499 * H), last_sign_in_at: iso(now - 3 * H) },
@@ -256,9 +338,58 @@ http
       if (m === "PATCH" && match[2]) return send(res, 200, { ...v(match[2]), terms: { ...terms(), ...body }, authors: [...new Set([...v(match[2]).authors, who.id])] });
       if (m === "POST" && match[4] === "publication") {
         if (v(match[3]).authors.includes(who.id)) return err(res, 422, "domain_rule_violation", "An author cannot publish their own draft.");
+        if (Number(v(match[3]).terms.monthly_interest_rate) > 2.8) return send(res, 422, { error: "rate_above_cap", cap: "2.8" });
         return send(res, 200, { ...v(match[3]), status: "published", open_for_applications: true, approval: { approver_id: who.id, reference: body.approval_reference, approved_at: iso(Date.now()) } });
       }
       if (m === "POST" && match[4] === "retirement") return send(res, 200, { ...v(match[3]), status: "retired", open_for_applications: false, retirement: { actor_id: who.id, reason: body.reason, retired_at: iso(Date.now()) } });
+    }
+
+    // Borrowing limits
+    match = p.match(/^\/v1\/borrowers\/([^/]+)\/borrowing-limit(\/adjustments)?$/);
+    if (match) {
+      const id = match[1];
+      if (m === "GET") {
+        if (!who.roles.some((r) => ["loan_officer", "credit_manager", "auditor"].includes(r))) return err(res, 403, "forbidden", "Not allowed.");
+        if (id === "acc-pending") return err(res, 503, "limit_policy_missing", "No limit policy is published.");
+        return LIMITS[id] ? send(res, 200, { ...limitView(id), history: LIMITS[id].history }) : err(res, 404, "not_found", "No limit.");
+      }
+      if (m === "POST" && match[2]) {
+        if (!who.roles.includes("credit_manager")) return err(res, 403, "forbidden", "Credit managers only.");
+        if (id === who.id) return err(res, 403, "forbidden", "You cannot adjust your own limit.");
+        if (!req.headers["idempotency-key"]) return err(res, 422, "validation_error", "Idempotency-Key required.");
+        const reason = String(body.reason ?? "").trim();
+        if (reason.length < 5 || reason.length > 500) return err(res, 422, "validation_error", "reason must be 5-500 characters");
+        if (!/^\d+$/.test(String(body.limit)) || BigInt(body.limit) > 5000000n) return err(res, 422, "validation_error", "limit must be 0 to the highest product maximum");
+        const l = LIMITS[id];
+        if (!l) return err(res, 404, "not_found", "No limit.");
+        l.history.unshift({ at: iso(Date.now()), from_limit: l.limit, to_limit: String(body.limit), cause: "manual", actor_id: who.id, reason });
+        Object.assign(l, { limit: String(body.limit), level: null, source: "manual" });
+        return send(res, 200, limitView(id));
+      }
+    }
+    if (p === "/v1/limit-policies" && m === "GET") return send(res, 200, POLICIES);
+    if (p === "/v1/limit-policies" && m === "POST") {
+      if (!who.roles.includes("product_manager")) return err(res, 403, "forbidden", "Product managers only.");
+      const draft = { version: POLICIES.length + 1, status: "draft", ...body, author_id: who.id, approver_id: null, created_at: iso(Date.now()), published_at: null };
+      POLICIES.push(draft);
+      return send(res, 201, draft);
+    }
+    match = p.match(/^\/v1\/limit-policies\/(\d+)(\/publication)?$/);
+    if (match) {
+      const pol = POLICIES.find((x) => x.version === Number(match[1]));
+      if (!pol) return err(res, 404, "not_found", "No such policy.");
+      if (!req.headers["idempotency-key"]) return err(res, 422, "validation_error", "Idempotency-Key required.");
+      if (m === "PATCH") {
+        if (pol.author_id !== who.id) return err(res, 403, "forbidden", "Only the author may edit a draft.");
+        Object.assign(pol, body);
+        return send(res, 200, pol);
+      }
+      if (m === "POST" && match[2]) {
+        if (!who.roles.includes("product_approver") || pol.author_id === who.id) return err(res, 403, "forbidden", "A different product approver must publish.");
+        for (const x of POLICIES) if (x.status === "published") x.status = "retired";
+        Object.assign(pol, { status: "published", approver_id: who.id, published_at: iso(Date.now()) });
+        return send(res, 200, pol);
+      }
     }
 
     // Staff

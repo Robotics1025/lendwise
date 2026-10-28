@@ -12,6 +12,7 @@ import { useReasonTexts } from "@/lib/use-reason-texts";
 import { Icon } from "../Icon";
 import { IdentityBanner } from "../identity/IdentityBanner";
 import { ApplicationCard } from "./ApplicationCard";
+import { BorrowingLimitCard } from "./BorrowingLimitCard";
 import { WelcomeArt } from "./WelcomeArt";
 
 type State =
@@ -148,7 +149,7 @@ export function HomeView({
                         <td className="py-3 pr-3 font-semibold">
                           <MoneyText amount={app.amount} />
                           <span className="block text-xs font-normal text-text-muted">
-                            {formatTerm(app.term_months)}
+                            {formatTerm(app.term, app.term_unit)}
                           </span>
                         </td>
                         <td className="py-3 pr-3">
@@ -185,6 +186,7 @@ export function HomeView({
         </div>
 
         <div className="min-w-0 space-y-6">
+          <BorrowingLimitCard />
           <MobileMoneyCard number={mobileMoneyNumber} />
           <QuickActions />
           <TrustNotes />

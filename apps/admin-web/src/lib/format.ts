@@ -1,4 +1,5 @@
 /** Display-only formatting. Money is formatted by @lendwise/ui; the browser never does arithmetic on it. */
+import type { TermUnit } from "@lendwise/api-types";
 import { formatDate, formatUGX } from "@lendwise/ui";
 
 const dateTime = new Intl.DateTimeFormat("en-GB", {
@@ -39,8 +40,18 @@ export function money(amount: string | null | undefined): string {
   }
 }
 
-export function formatTerm(months: number): string {
-  return `${months} ${months === 1 ? "month" : "months"}`;
+/** "14 days", "1 month", "6 months" (ADR 0007: every term carries its unit). */
+export function formatTerm(term: number, unit: TermUnit): string {
+  const word = unit === "day" ? "day" : "month";
+  return `${term} ${term === 1 ? word : `${word}s`}`;
+}
+
+/** "7–30 days" / "1–12 months" from ascending allowed terms; one term reads "14 days". */
+export function formatTermRange(terms: readonly number[], unit: TermUnit): string {
+  if (terms.length === 0) return "—";
+  const first = terms[0]!;
+  const last = terms[terms.length - 1]!;
+  return first === last ? formatTerm(first, unit) : `${first}–${formatTerm(last, unit)}`;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

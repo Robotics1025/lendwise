@@ -52,7 +52,7 @@ test("home with an offer ready", async ({ page }) => {
 test("home while in review", async ({ page }) => {
   await mockJson(page, "**/api/me/loan-applications**", pageOf([application("in_review")]));
   await page.goto("/");
-  await expect(page.locator('[aria-current="step"]')).toContainText("In review");
+  await expect(page.locator('[aria-current="step"]:not([data-testid="limit-level-current"])')).toContainText("In review");
   await expectAxeClean(page);
   await snap(page, test.info(), "home-in-review");
 });

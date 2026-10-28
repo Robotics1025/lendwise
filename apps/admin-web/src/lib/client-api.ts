@@ -5,7 +5,12 @@
 import type {
   ActivityItem,
   ApplicationView,
+  BorrowerLimitView,
+  BorrowingLimit,
   CreateStaffRequest,
+  LimitAdjustmentRequest,
+  LimitPolicyTerms,
+  LimitPolicyView,
   IdentityDecisionRequest,
   IdentityReview,
   IdentityStatus,
@@ -18,12 +23,24 @@ import type {
 
 import type { ProductView, TermsInput, VersionView } from "./products";
 
-export type ApiFailure = { ok: false; status: number; code: string; detail: string | null; message: string };
+export type ApiFailure = {
+  ok: false;
+  status: number;
+  code: string;
+  detail: string | null;
+  message: string;
+  /** `422 rate_above_cap`: the backend's configured monthly cap, e.g. "2.8". */
+  cap?: string;
+  /** `422 amount_above_limit`: the borrower's limit. */
+  limit?: string;
+};
 export type ApiResult<T> = { ok: true; status: number; data: T } | ApiFailure;
 
 interface ErrorBody {
   error?: unknown;
   detail?: unknown;
+  cap?: unknown;
+  limit?: unknown;
 }
 
 const FALLBACK: Record<number, string> = {
@@ -51,7 +68,10 @@ export function failure(status: number, body: ErrorBody | null): ApiFailure {
         .join("; ") || null;
   }
   const message = FALLBACK[status] ?? (status >= 500 ? FALLBACK[502] : "Something went wrong. Try again.");
-  return { ok: false, status, code, detail, message };
+  const extra: { cap?: string; limit?: string } = {};
+  if (typeof body?.cap === "string" || typeof body?.cap === "number") extra.cap = String(body.cap);
+  if (typeof body?.limit === "string") extra.limit = body.limit;
+  return { ok: false, status, code, detail, message, ...extra };
 }
 
 export async function request<T>(input: string, init?: RequestInit): Promise<ApiResult<T>> {
@@ -190,4 +210,30 @@ export function inviteStaff(body: CreateStaffRequest, idempotencyKey: string): P
 
 export function updateStaff(id: string, body: UpdateStaffRequest, idempotencyKey: string): Promise<ApiResult<StaffMember>> {
   return request(`/api/staff/${enc(id)}`, send("PATCH", body, idempotencyKey));
+}
+
+// --- Borrowing limits (ADR 0007) ------------------------------------------------------------
+
+export function getBorrowerLimit(borrowerId: string): Promise<ApiResult<BorrowerLimitView>> {
+  return request(`/api/borrowers/${enc(borrowerId)}/borrowing-limit`);
+}
+
+export function adjustBorrowerLimit(borrowerId: string, body: LimitAdjustmentRequest, idempotencyKey: string): Promise<ApiResult<BorrowingLimit>> {
+  return request(`/api/borrowers/${enc(borrowerId)}/borrowing-limit/adjustments`, send("POST", body, idempotencyKey));
+}
+
+export function listLimitPolicies(): Promise<ApiResult<LimitPolicyView[]>> {
+  return request("/api/limit-policies");
+}
+
+export function draftLimitPolicy(terms: LimitPolicyTerms, idempotencyKey: string): Promise<ApiResult<LimitPolicyView>> {
+  return request("/api/limit-policies", send("POST", terms, idempotencyKey));
+}
+
+export function reviseLimitPolicy(version: number, terms: LimitPolicyTerms, idempotencyKey: string): Promise<ApiResult<LimitPolicyView>> {
+  return request(`/api/limit-policies/${version}`, send("PATCH", terms, idempotencyKey));
+}
+
+export function publishLimitPolicy(version: number, idempotencyKey: string): Promise<ApiResult<LimitPolicyView>> {
+  return request(`/api/limit-policies/${version}/publication`, send("POST", {}, idempotencyKey));
 }

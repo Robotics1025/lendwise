@@ -28,6 +28,16 @@ describe("role-aware navigation", () => {
     expect(l).toContain("Products");
     expect(l).not.toContain("Applications");
   });
+  it("Borrowing limits sits under Credit for policy and credit roles only", () => {
+    const credit = navFor(["credit_manager"]).find((g) => g.title === "Credit");
+    expect(credit?.items.map((i) => [i.label, i.href])).toEqual([["Borrowing limits", "/limits"]]);
+    expect(labels(["product_approver"])).toContain("Borrowing limits");
+    expect(labels(["loan_officer"])).not.toContain("Borrowing limits");
+    expect(can(["credit_manager"], "adjustLimits")).toBe(true);
+    expect(can(["loan_officer"], "adjustLimits")).toBe(false);
+    expect(can(["loan_officer"], "borrowerLimits")).toBe(true);
+    expect(can(["product_manager"], "approveLimitPolicies")).toBe(false);
+  });
   it("borrowers see nothing", () => {
     expect(navFor(["borrower"])).toEqual([]);
   });

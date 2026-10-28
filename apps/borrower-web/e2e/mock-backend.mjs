@@ -7,6 +7,8 @@ const PORT = Number(process.env.MOCK_BACKEND_PORT ?? 8799);
 export const TOKENS = {
   ready: "e2e-borrower-session-token",
   unverified: "e2e-unverified-session-token",
+  /** An onboarded, verified borrower whose borrowing is frozen (ADR 0007). */
+  frozen: "e2e-frozen-session-token",
 };
 // Every login/verify for a new borrower gets its own session, so parallel test projects never share
 // onboarding or identity state.
@@ -24,7 +26,7 @@ function freshToken() {
 function identityOf(token) {
   if (!identities.has(token)) {
     identities.set(token, {
-      status: token === TOKENS.ready ? "verified" : "not_started",
+      status: token === TOKENS.ready || token === TOKENS.frozen ? "verified" : "not_started",
       details: null,
       documents: [],
       submitted_at: null,
@@ -60,36 +62,66 @@ const me = (token) => ({
 });
 const session = (token) => ({ token, expires_at: new Date(Date.now() + 864e5).toISOString(), me: me(token) });
 
+// Placeholder seed products from the contract (not approved pricing).
 const PRODUCTS = [
+  {
+    product_id: "quick-loan",
+    version: 1,
+    currency: "UGX",
+    min_amount: "50000",
+    max_amount: "2000000",
+    term_unit: "day",
+    allowed_terms: [7, 14, 30],
+    repayment_style: "single",
+    monthly_interest_rate: "2.5",
+    annual_interest_rate: "30",
+    interest_basis: "flat",
+    fees: [{ name: "Service fee", kind: "fixed", value: "2000" }],
+    published_at: "2026-10-01T06:00:00Z",
+  },
   {
     product_id: "personal-loan",
     version: 3,
     currency: "UGX",
     min_amount: "100000",
     max_amount: "5000000",
-    min_term_months: 1,
-    max_term_months: 12,
+    term_unit: "month",
+    allowed_terms: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    repayment_style: "monthly_instalments",
     monthly_interest_rate: "2.5",
     annual_interest_rate: "30",
     interest_basis: "flat",
     fees: [{ name: "Arrangement fee", kind: "percentage", value: "1" }],
     published_at: "2026-10-01T06:00:00Z",
   },
-  {
-    product_id: "business-boost",
-    version: 1,
-    currency: "UGX",
-    min_amount: "500000",
-    max_amount: "10000000",
-    min_term_months: 3,
-    max_term_months: 24,
-    monthly_interest_rate: "3",
-    annual_interest_rate: "36",
-    interest_basis: "flat",
-    fees: [],
-    published_at: "2026-10-01T06:00:00Z",
-  },
 ];
+
+// Seed limit policy levels (placeholder, needs client approval).
+const LEVELS = ["100000", "200000", "400000", "700000", "1000000", "2000000"].map((limit, i) => ({ level: i + 1, limit }));
+
+function borrowingLimit(token) {
+  const frozen = token === TOKENS.frozen;
+  const level = frozen ? 1 : 5;
+  const next = LEVELS[level] ?? null;
+  return {
+    borrower_id: me(token).id,
+    currency: "UGX",
+    limit: LEVELS[level - 1].limit,
+    level,
+    status: frozen ? "frozen" : "active",
+    source: "policy",
+    levels: LEVELS,
+    next_limit: next ? next.limit : null,
+    how_to_increase: frozen
+      ? "Repay your overdue loan in full to borrow again."
+      : next
+        ? `Repay on time to unlock UGX ${Number(next.limit).toLocaleString("en-US")}`
+        : null,
+    updated_at: "2026-10-20T08:00:00Z",
+  };
+}
+
+const QUOTE_DATE = "2026-10-28";
 
 function addMonths(iso, months) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -97,28 +129,48 @@ function addMonths(iso, months) {
   return date.toISOString().slice(0, 10);
 }
 
-/** A deterministic flat-rate quote. The real backend prices from approved product versions. */
+function addDays(iso, days) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+function feesFor(product, principal) {
+  return product.fees.map((f) => ({
+    name: f.name,
+    amount:
+      f.kind === "fixed"
+        ? f.value
+        : ((principal * BigInt(Math.round(Number(f.value) * 100))) / 10000n).toString(),
+  }));
+}
+
+/**
+ * A deterministic flat-rate quote. The real backend prices from approved product versions. Day
+ * products: interest = principal × monthly rate × days / 30, repaid in one payment `term` days out.
+ */
 function quoteFor(product, amount, term) {
   const principal = BigInt(amount);
   const rateBp = BigInt(Math.round(Number(product.monthly_interest_rate) * 100));
-  const interest = (principal * rateBp * BigInt(term)) / 10000n;
-  const fees = product.fees.map((f) => ({ name: f.name, amount: ((principal * BigInt(Math.round(Number(f.value) * 100))) / 10000n).toString() }));
+  const days = product.term_unit === "day";
+  const interest = days ? (principal * rateBp * BigInt(term)) / (10000n * 30n) : (principal * rateBp * BigInt(term)) / 10000n;
+  const fees = feesFor(product, principal);
   const feeTotal = fees.reduce((sum, f) => sum + BigInt(f.amount), 0n);
   const total = principal + interest;
-  const each = total / BigInt(term);
+  const count = product.repayment_style === "single" ? 1 : term;
+  const each = total / BigInt(count);
   const instalments = [];
   let paidPrincipal = 0n;
   let paidInterest = 0n;
-  for (let n = 1; n <= term; n++) {
-    const last = n === term;
-    const amountN = last ? total - each * BigInt(term - 1) : each;
-    const interestN = last ? interest - paidInterest : interest / BigInt(term);
+  for (let n = 1; n <= count; n++) {
+    const last = n === count;
+    const amountN = last ? total - each * BigInt(count - 1) : each;
+    const interestN = last ? interest - paidInterest : interest / BigInt(count);
     const principalN = last ? principal - paidPrincipal : amountN - interestN;
     paidPrincipal += principalN;
     paidInterest += interestN;
     instalments.push({
       number: n,
-      due_date: addMonths("2026-11-25", n - 1),
+      due_date: days ? addDays(QUOTE_DATE, term) : addMonths("2026-11-25", n - 1),
       principal: principalN.toString(),
       interest: interestN.toString(),
       amount: amountN.toString(),
@@ -134,10 +186,12 @@ function quoteFor(product, amount, term) {
     total_interest: interest.toString(),
     total_repayable: total.toString(),
     total_cost_of_credit: (interest + feeTotal).toString(),
+    term,
+    term_unit: product.term_unit,
     monthly_interest_rate: product.monthly_interest_rate,
     annual_interest_rate: product.annual_interest_rate,
     interest_basis: product.interest_basis,
-    first_due_date: "2026-11-25",
+    first_due_date: instalments[0].due_date,
     instalments,
     quoted_at: new Date().toISOString(),
   };
@@ -259,6 +313,7 @@ http
 
     // --- Products, quotes, applications -------------------------------------------------------
     if (route === "GET /v1/loan-products/published") return send(res, 200, PRODUCTS);
+    if (route === "GET /v1/me/borrowing-limit") return signedIn ? send(res, 200, borrowingLimit(token)) : unauthenticated();
     if (route === "POST /v1/loan-quotes") {
       const product = PRODUCTS.find((p) => p.product_id === body.product_id && p.version === body.product_version);
       if (!product) return send(res, 404, { error: "not_found", detail: "No such product version." });
@@ -266,15 +321,24 @@ http
       if (amount < BigInt(product.min_amount) || amount > BigInt(product.max_amount)) {
         return send(res, 422, { error: "domain_rule_violation", detail: "amount outside product limits" });
       }
-      if (body.term_months < product.min_term_months || body.term_months > product.max_term_months) {
-        return send(res, 422, { error: "domain_rule_violation", detail: "term outside product limits" });
+      if (body.term_unit !== product.term_unit || !product.allowed_terms.includes(body.term)) {
+        return send(res, 422, { error: "term_not_allowed", detail: "Term not allowed for this product." });
       }
-      return send(res, 200, quoteFor(product, body.amount, body.term_months));
+      return send(res, 200, quoteFor(product, body.amount, body.term));
     }
     if (route === "POST /v1/loan-applications") {
       if (!signedIn) return unauthenticated();
       if (!["pending", "verified"].includes(identityOf(token).status)) {
         return send(res, 403, { error: "identity_not_submitted", detail: "Verify your identity first." });
+      }
+      const limit = borrowingLimit(token);
+      if (limit.status === "frozen") return send(res, 403, { error: "borrowing_frozen", detail: "Borrowing is frozen." });
+      if (BigInt(body.amount ?? "0") > BigInt(limit.limit)) {
+        return send(res, 422, { error: "amount_above_limit", detail: "Amount above your limit.", limit: limit.limit });
+      }
+      const product = PRODUCTS.find((p) => p.product_id === body.product_id && p.version === body.product_version);
+      if (product && (body.term_unit !== product.term_unit || !product.allowed_terms.includes(body.term))) {
+        return send(res, 422, { error: "term_not_allowed", detail: "Term not allowed for this product." });
       }
       const id = `app-e2e-${String(applications.size + 1).padStart(4, "0")}`;
       const now = new Date();
@@ -285,7 +349,8 @@ http
         product_version: body.product_version,
         amount: body.amount,
         currency: "UGX",
-        term_months: body.term_months,
+        term: body.term,
+        term_unit: body.term_unit,
         status: "submitted",
         submitted_at: now.toISOString(),
         sla_due_at: new Date(now.getTime() + 3 * 864e5).toISOString(),

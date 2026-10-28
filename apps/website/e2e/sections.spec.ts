@@ -59,10 +59,22 @@ test("loan solutions mark only published products as available", async ({ page }
   const loans = page.locator("#loans");
   const card = (name: string) => loans.getByRole("listitem").filter({ has: page.getByRole("heading", { name }) });
   await expect(card("Personal Loans")).toContainText("Available now");
+  await expect(card("Quick Loans")).toContainText("Available now");
   for (const name of ["Business Loans", "Education Loans", "Emergency Loans"]) {
     await expect(card(name)).toContainText("Coming soon");
   }
-  await expect(loans.locator("svg")).toHaveCount(4); // one real icon per card, no broken glyphs
+  await expect(loans.locator("svg")).toHaveCount(5); // one real icon per card, no broken glyphs
+  // Terms, amounts and rate come from each published product (term + term_unit, allowed_terms).
+  await expect(page.getByTestId("loan-terms-quick-loan")).toContainText("From 7 days");
+  await expect(page.getByTestId("loan-terms-quick-loan")).toContainText("UGX 50,000 – 2,000,000");
+  await expect(page.getByTestId("loan-terms-personal-loan")).toContainText("1 to 12 months");
+  await expect(page.getByTestId("loan-terms-business-loan")).toHaveCount(0);
+});
+
+test("repayment copy spans every published product's terms", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Flexible repayment, from 7 days to 12 months")).toBeVisible();
+  await expect(page.getByText(/Choose from 7 days to 12 months/)).toBeVisible();
 });
 
 test("flexible loans block shows the product's maximum amount", async ({ page }) => {

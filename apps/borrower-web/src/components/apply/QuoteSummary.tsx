@@ -10,6 +10,8 @@ export function QuoteSummary({ quote, stale = false }: { quote: Quote; stale?: b
   const instalments = quote.instalments;
   const allEqual = instalments.every((i) => i.amount === instalments[0]?.amount);
   const first = instalments[0];
+  // A `single` product (ADR 0007) is repaid in one payment: show that payment, not a schedule.
+  const single = instalments.length === 1 && first !== undefined;
   return (
     <div
       data-testid="quote-summary"
@@ -21,10 +23,16 @@ export function QuoteSummary({ quote, stale = false }: { quote: Quote; stale?: b
         <p className="mt-0.5 text-3xl font-bold tracking-tight sm:text-4xl" data-testid="quote-total">
           <MoneyText amount={quote.total_repayable} />
         </p>
-        <p className="mt-1 text-sm text-text-on-dark-muted">
-          {instalments.length} {instalments.length === 1 ? "payment" : "monthly payments"}
-          {first ? <>, first due {formatDate(quote.first_due_date)}</> : null}
-        </p>
+        {single ? (
+          <p className="mt-1 text-sm text-text-on-dark-muted" data-testid="quote-single">
+            One payment of <MoneyText amount={first.amount} /> on {formatDate(first.due_date)}
+          </p>
+        ) : (
+          <p className="mt-1 text-sm text-text-on-dark-muted">
+            {instalments.length} monthly payments
+            {first ? <>, first due {formatDate(quote.first_due_date)}</> : null}
+          </p>
+        )}
       </div>
       <dl className="divide-y divide-line px-4 text-sm sm:px-5">
         <Row label="Amount you receive">
@@ -38,18 +46,19 @@ export function QuoteSummary({ quote, stale = false }: { quote: Quote; stale?: b
         <Row label="Total interest" muted>
           <MoneyText amount={quote.total_interest} />
         </Row>
-        {first ? (
+        {first && !single ? (
           <Row label={allEqual ? "Monthly instalment" : "First instalment"}>
             <MoneyText amount={first.amount} />
           </Row>
         ) : null}
-        <Row label="First payment due" muted>
+        <Row label={single ? "Payment due" : "First payment due"} muted>
           {formatDate(quote.first_due_date)}
         </Row>
         <Row label="Interest rate" muted>
           {quote.monthly_interest_rate}% a month ({quote.interest_basis === "reducing" ? "on the reducing balance" : "flat"})
         </Row>
       </dl>
+      {single ? null : (
       <details className="group border-t border-line">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 text-sm font-semibold text-brand-green-text sm:px-5">
           See the full repayment schedule
@@ -84,6 +93,7 @@ export function QuoteSummary({ quote, stale = false }: { quote: Quote; stale?: b
           </table>
         </div>
       </details>
+      )}
     </div>
   );
 }
@@ -100,5 +110,8 @@ function Row({ label, muted, children }: { label: string; muted?: boolean; child
 /** One sentence for the live region, so screen readers hear the new price once. */
 export function quoteAnnouncement(quote: Quote): string {
   const first = quote.instalments[0];
+  if (first && quote.instalments.length === 1) {
+    return `Total you repay ${formatUGX(quote.total_repayable)}, in one payment on ${formatDate(first.due_date)}. You receive ${formatUGX(quote.amount_received)}.`;
+  }
   return `Total you repay ${formatUGX(quote.total_repayable)}${first ? `, ${quote.instalments.length} payments of about ${formatUGX(first.amount)}` : ""}. You receive ${formatUGX(quote.amount_received)}.`;
 }

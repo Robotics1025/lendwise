@@ -1,6 +1,7 @@
 import type {
   ApiErrorBody,
   ApplicationView,
+  BorrowingLimit,
   IdentityDetailsRequest,
   IdentityDocumentKind,
   IdentityView,
@@ -17,7 +18,15 @@ import type {
 
 export type ApiResult<T> =
   | { ok: true; status: number; data: T }
-  | { ok: false; status: number | undefined; code: string; message: string; missing?: string[] };
+  | {
+      ok: false;
+      status: number | undefined;
+      code: string;
+      message: string;
+      missing?: string[];
+      /** `amount_above_limit`: the borrower's current limit (decimal string). */
+      limit?: string;
+    };
 
 export function describeError(status: number | undefined, body: ApiErrorBody | null): {
   code: string;
@@ -69,7 +78,14 @@ export async function request<T>(input: string, init?: RequestInit): Promise<Api
 
 function failure(status: number, body: ApiErrorBody | null): ApiResult<never> {
   const missing = Array.isArray(body?.missing) ? body.missing.filter((m) => typeof m === "string") : undefined;
-  return { ok: false, status, ...describeError(status, body), ...(missing ? { missing } : {}) };
+  const limit = typeof body?.limit === "string" ? body.limit : undefined;
+  return {
+    ok: false,
+    status,
+    ...describeError(status, body),
+    ...(missing ? { missing } : {}),
+    ...(limit !== undefined ? { limit } : {}),
+  };
 }
 
 function postJson(body: unknown, idempotencyKey?: string, signal?: AbortSignal): RequestInit {
@@ -101,6 +117,11 @@ export function getReasonCodes(): Promise<ApiResult<ReasonCode[]>> {
 
 export function getPublishedProducts(): Promise<ApiResult<PublishedProduct[]>> {
   return request<PublishedProduct[]>("/api/loan-products/published");
+}
+
+/** GET /v1/me/borrowing-limit (ADR 0007): the borrower's personal limit and level ladder. */
+export function getBorrowingLimit(): Promise<ApiResult<BorrowingLimit>> {
+  return request<BorrowingLimit>("/api/me/borrowing-limit");
 }
 
 export function getQuote(body: QuoteRequestBody, signal?: AbortSignal): Promise<ApiResult<Quote>> {

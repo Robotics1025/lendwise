@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NOW, REASON_CODES, application, page } from "@/test/fixtures";
+import { NOW, REASON_CODES, application, borrowingLimit, page } from "@/test/fixtures";
 import { jsonResponse, routeFetch } from "@/test/http";
 import { HomeView } from "./HomeView";
 
@@ -13,16 +13,18 @@ describe("HomeView", () => {
   it("loads applications from the API and never reads localStorage", async () => {
     const getItem = vi.spyOn(Storage.prototype, "getItem");
     const fetchMock = routeFetch({
+      "/api/me/borrowing-limit": () => jsonResponse(200, borrowingLimit()),
       "/api/me/loan-applications": () => jsonResponse(200, page([application("in_review")])),
     });
     render(<HomeView now={NOW} />);
     expect(await screen.findByText("We're reviewing your application")).toBeInTheDocument();
-    expect(String(fetchMock.mock.calls[0][0])).toBe("/api/me/loan-applications?limit=20");
+    expect(fetchMock.mock.calls.map(([u]) => String(u))).toContain("/api/me/loan-applications?limit=20");
     expect(getItem).not.toHaveBeenCalled();
   });
 
   it("shows 'Your offer is ready' with the total to repay and a link to the offer", async () => {
     routeFetch({
+      "/api/me/borrowing-limit": () => jsonResponse(200, borrowingLimit()),
       "/api/me/loan-applications": () => jsonResponse(200, page([application("approved")])),
     });
     render(<HomeView now={NOW} />);
@@ -48,6 +50,7 @@ describe("HomeView", () => {
       },
     });
     routeFetch({
+      "/api/me/borrowing-limit": () => jsonResponse(200, borrowingLimit()),
       "/api/me/loan-applications": () => jsonResponse(200, page([rejected])),
       "/api/reason-codes": () => jsonResponse(200, REASON_CODES),
     });
@@ -64,6 +67,7 @@ describe("HomeView", () => {
 
   it("falls back to general wording when reason codes are unavailable", async () => {
     routeFetch({
+      "/api/me/borrowing-limit": () => jsonResponse(200, borrowingLimit()),
       "/api/me/loan-applications": () => jsonResponse(200, page([application("rejected")])),
       "/api/reason-codes": () => jsonResponse(403, { error: "forbidden", detail: "staff only" }),
     });
@@ -81,6 +85,7 @@ describe("HomeView", () => {
 
   it("features the newest application and lists every application in the loan history", async () => {
     routeFetch({
+      "/api/me/borrowing-limit": () => jsonResponse(200, borrowingLimit()),
       "/api/me/loan-applications": () =>
         jsonResponse(
           200,
@@ -100,6 +105,7 @@ describe("HomeView", () => {
 
   it("greets the borrower and shows their mobile money line", async () => {
     routeFetch({
+      "/api/me/borrowing-limit": () => jsonResponse(200, borrowingLimit()),
       "/api/me/loan-applications": () =>
         jsonResponse(200, page([application("rejected")])),
       "/api/reason-codes": () => jsonResponse(200, REASON_CODES),
@@ -115,6 +121,7 @@ describe("HomeView", () => {
 
   it("shows a retry on 502", async () => {
     routeFetch({
+      "/api/me/borrowing-limit": () => jsonResponse(200, borrowingLimit()),
       "/api/me/loan-applications": () => jsonResponse(502, { error: "backend_unavailable", detail: "down" }),
     });
     render(<HomeView now={NOW} />);

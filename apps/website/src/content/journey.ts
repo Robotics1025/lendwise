@@ -5,7 +5,8 @@
  */
 export const JOURNEY = {
   amount: "750000",
-  termMonths: 6,
+  term: 6,
+  termUnit: "month",
   totalRepayable: "816975",
   totalInterest: "66975",
   phoneHint: "0772",

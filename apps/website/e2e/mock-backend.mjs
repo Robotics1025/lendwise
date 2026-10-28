@@ -13,11 +13,29 @@ export const PRODUCT = {
   currency: "UGX",
   min_amount: "100000",
   max_amount: "5000000",
-  min_term_months: 1,
-  max_term_months: 12,
+  term_unit: "month",
+  allowed_terms: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  repayment_style: "monthly_instalments",
   monthly_interest_rate: "2.5000",
   annual_interest_rate: "30.0000",
   interest_basis: "reducing",
+  fees: [],
+  published_at: "2026-10-01T06:00:00Z",
+};
+
+// Placeholder "Quick loan" seed product from the contract (days, one payment). Fixture, not pricing.
+export const QUICK = {
+  product_id: "quick-loan",
+  version: 1,
+  currency: "UGX",
+  min_amount: "50000",
+  max_amount: "2000000",
+  term_unit: "day",
+  allowed_terms: [7, 14, 30],
+  repayment_style: "single",
+  monthly_interest_rate: "2.5000",
+  annual_interest_rate: "30.0000",
+  interest_basis: "flat",
   fees: [],
   published_at: "2026-10-01T06:00:00Z",
 };
@@ -59,6 +77,8 @@ function quote(amount, term, now = new Date()) {
     total_interest: String(interestTotal),
     total_repayable: String(principal + interestTotal),
     total_cost_of_credit: String(interestTotal),
+    term,
+    term_unit: "month",
     monthly_interest_rate: PRODUCT.monthly_interest_rate,
     annual_interest_rate: PRODUCT.annual_interest_rate,
     interest_basis: "reducing",
@@ -75,7 +95,7 @@ function send(res, status, body) {
 
 createServer((req, res) => {
   if (req.url === "/health") return send(res, 200, { ok: true });
-  if (req.method === "GET" && req.url === "/v1/loan-products/published") return send(res, 200, [PRODUCT]);
+  if (req.method === "GET" && req.url === "/v1/loan-products/published") return send(res, 200, [QUICK, PRODUCT]);
   if (req.method === "POST" && req.url === "/v1/loan-quotes") {
     let raw = "";
     req.on("data", (chunk) => (raw += chunk));
@@ -87,15 +107,15 @@ createServer((req, res) => {
         return send(res, 422, { error: "invalid_request", detail: "Send a JSON body." });
       }
       const amount = Number(body.amount);
-      const term = Number(body.term_months);
+      const term = Number(body.term);
       if (!/^\d+$/.test(String(body.amount)) || amount < 100000 || amount > 5000000) {
         return send(res, 422, {
           error: "amount_out_of_range",
           detail: "Choose an amount between UGX 100,000 and UGX 5,000,000.",
         });
       }
-      if (!Number.isInteger(term) || term < 1 || term > 12) {
-        return send(res, 422, { error: "term_out_of_range", detail: "Choose between 1 and 12 months." });
+      if (body.term_unit !== "month" || !PRODUCT.allowed_terms.includes(term)) {
+        return send(res, 422, { error: "term_not_allowed", detail: "Choose one of the product's terms." });
       }
       return send(res, 200, quote(body.amount, term));
     });

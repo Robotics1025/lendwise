@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { quote } from "@/test/fixtures";
+import { dayQuote, quote } from "@/test/fixtures";
 
 import { QuoteSummary, quoteAnnouncement } from "./QuoteSummary";
 
@@ -45,6 +45,18 @@ describe("QuoteSummary", () => {
   it("announces one sentence", () => {
     expect(quoteAnnouncement(quote())).toBe(
       "Total you repay UGX 1,089,300, 6 payments of about UGX 181,550. You receive UGX 1,000,000.",
+    );
+  });
+});
+
+describe("QuoteSummary, single payment", () => {
+  it("shows one payment instead of a schedule", () => {
+    render(<QuoteSummary quote={dayQuote()} />);
+    expect(screen.getByTestId("quote-single")).toHaveTextContent("One payment of UGX 303,500 on 11 Nov 2026");
+    expect(screen.queryByText("See the full repayment schedule")).not.toBeInTheDocument();
+    expect(screen.getByText("Payment due")).toBeInTheDocument();
+    expect(quoteAnnouncement(dayQuote())).toBe(
+      "Total you repay UGX 303,500, in one payment on 11 Nov 2026. You receive UGX 300,000.",
     );
   });
 });

@@ -14,7 +14,14 @@ function feeAmount(fee: PublishedProduct["fees"][number]): string {
 export function FeesTable({ product }: { product: PublishedProduct }) {
   const copy = productCopy(product);
   const rows = [
-    { name: "Interest", amount: copy.rate, when: "Charged each month on what you still owe." },
+    {
+      name: "Interest",
+      amount: copy.rate,
+      when:
+        product.term_unit === "day"
+          ? "Charged for the days you borrow and paid with your one repayment."
+          : "Charged each month on what you still owe.",
+    },
     ...(product.fees.length > 0
       ? product.fees.map((fee) => ({ name: fee.name, amount: feeAmount(fee), when: "Shown in your quote before you apply." }))
       : [{ name: "Processing or arrangement fee", amount: "UGX 0", when: "We don't charge one." }]),

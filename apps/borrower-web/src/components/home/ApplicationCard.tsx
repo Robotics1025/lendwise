@@ -45,7 +45,7 @@ export function ApplicationCard({
             {HEADLINE[app.status] ?? "Your application"}
           </h2>
           <p className="mt-1 text-text-muted">
-            <MoneyText amount={app.amount} /> over {formatTerm(app.term_months)}
+            <MoneyText amount={app.amount} /> over {formatTerm(app.term, app.term_unit)}
           </p>
         </div>
         <StatusChip tone={status.tone} label={status.label} />
@@ -57,7 +57,11 @@ export function ApplicationCard({
           <p className="text-[2rem] font-bold leading-tight tracking-tight">
             <MoneyText amount={offer.quote.total_repayable} />
           </p>
-          {finalDue ? <p className="text-sm text-text-muted">Last payment due {formatDate(finalDue)}</p> : null}
+          {finalDue ? (
+            <p className="text-sm text-text-muted">
+              {offer.quote.instalments.length === 1 ? "One payment due" : "Last payment due"} {formatDate(finalDue)}
+            </p>
+          ) : null}
           <p className="mt-3 text-sm">
             Open until {formatDate(offer.expires_at)} ({formatRelativeDays(offer.expires_at, now)}). Nothing
             is final until you accept.

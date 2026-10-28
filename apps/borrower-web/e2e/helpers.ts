@@ -72,6 +72,13 @@ export async function signInAsUnverified(context: BrowserContext, baseURL: strin
   ]);
 }
 
+/** Signs in as an onboarded, verified borrower whose borrowing is frozen (ADR 0007). */
+export async function signInAsFrozen(context: BrowserContext, baseURL: string | undefined) {
+  await context.addCookies([
+    { name: "lw_session", value: "e2e-frozen-session-token", url: baseURL ?? "http://localhost:3100" },
+  ]);
+}
+
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
   let c = n;
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;

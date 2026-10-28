@@ -55,6 +55,12 @@ export const ACCESS = {
   draftProducts: ["product_manager"],
   approveProducts: ["product_approver"],
   staff: ["admin"],
+  // Borrowing limits (ADR 0007).
+  limitPolicies: ["product_manager", "product_approver", "credit_manager", "auditor"],
+  draftLimitPolicies: ["product_manager"],
+  approveLimitPolicies: ["product_approver"],
+  borrowerLimits: ["loan_officer", "credit_manager", "auditor"],
+  adjustLimits: ["credit_manager"],
   metrics: STAFF_ROLES,
 } as const satisfies Record<string, readonly StaffRole[]>;
 

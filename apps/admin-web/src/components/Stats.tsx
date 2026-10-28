@@ -122,9 +122,9 @@ export function StatBlock({ label, value, icon, colour }: { label: string; value
   );
 }
 
-export function StatBlocks({ children, label }: { children: ReactNode; label: string }) {
+export function StatBlocks({ children, label, columns = 4 }: { children: ReactNode; label: string; columns?: 4 | 5 }) {
   return (
-    <section aria-label={label} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <section aria-label={label} className={`grid gap-4 sm:grid-cols-2 ${columns === 5 ? "lg:grid-cols-3 2xl:grid-cols-5" : "xl:grid-cols-4"}`}>
       {children}
     </section>
   );

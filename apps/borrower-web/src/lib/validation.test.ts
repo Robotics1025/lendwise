@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { product } from "@/test/fixtures";
+import { dayProduct, product } from "@/test/fixtures";
 
 import {
   EMPTY_ABOUT,
   OTHER_PURPOSE,
   amountChips,
   buildSubmitBody,
+  limitCaps,
+  productBounds,
   productLabel,
   sliderStep,
   termOptions,
@@ -19,12 +21,12 @@ const P = product(); // 100,000–5,000,000 UGX, 1–12 months
 
 describe("step 1: your loan", () => {
   it("returns a plain integer amount string and the term", () => {
-    expect(validateLoan({ amount: "500,000", termMonths: 6 }, P)).toEqual({ ok: true, amount: "500000", termMonths: 6 });
+    expect(validateLoan({ amount: "500,000", term: 6 }, P)).toEqual({ ok: true, amount: "500000", term: 6 });
   });
 
   it("accepts the inclusive bounds", () => {
-    expect(validateLoan({ amount: "100,000", termMonths: 1 }, P).ok).toBe(true);
-    expect(validateLoan({ amount: "5,000,000", termMonths: 12 }, P).ok).toBe(true);
+    expect(validateLoan({ amount: "100,000", term: 1 }, P).ok).toBe(true);
+    expect(validateLoan({ amount: "5,000,000", term: 12 }, P).ok).toBe(true);
   });
 
   it.each([
@@ -32,16 +34,16 @@ describe("step 1: your loan", () => {
     ["99,999", 6, "amount", "minimum amount is UGX"],
     ["5,000,001", 6, "amount", "maximum amount is UGX"],
     ["1.5", 6, "amount", "whole number"],
-    ["500,000", null, "termMonths", "Choose how many months"],
-    ["500,000", 13, "termMonths", "between 1 and 12"],
-  ] as const)("rejects amount %j / term %j", (amount, termMonths, field, message) => {
-    const result = validateLoan({ amount, termMonths }, P);
+    ["500,000", null, "term", "Choose how many months"],
+    ["500,000", 13, "term", "terms shown"],
+  ] as const)("rejects amount %j / term %j", (amount, term, field, message) => {
+    const result = validateLoan({ amount, term }, P);
     expect(result.ok).toBe(false);
     expect(result.ok ? "" : result.errors[field]).toContain(message);
   });
 
   it("requires a product", () => {
-    expect(validateLoan({ amount: "500,000", termMonths: 6 }, null)).toEqual({
+    expect(validateLoan({ amount: "500,000", term: 6 }, null)).toEqual({
       ok: false,
       errors: { product: "Choose a loan." },
     });
@@ -55,9 +57,9 @@ describe("step 1: your loan", () => {
     expect(amountChips(product({ min_amount: "200000", max_amount: "400000" }))).toEqual([BigInt(200_000), BigInt(300_000)]);
   });
 
-  it("offers every term up to 12 options, otherwise common ones", () => {
+  it("offers exactly the product's allowed terms, ascending", () => {
     expect(termOptions(P)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-    expect(termOptions(product({ min_term_months: 3, max_term_months: 36 }))).toEqual([3, 4, 6, 9, 12, 18, 24, 36]);
+    expect(termOptions(product({ term_unit: "day", allowed_terms: [30, 7, 14] }))).toEqual([7, 14, 30]);
   });
 
   it("picks a round slider step", () => {
@@ -117,18 +119,66 @@ describe("step 2: about you", () => {
   });
 });
 
+describe("borrowing limit (ADR 0007)", () => {
+  const L = BigInt(400_000);
+
+  it("caps the amount at min(limit, product max)", () => {
+    expect(productBounds(P, L)).toEqual({ min: BigInt(100_000), max: L });
+    expect(productBounds(P, BigInt(9_000_000))).toEqual({ min: BigInt(100_000), max: BigInt(5_000_000) });
+    expect(productBounds(P, null).max).toBe(BigInt(5_000_000));
+    expect(limitCaps(P, L)).toBe(true);
+    expect(limitCaps(P, BigInt(9_000_000))).toBe(false);
+    expect(limitCaps(P, null)).toBe(false);
+  });
+
+  it("explains an amount above the limit with the limit itself", () => {
+    const result = validateLoan({ amount: "500,000", term: 6 }, P, L);
+    expect(result.ok ? "" : result.errors.amount).toBe("You can borrow up to UGX 400,000 right now.");
+    expect(validateLoan({ amount: "400,000", term: 6 }, P, L).ok).toBe(true);
+  });
+
+  it("says when the limit is below the product minimum", () => {
+    const result = validateLoan({ amount: "100,000", term: 6 }, P, BigInt(50_000));
+    expect(result.ok ? "" : result.errors.amount).toContain("below this loan's minimum");
+  });
+
+  it("offers quick amounts up to the limit, with the limit as the top chip", () => {
+    const chips = amountChips(P, BigInt(450_000));
+    expect(chips[chips.length - 1]).toBe(BigInt(450_000));
+    expect(chips.every((c) => c <= BigInt(450_000))).toBe(true);
+  });
+
+  it("validates day terms against allowed_terms", () => {
+    const Q = dayProduct();
+    expect(validateLoan({ amount: "300,000", term: 14 }, Q, L)).toEqual({ ok: true, amount: "300000", term: 14 });
+    const bad = validateLoan({ amount: "300,000", term: 10 }, Q, L);
+    expect(bad.ok ? "" : bad.errors.term).toBe("Choose one of the terms shown: 7, 14, 30 days.");
+    const none = validateLoan({ amount: "300,000", term: null }, Q, L);
+    expect(none.ok ? "" : none.errors.term).toBe("Choose how many days you want to repay over.");
+  });
+
+  it("sends term and term_unit for a day product", () => {
+    const details = validateAbout(ABOUT);
+    if (!details.ok) throw new Error("fixture invalid");
+    const body = buildSubmitBody(dayProduct(), { amount: "300000", term: 14 }, details.details);
+    expect(body).toMatchObject({ product_id: "quick-loan", term: 14, term_unit: "day" });
+    expect(body).not.toHaveProperty("term_months");
+  });
+});
+
 describe("step 3: submit body", () => {
   it("sends ApplicantDetails only, never NIN, date of birth or mobile money number", () => {
     const details = validateAbout(ABOUT);
     if (!details.ok) throw new Error("fixture invalid");
     const sneaky = { ...details.details, nin: "CM9001234567AB", date_of_birth: "1994-03-12", mobile_money_number: "256772123456" };
-    const body = buildSubmitBody(P, { amount: "500000", termMonths: 6 }, sneaky);
+    const body = buildSubmitBody(P, { amount: "500000", term: 6 }, sneaky);
     expect(body).toEqual({
       product_id: "personal-loan",
       product_version: 3,
       amount: "500000",
       currency: "UGX",
-      term_months: 6,
+      term: 6,
+      term_unit: "month",
       applicant: details.details,
     });
     expect(Object.keys(body.applicant)).not.toContain("nin");

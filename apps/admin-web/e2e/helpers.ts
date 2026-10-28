@@ -9,6 +9,7 @@ export const TOKENS = {
   officer: "e2e-officer-session-token",
   auditor: "e2e-auditor-session-token",
   pm: "e2e-product-manager-token",
+  maker: "e2e-maker-checker-token",
   borrower: "e2e-borrower-session-token",
 } as const;
 

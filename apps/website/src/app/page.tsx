@@ -22,8 +22,8 @@ export default async function HomePage() {
     <>
       <Hero product={primary} />
       <LoanTypes products={products} />
-      <FlexibleLoans product={primary} />
-      <WhyChoose product={primary} />
+      <FlexibleLoans product={primary} products={products} />
+      <WhyChoose products={products} />
       <NeverDo />
       <div className="bg-surface">
         <Commitment />

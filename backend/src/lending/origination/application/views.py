@@ -39,6 +39,8 @@ class QuoteView:
     product_version: int
     currency: str
     principal: str
+    term: int
+    term_unit: str
     amount_received: str
     fees: tuple[FeeChargeView, ...]
     total_interest: str
@@ -58,6 +60,8 @@ class QuoteView:
             product_version=quote.product_version,
             currency=quote.currency,
             principal=money_str(quote.principal),
+            term=quote.term,
+            term_unit=quote.term_unit,
             amount_received=money_str(quote.amount_received),
             fees=tuple(FeeChargeView(f.name, money_str(f.amount)) for f in quote.fees),
             total_interest=money_str(quote.total_interest),
@@ -156,7 +160,8 @@ class ApplicationView:
     product_version: int
     amount: str
     currency: str
-    term_months: int
+    term: int
+    term_unit: str
     status: str
     submitted_at: str
     sla_due_at: str
@@ -182,7 +187,8 @@ class ApplicationView:
             product_version=application.product_version,
             amount=money_str(application.amount),
             currency=application.amount.currency,
-            term_months=application.term_months,
+            term=application.term,
+            term_unit=application.term_unit,
             status=application.status.value,
             submitted_at=application.submitted_at.isoformat(),
             sla_due_at=application.sla_due_at.isoformat(),

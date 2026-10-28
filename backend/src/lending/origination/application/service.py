@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import timedelta
 from uuid import UUID, uuid4
@@ -14,7 +15,11 @@ from lending.origination.application.commands import (
     QuoteLoan,
     SubmitApplication,
 )
-from lending.origination.application.errors import IdentityNotSubmitted, IdentityNotVerified
+from lending.origination.application.errors import (
+    IdentityNotSubmitted,
+    IdentityNotVerified,
+    TermNotOffered,
+)
 from lending.origination.application.ports import (
     BorrowerIdentities,
     BorrowerIdentity,
@@ -45,6 +50,7 @@ from lending.origination.domain.loan_application import (
     LoanApplication,
     ProductTerms,
 )
+from lending.origination.domain.product_terms import TermNotAllowed
 from lending.origination.domain.quote import compute_quote
 from lending.origination.domain.reason_codes import ReasonCodeCatalog
 from lending.origination.domain.sla import business_deadline
@@ -63,6 +69,15 @@ from lending.shared.domain.money import Money
 # Staff who may read applications; deciding and assigning need one of DECIDER_ROLES.
 STAFF_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.AUDITOR)
 DECIDER_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER)
+
+
+@contextmanager
+def _term_errors() -> Iterator[None]:
+    """Report a term the product does not offer as `422 term_not_allowed` (ADR 0007)."""
+    try:
+        yield
+    except TermNotAllowed as error:
+        raise TermNotOffered(str(error)) from error
 
 
 def is_staff(actor: Actor) -> bool:
@@ -100,13 +115,15 @@ class OriginationService:
         """Public, non-binding price; the same calculation later prices the binding offer."""
         terms = self._terms(command.product_id, command.product_version)
         now = self._clock.now()
-        quote = compute_quote(
-            terms,
-            Money.of(command.amount, terms.currency),
-            command.term_months,
-            now.astimezone(self._settings.timezone).date(),
-            quoted_at=now,
-        )
+        with _term_errors():
+            quote = compute_quote(
+                terms,
+                Money.of(command.amount, terms.currency),
+                command.term,
+                now.astimezone(self._settings.timezone).date(),
+                term_unit=command.term_unit,
+                quoted_at=now,
+            )
         return QuoteView.of(quote)
 
     # --- Borrower commands ---------------------------------------------------------------
@@ -127,18 +144,20 @@ class OriginationService:
                 "mobile_money_number": identity.mobile_money_number,
             }
             profile = ApplicantProfile.parse(fields, currency=terms.currency)
-            application = LoanApplication.submit(
-                id=self._new_id(),
-                borrower_id=command.borrower_id,
-                terms=terms,
-                amount=Money.of(command.amount, command.currency),
-                term_months=command.term_months,
-                submitted_at=now,
-                applicant=profile,
-                sla_due_at=business_deadline(
-                    now, self._settings.sla_business_hours, self._settings.calendar
-                ),
-            )
+            with _term_errors():
+                application = LoanApplication.submit(
+                    id=self._new_id(),
+                    borrower_id=command.borrower_id,
+                    terms=terms,
+                    amount=Money.of(command.amount, command.currency),
+                    term=command.term,
+                    term_unit=command.term_unit,
+                    submitted_at=now,
+                    applicant=profile,
+                    sla_due_at=business_deadline(
+                        now, self._settings.sla_business_hours, self._settings.calendar
+                    ),
+                )
             uow.applications.add(application)
             return application
 
@@ -206,8 +225,9 @@ class OriginationService:
                 quote = compute_quote(
                     self._terms(application.product_id, application.product_version),
                     application.amount,
-                    application.term_months,
+                    application.term,
                     now.astimezone(self._settings.timezone).date(),
+                    term_unit=application.term_unit,
                     quoted_at=now,
                     require_open=False,
                 )

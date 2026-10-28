@@ -45,8 +45,9 @@ def fixture_terms(**overrides: object) -> TermsInput:
         "currency": "UGX",
         "min_amount": "100000",
         "max_amount": "5000000",
-        "min_term_months": 1,
-        "max_term_months": 12,
+        "term_unit": "month",
+        "allowed_terms": list(range(1, 13)),
+        "repayment_style": "monthly_instalments",
         "monthly_interest_rate": "1.5",
         "interest_basis": "reducing",
         "fees": (
@@ -165,8 +166,9 @@ def test_published_version_cannot_be_revised(
         ({"interest_basis": "balloon"}, InvalidProduct),
         ({"interest_basis": ""}, InvalidProduct),
         ({"min_amount": "100000.5"}, InvalidMoney),
-        ({"min_term_months": 0}, InvalidProduct),
-        ({"repayment_frequency": "weekly"}, InvalidProduct),
+        ({"allowed_terms": (0, 1)}, InvalidProduct),
+        ({"term_unit": "week"}, InvalidProduct),
+        ({"repayment_style": "weekly"}, InvalidProduct),
         ({"fees": (FeeInput(name="x", kind="bonus", value="1"),)}, InvalidProduct),
     ],
 )
@@ -248,14 +250,14 @@ def test_publishing_v2_closes_v1_for_applications(
     checker: Actor,
 ) -> None:
     publish_v1(service, maker, checker)
-    service.draft_version(maker, draft_cmd(key="draft-2", monthly_interest_rate="17"))
+    service.draft_version(maker, draft_cmd(key="draft-2", monthly_interest_rate="2.75"))
 
     service.publish_version(checker, publish_cmd(version=2, key="pub-2", reference="POL-2"))
 
     v1, v2 = service.get_terms(PRODUCT, 1), service.get_terms(PRODUCT, 2)
     assert (v1.status, v1.open_for_applications) == ("published", False)
     assert (v2.status, v2.open_for_applications) == ("published", True)
-    assert v1.monthly_interest_rate == "1.5000" and v2.monthly_interest_rate == "17.0000"
+    assert v1.monthly_interest_rate == "1.5000" and v2.monthly_interest_rate == "2.7500"
     [_, second] = events_of(store, LoanProductPublished)
     assert isinstance(second, LoanProductPublished) and second.superseded_version == 1
 
@@ -326,12 +328,12 @@ def test_get_terms_returns_primitive_contract(
         currency="UGX",
         min_amount="100000",
         max_amount="5000000",
-        min_term_months=1,
-        max_term_months=12,
+        term_unit="month",
+        allowed_terms=tuple(range(1, 13)),
+        repayment_style="monthly_instalments",
         monthly_interest_rate="1.5000",
         annual_interest_rate="18.0000",
         interest_basis="reducing",
-        repayment_frequency="monthly",
         fees=(
             PublishedFee(name="processing", kind="percentage", value="1.5000"),
             PublishedFee(name="insurance", kind="fixed", value="10000"),

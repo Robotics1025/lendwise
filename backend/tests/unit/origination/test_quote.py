@@ -16,6 +16,7 @@ from lending.origination.domain.loan_application import (
     ProductTerms,
     QuoteFee,
 )
+from lending.origination.domain.product_terms import TermNotAllowed
 from lending.origination.domain.quote import Quote, compute_quote
 from lending.shared.domain.money import Money
 
@@ -34,8 +35,8 @@ def terms(
         version=1,
         min_amount=ugx("100000"),
         max_amount=ugx("5000000"),
-        min_term_months=1,
-        max_term_months=12,
+        term_unit="month",
+        allowed_terms=tuple(range(1, 13)),
         open_for_applications=True,
         monthly_interest_rate=Decimal(rate),
         interest_basis=basis,
@@ -149,6 +150,121 @@ def test_quoted_at_defaults_to_start_of_as_of_day_and_can_be_given() -> None:
 def test_amount_outside_bounds_rejected(amount: int, term: int) -> None:
     with pytest.raises(InvalidApplication):
         compute_quote(terms(), ugx(amount), term, AS_OF)
+
+
+@pytest.mark.parametrize(("term", "unit"), [(13, "month"), (0, "month"), (6, "day")])
+def test_term_outside_allowed_terms_or_unit_is_term_not_allowed(term: int, unit: str) -> None:
+    with pytest.raises(TermNotAllowed):
+        compute_quote(terms(), ugx(1_000_000), term, AS_OF, term_unit=unit)
+
+
+def test_month_quote_reports_its_term_and_unit() -> None:
+    quote = compute_quote(terms(), ugx(1_000_000), 6, AS_OF)
+    assert (quote.term, quote.term_unit) == (6, "month")
+
+
+# --- Day products: one payment, flat interest on a 30-day month (ADR 0007) ------------------
+
+
+def day_terms(rate: str = "2.5", fees: tuple[QuoteFee, ...] = ()) -> ProductTerms:
+    # The placeholder "Quick loan" shape (ADR 0007), plus a 1-day term for rounding cases.
+    return ProductTerms(
+        product_id="quick-loan",
+        version=1,
+        min_amount=ugx("50000"),
+        max_amount=ugx("2000000"),
+        term_unit="day",
+        allowed_terms=(1, 7, 14, 30),
+        repayment_style="single",
+        open_for_applications=True,
+        monthly_interest_rate=Decimal(rate),
+        interest_basis="flat",
+        fees=fees,
+    )
+
+
+def test_day_100k_14d_2_5pct_is_one_payment_of_101167() -> None:
+    # 100,000 x 0.025 x 14 / 30 = 1,166.666... -> 1,167 (half up to whole UGX).
+    quote = compute_quote(day_terms(), ugx(100_000), 14, AS_OF, term_unit="day")
+
+    [only] = quote.instalments
+    assert only.number == 1
+    assert only.due_date == date(2026, 11, 8)  # AS_OF + 14 days
+    assert only.principal == ugx(100_000)
+    assert only.interest == ugx(1_167)
+    assert only.amount == ugx(101_167)
+    assert quote.first_due_date == date(2026, 11, 8)
+    assert quote.total_interest == ugx(1_167)
+    assert quote.total_repayable == ugx(101_167)
+    assert quote.total_cost_of_credit == ugx(1_167)
+    assert quote.amount_received == ugx(100_000)
+    assert (quote.term, quote.term_unit, quote.interest_basis) == (14, "day", "flat")
+    assert quote.monthly_interest_rate == Decimal("2.5000")
+
+
+@pytest.mark.parametrize(
+    ("amount", "days", "interest", "due"),
+    [
+        # 100,000 x 0.025 x 7 / 30 = 583.33 -> 583
+        (100_000, 7, 583, date(2026, 11, 1)),
+        # 2,000,000 x 0.025 x 30 / 30 = 50,000 exactly
+        (2_000_000, 30, 50_000, date(2026, 11, 24)),
+        # 51,000 x 0.025 x 1 / 30 = 42.5 -> 43 (half up; banker's rounding would give 42)
+        (51_000, 1, 43, date(2026, 10, 26)),
+        # 50,000 x 0.025 x 14 / 30 = 583.33 -> 583
+        (50_000, 14, 583, date(2026, 11, 8)),
+    ],
+)
+def test_day_quote_pinned_values(amount: int, days: int, interest: int, due: date) -> None:
+    quote = compute_quote(day_terms(), ugx(amount), days, AS_OF, term_unit="day")
+
+    [only] = quote.instalments
+    assert only.interest == ugx(interest)
+    assert only.amount == ugx(amount + interest)
+    assert only.due_date == due
+
+
+def test_day_quote_at_the_cap_rate() -> None:
+    # 100,000 x 0.028 x 30 / 30 = 2,800
+    quote = compute_quote(day_terms(rate="2.8"), ugx(100_000), 30, AS_OF, term_unit="day")
+    assert quote.total_interest == ugx(2_800)
+
+
+def test_day_quote_fees_reduce_amount_received_and_add_to_cost() -> None:
+    fee = QuoteFee("processing", "percentage", Decimal("1"))
+    quote = compute_quote(day_terms(fees=(fee,)), ugx(100_000), 14, AS_OF, term_unit="day")
+
+    assert quote.amount_received == ugx(99_000)
+    assert quote.total_repayable == ugx(101_167)
+    assert quote.total_cost_of_credit == ugx(2_167)
+
+
+@pytest.mark.parametrize(("term", "unit"), [(10, "day"), (14, "month"), (31, "day")])
+def test_day_product_refuses_other_terms(term: int, unit: str) -> None:
+    with pytest.raises(TermNotAllowed):
+        compute_quote(day_terms(), ugx(100_000), term, AS_OF, term_unit=unit)
+
+
+def test_day_product_terms_must_be_single_payment() -> None:
+    with pytest.raises(Exception, match="day products"):
+        replace(day_terms(), repayment_style="monthly_instalments")
+
+
+@given(
+    amount=st.integers(50_000, 2_000_000),
+    days=st.sampled_from([1, 7, 14, 30]),
+    rate=st.decimals(min_value=0, max_value=Decimal("2.8"), places=4),
+)
+def test_day_quote_is_principal_plus_rounded_simple_interest(
+    amount: int, days: int, rate: Decimal
+) -> None:
+    quote = compute_quote(day_terms(rate=str(rate)), ugx(amount), days, AS_OF, term_unit="day")
+    exact = Decimal(amount) * rate / 100 * days / 30
+
+    [only] = quote.instalments
+    assert abs(only.interest.amount - exact) <= Decimal("0.5")
+    assert only.amount == only.principal + only.interest == quote.total_repayable
+    assert only.principal == ugx(amount)
 
 
 def test_closed_version_cannot_be_quoted() -> None:

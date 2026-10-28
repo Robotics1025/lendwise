@@ -56,7 +56,8 @@ class SubmitApplicationRequest(_Strict):
     product_version: int = Field(ge=1)
     amount: str = Field(pattern=AMOUNT_PATTERN)
     currency: str = Field(pattern=r"^[A-Z]{3}$")
-    term_months: int = Field(ge=1)
+    term: int = Field(ge=1, le=600)
+    term_unit: Literal["day", "month"]
     applicant: ApplicantRequest
 
 
@@ -132,7 +133,8 @@ def submit_application(
         product_version=body.product_version,
         amount=body.amount,
         currency=body.currency,
-        term_months=body.term_months,
+        term=body.term,
+        term_unit=body.term_unit,
         applicant=ApplicantInput(**body.applicant.model_dump()),
     )
     return render(service.submit(actor, command), status.HTTP_201_CREATED)

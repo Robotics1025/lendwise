@@ -1,0 +1,23 @@
+"""Loan products errors with exact API codes (docs/api/mvp-contract.md, ADR 0007)."""
+
+from decimal import Decimal
+
+from lending.shared.application.errors import CodedError
+
+# The legal ceiling on monthly interest for a licensed money lender (ADR 0007). Overridden by
+# INTEREST_CAP_MONTHLY; whether fees count toward it is an open compliance question.
+DEFAULT_INTEREST_CAP_MONTHLY = Decimal("2.8")
+
+
+class RateAboveCap(CodedError):
+    """A version cannot be published with a monthly rate above the configured cap."""
+
+    status_code = 422
+    error_code = "rate_above_cap"
+
+    def __init__(self, detail: str, *, cap: Decimal) -> None:
+        super().__init__(detail)
+        self.cap = cap
+
+    def extra(self) -> dict[str, object]:
+        return {"cap": f"{self.cap:f}"}

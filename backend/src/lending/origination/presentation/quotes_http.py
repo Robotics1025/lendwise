@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, cast
+from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -23,7 +23,8 @@ class QuoteRequest(BaseModel):
     product_id: str = Field(min_length=1, max_length=64)
     product_version: int = Field(ge=1)
     amount: str = Field(pattern=AMOUNT_PATTERN)
-    term_months: int = Field(ge=1, le=600)
+    term: int = Field(ge=1, le=600)
+    term_unit: Literal["day", "month"]
 
 
 def get_service(request: Request) -> OriginationService:
@@ -39,6 +40,7 @@ def quote_loan(
             product_id=body.product_id,
             product_version=body.product_version,
             amount=body.amount,
-            term_months=body.term_months,
+            term=body.term,
+            term_unit=body.term_unit,
         )
     )

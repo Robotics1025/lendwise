@@ -6,6 +6,7 @@ policy is a human decision recorded by the maker-checker approval on publication
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
@@ -29,8 +30,27 @@ class FeeKind(StrEnum):
     PERCENTAGE = "percentage"
 
 
-class RepaymentFrequency(StrEnum):
-    MONTHLY = "monthly"
+class TermUnit(StrEnum):
+    """What a product's terms count: days (short-term loans) or calendar months."""
+
+    DAY = "day"
+    MONTH = "month"
+
+
+class RepaymentStyle(StrEnum):
+    """One payment at the end of the term, or equal monthly instalments (ADR 0007)."""
+
+    SINGLE = "single"
+    MONTHLY_INSTALMENTS = "monthly_instalments"
+
+
+# Upper bound on a term, per unit; a sanity limit, not lending policy.
+MAX_TERM = {TermUnit.DAY: 366, TermUnit.MONTH: 600}
+# Day products are repaid in one payment; month products in monthly instalments (ADR 0007).
+STYLE_FOR_UNIT = {
+    TermUnit.DAY: RepaymentStyle.SINGLE,
+    TermUnit.MONTH: RepaymentStyle.MONTHLY_INSTALMENTS,
+}
 
 
 class InterestBasis(StrEnum):
@@ -90,13 +110,14 @@ class VersionTerms:
     currency: str
     min_amount: Money
     max_amount: Money
-    min_term_months: int
-    max_term_months: int
+    term_unit: TermUnit
+    # The terms a borrower may choose, in `term_unit`, strictly ascending.
+    allowed_terms: tuple[int, ...]
+    repayment_style: RepaymentStyle
     # Percentage per month exactly as entered by the product manager, e.g. 2.5 means 2.5%/month.
     monthly_interest_rate: Decimal
     interest_basis: InterestBasis
     fees: tuple[Fee, ...] = ()
-    repayment_frequency: RepaymentFrequency = RepaymentFrequency.MONTHLY
 
     def __post_init__(self) -> None:
         if self.currency not in MINOR_UNITS:
@@ -112,13 +133,7 @@ class VersionTerms:
             )
         if not self.min_amount.is_positive() or self.min_amount > self.max_amount:
             raise InvalidProduct("amount bounds must be positive and ordered")
-        if not all(
-            isinstance(t, int) and not isinstance(t, bool)
-            for t in (self.min_term_months, self.max_term_months)
-        ):
-            raise InvalidProduct("term bounds must be whole months")
-        if not 1 <= self.min_term_months <= self.max_term_months:
-            raise InvalidProduct("term bounds must be positive and ordered")
+        self._check_terms()
         object.__setattr__(
             self,
             "monthly_interest_rate",
@@ -133,18 +148,56 @@ class VersionTerms:
             ) from None
         object.__setattr__(self, "interest_basis", basis)
         object.__setattr__(self, "fees", self._checked_fees(self.fees))
-        try:
-            frequency = RepaymentFrequency(self.repayment_frequency)
-        except ValueError:
-            raise InvalidProduct(
-                f"unsupported repayment frequency {self.repayment_frequency!r}"
-            ) from None
-        object.__setattr__(self, "repayment_frequency", frequency)
+        if self.term_unit is TermUnit.DAY and basis is not InterestBasis.FLAT:
+            raise InvalidProduct("day products charge flat interest; set interest basis to flat")
 
     @property
     def annual_interest_rate(self) -> Decimal:
         """Nominal annual rate: twelve times the monthly rate (not compounded)."""
         return (self.monthly_interest_rate * 12).quantize(_PERCENT_STEP)
+
+    @property
+    def min_term(self) -> int:
+        return self.allowed_terms[0]
+
+    @property
+    def max_term(self) -> int:
+        return self.allowed_terms[-1]
+
+    def allows(self, term: int, unit: str) -> bool:
+        return unit == self.term_unit.value and term in self.allowed_terms
+
+    def _check_terms(self) -> None:
+        try:
+            unit = TermUnit(self.term_unit)
+        except ValueError:
+            raise InvalidProduct(
+                f"term unit must be one of {[u.value for u in TermUnit]}, got {self.term_unit!r}"
+            ) from None
+        object.__setattr__(self, "term_unit", unit)
+        try:
+            style = RepaymentStyle(self.repayment_style)
+        except ValueError:
+            raise InvalidProduct(
+                f"repayment style must be one of {[r.value for r in RepaymentStyle]}, "
+                f"got {self.repayment_style!r}"
+            ) from None
+        if style is not STYLE_FOR_UNIT[unit]:
+            raise InvalidProduct(
+                f"{unit.value} products are repaid as {STYLE_FOR_UNIT[unit].value}, "
+                f"not {style.value}"
+            )
+        object.__setattr__(self, "repayment_style", style)
+        terms = tuple(self.allowed_terms) if isinstance(self.allowed_terms, list | tuple) else ()
+        if not terms:
+            raise InvalidProduct("at least one allowed term is required")
+        if not all(isinstance(t, int) and not isinstance(t, bool) for t in terms):
+            raise InvalidProduct(f"allowed terms must be whole {unit.value}s")
+        if not terms[0] >= 1 or terms[-1] > MAX_TERM[unit]:
+            raise InvalidProduct(f"allowed terms must be between 1 and {MAX_TERM[unit]}")
+        if any(a >= b for a, b in itertools.pairwise(terms)):
+            raise InvalidProduct("allowed terms must be strictly ascending")
+        object.__setattr__(self, "allowed_terms", terms)
 
     def _checked_fees(self, fees: Iterable[Fee]) -> tuple[Fee, ...]:
         checked = tuple(fees)

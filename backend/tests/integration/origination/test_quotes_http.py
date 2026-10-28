@@ -37,7 +37,8 @@ def quote_body(**overrides: Any) -> dict[str, Any]:
         "product_id": "personal-loan",
         "product_version": 1,
         "amount": "1000000",
-        "term_months": 6,
+        "term": 6,
+        "term_unit": "month",
     }
     body.update(overrides)
     return body
@@ -55,6 +56,8 @@ def test_quote_returns_pinned_schedule_without_authentication(client: TestClient
         "product_version": 1,
         "currency": "UGX",
         "principal": "1000000",
+        "term": 6,
+        "term_unit": "month",
         "amount_received": "1000000",
         "fees": [],
         "total_interest": "89300",
@@ -95,14 +98,34 @@ def test_unknown_product_version_is_404(client: TestClient) -> None:
     assert response.json()["error"] == "not_found"
 
 
-@pytest.mark.parametrize(("amount", "term"), [("5000001", 6), ("99999", 6), ("1000000", 13)])
-def test_amount_or_term_out_of_range_is_domain_rule_violation(
-    client: TestClient, amount: str, term: int
-) -> None:
-    response = client.post(QUOTES, json=quote_body(amount=amount, term_months=term))
+@pytest.mark.parametrize("amount", ["5000001", "99999"])
+def test_amount_out_of_range_is_domain_rule_violation(client: TestClient, amount: str) -> None:
+    response = client.post(QUOTES, json=quote_body(amount=amount))
 
     assert response.status_code == 422
     assert response.json()["error"] == "domain_rule_violation"
+
+
+@pytest.mark.parametrize(("term", "unit"), [(13, "month"), (6, "day")])
+def test_term_outside_allowed_terms_is_term_not_allowed(
+    client: TestClient, term: int, unit: str
+) -> None:
+    response = client.post(QUOTES, json=quote_body(term=term, term_unit=unit))
+
+    assert response.status_code == 422
+    assert response.json()["error"] == "term_not_allowed"
+
+
+@pytest.mark.parametrize("body", [{"term_months": 6}, {"term_unit": "week"}, {"term": 0}])
+def test_old_or_malformed_term_fields_are_rejected(
+    client: TestClient, body: dict[str, Any]
+) -> None:
+    request = quote_body(**body)
+    if "term_months" in body:
+        del request["term"], request["term_unit"]
+    response = client.post(QUOTES, json=request)
+
+    assert response.status_code == 422
 
 
 def test_unknown_fields_are_rejected(client: TestClient) -> None:
@@ -121,21 +144,37 @@ def dev_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
         yield test_client
 
 
-def test_published_products_list_the_seeded_dev_product(dev_client: TestClient) -> None:
+def test_published_products_list_the_seeded_dev_products(dev_client: TestClient) -> None:
     response = dev_client.get("/v1/loan-products/published")
 
     assert response.status_code == 200
-    [product] = response.json()
-    published_at = product.pop("published_at")
+    personal, quick = response.json()
+    published_at = personal.pop("published_at")
     assert published_at.endswith("+00:00")
-    assert product == {
+    del quick["published_at"]
+    assert quick == {
+        "product_id": "quick-loan",
+        "version": 1,
+        "currency": "UGX",
+        "min_amount": "50000",
+        "max_amount": "2000000",
+        "term_unit": "day",
+        "allowed_terms": [7, 14, 30],
+        "repayment_style": "single",
+        "monthly_interest_rate": "2.5000",
+        "annual_interest_rate": "30.0000",
+        "interest_basis": "flat",
+        "fees": [],
+    }
+    assert personal == {
         "product_id": "personal-loan",
         "version": 1,
         "currency": "UGX",
         "min_amount": "100000",
         "max_amount": "5000000",
-        "min_term_months": 1,
-        "max_term_months": 12,
+        "term_unit": "month",
+        "allowed_terms": list(range(1, 13)),
+        "repayment_style": "monthly_instalments",
         "monthly_interest_rate": "2.5000",
         "annual_interest_rate": "30.0000",
         "interest_basis": "reducing",
@@ -148,3 +187,27 @@ def test_dev_app_quotes_the_seeded_product(dev_client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.json()["total_repayable"] == "1089300"
+
+
+def test_dev_app_quotes_the_seeded_day_product_as_one_payment(dev_client: TestClient) -> None:
+    # 100,000 x 2.5% x 14 / 30 = 1,166.67 -> 1,167 (half up); due 14 days after today.
+    response = dev_client.post(
+        QUOTES, json=quote_body(product_id="quick-loan", amount="100000", term=14, term_unit="day")
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["term"], body["term_unit"], body["interest_basis"]) == (14, "day", "flat")
+    assert body["total_interest"] == "1167"
+    assert body["total_repayable"] == "101167"
+    [instalment] = body["instalments"]
+    assert instalment["amount"] == "101167" and instalment["principal"] == "100000"
+    assert instalment["due_date"] == body["first_due_date"]
+
+
+def test_dev_app_refuses_a_day_term_the_quick_loan_does_not_offer(dev_client: TestClient) -> None:
+    response = dev_client.post(
+        QUOTES, json=quote_body(product_id="quick-loan", amount="100000", term=10, term_unit="day")
+    )
+
+    assert (response.status_code, response.json()["error"]) == (422, "term_not_allowed")

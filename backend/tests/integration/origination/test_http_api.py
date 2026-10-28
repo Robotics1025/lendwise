@@ -44,7 +44,8 @@ def submit_body(**overrides: Any) -> dict[str, Any]:
         "product_version": 1,
         "amount": "1000000",
         "currency": "UGX",
-        "term_months": 6,
+        "term": 6,
+        "term_unit": "month",
         "applicant": dict(APPLICANT),
     }
     body.update(overrides)
@@ -434,7 +435,8 @@ def test_borrower_get_omits_staff_fields(client: TestClient) -> None:
         "product_version",
         "amount",
         "currency",
-        "term_months",
+        "term",
+        "term_unit",
         "status",
         "submitted_at",
         "sla_due_at",

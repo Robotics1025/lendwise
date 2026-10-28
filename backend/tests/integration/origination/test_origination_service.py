@@ -68,7 +68,8 @@ def submit_cmd(key: str = "k-1", **overrides: object) -> SubmitApplication:
         "product_version": 1,
         "amount": "1000000",
         "currency": "UGX",
-        "term_months": 6,
+        "term": 6,
+        "term_unit": "month",
         "applicant": applicant_input(),
     }
     fields.update(overrides)

@@ -15,3 +15,10 @@ class IdentityNotVerified(CodedError):
 
     status_code = 409
     error_code = "identity_not_verified"
+
+
+class TermNotOffered(CodedError):
+    """The term or its unit is not in the product version's `allowed_terms` (ADR 0007)."""
+
+    status_code = 422
+    error_code = "term_not_allowed"

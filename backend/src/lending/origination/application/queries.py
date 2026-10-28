@@ -76,6 +76,15 @@ def _amount(money: Mapping[str, str]) -> str:
     return f"{money['currency']} {Decimal(money['amount']):,}"
 
 
+def _term(payload: Mapping[str, Any]) -> str:
+    """ "6 months" or "14 days"; events recorded before ADR 0007 carry `term_months`."""
+    if "term" in payload:
+        term, unit = payload["term"], payload["term_unit"]
+    else:
+        term, unit = payload["term_months"], "month"
+    return f"{term} {unit}{'' if term == 1 else 's'}"
+
+
 def _codes(payload: Mapping[str, Any]) -> str:
     codes = payload.get("reason_codes") or []
     return f" ({', '.join(codes)})" if codes else ""
@@ -88,7 +97,7 @@ def activity_item(event: RecordedEvent) -> ActivityItemView:
     match event.event_type:
         case "ApplicationSubmitted":
             actor = p["borrower_id"]
-            summary = f"Submitted by {actor}: {_amount(p['amount'])} over {p['term_months']} months"
+            summary = f"Submitted by {actor}: {_amount(p['amount'])} over {_term(p)}"
         case "ApplicationAssigned":
             actor = p["assigned_by"]
             summary = f"Assigned to {p['assignee_id']} by {actor}"

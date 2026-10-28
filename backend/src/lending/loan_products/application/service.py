@@ -14,6 +14,7 @@ from lending.loan_products.application.commands import (
     TermsInput,
 )
 from lending.loan_products.application.contracts import PublishedTerms
+from lending.loan_products.application.errors import DEFAULT_INTEREST_CAP_MONTHLY, RateAboveCap
 from lending.loan_products.application.ports import UnitOfWork
 from lending.loan_products.application.views import (
     ProductView,
@@ -26,7 +27,8 @@ from lending.loan_products.domain.terms import (
     FeeKind,
     InterestBasis,
     InvalidProduct,
-    RepaymentFrequency,
+    RepaymentStyle,
+    TermUnit,
     VersionTerms,
 )
 from lending.shared.application.errors import (
@@ -52,9 +54,18 @@ _Command = DraftVersion | ReviseDraft | PublishVersion | RetireVersion
 
 
 class LoanProductService:
-    def __init__(self, *, uow_factory: Callable[[], UnitOfWork], clock: Clock) -> None:
+    def __init__(
+        self,
+        *,
+        uow_factory: Callable[[], UnitOfWork],
+        clock: Clock,
+        interest_cap_monthly: Decimal = DEFAULT_INTEREST_CAP_MONTHLY,
+    ) -> None:
+        if not interest_cap_monthly.is_finite() or interest_cap_monthly < 0:
+            raise ValueError("the monthly interest cap must be a non-negative percentage")
         self._uow_factory = uow_factory
         self._clock = clock
+        self._interest_cap = interest_cap_monthly
 
     # --- Commands (PRODUCT_MANAGER only) -------------------------------------------------
 
@@ -93,11 +104,25 @@ class LoanProductService:
         return self._run_idempotent(f"loan_products.revise:{actor.id}", command, attempt)
 
     def publish_version(self, actor: Actor, command: PublishVersion) -> VersionView:
-        """Maker-checker: the approver must not have drafted or edited the version."""
+        """Maker-checker: the approver must not have drafted or edited the version.
+
+        A monthly rate above the interest cap (`INTEREST_CAP_MONTHLY`) is never published.
+        """
         require_role(actor, Role.PRODUCT_APPROVER)
 
         def attempt(uow: UnitOfWork) -> tuple[LoanProduct, ProductVersion]:
             product = self._load(uow, command.product_id, command.version)
+            candidate = product.find(command.version)
+            if (
+                candidate is not None
+                and candidate.status is VersionStatus.DRAFT
+                and candidate.terms.monthly_interest_rate > self._interest_cap
+            ):
+                raise RateAboveCap(
+                    f"monthly interest rate {candidate.terms.monthly_interest_rate:f}% is above "
+                    f"the cap of {self._interest_cap:f}%",
+                    cap=self._interest_cap,
+                )
             published = product.publish(
                 command.version,
                 approver_id=actor.id,
@@ -239,21 +264,23 @@ class LoanProductService:
 def to_terms(data: TermsInput) -> VersionTerms:
     """Convert primitive command input into validated domain terms."""
     try:
-        frequency = RepaymentFrequency(data.repayment_frequency)
+        unit = TermUnit(data.term_unit)
     except ValueError:
-        raise InvalidProduct(
-            f"unsupported repayment frequency {data.repayment_frequency!r}"
-        ) from None
+        raise InvalidProduct(f"unsupported term unit {data.term_unit!r}") from None
+    try:
+        style = RepaymentStyle(data.repayment_style)
+    except ValueError:
+        raise InvalidProduct(f"unsupported repayment style {data.repayment_style!r}") from None
     return VersionTerms(
         currency=data.currency,
         min_amount=Money.of(data.min_amount, data.currency),
         max_amount=Money.of(data.max_amount, data.currency),
-        min_term_months=data.min_term_months,
-        max_term_months=data.max_term_months,
+        term_unit=unit,
+        allowed_terms=tuple(data.allowed_terms),
+        repayment_style=style,
         monthly_interest_rate=_decimal(data.monthly_interest_rate, "monthly interest rate"),
         interest_basis=_interest_basis(data.interest_basis),
         fees=tuple(_fee(fee, data.currency) for fee in data.fees),
-        repayment_frequency=frequency,
     )
 
 

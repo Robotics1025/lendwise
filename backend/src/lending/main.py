@@ -61,6 +61,7 @@ from lending.loan_products.application.commands import (
     PublishVersion,
     TermsInput,
 )
+from lending.loan_products.application.errors import DEFAULT_INTEREST_CAP_MONTHLY
 from lending.loan_products.application.service import LoanProductService
 from lending.loan_products.infrastructure.in_memory import InMemoryLoanProductStore
 from lending.loan_products.presentation.http import router as loan_products_router
@@ -133,8 +134,9 @@ class PublishedTermsCatalog:
             version=terms.version,
             min_amount=Money.of(terms.min_amount, terms.currency),
             max_amount=Money.of(terms.max_amount, terms.currency),
-            min_term_months=terms.min_term_months,
-            max_term_months=terms.max_term_months,
+            term_unit=terms.term_unit,
+            allowed_terms=terms.allowed_terms,
+            repayment_style=terms.repayment_style,
             open_for_applications=terms.open_for_applications,
             monthly_interest_rate=Decimal(terms.monthly_interest_rate),
             interest_basis=terms.interest_basis,
@@ -223,6 +225,7 @@ def seed_dev_products(products: LoanProductService, data: dict[str, Any]) -> Non
     for entry in data["products"]:
         raw = dict(entry["terms"])
         fees = tuple(FeeInput(**fee) for fee in raw.pop("fees", []))
+        raw["allowed_terms"] = tuple(raw["allowed_terms"])
         product_id = entry["product_id"]
         drafted = products.draft_version(
             maker,
@@ -241,6 +244,29 @@ def seed_dev_products(products: LoanProductService, data: dict[str, Any]) -> Non
                 approval_reference=entry["approval_reference"],
             ),
         )
+
+
+def interest_cap_monthly() -> Decimal:
+    """`INTEREST_CAP_MONTHLY`: highest publishable monthly rate in percent (default 2.8)."""
+    raw = os.environ.get("INTEREST_CAP_MONTHLY", "").strip()
+    if not raw:
+        return DEFAULT_INTEREST_CAP_MONTHLY
+    try:
+        cap = Decimal(raw)
+    except ArithmeticError:
+        raise RuntimeError(f"INTEREST_CAP_MONTHLY is not a decimal: {raw!r}") from None
+    if not cap.is_finite() or not 0 <= cap <= 100:
+        raise RuntimeError(f"INTEREST_CAP_MONTHLY must be a percentage in [0, 100], got {raw!r}")
+    return cap
+
+
+def loan_product_service(clock: Clock) -> LoanProductService:
+    """Products are kept in memory (seeded at start-up); the cap comes from the environment."""
+    return LoanProductService(
+        uow_factory=InMemoryLoanProductStore().unit_of_work,
+        clock=clock,
+        interest_cap_monthly=interest_cap_monthly(),
+    )
 
 
 def database_engine() -> Engine | None:
@@ -481,7 +507,8 @@ def seed_demo_applications(
             product_version=1,
             amount=amount,
             currency="UGX",
-            term_months=6,
+            term=6,
+            term_unit="month",
             applicant=_DEMO_PROFILE,
         )
         return svc.submit(borrower, command).id
@@ -545,7 +572,7 @@ def create_dev_app() -> FastAPI:
         raise RuntimeError("create_dev_app requires LENDING_ENV=development")
 
     clock: Clock = SystemClock()
-    products = LoanProductService(uow_factory=InMemoryLoanProductStore().unit_of_work, clock=clock)
+    products = loan_product_service(clock)
     # Development fixture only; NOT an approved lending policy.
     seed_dev_products(products, load_config("dev-seed-products.json"))
 

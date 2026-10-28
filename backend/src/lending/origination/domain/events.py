@@ -20,7 +20,8 @@ class ApplicationSubmitted(DomainEvent):
     product_id: str
     product_version: int
     amount: Money
-    term_months: int
+    term: int
+    term_unit: str
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -38,7 +39,8 @@ class LoanApproved(DomainEvent):
     product_id: str
     product_version: int
     amount: Money
-    term_months: int
+    term: int
+    term_unit: str
     actor_id: str
     reason_codes: tuple[str, ...]
     offer_total_repayable: Money

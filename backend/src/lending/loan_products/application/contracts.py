@@ -34,12 +34,12 @@ class PublishedTerms:
     currency: str  # ISO 4217
     min_amount: str
     max_amount: str
-    min_term_months: int
-    max_term_months: int
+    term_unit: str  # "day" or "month"
+    allowed_terms: tuple[int, ...]  # strictly ascending, in term_unit
+    repayment_style: str  # "single" or "monthly_instalments"
     monthly_interest_rate: str  # percentage with four decimal places, e.g. "2.5000"
     annual_interest_rate: str  # twelve times the monthly rate, e.g. "30.0000"
     interest_basis: str  # "reducing" or "flat"
-    repayment_frequency: str  # "monthly"
     fees: tuple[PublishedFee, ...]
     approval_reference: str
     published_at: str  # ISO 8601, UTC
@@ -57,12 +57,12 @@ class PublishedTerms:
             currency=terms.currency,
             min_amount=decimal_str(terms.min_amount),
             max_amount=decimal_str(terms.max_amount),
-            min_term_months=terms.min_term_months,
-            max_term_months=terms.max_term_months,
+            term_unit=terms.term_unit.value,
+            allowed_terms=terms.allowed_terms,
+            repayment_style=terms.repayment_style.value,
             monthly_interest_rate=decimal_str(terms.monthly_interest_rate),
             annual_interest_rate=decimal_str(terms.annual_interest_rate),
             interest_basis=terms.interest_basis.value,
-            repayment_frequency=terms.repayment_frequency.value,
             fees=tuple(published_fee(fee) for fee in terms.fees),
             approval_reference=version.approval.reference,
             published_at=version.approval.approved_at.isoformat(),

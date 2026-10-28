@@ -1,4 +1,4 @@
-import type { ApplicantProfile } from "@zenka/api-types";
+import type { ApplicantProfile } from "@lendwise/api-types";
 
 import { formatIsoDate, humanise, money } from "@/lib/format";
 

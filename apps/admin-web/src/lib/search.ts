@@ -1,4 +1,4 @@
-import type { ApplicationView, Role } from "@zenka/api-types";
+import type { ApplicationView, Role } from "@lendwise/api-types";
 
 import { money } from "./format";
 import { navFor } from "./nav";

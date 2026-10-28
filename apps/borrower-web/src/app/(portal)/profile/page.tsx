@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { StatusChip } from "@zenka/ui";
+import { StatusChip } from "@lendwise/ui";
 import { Icon } from "@/components/Icon";
 import { SignOutButton } from "@/components/SignOutButton";
 import { IdentityBanner } from "@/components/identity/IdentityBanner";

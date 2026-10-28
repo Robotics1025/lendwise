@@ -5,7 +5,7 @@
 //   node scripts/check-placeholders.mjs [--build] [--dir <path>]
 //
 // Production = NODE_ENV=production or --build (the npm "prebuild" hook passes it, because npm
-// does not set NODE_ENV before `next build` does). ZENKA_ALLOW_PLACEHOLDERS=1 allows a local
+// does not set NODE_ENV before `next build` does). LENDWISE_ALLOW_PLACEHOLDERS=1 allows a local
 // preview build.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -19,7 +19,7 @@ const args = process.argv.slice(2);
 const dirIndex = args.indexOf("--dir");
 const root = dirIndex >= 0 ? args[dirIndex + 1] : fileURLToPath(new URL("../src", import.meta.url));
 const production = args.includes("--build") || process.env.NODE_ENV === "production";
-const allowed = process.env.ZENKA_ALLOW_PLACEHOLDERS === "1";
+const allowed = process.env.LENDWISE_ALLOW_PLACEHOLDERS === "1";
 
 function* walk(dir) {
   for (const name of readdirSync(dir)) {
@@ -44,8 +44,8 @@ const summary = `${hits.length} "${TOKEN}" placeholder(s) remain:\n  ${hits.join
 if (production && !allowed) {
   console.error(
     `check-placeholders: refusing a production build. ${summary}\n` +
-      "Fill them with approved values, or set ZENKA_ALLOW_PLACEHOLDERS=1 for a local preview build.",
+      "Fill them with approved values, or set LENDWISE_ALLOW_PLACEHOLDERS=1 for a local preview build.",
   );
   process.exit(1);
 }
-console.warn(`check-placeholders: ${summary}${production ? " (allowed by ZENKA_ALLOW_PLACEHOLDERS=1)" : ""}`);
+console.warn(`check-placeholders: ${summary}${production ? " (allowed by LENDWISE_ALLOW_PLACEHOLDERS=1)" : ""}`);

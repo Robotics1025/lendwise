@@ -1,6 +1,6 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { OriginationMetrics } from "@zenka/api-types";
+import type { OriginationMetrics } from "@lendwise/api-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { identityReview, page, staffMe } from "@/test/fixtures";

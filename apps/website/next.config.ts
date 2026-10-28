@@ -1,8 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // @zenka/ui ships TypeScript source from the npm workspace.
-  transpilePackages: ["@zenka/ui"],
+  // @lendwise/ui ships TypeScript source from the npm workspace.
+  transpilePackages: ["@lendwise/ui"],
   poweredByHeader: false,
   devIndicators: false,
 };

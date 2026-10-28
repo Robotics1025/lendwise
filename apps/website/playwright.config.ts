@@ -31,7 +31,7 @@ export default defineConfig({
       timeout: 240_000,
       env: {
         BACKEND_URL: `http://localhost:${MOCK_BACKEND_PORT}`,
-        ZENKA_ALLOW_PLACEHOLDERS: "1",
+        LENDWISE_ALLOW_PLACEHOLDERS: "1",
       },
     },
   ],

@@ -1,4 +1,4 @@
-import { formatUGX } from "@zenka/ui";
+import { formatUGX } from "@lendwise/ui";
 
 /** "5000000" → "5,000,000" (whole shillings, no currency). */
 export function groupDigits(amount: string): string {

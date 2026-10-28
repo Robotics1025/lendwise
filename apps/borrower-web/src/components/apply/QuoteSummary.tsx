@@ -1,4 +1,4 @@
-import { MoneyText, formatDate, formatUGX } from "@zenka/ui";
+import { MoneyText, formatDate, formatUGX } from "@lendwise/ui";
 
 import type { Quote } from "@/lib/api-types";
 

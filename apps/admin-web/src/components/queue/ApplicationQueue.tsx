@@ -1,6 +1,6 @@
 "use client";
 
-import type { ApplicationView } from "@zenka/api-types";
+import type { ApplicationView } from "@lendwise/api-types";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 

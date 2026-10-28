@@ -3,7 +3,7 @@
  * backend, and — for calls that return a Session — move the token into the httpOnly cookie and
  * hand the browser only `{ me }`.
  */
-import type { Session } from "@zenka/api-types";
+import type { Session } from "@lendwise/api-types";
 import { NextResponse } from "next/server";
 
 import { backendUrl, isSameOrigin, jsonError } from "./backend";

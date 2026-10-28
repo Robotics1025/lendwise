@@ -1,9 +1,9 @@
 {
-  "name": "@zenka/design-tokens",
+  "name": "@lendwise/design-tokens",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Zenka design tokens: one tokens.json, generated CSS variables (web) and Dart (Flutter).",
+  "description": "LendWise design tokens: one tokens.json, generated CSS variables (web) and Dart (Flutter).",
   "files": [
     "tokens.json",
     "dist",

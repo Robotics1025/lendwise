@@ -68,6 +68,6 @@ Every colour is a token in `src/app/globals.css` (`--shell*`, `--tone-*`, `--tab
 ## Contract notes
 
 - The loan products screens use the backend's `ProductView` / `VersionView` (plan Task B3). These
-  shapes are not in `@zenka/api-types`, so they are mirrored in `src/lib/products.ts`.
+  shapes are not in `@lendwise/api-types`, so they are mirrored in `src/lib/products.ts`.
 - Identity reason codes have no endpoint. The contract list is mirrored in `src/lib/identity.ts`.
 - List endpoints return no totals, so counts come from the first page (for example, "25+").

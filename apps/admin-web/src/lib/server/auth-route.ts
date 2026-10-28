@@ -4,7 +4,7 @@
  * the browser only `{ me }`.
  */
 import "server-only";
-import type { Session } from "@zenka/api-types";
+import type { Session } from "@lendwise/api-types";
 import { NextResponse } from "next/server";
 
 import { backendUrl, isSameOrigin, jsonError } from "./backend";

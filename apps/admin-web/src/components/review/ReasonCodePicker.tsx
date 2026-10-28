@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReasonCode } from "@zenka/api-types";
+import type { ReasonCode } from "@lendwise/api-types";
 import { useId } from "react";
 
 export const MAX_CODES = 4;

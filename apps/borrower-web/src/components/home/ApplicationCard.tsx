@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MoneyText, StatusChip, formatDate, formatRelativeDays } from "@zenka/ui";
+import { MoneyText, StatusChip, formatDate, formatRelativeDays } from "@lendwise/ui";
 import type { ApplicationView } from "@/lib/api-types";
 import { formatTerm } from "@/lib/format";
 import { statusLabel } from "@/lib/status";

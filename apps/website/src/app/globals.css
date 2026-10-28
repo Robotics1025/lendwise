@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "@zenka/design-tokens/dist/tokens.css";
+@import "@lendwise/design-tokens/dist/tokens.css";
 /* Generate the utility classes used by the shared components. */
 @source "../../../../packages/ui/src";
 

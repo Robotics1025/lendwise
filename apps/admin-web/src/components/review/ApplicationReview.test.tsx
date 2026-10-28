@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ApplicationView } from "@zenka/api-types";
+import type { ApplicationView } from "@lendwise/api-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { application, identityReview, REASON_CODES, staffMe } from "@/test/fixtures";

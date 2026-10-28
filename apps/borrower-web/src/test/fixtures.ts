@@ -10,7 +10,7 @@ import type {
   PublishedProduct,
   Quote,
   ReasonCode,
-} from "@zenka/api-types";
+} from "@lendwise/api-types";
 
 export const CONFIRMATION_TEXT = "I understand I will repay UGX 1,089,300 by 25 Apr 2027";
 
@@ -136,7 +136,7 @@ export const REASON_CODES: ReasonCode[] = [
 /** "now" used by tests: 25 Oct 2026, 09:00 EAT. */
 export const NOW = new Date("2026-10-25T06:00:00Z");
 
-export function identityView(overrides: Partial<import("@zenka/api-types").IdentityView> = {}): import("@zenka/api-types").IdentityView {
+export function identityView(overrides: Partial<import("@lendwise/api-types").IdentityView> = {}): import("@lendwise/api-types").IdentityView {
   return {
     status: "not_started",
     nin_masked: null,

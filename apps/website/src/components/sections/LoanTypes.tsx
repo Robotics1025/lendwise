@@ -1,5 +1,5 @@
-import type { PublishedProduct } from "@zenka/api-types";
-import { StatusChip } from "@zenka/ui";
+import type { PublishedProduct } from "@lendwise/api-types";
+import { StatusChip } from "@lendwise/ui";
 
 import { LOAN_TYPES } from "@/content/loan-types";
 import { applyUrl } from "@/content/site";

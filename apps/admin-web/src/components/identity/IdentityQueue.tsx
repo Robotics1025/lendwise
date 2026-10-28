@@ -1,6 +1,6 @@
 "use client";
 
-import type { IdentityReview } from "@zenka/api-types";
+import type { IdentityReview } from "@lendwise/api-types";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 

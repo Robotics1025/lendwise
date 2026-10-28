@@ -1,6 +1,6 @@
 "use client";
 
-import type { ApplicationView, IdentityStatus, ReasonCode } from "@zenka/api-types";
+import type { ApplicationView, IdentityStatus, ReasonCode } from "@lendwise/api-types";
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 

@@ -1,4 +1,4 @@
-import type { Role } from "@zenka/api-types";
+import type { Role } from "@lendwise/api-types";
 
 import type { IconName } from "@/components/Icon";
 

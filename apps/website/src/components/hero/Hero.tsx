@@ -1,4 +1,4 @@
-import type { PublishedProduct } from "@zenka/api-types";
+import type { PublishedProduct } from "@lendwise/api-types";
 
 import { LEGAL } from "@/content/legal";
 import { COST_CTA, applyUrl } from "@/content/site";

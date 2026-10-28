@@ -4,7 +4,7 @@
  * The backend issues an opaque session token. The portal keeps it only in an httpOnly cookie and
  * forwards it as `Authorization: Bearer`; browser JavaScript never sees it.
  */
-import type { Me, Session } from "@zenka/api-types";
+import type { Me, Session } from "@lendwise/api-types";
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 import { cache } from "react";

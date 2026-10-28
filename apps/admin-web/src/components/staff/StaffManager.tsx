@@ -1,6 +1,6 @@
 "use client";
 
-import type { StaffMember, StaffRole } from "@zenka/api-types";
+import type { StaffMember, StaffRole } from "@lendwise/api-types";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { inviteStaff, listStaff, updateStaff, type ApiFailure } from "@/lib/client-api";

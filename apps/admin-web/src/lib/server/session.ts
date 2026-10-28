@@ -6,7 +6,7 @@
  * `Authorization: Bearer`; browser JavaScript never sees it.
  */
 import "server-only";
-import type { Me, Session } from "@zenka/api-types";
+import type { Me, Session } from "@lendwise/api-types";
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 import { cache } from "react";

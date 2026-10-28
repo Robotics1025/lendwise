@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { MoneyText, StatusChip, formatDate } from "@zenka/ui";
+import { MoneyText, StatusChip, formatDate } from "@lendwise/ui";
 import type { ApplicationView } from "@/lib/api-types";
 import { getApplication } from "@/lib/client-api";
 import { formatDateTime, formatTerm } from "@/lib/format";

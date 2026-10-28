@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 const SCRIPT = fileURLToPath(new URL("./check-placeholders.mjs", import.meta.url));
 
 function fixture(content: string): string {
-  const dir = mkdtempSync(join(tmpdir(), "zenka-placeholders-"));
+  const dir = mkdtempSync(join(tmpdir(), "lendwise-placeholders-"));
   mkdirSync(join(dir, "content"));
   writeFileSync(join(dir, "content", "legal.ts"), content);
   return dir;
@@ -18,7 +18,7 @@ function fixture(content: string): string {
 function run(dir: string, env: Record<string, string | undefined>, extra: string[] = []) {
   const childEnv: Record<string, string | undefined> = { ...process.env };
   delete childEnv.NODE_ENV;
-  delete childEnv.ZENKA_ALLOW_PLACEHOLDERS;
+  delete childEnv.LENDWISE_ALLOW_PLACEHOLDERS;
   for (const [key, value] of Object.entries(env)) if (value !== undefined) childEnv[key] = value;
   return spawnSync(process.execPath, [SCRIPT, "--dir", dir, ...extra], { env: childEnv as NodeJS.ProcessEnv, encoding: "utf8" });
 }
@@ -38,7 +38,7 @@ describe("check-placeholders", () => {
   });
 
   it("passes in production when placeholders are explicitly allowed", () => {
-    expect(run(fixture(withTbc), { NODE_ENV: "production", ZENKA_ALLOW_PLACEHOLDERS: "1" }).status).toBe(0);
+    expect(run(fixture(withTbc), { NODE_ENV: "production", LENDWISE_ALLOW_PLACEHOLDERS: "1" }).status).toBe(0);
   });
 
   it("passes outside production even with placeholders", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import type { OnboardingRequest } from "@zenka/api-types";
+import type { OnboardingRequest } from "@lendwise/api-types";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 

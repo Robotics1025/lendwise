@@ -1,6 +1,6 @@
 "use client";
 
-import type { OriginationMetrics } from "@zenka/api-types";
+import type { OriginationMetrics } from "@lendwise/api-types";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 

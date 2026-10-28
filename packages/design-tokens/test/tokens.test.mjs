@@ -111,11 +111,11 @@ test("dist/tokens.css defines the light, dark and Tailwind theme variables", () 
   assert.ok(css.includes("--radius-card: 12px"));
 });
 
-test("dist/zenka_tokens.dart contains the mint colour", () => {
-  assert.ok(dist("zenka_tokens.dart").includes("Color(0xFF22D172)"));
+test("dist/lendwise_tokens.dart contains the mint colour", () => {
+  assert.ok(dist("lendwise_tokens.dart").includes("Color(0xFF22D172)"));
 });
 
 test("committed dist files are up to date with tokens.json (run npm run build)", () => {
   assert.equal(dist("tokens.css"), renderCss(tokens));
-  assert.equal(dist("zenka_tokens.dart"), renderDart(tokens));
+  assert.equal(dist("lendwise_tokens.dart"), renderDart(tokens));
 });

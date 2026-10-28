@@ -1,4 +1,4 @@
-import type { ApplicationStatus } from "@zenka/api-types";
+import type { ApplicationStatus } from "@lendwise/api-types";
 
 export type SlaTone = "neutral" | "warning" | "danger";
 

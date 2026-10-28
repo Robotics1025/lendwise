@@ -1,6 +1,6 @@
 "use client";
 
-import type { IdentityDecisionRequest, IdentityReview } from "@zenka/api-types";
+import type { IdentityDecisionRequest, IdentityReview } from "@lendwise/api-types";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 

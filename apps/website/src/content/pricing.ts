@@ -1,4 +1,4 @@
-import type { PublishedProduct } from "@zenka/api-types";
+import type { PublishedProduct } from "@lendwise/api-types";
 
 /**
  * PLACEHOLDER pricing (config, not code): the working default from the design spec §13 until the

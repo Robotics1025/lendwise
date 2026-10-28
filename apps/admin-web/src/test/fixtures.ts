@@ -1,4 +1,4 @@
-import type { ApplicationView, IdentityReview, Me, Role, StaffMember } from "@zenka/api-types";
+import type { ApplicationView, IdentityReview, Me, Role, StaffMember } from "@lendwise/api-types";
 
 import type { ProductView, VersionView } from "@/lib/products";
 

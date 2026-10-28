@@ -1,5 +1,5 @@
-import type { PublishedProduct } from "@zenka/api-types";
-import { formatUGX } from "@zenka/ui";
+import type { PublishedProduct } from "@lendwise/api-types";
+import { formatUGX } from "@lendwise/ui";
 
 import { NEVER_CHARGE, POLICY_CHARGES } from "@/content/fees";
 import { productCopy } from "@/lib/product-copy";

@@ -14,7 +14,7 @@ import type {
   ReasonCode,
   StaffMember,
   UpdateStaffRequest,
-} from "@zenka/api-types";
+} from "@lendwise/api-types";
 
 import type { ProductView, TermsInput, VersionView } from "./products";
 

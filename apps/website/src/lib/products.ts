@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { PublishedProduct } from "@zenka/api-types";
+import type { PublishedProduct } from "@lendwise/api-types";
 
 import { FALLBACK_PRODUCT, PRIMARY_PRODUCT_ID } from "@/content/pricing";
 

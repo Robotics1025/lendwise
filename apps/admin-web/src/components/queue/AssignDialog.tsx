@@ -1,6 +1,6 @@
 "use client";
 
-import type { ApplicationView } from "@zenka/api-types";
+import type { ApplicationView } from "@lendwise/api-types";
 import { useId, useRef, useState } from "react";
 
 import { assignApplication, type ApiFailure } from "@/lib/client-api";

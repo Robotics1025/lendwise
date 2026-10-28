@@ -5,7 +5,7 @@
  * borrower gets the message next to the field instead of after a round trip.
  */
 import type { ApplicantDetails, PublishedProduct, SubmitApplicationBody } from "./api-types";
-import { formatUGX as formatAmount } from "@zenka/ui";
+import { formatUGX as formatAmount } from "@lendwise/ui";
 
 import { decimalStringToBigInt, parseAmountInput } from "./money";
 

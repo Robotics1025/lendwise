@@ -1,6 +1,6 @@
 "use client";
 
-import type { Me } from "@zenka/api-types";
+import type { Me } from "@lendwise/api-types";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 

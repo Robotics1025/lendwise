@@ -1,6 +1,6 @@
 "use client";
 
-import type { IdentityDocumentKind } from "@zenka/api-types";
+import type { IdentityDocumentKind } from "@lendwise/api-types";
 import { useState } from "react";
 
 import { identityDocumentUrl } from "@/lib/client-api";

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ActivityItem } from "@zenka/api-types";
+import type { ActivityItem } from "@lendwise/api-types";
 import { useCallback, useEffect, useState } from "react";
 
 import { getActivity, type ApiFailure } from "@/lib/client-api";

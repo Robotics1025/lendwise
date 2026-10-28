@@ -1,4 +1,4 @@
-import { formatUGX } from "@zenka/ui";
+import { formatUGX } from "@lendwise/ui";
 
 import { BRAND } from "@/content/brand";
 import { JOURNEY } from "@/content/journey";

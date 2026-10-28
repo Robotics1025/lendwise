@@ -1,5 +1,5 @@
 import "server-only";
-import type { Me } from "@zenka/api-types";
+import type { Me } from "@lendwise/api-types";
 import { redirect } from "next/navigation";
 
 import { getAccount } from "./session";

@@ -1,4 +1,4 @@
-import type { IdentityDocumentKind, IdentityStatus } from "@zenka/api-types";
+import type { IdentityDocumentKind, IdentityStatus } from "@lendwise/api-types";
 
 /**
  * Identity review reason codes (docs/api/mvp-contract.md, "Identity verification"; draft config

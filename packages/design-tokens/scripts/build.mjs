@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Generates dist/tokens.css (web apps, Tailwind 4) and dist/zenka_tokens.dart (Flutter)
-// from tokens.json. Pure Node, no dependencies. Run: npm run build -w @zenka/design-tokens
+// Generates dist/tokens.css (web apps, Tailwind 4) and dist/lendwise_tokens.dart (Flutter)
+// from tokens.json. Pure Node, no dependencies. Run: npm run build -w @lendwise/design-tokens
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -71,33 +71,33 @@ export function renderDart(tokens) {
 import 'package:flutter/material.dart';
 
 @immutable
-class ZenkaColors {
-  const ZenkaColors({
+class LendwiseColors {
+  const LendwiseColors({
 ${colors.map(([n]) => `    required this.${camel(n)},`).join("\n")}
   });
 
 ${colors.map(([n]) => `  final Color ${camel(n)};`).join("\n")}
 
-  static const ZenkaColors light = ZenkaColors(
+  static const LendwiseColors light = LendwiseColors(
 ${palette("light")}
   );
 
-  static const ZenkaColors dark = ZenkaColors(
+  static const LendwiseColors dark = LendwiseColors(
 ${palette("dark")}
   );
 }
 
-abstract final class ZenkaRadius {
+abstract final class LendwiseRadius {
 ${doubles("radius")}
 }
 
-abstract final class ZenkaSpace {
+abstract final class LendwiseSpace {
 ${doubles("space")}
 }
 
-ThemeData zenkaTheme(Brightness brightness) {
+ThemeData lendwiseTheme(Brightness brightness) {
   final isDark = brightness == Brightness.dark;
-  final c = isDark ? ZenkaColors.dark : ZenkaColors.light;
+  final c = isDark ? LendwiseColors.dark : LendwiseColors.light;
   return ThemeData(
     brightness: brightness,
     fontFamily: 'IBM Plex Sans',
@@ -123,7 +123,7 @@ export function build() {
   const dist = new URL("dist/", ROOT);
   mkdirSync(dist, { recursive: true });
   writeFileSync(new URL("tokens.css", dist), renderCss(tokens));
-  writeFileSync(new URL("zenka_tokens.dart", dist), renderDart(tokens));
+  writeFileSync(new URL("lendwise_tokens.dart", dist), renderDart(tokens));
   return fileURLToPath(dist);
 }
 

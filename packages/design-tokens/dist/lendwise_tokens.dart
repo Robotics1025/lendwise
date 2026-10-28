@@ -2,8 +2,8 @@
 import 'package:flutter/material.dart';
 
 @immutable
-class ZenkaColors {
-  const ZenkaColors({
+class LendwiseColors {
+  const LendwiseColors({
     required this.brandNavy,
     required this.brandNavy2,
     required this.brandMint,
@@ -35,7 +35,7 @@ class ZenkaColors {
   final Color warning;
   final Color danger;
 
-  static const ZenkaColors light = ZenkaColors(
+  static const LendwiseColors light = LendwiseColors(
     brandNavy: Color(0xFF07213C),
     brandNavy2: Color(0xFF1A2E44),
     brandMint: Color(0xFF22D172),
@@ -52,7 +52,7 @@ class ZenkaColors {
     danger: Color(0xFFB91C1C),
   );
 
-  static const ZenkaColors dark = ZenkaColors(
+  static const LendwiseColors dark = LendwiseColors(
     brandNavy: Color(0xFF07213C),
     brandNavy2: Color(0xFF1A2E44),
     brandMint: Color(0xFF22D172),
@@ -70,13 +70,13 @@ class ZenkaColors {
   );
 }
 
-abstract final class ZenkaRadius {
+abstract final class LendwiseRadius {
   static const double card = 12;
   static const double button = 10;
   static const double chip = 999;
 }
 
-abstract final class ZenkaSpace {
+abstract final class LendwiseSpace {
   static const double s1 = 8;
   static const double s2 = 16;
   static const double s3 = 24;
@@ -86,9 +86,9 @@ abstract final class ZenkaSpace {
   static const double s8 = 64;
 }
 
-ThemeData zenkaTheme(Brightness brightness) {
+ThemeData lendwiseTheme(Brightness brightness) {
   final isDark = brightness == Brightness.dark;
-  final c = isDark ? ZenkaColors.dark : ZenkaColors.light;
+  final c = isDark ? LendwiseColors.dark : LendwiseColors.light;
   return ThemeData(
     brightness: brightness,
     fontFamily: 'IBM Plex Sans',

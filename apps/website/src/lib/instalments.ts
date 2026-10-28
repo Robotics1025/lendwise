@@ -1,5 +1,5 @@
-import type { Instalment } from "@zenka/api-types";
-import { formatUGX } from "@zenka/ui";
+import type { Instalment } from "@lendwise/api-types";
+import { formatUGX } from "@lendwise/ui";
 
 /** "6 × UGX 181,550" or "11 × UGX 194,975, then UGX 194,965". String comparison only. */
 export function summariseInstalments(instalments: readonly Instalment[]): string {

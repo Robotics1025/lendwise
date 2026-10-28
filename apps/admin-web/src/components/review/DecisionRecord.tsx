@@ -1,4 +1,4 @@
-import type { DecisionView, Offer, ReasonCode } from "@zenka/api-types";
+import type { DecisionView, Offer, ReasonCode } from "@lendwise/api-types";
 
 import { formatDateTime, formatDay, money } from "@/lib/format";
 

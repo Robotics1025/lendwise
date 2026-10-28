@@ -1,4 +1,4 @@
-import type { Role, StaffRole } from "@zenka/api-types";
+import type { Role, StaffRole } from "@lendwise/api-types";
 
 /** Staff roles in display order (docs/api/mvp-contract.md, "Staff accounts and admin sign-in"). */
 export const STAFF_ROLES: readonly StaffRole[] = [

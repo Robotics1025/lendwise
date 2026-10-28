@@ -1,5 +1,5 @@
-/** Display-only formatting. Money is formatted by @zenka/ui; the browser never does arithmetic on it. */
-import { formatDate, formatUGX } from "@zenka/ui";
+/** Display-only formatting. Money is formatted by @lendwise/ui; the browser never does arithmetic on it. */
+import { formatDate, formatUGX } from "@lendwise/ui";
 
 const dateTime = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Kampala",
@@ -29,7 +29,7 @@ export function formatDay(iso: string | null | undefined): string {
   }
 }
 
-/** UGX via @zenka/ui; a malformed amount is shown as received rather than crashing the page. */
+/** UGX via @lendwise/ui; a malformed amount is shown as received rather than crashing the page. */
 export function money(amount: string | null | undefined): string {
   if (amount == null) return "—";
   try {

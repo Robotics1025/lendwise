@@ -1,6 +1,6 @@
 "use client";
 
-import type { StaffRole } from "@zenka/api-types";
+import type { StaffRole } from "@lendwise/api-types";
 import { useId } from "react";
 
 import { ROLE_HINTS, ROLE_LABELS, STAFF_ROLES } from "@/lib/roles";

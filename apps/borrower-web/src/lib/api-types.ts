@@ -1,8 +1,8 @@
 /**
  * Wire types for the backend API (proxied through /api/*). Shapes come from the shared contract
- * package `@zenka/api-types` (docs/api/mvp-contract.md); only portal-local request bodies live here.
+ * package `@lendwise/api-types` (docs/api/mvp-contract.md); only portal-local request bodies live here.
  */
-import type { ApplicantDetails } from "@zenka/api-types";
+import type { ApplicantDetails } from "@lendwise/api-types";
 
 export type {
   ApplicantDetails,
@@ -23,7 +23,7 @@ export type {
   IdentityDocumentKind,
   IdentityStatus,
   IdentityView,
-} from "@zenka/api-types";
+} from "@lendwise/api-types";
 
 export interface SubmitApplicationBody {
   product_id: string;

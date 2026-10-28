@@ -1,4 +1,4 @@
-import { formatDate, formatUGX } from "@zenka/ui";
+import { formatDate, formatUGX } from "@lendwise/ui";
 import type { ApplicationView } from "./api-types";
 import { FAQ } from "@/content/help";
 import { formatTerm } from "./format";

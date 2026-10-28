@@ -1,4 +1,4 @@
-import type { PublishedProduct } from "@zenka/api-types";
+import type { PublishedProduct } from "@lendwise/api-types";
 
 import { BRAND } from "@/content/brand";
 import { productCopy } from "@/lib/product-copy";

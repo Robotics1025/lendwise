@@ -6,7 +6,7 @@ becomes a setting in the system; no rebuild is needed.
 
 ## 1. Company and licence (required before launch)
 
-1. Registered company name and trading name. Is "Zenka" the final brand?
+1. Registered company name and trading name. Is "LendWise" the final brand? (Do not use "Zenka": an existing lender, Zenka, already operates in Uganda. The internal working name has been renamed to LendWise.)
 2. Which licence does the business hold or plan to hold: UMRA money lender, non-deposit-taking
    microfinance institution, or partnership with a bank?
 3. Licence number, company registration number, and Personal Data Protection Office (PDPO)

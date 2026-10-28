@@ -1,5 +1,5 @@
-import type { ApplicationStatus, IdentityStatus, StaffRole } from "@zenka/api-types";
-import { StatusChip, type StatusTone } from "@zenka/ui";
+import type { ApplicationStatus, IdentityStatus, StaffRole } from "@lendwise/api-types";
+import { StatusChip, type StatusTone } from "@lendwise/ui";
 
 import { IDENTITY_STATUS_LABELS } from "@/lib/identity";
 import type { VersionStatus } from "@/lib/products";

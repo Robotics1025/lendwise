@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import io
 import json
 import logging
@@ -22,7 +23,8 @@ from sqlalchemy import Engine
 from lending.identity.application.ports import DocumentStore, EmailSender, GoogleTokenVerifier
 from lending.identity.application.ports import UnitOfWork as IdentityUnitOfWork
 from lending.identity.application.service import IdentityService
-from lending.identity.application.settings import IdentitySettings, KycSettings
+from lending.identity.application.settings import IdentitySettings, KycSettings, StaffSettings
+from lending.identity.application.staff_service import StaffService
 from lending.identity.application.verification_service import (
     DecideIdentity,
     IdentityVerificationService,
@@ -48,6 +50,7 @@ from lending.identity.infrastructure.passwords import Argon2PasswordHasher
 from lending.identity.infrastructure.postgres import PostgresIdentityStore
 from lending.identity.infrastructure.verifiers import ManualReviewVerifier
 from lending.identity.presentation.http import router as identity_router
+from lending.identity.presentation.staff_http import router as staff_router
 from lending.identity.presentation.verification_http import me_router as my_identity_router
 from lending.identity.presentation.verification_http import (
     staff_router as identity_reviews_router,
@@ -84,9 +87,10 @@ from lending.origination.presentation.http import me_router as my_applications_r
 from lending.origination.presentation.http import router as origination_router
 from lending.origination.presentation.quotes_http import router as quotes_router
 from lending.origination.presentation.staff_http import router as origination_staff_router
-from lending.shared.application.errors import NotFound
+from lending.shared.application.errors import ApplicationError, NotFound
 from lending.shared.application.ports import Clock
 from lending.shared.application.security import Actor, Role
+from lending.shared.domain.model import DomainError
 from lending.shared.domain.money import Money
 from lending.shared.infrastructure.clock import SystemClock
 from lending.shared.presentation.auth import (
@@ -163,9 +167,14 @@ def create_app(
     loan_product_service: LoanProductService | None = None,
     identity_service: IdentityService | None = None,
     identity_verification_service: IdentityVerificationService | None = None,
+    staff_service: StaffService | None = None,
 ) -> FastAPI:
     """Wire the HTTP app. Identity and its verification must share one store, so pass both
-    or neither (neither: in-memory, with an ephemeral encryption key; tests only)."""
+    or neither (neither: in-memory, with an ephemeral encryption key; tests only).
+
+    Staff administration also shares that store: it is built alongside the in-memory identity
+    services, and otherwise mounted only when `staff_service` is passed.
+    """
     if loan_product_service is None:
         loan_product_service = LoanProductService(
             uow_factory=InMemoryLoanProductStore().unit_of_work, clock=SystemClock()
@@ -173,8 +182,10 @@ def create_app(
     if (identity_service is None) != (identity_verification_service is None):
         raise ValueError("pass identity_service and identity_verification_service together")
     if identity_service is None or identity_verification_service is None:
-        identity_service, identity_verification_service = in_memory_identity_services(
-            SystemClock(), InMemoryEmailSender()
+        if staff_service is not None:
+            raise ValueError("staff_service needs the identity services it shares a store with")
+        identity_service, identity_verification_service, staff_service = (
+            in_memory_identity_services(SystemClock(), InMemoryEmailSender())
         )
     app = FastAPI(title="Digital Lending System")
     app.state.origination_service = origination_service
@@ -182,6 +193,7 @@ def create_app(
     app.state.authenticator = authenticator
     app.state.identity_service = identity_service
     app.state.identity_verification_service = identity_verification_service
+    app.state.staff_service = staff_service
     install_error_handlers(app)
     app.include_router(quotes_router)
     app.include_router(loan_products_router)
@@ -191,6 +203,8 @@ def create_app(
     app.include_router(identity_router)
     app.include_router(my_identity_router)
     app.include_router(identity_reviews_router)
+    if staff_service is not None:
+        app.include_router(staff_router)
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -250,6 +264,24 @@ def identity_settings() -> IdentitySettings:
     )
 
 
+def staff_settings() -> StaffSettings:
+    return StaffSettings(
+        admin_portal_url=os.environ.get("ADMIN_PORTAL_URL") or "http://localhost:3001"
+    )
+
+
+def staff_service(
+    uow_factory: Callable[[], IdentityUnitOfWork], clock: Clock, email: EmailSender
+) -> StaffService:
+    return StaffService(
+        uow_factory=uow_factory,
+        clock=clock,
+        hasher=Argon2PasswordHasher(),
+        email=email,
+        settings=staff_settings(),
+    )
+
+
 def kyc_settings() -> KycSettings:
     return KycSettings(
         require_selfie=(os.environ.get("KYC_REQUIRE_SELFIE") or "false").strip().lower() == "true"
@@ -305,8 +337,8 @@ def identity_verification_service(
 
 def in_memory_identity_services(
     clock: Clock, email: EmailSender
-) -> tuple[IdentityService, IdentityVerificationService]:
-    """Accounts and identity verification in memory; images encrypted under a throwaway key."""
+) -> tuple[IdentityService, IdentityVerificationService, StaffService]:
+    """Accounts, identity verification and staff in memory; images under a throwaway key."""
     uow_factory = InMemoryIdentityStore().unit_of_work
     identity = IdentityService(
         uow_factory=uow_factory,
@@ -317,7 +349,11 @@ def in_memory_identity_services(
         google=None,
     )
     documents = EncryptedDocumentStore(InMemoryDocumentStore(), generate_key())
-    return identity, identity_verification_service(uow_factory, clock, documents)
+    return (
+        identity,
+        identity_verification_service(uow_factory, clock, documents),
+        staff_service(uow_factory, clock, email),
+    )
 
 
 def email_sender_from_env() -> EmailSender:
@@ -490,12 +526,17 @@ def seed_demo_applications(
 
 
 def create_dev_app() -> FastAPI:
-    """Development app with header-based auth. Run: `uvicorn lending.main:create_dev_app --factory`.
+    """Development app. Run: `uvicorn lending.main:create_dev_app --factory`.
+
+    Borrowers and staff sign in with accounts (bearer sessions). Create the first admin with
+    `python -m lending.main create-staff` (see backend/README.md). Development headers still
+    work for operational staff roles, but never for `borrower` or `admin`.
 
     Stores applications in PostgreSQL when `DATABASE_URL` is set (run `alembic upgrade head`
     first), otherwise in memory, which is lost on restart. Loan products are always in memory
     and seeded from `config/dev-seed-products.json`. `LENDING_SEED_DEMO=1` adds a fake demo
-    borrower with a verified identity and one demo application in each status. ID images are
+    borrower with a verified identity and one demo application in each status; it never
+    creates staff accounts or any account with a known password. ID images are
     encrypted with `KYC_ENCRYPTION_KEY` (ephemeral, with a warning, when unset) and stored under
     `KYC_STORAGE_DIR` (default `backend/.kyc-store`). Refuses to start unless
     `LENDING_ENV=development`, because `DevHeaderAuthenticator` lets any caller claim any identity.
@@ -515,20 +556,23 @@ def create_dev_app() -> FastAPI:
         if engine is not None
         else InMemoryIdentityStore().unit_of_work
     )
+    email = email_sender_from_env()
     identity = IdentityService(
         uow_factory=identity_uow,
         clock=clock,
         hasher=Argon2PasswordHasher(),
-        email=email_sender_from_env(),
+        email=email,
         settings=identity_settings(),
         google=google_verifier_from_env(),
     )
     verification = identity_verification_service(identity_uow, clock, kyc_document_store())
-    # Borrowers sign in with accounts (bearer sessions). Staff keep dev headers until staff
-    # accounts exist; dev headers may not claim the borrower role.
+    staff = staff_service(identity_uow, clock, email)
+    # Borrowers and staff sign in with accounts (bearer sessions); a bearer token always wins.
+    # Without one, development headers may still claim operational staff roles (scripts and
+    # tests), but never `borrower` and never `admin`: staff administration needs a real account.
     authenticator = CompositeAuthenticator(
         SessionAuthenticator(identity),
-        DevHeaderAuthenticator(allowed_roles=frozenset(Role) - {Role.BORROWER}),
+        DevHeaderAuthenticator(allowed_roles=frozenset(Role) - {Role.BORROWER, Role.ADMIN}),
     )
     settings = OriginationSettings.from_dict(load_config("origination.json"))
     # DRAFT catalogue: needs client approval before real use (see the file).
@@ -555,23 +599,87 @@ def create_dev_app() -> FastAPI:
         loan_product_service=products,
         identity_service=identity,
         identity_verification_service=verification,
+        staff_service=staff,
     )
 
 
+def create_staff_command(
+    service: StaffService, *, email: str, name: str, roles: str, out: Any = None
+) -> int:
+    """`create-staff`: print the one-time set-password link (it is also emailed)."""
+    out = sys.stdout if out is None else out
+    wanted = [r.strip() for r in roles.split(",") if r.strip()]
+    try:
+        invite = service.invite_from_cli(email=email, full_name=name, roles=wanted)
+    except (ApplicationError, DomainError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    member = invite.member
+    if invite.reissued:
+        print(
+            f"{member.email} already has a staff account (roles: {','.join(member.roles)}); "
+            "roles were not changed. A new set-password link replaces any earlier one and "
+            "signs out existing sessions once used.",
+            file=out,
+        )
+    else:
+        print(
+            f"created staff account {member.id} for {member.email} ({','.join(member.roles)})",
+            file=out,
+        )
+    print("one-time set-password link (single use, expires in 72 hours):", file=out)
+    print(invite.link, file=out)
+    return 0
+
+
+def _cli_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m lending.main")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("expire-offers", help="expire approved offers past their deadline")
+    staff = commands.add_parser(
+        "create-staff",
+        help="invite a staff member (the first admin, or emergencies) and print the link",
+    )
+    staff.add_argument("--email", required=True)
+    staff.add_argument("--name", required=True, help="full name, 2 to 100 characters")
+    staff.add_argument(
+        "--roles", required=True, help="comma-separated staff roles, e.g. admin or loan_officer"
+    )
+    return parser
+
+
 def cli(argv: Sequence[str] | None = None) -> int:
-    """Operational commands. Run: `python -m lending.main expire-offers`.
+    """Operational commands. Run: `python -m lending.main expire-offers` or
+    `python -m lending.main create-staff --email E --name N --roles r1,r2`.
 
     Lives in the composition root because it wires adapters (ADR 0001 allows that only here).
     """
     args = list(sys.argv[1:] if argv is None else argv)
-    if args == ["expire-offers"]:
+    try:
+        parsed = _cli_parser().parse_args(args)
+    except SystemExit as exit_:
+        return 2 if exit_.code not in (0, None) else 0
+    if parsed.command == "expire-offers":
         expired = OfferExpiryJob(uow_factory=origination_uow_factory()).expire_due_offers(
             SystemClock().now()
         )
         print(f"expired {expired} offers")
         return 0
-    print("usage: python -m lending.main expire-offers", file=sys.stderr)
-    return 2
+    engine = database_engine()
+    if engine is None:
+        print(
+            "error: set DATABASE_URL; staff accounts must be stored in PostgreSQL", file=sys.stderr
+        )
+        return 2
+    try:
+        service = staff_service(
+            PostgresIdentityStore(engine).unit_of_work, SystemClock(), email_sender_from_env()
+        )
+        return create_staff_command(
+            service, email=parsed.email, name=parsed.name, roles=parsed.roles
+        )
+    finally:
+        engine.dispose()
 
 
 if __name__ == "__main__":

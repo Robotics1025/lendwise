@@ -34,3 +34,12 @@ ID card photos and selfies are sensitive personal data under the Data Protection
 - Officers have a review queue; review time adds to time-to-decision until a provider is wired in.
 - Losing `KYC_ENCRYPTION_KEY` makes stored images unreadable; it must be backed up like a database key.
 - Retention and deletion periods for ID images need a client decision (docs/client-questions.md).
+
+## Note (2026-10-29): where the ciphertext lives
+
+Hosted containers (Cloudflare Containers, Render) have no persistent disk, so the backend gained
+a second `DocumentStore` adapter: `KYC_STORAGE=postgres` keeps each image's Fernet ciphertext in
+`identity.document_blobs` (migration 0008). `KYC_STORAGE=filesystem` (under `KYC_STORAGE_DIR`)
+stays the development default; the production app defaults to `postgres`. Encryption, metadata
+stripping and staff-only audited reads are unchanged: the database never sees a plaintext image,
+and a database backup is unreadable without `KYC_ENCRYPTION_KEY`.

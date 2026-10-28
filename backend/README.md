@@ -30,6 +30,34 @@ months; "Quick loan", days) are placeholders too. `INTEREST_CAP_MONTHLY` (defaul
 publishing a product above that monthly rate. Run `alembic upgrade head` after pulling: migration
 0006 renames `term_months` to `term` + `term_unit`, and 0007 adds the `credit` schema.
 
+## Production app and container
+
+`lending.main:create_production_app` is the production factory: no development headers, nothing
+seeded unless `LENDING_SEED_DEMO=1` (demo environments only), ID images in PostgreSQL by default
+(`KYC_STORAGE=postgres`, table `identity.document_blobs`, still Fernet-encrypted). It refuses to
+start, listing every problem, unless `DATABASE_URL`, `KYC_ENCRYPTION_KEY`, `BORROWER_PORTAL_URL`,
+`ADMIN_PORTAL_URL`, `SMTP_USER` and `SMTP_PASSWORD` are set and valid. `/healthz` never touches
+the database; `/readyz` answers 503 until the database is reachable and migrated to head.
+
+Migrations are a separate step, never run on start:
+
+```bash
+uv run python -m lending.main migrate          # same as: uv run alembic upgrade head
+```
+
+The container (`Dockerfile`, build context `backend/`) runs the production app on `$PORT`
+(default 8000) as a non-root user; any other argument runs a `lending.main` command instead:
+
+```bash
+docker build -t lendwise-backend .
+docker run --rm --env-file prod.env lendwise-backend migrate
+docker run --rm --env-file prod.env -p 8000:8000 lendwise-backend
+```
+
+If Docker Hub is unreachable, pass a mirror: `--build-arg PYTHON_IMAGE=mirror.gcr.io/library/python:3.12-slim-bookworm`.
+Hosting runbook (Cloudflare Workers, Cloudflare Containers or Render, Supabase):
+`docs/deploy/cloudflare.md`.
+
 ## Staff accounts: create the first admin
 
 Staff (admins, loan officers, auditors and the rest) sign in to the admin portal with

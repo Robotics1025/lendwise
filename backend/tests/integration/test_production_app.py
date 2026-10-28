@@ -15,6 +15,7 @@ from lending.main import (
     DEMO_BORROWER_ID,
     PRODUCTION_REQUIRED_ENV,
     ConfigurationError,
+    MigrationHistory,
     alembic_head,
     check_production_settings,
     cli,
@@ -23,6 +24,7 @@ from lending.main import (
     database_readiness,
     kyc_document_store,
     migrate_command,
+    migration_history,
 )
 from tests.integration.conftest import truncate_all
 
@@ -177,8 +179,19 @@ def test_production_app_is_ready_without_dev_headers_or_seed_data(production_db:
 
 @pytest.mark.postgres
 def test_readyz_reports_pending_migrations(production_db: Engine) -> None:
-    assert database_readiness(production_db, "0008")() is None
-    assert database_readiness(production_db, "9999")() == "migrations_pending"
+    history = migration_history()
+    assert history is not None and history.head == "0008" and "0007" in history.older
+    assert database_readiness(production_db, history)() is None
+    # This code is newer than the database: wait for `migrate`.
+    ahead = MigrationHistory(head="9999", older=history.older | {"0008"})
+    assert database_readiness(production_db, ahead)() == "migrations_pending"
+
+
+@pytest.mark.postgres
+def test_readyz_stays_ready_after_an_app_rollback(production_db: Engine) -> None:
+    """Older code on a newer (additively migrated) schema: 0008 is unknown to it, so newer."""
+    older_code = MigrationHistory(head="0007", older=frozenset({"0001", "0002"}))
+    assert database_readiness(production_db, older_code)() is None
 
 
 @pytest.mark.postgres

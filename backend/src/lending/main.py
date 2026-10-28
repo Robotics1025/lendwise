@@ -9,6 +9,7 @@ import logging
 import os
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -427,24 +428,51 @@ def database_engine() -> Engine | None:
     return create_origination_engine(database_url, **options)
 
 
-def alembic_head() -> str | None:
-    """The newest migration revision shipped with this code, or None without migrations."""
+@dataclass(frozen=True, slots=True)
+class MigrationHistory:
+    """The migrations shipped with this code: the head and every older revision."""
+
+    head: str
+    older: frozenset[str]
+
+
+def migration_history() -> MigrationHistory | None:
+    """Read from `alembic.ini`'s script directory, or None when the migrations are not shipped."""
     if not ALEMBIC_INI.is_file():
         return None
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
-    return ScriptDirectory.from_config(Config(str(ALEMBIC_INI))).get_current_head()
+    scripts = ScriptDirectory.from_config(Config(str(ALEMBIC_INI)))
+    head = scripts.get_current_head()
+    if head is None:
+        return None
+    return MigrationHistory(
+        head=head,
+        older=frozenset(r.revision for r in scripts.walk_revisions() if r.revision != head),
+    )
 
 
-def database_readiness(engine: Engine, expected_head: str | None) -> Callable[[], str | None]:
-    """`/readyz` check: the database answers and is migrated to `expected_head`."""
+def alembic_head() -> str | None:
+    """The newest migration revision shipped with this code, or None without migrations."""
+    history = migration_history()
+    return None if history is None else history.head
+
+
+def database_readiness(
+    engine: Engine, history: MigrationHistory | None
+) -> Callable[[], str | None]:
+    """`/readyz` check: the database answers and is not behind this code's migrations.
+
+    A revision this code does not know is newer (applied by a later release), so a rolled-back
+    app version stays ready on an additively migrated schema.
+    """
 
     def check() -> str | None:
         try:
             with engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
-                if expected_head is None:
+                if history is None:
                     return None
                 if conn.execute(text("SELECT to_regclass('alembic_version')")).scalar() is None:
                     return "migrations_pending"
@@ -454,7 +482,13 @@ def database_readiness(engine: Engine, expected_head: str | None) -> Callable[[]
         except Exception:
             logger.warning("readiness check: database unavailable", exc_info=True)
             return "database_unavailable"
-        return None if current == expected_head else "migrations_pending"
+        if current is None or current in history.older:
+            return "migrations_pending"
+        if current != history.head:
+            logger.warning(
+                "database is at %s, newer than this code's head %s", current, history.head
+            )
+        return None
 
     return check
 
@@ -859,7 +893,7 @@ def _compose(
         identity_verification_service=verification,
         staff_service=staff,
         credit_service=credit,
-        readiness=None if engine is None else database_readiness(engine, alembic_head()),
+        readiness=None if engine is None else database_readiness(engine, migration_history()),
     )
 
 

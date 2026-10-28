@@ -15,7 +15,7 @@ from types import TracebackType
 from typing import Self
 from uuid import UUID
 
-from lending.origination.application.ports import BorrowerIdentity
+from lending.origination.application.ports import BorrowerIdentity, BorrowerLimit
 from lending.origination.application.queries import (
     ApplicationFilter,
     DecisionFact,
@@ -219,3 +219,14 @@ class InMemoryBorrowerIdentities:
 
     def get(self, borrower_id: str) -> BorrowerIdentity | None:
         return self.identities.get(borrower_id)
+
+
+class FixedBorrowingLimits:
+    """Every borrower has `default` unless set in `by_borrower` (tests and local runs)."""
+
+    def __init__(self, default: BorrowerLimit | None) -> None:
+        self.default = default
+        self.by_borrower: dict[str, BorrowerLimit | None] = {}
+
+    def get(self, borrower_id: str) -> BorrowerLimit | None:
+        return self.by_borrower.get(borrower_id, self.default)

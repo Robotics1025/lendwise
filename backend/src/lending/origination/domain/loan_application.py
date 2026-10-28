@@ -29,6 +29,10 @@ from lending.origination.domain.events import (
 )
 from lending.origination.domain.offer import Acceptance, Offer
 from lending.origination.domain.product_terms import (
+    TERM_UNITS,
+    ensure_within_terms,
+)
+from lending.origination.domain.product_terms import (
     InvalidApplication as InvalidApplication,
 )
 from lending.origination.domain.product_terms import (
@@ -36,9 +40,6 @@ from lending.origination.domain.product_terms import (
 )
 from lending.origination.domain.product_terms import (
     QuoteFee as QuoteFee,
-)
-from lending.origination.domain.product_terms import (
-    ensure_within_terms,
 )
 from lending.origination.domain.quote import Quote
 from lending.origination.domain.reason_codes import check_code_count
@@ -110,7 +111,8 @@ class LoanApplication(AggregateRoot):
         product_id: str,
         product_version: int,
         amount: Money,
-        term_months: int,
+        term: int,
+        term_unit: str,
         submitted_at: datetime,
         sla_due_at: datetime,
         status: ApplicationStatus,
@@ -141,12 +143,15 @@ class LoanApplication(AggregateRoot):
             raise DomainError(f"status {status.value} needs an offer")
         if (status is ApplicationStatus.OFFER_ACCEPTED) != (acceptance is not None):
             raise DomainError(f"status {status.value} is inconsistent with its acceptance record")
+        if term_unit not in TERM_UNITS or term < 1:
+            raise DomainError(f"term {term} {term_unit} is not a valid loan term")
         self._id = id
         self._borrower_id = borrower_id
         self._product_id = product_id
         self._product_version = product_version
         self._amount = amount
-        self._term_months = term_months
+        self._term = term
+        self._term_unit = term_unit
         self._submitted_at = submitted_at
         self._sla_due_at = sla_due_at
         self._status = status
@@ -166,7 +171,8 @@ class LoanApplication(AggregateRoot):
         borrower_id: str,
         terms: ProductTerms,
         amount: Money,
-        term_months: int,
+        term: int,
+        term_unit: str,
         submitted_at: datetime,
         applicant: ApplicantProfile,
         sla_due_at: datetime,
@@ -179,7 +185,7 @@ class LoanApplication(AggregateRoot):
         sla_due_at = require_utc(sla_due_at, "sla_due_at")
         if sla_due_at < submitted_at:
             raise InvalidApplication("the review deadline cannot predate the submission")
-        ensure_within_terms(terms, amount, term_months)
+        ensure_within_terms(terms, amount, term, term_unit)
         applicant.check_age(submitted_at.date())
 
         application = cls(
@@ -188,7 +194,8 @@ class LoanApplication(AggregateRoot):
             product_id=terms.product_id,
             product_version=terms.version,
             amount=amount,
-            term_months=term_months,
+            term=term,
+            term_unit=term_unit,
             submitted_at=submitted_at,
             sla_due_at=sla_due_at,
             status=ApplicationStatus.SUBMITTED,
@@ -203,7 +210,8 @@ class LoanApplication(AggregateRoot):
                 product_id=terms.product_id,
                 product_version=terms.version,
                 amount=amount,
-                term_months=term_months,
+                term=term,
+                term_unit=term_unit,
             )
         )
         return application
@@ -253,7 +261,8 @@ class LoanApplication(AggregateRoot):
             offer_quote.product_id != self._product_id
             or offer_quote.product_version != self._product_version
             or offer_quote.principal != self._amount
-            or len(offer_quote.instalments) != self._term_months
+            or offer_quote.term != self._term
+            or offer_quote.term_unit != self._term_unit
         ):
             raise InvalidApplication("the offer must price this application's product and terms")
         offer = Offer(quote=offer_quote, issued_at=decision.decided_at, expires_at=offer_expires_at)
@@ -268,7 +277,8 @@ class LoanApplication(AggregateRoot):
                 product_id=self._product_id,
                 product_version=self._product_version,
                 amount=self._amount,
-                term_months=self._term_months,
+                term=self._term,
+                term_unit=self._term_unit,
                 actor_id=decision.actor_id,
                 reason_codes=decision.reason_codes,
                 offer_total_repayable=offer.quote.total_repayable,
@@ -372,8 +382,12 @@ class LoanApplication(AggregateRoot):
         return self._amount
 
     @property
-    def term_months(self) -> int:
-        return self._term_months
+    def term(self) -> int:
+        return self._term
+
+    @property
+    def term_unit(self) -> str:
+        return self._term_unit
 
     @property
     def submitted_at(self) -> datetime:

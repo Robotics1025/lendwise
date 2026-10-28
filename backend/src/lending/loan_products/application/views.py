@@ -22,12 +22,12 @@ class TermsView:
     currency: str
     min_amount: str
     max_amount: str
-    min_term_months: int
-    max_term_months: int
+    term_unit: str
+    allowed_terms: tuple[int, ...]
+    repayment_style: str
     monthly_interest_rate: str
     annual_interest_rate: str
     interest_basis: str
-    repayment_frequency: str
     fees: tuple[PublishedFee, ...]
 
     @classmethod
@@ -36,19 +36,20 @@ class TermsView:
             currency=terms.currency,
             min_amount=decimal_str(terms.min_amount),
             max_amount=decimal_str(terms.max_amount),
-            min_term_months=terms.min_term_months,
-            max_term_months=terms.max_term_months,
+            term_unit=terms.term_unit.value,
+            allowed_terms=terms.allowed_terms,
+            repayment_style=terms.repayment_style.value,
             monthly_interest_rate=decimal_str(terms.monthly_interest_rate),
             annual_interest_rate=decimal_str(terms.annual_interest_rate),
             interest_basis=terms.interest_basis.value,
-            repayment_frequency=terms.repayment_frequency.value,
             fees=tuple(published_fee(fee) for fee in terms.fees),
         )
 
     @classmethod
     def from_dict(cls, fields: dict[str, Any]) -> TermsView:
         fees = tuple(PublishedFee(**fee) for fee in fields.pop("fees"))
-        return cls(**fields, fees=fees)
+        allowed_terms = tuple(fields.pop("allowed_terms"))
+        return cls(**fields, fees=fees, allowed_terms=allowed_terms)
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,8 +147,9 @@ class PublishedProductView:
     currency: str
     min_amount: str
     max_amount: str
-    min_term_months: int
-    max_term_months: int
+    term_unit: str
+    allowed_terms: tuple[int, ...]
+    repayment_style: str
     monthly_interest_rate: str
     annual_interest_rate: str
     interest_basis: str
@@ -162,8 +164,9 @@ class PublishedProductView:
             currency=terms.currency,
             min_amount=terms.min_amount,
             max_amount=terms.max_amount,
-            min_term_months=terms.min_term_months,
-            max_term_months=terms.max_term_months,
+            term_unit=terms.term_unit,
+            allowed_terms=terms.allowed_terms,
+            repayment_style=terms.repayment_style,
             monthly_interest_rate=terms.monthly_interest_rate,
             annual_interest_rate=terms.annual_interest_rate,
             interest_basis=terms.interest_basis,

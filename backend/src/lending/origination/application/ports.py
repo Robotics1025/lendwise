@@ -16,6 +16,7 @@ from lending.origination.application.queries import (
 )
 from lending.origination.domain.loan_application import LoanApplication, ProductTerms
 from lending.shared.application.ports import IdempotencyStore, Outbox
+from lending.shared.domain.money import Money
 
 
 class LoanApplicationRepository(Protocol):
@@ -84,6 +85,22 @@ class BorrowerIdentities(Protocol):
 
     def get(self, borrower_id: str) -> BorrowerIdentity | None:
         """None when the borrower has no account."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class BorrowerLimit:
+    """A borrower's current borrowing limit as the credit context reports it (ADR 0007)."""
+
+    limit: Money
+    frozen: bool
+
+
+class BorrowingLimits(Protocol):
+    """Borrowers' current limits, provided by the credit context."""
+
+    def get(self, borrower_id: str) -> BorrowerLimit | None:
+        """None when no limit policy is in force."""
         ...
 
 

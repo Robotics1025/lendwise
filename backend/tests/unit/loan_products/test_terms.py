@@ -3,6 +3,7 @@
 Every rate, fee and bound below is a TEST FIXTURE, not an approved lending policy.
 """
 
+import itertools
 from dataclasses import replace
 from decimal import Decimal
 
@@ -17,7 +18,8 @@ from lending.loan_products.domain.terms import (
     FeeKind,
     InterestBasis,
     InvalidProduct,
-    RepaymentFrequency,
+    RepaymentStyle,
+    TermUnit,
     VersionTerms,
 )
 from lending.shared.domain.money import Money
@@ -34,8 +36,9 @@ def fixture_terms(**overrides: object) -> VersionTerms:
         "currency": "UGX",
         "min_amount": ugx("100000"),
         "max_amount": ugx("5000000"),
-        "min_term_months": 1,
-        "max_term_months": 12,
+        "term_unit": "month",
+        "allowed_terms": list(range(1, 13)),
+        "repayment_style": "monthly_instalments",
         "monthly_interest_rate": Decimal("1.5"),
         "interest_basis": InterestBasis.REDUCING,
         "fees": (
@@ -50,9 +53,12 @@ def fixture_terms(**overrides: object) -> VersionTerms:
 # --- Valid terms ---------------------------------------------------------------------------
 
 
-def test_valid_terms_default_to_monthly_repayment() -> None:
+def test_valid_month_terms_are_normalised() -> None:
     terms = fixture_terms()
-    assert terms.repayment_frequency is RepaymentFrequency.MONTHLY
+    assert terms.term_unit is TermUnit.MONTH
+    assert terms.repayment_style is RepaymentStyle.MONTHLY_INSTALMENTS
+    assert terms.allowed_terms == tuple(range(1, 13))
+    assert (terms.min_term, terms.max_term) == (1, 12)
     assert terms.monthly_interest_rate == Decimal("1.5")
     assert terms.interest_basis is InterestBasis.REDUCING
     assert len(terms.fees) == 2
@@ -64,8 +70,59 @@ def test_fee_list_is_stored_as_an_immutable_tuple() -> None:
     assert terms.fees == (fee,)
 
 
-def test_only_monthly_repayment_is_supported() -> None:
-    assert [f.value for f in RepaymentFrequency] == ["monthly"]
+def test_term_units_and_repayment_styles_match_the_contract() -> None:
+    assert [u.value for u in TermUnit] == ["day", "month"]
+    assert [r.value for r in RepaymentStyle] == ["single", "monthly_instalments"]
+
+
+def day_terms(**overrides: object) -> VersionTerms:
+    # The placeholder "Quick loan" shape (ADR 0007); not an approved lending policy.
+    fields: dict[str, object] = {
+        "term_unit": "day",
+        "allowed_terms": (7, 14, 30),
+        "repayment_style": "single",
+        "interest_basis": "flat",
+        "min_amount": ugx("50000"),
+        "max_amount": ugx("2000000"),
+        "fees": (),
+    }
+    fields.update(overrides)
+    return fixture_terms(**fields)
+
+
+def test_day_product_terms_are_valid() -> None:
+    terms = day_terms()
+    assert terms.term_unit is TermUnit.DAY
+    assert terms.repayment_style is RepaymentStyle.SINGLE
+    assert terms.allows(14, "day")
+    assert not terms.allows(14, "month")
+    assert not terms.allows(10, "day")
+
+
+@pytest.mark.parametrize(
+    ("overrides", "match"),
+    [
+        ({"repayment_style": "monthly_instalments"}, "single"),
+        ({"interest_basis": "reducing"}, "flat"),
+        ({"allowed_terms": (7, 400)}, "between 1 and 366"),
+        ({"term_unit": "week"}, "term unit"),
+    ],
+)
+def test_day_products_are_single_payment_flat_and_bounded(
+    overrides: dict[str, object], match: str
+) -> None:
+    with pytest.raises(InvalidProduct, match=match):
+        day_terms(**overrides)
+
+
+def test_month_products_cannot_be_single_payment() -> None:
+    with pytest.raises(InvalidProduct, match="monthly_instalments"):
+        fixture_terms(repayment_style="single")
+
+
+def test_unknown_repayment_style_is_rejected() -> None:
+    with pytest.raises(InvalidProduct, match="repayment style"):
+        fixture_terms(repayment_style="weekly")
 
 
 # --- Currency and amount bounds -------------------------------------------------------------
@@ -89,15 +146,17 @@ def test_amount_bounds_must_be_positive_and_ordered(low: str, high: str) -> None
         fixture_terms(min_amount=ugx(low), max_amount=ugx(high))
 
 
-@pytest.mark.parametrize(("low", "high"), [(0, 12), (13, 12), (-1, 3)])
-def test_term_bounds_must_be_positive_and_ordered(low: int, high: int) -> None:
+@pytest.mark.parametrize("allowed", [(), (0, 12), (13, 12), (-1, 3), (3, 3), (1, 601)])
+def test_allowed_terms_must_be_positive_ascending_and_bounded(allowed: tuple[int, ...]) -> None:
     with pytest.raises(InvalidProduct, match="term"):
-        fixture_terms(min_term_months=low, max_term_months=high)
+        fixture_terms(allowed_terms=allowed)
 
 
-def test_term_bounds_must_be_integers() -> None:
+def test_allowed_terms_must_be_integers() -> None:
     with pytest.raises(InvalidProduct, match="term"):
-        fixture_terms(min_term_months=True)
+        fixture_terms(allowed_terms=(True, 2))
+    with pytest.raises(InvalidProduct, match="term"):
+        fixture_terms(allowed_terms="1,2")
 
 
 @given(low=st.integers(-(10**9), 10**12), high=st.integers(-(10**9), 10**12))
@@ -111,11 +170,14 @@ def test_any_amount_bounds_are_accepted_iff_positive_and_ordered(low: int, high:
         assert valid
 
 
-@given(low=st.integers(-50, 1000), high=st.integers(-50, 1000))
-def test_any_term_bounds_are_accepted_iff_positive_and_ordered(low: int, high: int) -> None:
-    valid = 1 <= low <= high
+@given(terms=st.lists(st.integers(-50, 1000), min_size=1, max_size=6))
+def test_any_allowed_terms_are_accepted_iff_positive_ascending_and_bounded(
+    terms: list[int],
+) -> None:
+    ascending = all(a < b for a, b in itertools.pairwise(terms))
+    valid = ascending and terms[0] >= 1 and terms[-1] <= 600
     try:
-        fixture_terms(min_term_months=low, max_term_months=high)
+        fixture_terms(allowed_terms=tuple(terms))
     except InvalidProduct:
         assert not valid
     else:

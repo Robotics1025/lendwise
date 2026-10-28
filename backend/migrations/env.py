@@ -12,6 +12,7 @@ import os
 from alembic import context
 from sqlalchemy import pool
 
+from lending.credit.infrastructure.postgres import metadata as credit_metadata
 from lending.identity.infrastructure.postgres import metadata as identity_metadata
 from lending.origination.infrastructure.postgres import create_origination_engine
 from lending.origination.infrastructure.postgres import metadata as origination_metadata
@@ -19,8 +20,8 @@ from lending.origination.infrastructure.postgres import metadata as origination_
 config = context.config
 
 # Metadata of every context's persistence adapter; used by `alembic revision --autogenerate`.
-target_metadata = [origination_metadata, identity_metadata]
-MANAGED_SCHEMAS = {"origination", "identity"}
+target_metadata = [origination_metadata, identity_metadata, credit_metadata]
+MANAGED_SCHEMAS = {"origination", "identity", "credit"}
 
 
 def _database_url() -> str:

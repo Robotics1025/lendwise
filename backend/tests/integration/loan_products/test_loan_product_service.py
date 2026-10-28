@@ -5,6 +5,7 @@ Rates, fees and bounds below are TEST FIXTURES, not approved lending policy.
 
 from collections.abc import Callable
 from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 
@@ -17,6 +18,7 @@ from lending.loan_products.application.commands import (
     TermsInput,
 )
 from lending.loan_products.application.contracts import PublishedFee, PublishedTerms
+from lending.loan_products.application.errors import RateAboveCap
 from lending.loan_products.application.service import LoanProductService, to_terms
 from lending.loan_products.domain.events import (
     LoanProductPublished,
@@ -45,8 +47,9 @@ def fixture_terms(**overrides: object) -> TermsInput:
         "currency": "UGX",
         "min_amount": "100000",
         "max_amount": "5000000",
-        "min_term_months": 1,
-        "max_term_months": 12,
+        "term_unit": "month",
+        "allowed_terms": list(range(1, 13)),
+        "repayment_style": "monthly_instalments",
         "monthly_interest_rate": "1.5",
         "interest_basis": "reducing",
         "fees": (
@@ -165,8 +168,9 @@ def test_published_version_cannot_be_revised(
         ({"interest_basis": "balloon"}, InvalidProduct),
         ({"interest_basis": ""}, InvalidProduct),
         ({"min_amount": "100000.5"}, InvalidMoney),
-        ({"min_term_months": 0}, InvalidProduct),
-        ({"repayment_frequency": "weekly"}, InvalidProduct),
+        ({"allowed_terms": (0, 1)}, InvalidProduct),
+        ({"term_unit": "week"}, InvalidProduct),
+        ({"repayment_style": "weekly"}, InvalidProduct),
         ({"fees": (FeeInput(name="x", kind="bonus", value="1"),)}, InvalidProduct),
     ],
 )
@@ -248,14 +252,14 @@ def test_publishing_v2_closes_v1_for_applications(
     checker: Actor,
 ) -> None:
     publish_v1(service, maker, checker)
-    service.draft_version(maker, draft_cmd(key="draft-2", monthly_interest_rate="17"))
+    service.draft_version(maker, draft_cmd(key="draft-2", monthly_interest_rate="2.75"))
 
     service.publish_version(checker, publish_cmd(version=2, key="pub-2", reference="POL-2"))
 
     v1, v2 = service.get_terms(PRODUCT, 1), service.get_terms(PRODUCT, 2)
     assert (v1.status, v1.open_for_applications) == ("published", False)
     assert (v2.status, v2.open_for_applications) == ("published", True)
-    assert v1.monthly_interest_rate == "1.5000" and v2.monthly_interest_rate == "17.0000"
+    assert v1.monthly_interest_rate == "1.5000" and v2.monthly_interest_rate == "2.7500"
     [_, second] = events_of(store, LoanProductPublished)
     assert isinstance(second, LoanProductPublished) and second.superseded_version == 1
 
@@ -326,12 +330,12 @@ def test_get_terms_returns_primitive_contract(
         currency="UGX",
         min_amount="100000",
         max_amount="5000000",
-        min_term_months=1,
-        max_term_months=12,
+        term_unit="month",
+        allowed_terms=tuple(range(1, 13)),
+        repayment_style="monthly_instalments",
         monthly_interest_rate="1.5000",
         annual_interest_rate="18.0000",
         interest_basis="reducing",
-        repayment_frequency="monthly",
         fees=(
             PublishedFee(name="processing", kind="percentage", value="1.5000"),
             PublishedFee(name="insurance", kind="fixed", value="10000"),
@@ -552,3 +556,69 @@ def test_reads_do_not_leak_mutable_aggregate_state(
             1, approver_id="checker-1", approval_reference="P", published_at=clock.now()
         )
     assert store.products[PRODUCT].versions[0].status == "draft"
+
+
+# --- Interest cap (ADR 0007) ---------------------------------------------------------------
+
+
+def test_publishing_above_the_cap_is_refused_and_stores_nothing(
+    service: LoanProductService, store: InMemoryLoanProductStore, maker: Actor, checker: Actor
+) -> None:
+    service.draft_version(maker, draft_cmd(monthly_interest_rate="2.8001"))
+    outbox_before = len(store.outbox)
+
+    with pytest.raises(RateAboveCap) as raised:
+        service.publish_version(checker, publish_cmd())
+
+    assert raised.value.extra() == {"cap": "2.8"}
+    assert service.get_product(maker, PRODUCT).versions[0].status == "draft"
+    assert len(store.outbox) == outbox_before
+
+
+def test_publishing_exactly_at_the_cap_is_allowed(
+    service: LoanProductService, maker: Actor, checker: Actor
+) -> None:
+    service.draft_version(maker, draft_cmd(monthly_interest_rate="2.8"))
+    assert service.publish_version(checker, publish_cmd()).status == "published"
+
+
+def test_cap_is_configurable(store: InMemoryLoanProductStore, maker: Actor, checker: Actor) -> None:
+    strict = LoanProductService(
+        uow_factory=store.unit_of_work, clock=FixedClock(), interest_cap_monthly=Decimal("1")
+    )
+    strict.draft_version(maker, draft_cmd(monthly_interest_rate="1.5"))
+    with pytest.raises(RateAboveCap, match="cap of 1%"):
+        strict.publish_version(checker, publish_cmd())
+
+
+def test_drafts_above_the_cap_may_be_saved_but_not_published(
+    service: LoanProductService, maker: Actor
+) -> None:
+    assert service.draft_version(maker, draft_cmd(monthly_interest_rate="5")).status == "draft"
+
+
+def test_day_product_draft_round_trips_through_the_published_contract(
+    service: LoanProductService, maker: Actor, checker: Actor
+) -> None:
+    service.draft_version(
+        maker,
+        draft_cmd(
+            term_unit="day",
+            allowed_terms=(7, 14, 30),
+            repayment_style="single",
+            interest_basis="flat",
+            min_amount="50000",
+            max_amount="2000000",
+            fees=(),
+        ),
+    )
+    service.publish_version(checker, publish_cmd())
+
+    terms = service.get_terms(PRODUCT, 1)
+    assert (terms.term_unit, terms.allowed_terms, terms.repayment_style) == (
+        "day",
+        (7, 14, 30),
+        "single",
+    )
+    [published] = service.list_published()
+    assert published.allowed_terms == (7, 14, 30) and published.term_unit == "day"

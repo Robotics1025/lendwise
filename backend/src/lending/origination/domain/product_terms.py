@@ -6,6 +6,7 @@ The loan products context owns products; origination receives this snapshot thro
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -14,10 +15,17 @@ from lending.shared.domain.money import Money
 
 INTEREST_BASES = ("reducing", "flat")
 FEE_KINDS = ("fixed", "percentage")
+TERM_UNITS = ("day", "month")
+# Day products are repaid in one payment; month products in monthly instalments (ADR 0007).
+STYLE_FOR_UNIT = {"day": "single", "month": "monthly_instalments"}
 
 
 class InvalidApplication(DomainError):
     pass
+
+
+class TermNotAllowed(InvalidApplication):
+    """The requested term (or its unit) is not one the product version offers."""
 
 
 def _percentage(value: object, what: str) -> Decimal:
@@ -53,13 +61,14 @@ class ProductTerms:
     version: int
     min_amount: Money
     max_amount: Money
-    min_term_months: int
-    max_term_months: int
+    term_unit: str  # "day" or "month"
+    allowed_terms: tuple[int, ...]  # strictly ascending, in term_unit
     open_for_applications: bool
     # Percentage per month, e.g. Decimal("2.5000") means 2.5% a month.
     monthly_interest_rate: Decimal
     interest_basis: str  # "reducing" or "flat"
     fees: tuple[QuoteFee, ...] = ()
+    repayment_style: str = ""  # "single" or "monthly_instalments"; defaults from term_unit
 
     def __post_init__(self) -> None:
         if not self.product_id or self.version < 1:
@@ -68,8 +77,16 @@ class ProductTerms:
             raise DomainError("product amount bounds must share one currency")
         if not self.min_amount.is_positive() or self.min_amount > self.max_amount:
             raise DomainError("product amount bounds must be positive and ordered")
-        if not 1 <= self.min_term_months <= self.max_term_months:
-            raise DomainError("product term bounds must be positive and ordered")
+        if self.term_unit not in TERM_UNITS:
+            raise DomainError(f"term unit must be one of {list(TERM_UNITS)}")
+        terms = tuple(self.allowed_terms)
+        if not terms or terms[0] < 1 or any(a >= b for a, b in itertools.pairwise(terms)):
+            raise DomainError("allowed terms must be positive and strictly ascending")
+        object.__setattr__(self, "allowed_terms", terms)
+        style = self.repayment_style or STYLE_FOR_UNIT[self.term_unit]
+        if style != STYLE_FOR_UNIT[self.term_unit]:
+            raise DomainError(f"{self.term_unit} products cannot be repaid as {style}")
+        object.__setattr__(self, "repayment_style", style)
         _percentage(self.monthly_interest_rate, "monthly interest rate")
         if self.interest_basis not in INTEREST_BASES:
             raise InvalidApplication(
@@ -83,7 +100,7 @@ class ProductTerms:
 
 
 def ensure_within_terms(
-    terms: ProductTerms, amount: Money, term_months: int, *, require_open: bool = True
+    terms: ProductTerms, amount: Money, term: int, term_unit: str, *, require_open: bool = True
 ) -> None:
     """Reject an amount or term the product version does not offer.
 
@@ -100,7 +117,8 @@ def ensure_within_terms(
         raise InvalidApplication(
             f"amount must be between {terms.min_amount} and {terms.max_amount}"
         )
-    if not terms.min_term_months <= term_months <= terms.max_term_months:
-        raise InvalidApplication(
-            f"term must be between {terms.min_term_months} and {terms.max_term_months} months"
+    if term_unit != terms.term_unit or term not in terms.allowed_terms:
+        offered = ", ".join(str(t) for t in terms.allowed_terms)
+        raise TermNotAllowed(
+            f"term must be one of {offered} {terms.term_unit}s, got {term} {term_unit}s"
         )

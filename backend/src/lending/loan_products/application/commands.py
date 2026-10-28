@@ -23,12 +23,12 @@ class TermsInput:
     currency: str
     min_amount: str
     max_amount: str
-    min_term_months: int
-    max_term_months: int
+    term_unit: str  # "day" or "month"
+    allowed_terms: tuple[int, ...]  # strictly ascending, in term_unit
+    repayment_style: str  # "single" (day products) or "monthly_instalments" (month products)
     monthly_interest_rate: str  # percentage per month, e.g. "2.5" means 2.5% a month
     interest_basis: str  # "reducing" or "flat"
     fees: tuple[FeeInput, ...] = ()
-    repayment_frequency: str = "monthly"
 
 
 class _Fingerprinted:

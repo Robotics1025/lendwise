@@ -40,8 +40,9 @@ def terms_body(**overrides: Any) -> dict[str, Any]:
         "currency": "UGX",
         "min_amount": "100000",
         "max_amount": "5000000",
-        "min_term_months": 1,
-        "max_term_months": 12,
+        "term_unit": "month",
+        "allowed_terms": list(range(1, 13)),
+        "repayment_style": "monthly_instalments",
         "monthly_interest_rate": "2.5",
         "interest_basis": "reducing",
         "fees": [{"name": "processing", "kind": "fixed", "value": "5000"}],
@@ -213,5 +214,38 @@ def test_unknown_product_is_404(client: TestClient) -> None:
 def test_malformed_terms_are_rejected(client: TestClient, overrides: dict[str, Any]) -> None:
     response = client.post(
         f"{BASE}/personal-loan/drafts", json=terms_body(**overrides), headers=key(MAKER, "k-12345")
+    )
+    assert response.status_code == 422
+
+
+def test_publishing_above_the_interest_cap_is_rate_above_cap(client: TestClient) -> None:
+    client.post(
+        f"{BASE}/personal-loan/drafts",
+        json=terms_body(monthly_interest_rate="3"),
+        headers=key(MAKER, "draft-key-cap"),
+    )
+
+    response = publish(client)
+
+    assert response.status_code == 422
+    assert response.json()["error"] == "rate_above_cap"
+    assert response.json()["cap"] == "2.8"
+
+
+def test_day_product_must_be_single_payment_over_http(client: TestClient) -> None:
+    response = client.post(
+        f"{BASE}/quick-loan/drafts",
+        json=terms_body(term_unit="day", allowed_terms=[7, 14], interest_basis="flat"),
+        headers=key(MAKER, "draft-key-day"),
+    )
+    assert (response.status_code, response.json()["error"]) == (422, "domain_rule_violation")
+
+
+def test_old_term_bounds_are_rejected(client: TestClient) -> None:
+    body = terms_body()
+    del body["allowed_terms"]
+    body |= {"min_term_months": 1, "max_term_months": 12}
+    response = client.post(
+        f"{BASE}/personal-loan/drafts", json=body, headers=key(MAKER, "draft-key-old")
     )
     assert response.status_code == 422

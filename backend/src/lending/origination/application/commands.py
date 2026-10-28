@@ -43,7 +43,8 @@ class SubmitApplication(_Fingerprinted):
     product_version: int
     amount: str
     currency: str
-    term_months: int
+    term: int
+    term_unit: str  # "day" or "month"
     applicant: ApplicantInput
 
 
@@ -78,4 +79,5 @@ class QuoteLoan:
     product_id: str
     product_version: int
     amount: str
-    term_months: int
+    term: int
+    term_unit: str  # "day" or "month"

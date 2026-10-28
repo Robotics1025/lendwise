@@ -1,5 +1,5 @@
 {
-  "_comment": "DEVELOPMENT FIXTURE ONLY, loaded by create_dev_app. NOT an approved lending policy: the working pricing default from design spec §13 (2.5%/month, reducing balance, no fees) until the client decides real rates, fees and limits.",
+  "_comment": "DEVELOPMENT FIXTURE ONLY, loaded by create_dev_app. NOT an approved lending policy: placeholders from design spec §13 and ADR 0007 (2.5%/month, no fees) until the client decides real rates, fees, terms and limits.",
   "products": [
     {
       "product_id": "personal-loan",
@@ -8,12 +8,27 @@
         "currency": "UGX",
         "min_amount": "100000",
         "max_amount": "5000000",
-        "min_term_months": 1,
-        "max_term_months": 12,
+        "term_unit": "month",
+        "allowed_terms": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+        "repayment_style": "monthly_instalments",
         "monthly_interest_rate": "2.5000",
         "interest_basis": "reducing",
-        "fees": [],
-        "repayment_frequency": "monthly"
+        "fees": []
+      }
+    },
+    {
+      "product_id": "quick-loan",
+      "approval_reference": "DEV-FIXTURE-NOT-POLICY",
+      "terms": {
+        "currency": "UGX",
+        "min_amount": "50000",
+        "max_amount": "2000000",
+        "term_unit": "day",
+        "allowed_terms": [7, 14, 30],
+        "repayment_style": "single",
+        "monthly_interest_rate": "2.5000",
+        "interest_basis": "flat",
+        "fees": []
       }
     }
   ]

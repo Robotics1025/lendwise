@@ -59,24 +59,24 @@ class TermsRequest(_Strict):
     currency: str = Field(pattern=r"^[A-Z]{3}$")
     min_amount: str = Field(pattern=AMOUNT)
     max_amount: str = Field(pattern=AMOUNT)
-    min_term_months: int = Field(ge=1, le=600)
-    max_term_months: int = Field(ge=1, le=600)
+    term_unit: Literal["day", "month"]
+    allowed_terms: list[Annotated[int, Field(ge=1, le=600)]] = Field(min_length=1, max_length=60)
+    repayment_style: Literal["single", "monthly_instalments"]
     monthly_interest_rate: str = Field(pattern=PERCENT)
     interest_basis: Literal["reducing", "flat"]
     fees: list[FeeRequest] = Field(default_factory=list, max_length=20)
-    repayment_frequency: Literal["monthly"] = "monthly"
 
     def to_input(self) -> TermsInput:
         return TermsInput(
             currency=self.currency,
             min_amount=self.min_amount,
             max_amount=self.max_amount,
-            min_term_months=self.min_term_months,
-            max_term_months=self.max_term_months,
+            term_unit=self.term_unit,
+            allowed_terms=tuple(self.allowed_terms),
+            repayment_style=self.repayment_style,
             monthly_interest_rate=self.monthly_interest_rate,
             interest_basis=self.interest_basis,
             fees=tuple(FeeInput(name=f.name, kind=f.kind, value=f.value) for f in self.fees),
-            repayment_frequency=self.repayment_frequency,
         )
 
 

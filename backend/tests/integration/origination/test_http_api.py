@@ -44,7 +44,8 @@ def submit_body(**overrides: Any) -> dict[str, Any]:
         "product_version": 1,
         "amount": "1000000",
         "currency": "UGX",
-        "term_months": 6,
+        "term": 6,
+        "term_unit": "month",
         "applicant": dict(APPLICANT),
     }
     body.update(overrides)
@@ -330,7 +331,13 @@ def test_dev_app_starts_in_development(
         borrower = sign_up_and_in(dev_client, caplog)
         assert submit(dev_client, headers=borrower).json()["error"] == "identity_not_submitted"
         submit_identity(dev_client, borrower)
-        app_id = submit(dev_client, headers=borrower).json()["id"]
+        # The seeded placeholder policy starts every borrower at UGX 100,000 (ADR 0007).
+        above = submit(dev_client, headers=borrower)
+        assert above.status_code == 422
+        assert above.json()["error"] == "amount_above_limit"
+        assert above.json()["limit"] == "100000"
+        within = submit(dev_client, "submit-key-0002", headers=borrower, amount="100000")
+        app_id = within.json()["id"]
         assert dev_client.get(f"{BASE}/{app_id}", headers=OFFICER).status_code == 200
 
 
@@ -434,7 +441,8 @@ def test_borrower_get_omits_staff_fields(client: TestClient) -> None:
         "product_version",
         "amount",
         "currency",
-        "term_months",
+        "term",
+        "term_unit",
         "status",
         "submitted_at",
         "sla_due_at",

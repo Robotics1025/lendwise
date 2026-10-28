@@ -81,6 +81,7 @@ from lending.loan_products.application.commands import (
 from lending.loan_products.application.errors import DEFAULT_INTEREST_CAP_MONTHLY
 from lending.loan_products.application.service import LoanProductService
 from lending.loan_products.infrastructure.in_memory import InMemoryLoanProductStore
+from lending.loan_products.infrastructure.postgres import PostgresLoanProductStore
 from lending.loan_products.presentation.http import router as loan_products_router
 from lending.origination.application.commands import (
     AcceptOffer,
@@ -317,18 +318,33 @@ def create_app(
     return app
 
 
-def seed_dev_products(products: LoanProductService, data: dict[str, Any]) -> None:
-    """Draft and publish the development fixture products through the normal service.
+DEV_SEED_MAKER = Actor("dev-seed-maker", frozenset({Role.PRODUCT_MANAGER}))
+DEV_SEED_CHECKER = Actor(
+    "dev-seed-checker", frozenset({Role.PRODUCT_MANAGER, Role.PRODUCT_APPROVER})
+)
 
-    A separate maker and checker keep maker-checker intact even for fixtures.
+
+def seed_dev_products(
+    products: LoanProductService,
+    data: dict[str, Any],
+    *,
+    maker: Actor = DEV_SEED_MAKER,
+    checker: Actor = DEV_SEED_CHECKER,
+) -> list[str]:
+    """Draft and publish the fixture products through the normal service; returns new ids.
+
+    A separate maker and checker keep maker-checker intact even for fixtures. A product that
+    already exists (for example after a restart on PostgreSQL) is left untouched.
     """
-    maker = Actor("dev-seed-maker", frozenset({Role.PRODUCT_MANAGER}))
-    checker = Actor("dev-seed-checker", frozenset({Role.PRODUCT_MANAGER, Role.PRODUCT_APPROVER}))
+    existing = {view.product_id for view in products.list_products(maker)}
+    seeded: list[str] = []
     for entry in data["products"]:
+        product_id = entry["product_id"]
+        if product_id in existing:
+            continue
         raw = dict(entry["terms"])
         fees = tuple(FeeInput(**fee) for fee in raw.pop("fees", []))
         raw["allowed_terms"] = tuple(raw["allowed_terms"])
-        product_id = entry["product_id"]
         drafted = products.draft_version(
             maker,
             DraftVersion(
@@ -346,6 +362,8 @@ def seed_dev_products(products: LoanProductService, data: dict[str, Any]) -> Non
                 approval_reference=entry["approval_reference"],
             ),
         )
+        seeded.append(product_id)
+    return seeded
 
 
 def interest_cap_monthly() -> Decimal:
@@ -362,12 +380,18 @@ def interest_cap_monthly() -> Decimal:
     return cap
 
 
-def loan_product_service(clock: Clock) -> LoanProductService:
-    """Products are kept in memory (seeded at start-up); the cap comes from the environment."""
+def loan_product_service(clock: Clock, engine: Engine | None = None) -> LoanProductService:
+    """Products in PostgreSQL when an engine is available, else memory (lost on restart).
+
+    The publishing cap comes from the environment.
+    """
+    uow_factory = (
+        PostgresLoanProductStore(engine).unit_of_work
+        if engine is not None
+        else InMemoryLoanProductStore().unit_of_work
+    )
     return LoanProductService(
-        uow_factory=InMemoryLoanProductStore().unit_of_work,
-        clock=clock,
-        interest_cap_monthly=interest_cap_monthly(),
+        uow_factory=uow_factory, clock=clock, interest_cap_monthly=interest_cap_monthly()
     )
 
 
@@ -376,14 +400,14 @@ SEED_POLICY_AUTHOR = Actor("system-seed", frozenset({Role.PRODUCT_MANAGER}))
 SEED_POLICY_APPROVER = Actor("system-seed-approver", frozenset({Role.PRODUCT_APPROVER}))
 
 
-def seed_limit_policy(credit: CreditService, data: dict[str, Any]) -> None:
+def seed_limit_policy(credit: CreditService, data: dict[str, Any]) -> bool:
     """Draft and publish the PLACEHOLDER limit policy when no policy exists yet.
 
     Goes through the normal service with a separate author and approver, so maker-checker holds.
     Skipped once any policy version exists (for example after a restart on PostgreSQL).
     """
     if credit.list_policies(SEED_POLICY_AUTHOR):
-        return
+        return False
     logger.warning(
         "Seeding the PLACEHOLDER borrowing-limit policy (author system-seed). "
         "Its amounts are drafts that need client approval (ADR 0007)."
@@ -397,6 +421,7 @@ def seed_limit_policy(credit: CreditService, data: dict[str, Any]) -> None:
     credit.publish_policy(
         SEED_POLICY_APPROVER, PublishPolicy("seed-limit-policy-publish", draft.version)
     )
+    return True
 
 
 def _pool_setting(name: str) -> int | None:
@@ -822,7 +847,7 @@ def _compose(
 ) -> FastAPI:
     """Wire every context to its adapters. Shared by the development and production apps."""
     clock: Clock = SystemClock()
-    products = loan_product_service(clock)
+    products = loan_product_service(clock, engine)
     if seed_fixtures:
         # Development fixture only; NOT an approved lending policy.
         seed_dev_products(products, load_config("dev-seed-products.json"))
@@ -904,13 +929,14 @@ def create_dev_app() -> FastAPI:
     `python -m lending.main create-staff` (see backend/README.md). Development headers still
     work for operational staff roles, but never for `borrower` or `admin`.
 
-    Stores applications in PostgreSQL when `DATABASE_URL` is set (run `alembic upgrade head`
-    first), otherwise in memory, which is lost on restart. Loan products are always in memory
-    and seeded from `config/dev-seed-products.json`. `LENDING_SEED_DEMO=1` adds a fake demo
-    borrower with a verified identity and one demo application in each status; it never
-    creates staff accounts or any account with a known password. ID images are
-    encrypted with `KYC_ENCRYPTION_KEY` (ephemeral, with a warning, when unset) and stored by
-    `KYC_STORAGE` (default `filesystem`, under `KYC_STORAGE_DIR`, default `backend/.kyc-store`).
+    Stores applications, accounts, limits and loan products in PostgreSQL when `DATABASE_URL`
+    is set (run `alembic upgrade head` first), otherwise in memory, which is lost on restart.
+    Products missing from `config/dev-seed-products.json` are seeded on start.
+    `LENDING_SEED_DEMO=1` adds a fake demo borrower with a verified identity and one demo
+    application in each status; it never creates staff accounts or any account with a known
+    password. ID images are encrypted with `KYC_ENCRYPTION_KEY` (ephemeral, with a warning,
+    when unset) and stored by `KYC_STORAGE` (default `filesystem`, under `KYC_STORAGE_DIR`,
+    default `backend/.kyc-store`).
     Refuses to start unless `LENDING_ENV=development`, because `DevHeaderAuthenticator` lets
     any caller claim any identity.
     """
@@ -993,8 +1019,10 @@ def check_production_settings() -> None:
 def create_production_app() -> FastAPI:
     """Production app. Run: `uvicorn lending.main:create_production_app --factory`.
 
-    Accounts, sessions, applications, limits and ID images live in PostgreSQL (`DATABASE_URL`;
-    run `python -m lending.main migrate` first, never on start). No development headers: only
+    Accounts, sessions, applications, limits, loan products and ID images live in PostgreSQL
+    (`DATABASE_URL`; run `python -m lending.main migrate` first, never on start). Seed the
+    placeholder products with `python -m lending.main seed-placeholder-products`. No development
+    headers: only
     bearer sessions authenticate. Nothing is seeded unless `LENDING_SEED_DEMO=1`, which adds the
     placeholder products, the placeholder limit policy and the fake demo borrower (for a demo
     environment only). ID images default to `KYC_STORAGE=postgres`. Missing or invalid settings
@@ -1062,12 +1090,70 @@ def migrate_command(out: Any = None) -> int:
     return 0
 
 
+# The placeholder products are published by system accounts, never by real staff.
+SEED_PRODUCT_MAKER = Actor(SEED_POLICY_AUTHOR.id, frozenset({Role.PRODUCT_MANAGER}))
+SEED_PRODUCT_CHECKER = Actor(
+    SEED_POLICY_APPROVER.id, frozenset({Role.PRODUCT_MANAGER, Role.PRODUCT_APPROVER})
+)
+PLACEHOLDER_WARNING = (
+    "WARNING: these are PLACEHOLDER products and a PLACEHOLDER borrowing-limit policy "
+    "(author system-seed, approver system-seed-approver). They are NOT approved lending "
+    "policy: replace them with client-approved terms in the staff console before real "
+    "borrowers apply (docs/client-questions.md)."
+)
+
+
+def seed_placeholder_command(out: Any = None) -> int:
+    """`seed-placeholder-products`: idempotent; publishes only what does not exist yet."""
+    out = sys.stdout if out is None else out
+    engine = database_engine()
+    if engine is None:
+        print(
+            "error: set DATABASE_URL; placeholder products are seeded into PostgreSQL",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        clock = SystemClock()
+        products = loan_product_service(clock, engine)
+        print(PLACEHOLDER_WARNING, file=out)
+        seeded = seed_dev_products(
+            products,
+            load_config("dev-seed-products.json"),
+            maker=SEED_PRODUCT_MAKER,
+            checker=SEED_PRODUCT_CHECKER,
+        )
+        identity_uow = PostgresIdentityStore(engine).unit_of_work
+        verification = identity_verification_service(
+            identity_uow, clock, EncryptedDocumentStore(InMemoryDocumentStore(), generate_key())
+        )
+        credit = credit_service(
+            PostgresCreditStore(engine).unit_of_work, clock, products, verification
+        )
+        policy = seed_limit_policy(credit, load_config("dev-seed-limit-policy.json"))
+    finally:
+        engine.dispose()
+    print(
+        f"products published: {', '.join(seeded) if seeded else 'none (already present)'}", file=out
+    )
+    print(
+        "limit policy: "
+        + ("placeholder published" if policy else "unchanged (a policy already exists)"),
+        file=out,
+    )
+    return 0
+
+
 def _cli_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m lending.main")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("expire-offers", help="expire approved offers past their deadline")
     commands.add_parser(
         "migrate", help="apply database migrations up to head (DATABASE_URL); run before deploys"
+    )
+    commands.add_parser(
+        "seed-placeholder-products",
+        help="publish the PLACEHOLDER products and limit policy if missing (not lending policy)",
     )
     staff = commands.add_parser(
         "create-staff",
@@ -1083,6 +1169,7 @@ def _cli_parser() -> argparse.ArgumentParser:
 
 def cli(argv: Sequence[str] | None = None) -> int:
     """Operational commands. Run: `python -m lending.main migrate`,
+    `python -m lending.main seed-placeholder-products`,
     `python -m lending.main expire-offers` or
     `python -m lending.main create-staff --email E --name N --roles r1,r2`.
 
@@ -1095,6 +1182,8 @@ def cli(argv: Sequence[str] | None = None) -> int:
         return 2 if exit_.code not in (0, None) else 0
     if parsed.command == "migrate":
         return migrate_command()
+    if parsed.command == "seed-placeholder-products":
+        return seed_placeholder_command()
     if parsed.command == "expire-offers":
         expired = OfferExpiryJob(uow_factory=origination_uow_factory()).expire_due_offers(
             SystemClock().now()

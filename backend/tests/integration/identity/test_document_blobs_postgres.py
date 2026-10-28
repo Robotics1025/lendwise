@@ -139,7 +139,11 @@ def test_0008_downgrade_refuses_while_images_are_stored(
     key = new_key()
     store.put(key, b"ciphertext")
     config = alembic_config(engine.url.render_as_string(hide_password=False))
-    with pytest.raises(RuntimeError, match="still holds ID images"):
-        command.downgrade(config, "0007")  # type: ignore[arg-type]
-    assert store.get(key) == b"ciphertext"
-    assert "document_blobs" in inspect(engine).get_table_names(schema="identity")
+    try:
+        with pytest.raises(RuntimeError, match="still holds ID images"):
+            command.downgrade(config, "0007")  # type: ignore[arg-type]
+        assert store.get(key) == b"ciphertext"
+        assert "document_blobs" in inspect(engine).get_table_names(schema="identity")
+    finally:
+        # Later migrations were undone on the way down; restore head for the next tests.
+        command.upgrade(config, "head")  # type: ignore[arg-type]

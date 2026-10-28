@@ -45,6 +45,17 @@ Migrations are a separate step, never run on start:
 uv run python -m lending.main migrate          # same as: uv run alembic upgrade head
 ```
 
+Loan products are stored in PostgreSQL (schema `loan_products`, migration 0009) whenever
+`DATABASE_URL` is set. The production app seeds nothing; to publish the two PLACEHOLDER products
+(`quick-loan`: 7, 14 or 30 days, single payment; `personal-loan`: 1 to 12 months) and the
+placeholder limit policy, as `system-seed` / `system-seed-approver`, run once:
+
+```bash
+uv run python -m lending.main seed-placeholder-products   # idempotent; prints a warning
+```
+
+They are not approved lending policy: replace them in the staff console before real borrowers.
+
 The container (`Dockerfile`, build context `backend/`) runs the production app on `$PORT`
 (default 8000) as a non-root user; any other argument runs a `lending.main` command instead:
 

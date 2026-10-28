@@ -66,7 +66,9 @@ def truncate_all(engine: Engine) -> None:
                 " identity.idempotency_keys, identity.accounts, identity.document_blobs,"
                 " credit.limit_policies,"
                 " credit.limit_policy_versions, credit.borrower_limit_changes,"
-                " credit.borrower_limits, credit.outbox, credit.idempotency_keys"
+                " credit.borrower_limits, credit.outbox, credit.idempotency_keys,"
+                " loan_products.product_versions, loan_products.products,"
+                " loan_products.outbox, loan_products.idempotency_keys"
                 " RESTART IDENTITY"
             )
         )

@@ -10,7 +10,8 @@ from argon2 import PasswordHasher
 from lending.identity.application.errors import InvalidGoogleToken
 from lending.identity.application.ports import GoogleIdentity, UnitOfWork
 from lending.identity.application.service import IdentityService
-from lending.identity.application.settings import IdentitySettings
+from lending.identity.application.settings import IdentitySettings, StaffSettings
+from lending.identity.application.staff_service import StaffService
 from lending.identity.infrastructure.in_memory import InMemoryIdentityStore
 from lending.identity.infrastructure.mail import InMemoryEmailSender
 from lending.identity.infrastructure.passwords import Argon2PasswordHasher
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
     from sqlalchemy import Engine
 
 LINK = re.compile(r"/verify-email\?token=([A-Za-z0-9_-]+)")
+INVITE_LINK = re.compile(r"http://admin\.test/set-password\?token=([A-Za-z0-9_-]+)")
 PASSWORD = "correct horse battery"
 
 
@@ -96,3 +98,21 @@ def identity(
 
 def last_link_token(mailbox: InMemoryEmailSender) -> str:
     return LINK.findall(mailbox.sent[-1].body)[-1]
+
+
+@pytest.fixture
+def staff(
+    identity_uow: Callable[[], UnitOfWork], clock: FixedClock, mailbox: InMemoryEmailSender
+) -> StaffService:
+    """Staff administration sharing the identity store (and its sessions) with `identity`."""
+    return StaffService(
+        uow_factory=identity_uow,
+        clock=clock,
+        hasher=fast_hasher(),
+        email=mailbox,
+        settings=StaffSettings(admin_portal_url="http://admin.test/"),
+    )
+
+
+def last_invite_token(mailbox: InMemoryEmailSender) -> str:
+    return INVITE_LINK.findall(mailbox.sent[-1].body)[-1]

@@ -1,4 +1,6 @@
-"""Borrower sign-up, email verification, sign-in (password or Google), sessions, onboarding.
+"""Sign-up, email verification, sign-in (password or Google), sessions, onboarding.
+
+Borrowers sign up here; staff are invited (see `staff_service`) and sign in with a password only.
 
 Contract: docs/api/mvp-contract.md "Accounts and sign-in". Answers never reveal whether an email
 has an account: sign-up and resend always succeed, and login gives the same error for an unknown
@@ -14,6 +16,7 @@ from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from lending.identity.application.errors import (
+    AccountDisabled,
     AccountRequired,
     EmailNotVerified,
     GoogleNotConfigured,
@@ -21,8 +24,10 @@ from lending.identity.application.errors import (
     InvalidGoogleToken,
     InvalidOrExpiredToken,
     InvalidSession,
+    StaffGoogleSignIn,
 )
 from lending.identity.application.ports import (
+    AuditEntry,
     EmailSender,
     GoogleTokenVerifier,
     PasswordHasher,
@@ -90,6 +95,8 @@ class IdentityService:
                 existing = uow.accounts.get_by_email(address)
                 if not self._may_email(uow, address, now):
                     return
+                if existing is not None and existing.is_staff:
+                    return  # staff are invited by an admin; never through public sign-up
                 if existing is None:
                     account = Account(
                         id=self._new_id(),
@@ -122,7 +129,12 @@ class IdentityService:
         now = self._clock.now()
         with self._uow_factory() as uow:
             account = uow.accounts.get_by_email(address)
-            if account is None or account.email_verified or not self._may_email(uow, address, now):
+            if (
+                account is None
+                or account.is_staff
+                or account.email_verified
+                or not self._may_email(uow, address, now)
+            ):
                 return
             outgoing = self._stage_verification(uow, account, now)
             uow.commit()
@@ -139,9 +151,11 @@ class IdentityService:
             account = uow.accounts.get(record.account_id)
             if account is None:
                 raise InvalidOrExpiredToken("this link is invalid, used or expired")
+            if not account.active:
+                raise AccountDisabled("this account has been deactivated")
             account.verify_email()
             uow.accounts.update(account)
-            session = self._start_session(uow, account, now)
+            session = start_session(uow, account, now)
             uow.commit()
         return session
 
@@ -159,12 +173,14 @@ class IdentityService:
             if not self._hasher.verify(account.password_hash, password):
                 raise InvalidCredentials("email or password is incorrect")
             # Only after the password is proven, so this cannot be used to probe addresses.
+            if not account.active:
+                raise AccountDisabled("this account has been deactivated")
             if not account.email_verified:
                 raise EmailNotVerified("confirm your email address before signing in")
             if self._hasher.needs_rehash(account.password_hash):
                 account.password_hash = self._hasher.hash(password)
                 uow.accounts.update(account)
-            session = self._start_session(uow, account, now)
+            session = start_session(uow, account, now)
             uow.commit()
         return session
 
@@ -194,29 +210,42 @@ class IdentityService:
                     )
                     uow.accounts.add(account)
                 else:
+                    if account.is_staff:
+                        raise StaffGoogleSignIn("staff sign in with email and password")
                     try:
                         account.link_google(identity.subject, display_name=identity.name)
                     except InvalidAccount as error:
                         raise InvalidGoogleToken(str(error)) from None
                     uow.tokens.revoke_unused(account.id, now)
                     uow.accounts.update(account)
-            session = self._start_session(uow, account, now)
+            elif account.is_staff:
+                raise StaffGoogleSignIn("staff sign in with email and password")
+            if not account.active:
+                raise AccountDisabled("this account has been deactivated")
+            session = start_session(uow, account, now)
             uow.commit()
         return session
 
     # --- Sessions --------------------------------------------------------------------------
 
     def resolve(self, token: str) -> Actor | None:
-        """The caller behind a bearer token, sliding the session's 30-day expiry."""
+        """The caller behind a bearer token.
+
+        Borrower sessions slide (30 days from last use); staff sessions end 12 hours after
+        sign-in. A deactivated account has no valid session, even one missed by revocation.
+        """
         now = self._clock.now()
         with self._uow_factory() as uow:
             session = uow.sessions.get(digest(token))
             if session is None or not session.active(now):
                 return None
             account = uow.accounts.get(session.account_id)
-            if account is None:
+            if account is None or not account.active:
                 return None
-            if session.slide(now):
+            if account.is_staff:
+                if now >= session.created_at + account.session_ttl:
+                    return None
+            elif session.slide(now):
                 uow.sessions.update(session)
                 uow.commit()
         return actor_of(account)
@@ -315,15 +344,21 @@ class IdentityService:
 
         return send
 
-    def _start_session(self, uow: UnitOfWork, account: Account, now: datetime) -> SessionView:
-        secret = new_secret()
-        session = Session.start(digest(secret), account.id, now)
-        uow.sessions.add(session)
-        return SessionView(
-            token=secret,
-            expires_at=session.expires_at.isoformat(),
-            me=MeView.of_account(account, identity_status(uow, account.id)),
-        )
+
+def start_session(uow: UnitOfWork, account: Account, now: datetime) -> SessionView:
+    """Open a session (12 h for staff, 30 days sliding for borrowers) and record the sign-in."""
+    secret = new_secret()
+    session = Session.start(digest(secret), account.id, now, account.session_ttl)
+    uow.sessions.add(session)
+    uow.accounts.record_sign_in(account.id, now)
+    account.last_sign_in_at = now
+    if account.is_staff:
+        uow.audit.append(AuditEntry(now, str(account.id), "staff.signed_in", account.id))
+    return SessionView(
+        token=secret,
+        expires_at=session.expires_at.isoformat(),
+        me=MeView.of_account(account, identity_status(uow, account.id)),
+    )
 
 
 def identity_status(uow: UnitOfWork, account_id: UUID) -> IdentityStatus:

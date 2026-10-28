@@ -8,6 +8,7 @@ import { listApplications, type ApiFailure, type ApplicationQuery } from "@/lib/
 import { formatDateTime, formatTerm, money } from "@/lib/format";
 import { can } from "@/lib/roles";
 import { isDueToday, isOpen, slaState } from "@/lib/sla";
+import type { QueueView } from "@/lib/views";
 
 import { ApplicationStatusChip, SlaChip } from "../Chips";
 import { Icon } from "../Icon";
@@ -15,8 +16,6 @@ import { useMe } from "../shell/MeContext";
 import { EmptyState, ErrorState, LoadingState } from "../StateViews";
 import { AssignDialog } from "./AssignDialog";
 
-export type QueueView = "open" | "mine" | "unassigned" | "due" | "decided";
-export const QUEUE_VIEWS: QueueView[] = ["open", "mine", "unassigned", "due", "decided"];
 
 interface ViewDef {
   id: QueueView;

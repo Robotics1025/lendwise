@@ -9,3 +9,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
   useSearchParams: () => new URLSearchParams(),
 }));
+
+/** Hard navigations (after sign-in / sign-out) are recorded here instead of leaving the page. */
+export const hardNav = vi.fn();
+vi.mock("@/lib/navigate", () => ({ navigateHard: (url: string) => hardNav(url) }));

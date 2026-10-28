@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { router } from "@/test/next-mocks";
+import { hardNav } from "@/test/next-mocks";
 
 import { SetPasswordForm } from "./SetPasswordForm";
 import { SigninForm } from "./SigninForm";
@@ -10,7 +10,7 @@ import { SigninForm } from "./SigninForm";
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
-  router.replace.mockReset();
+  hardNav.mockReset();
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -35,7 +35,7 @@ describe("SigninForm", () => {
     await user.type(screen.getByLabelText("Work email"), " Ann@LendWise.ug ");
     await user.type(screen.getByLabelText("Password"), "correct-horse-1");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/applications?view=mine"));
+    await waitFor(() => expect(hardNav).toHaveBeenCalledWith("/applications?view=mine"));
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/auth/login");
     expect(JSON.parse(init.body)).toEqual({ email: "ann@lendwise.ug", password: "correct-horse-1" });
@@ -54,7 +54,7 @@ describe("SigninForm", () => {
     await user.type(screen.getByLabelText("Password"), "wrong-password");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
-    expect(router.replace).not.toHaveBeenCalled();
+    expect(hardNav).not.toHaveBeenCalled();
   });
 });
 
@@ -75,7 +75,7 @@ describe("SetPasswordForm", () => {
     await user.clear(screen.getByLabelText("Confirm password"));
     await user.type(screen.getByLabelText("Confirm password"), "correct-horse-1");
     await user.click(screen.getByRole("button", { name: /set password/i }));
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(hardNav).toHaveBeenCalledWith("/"));
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ token: "invite-token-1234567890", password: "correct-horse-1" });
   });
 

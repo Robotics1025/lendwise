@@ -1,8 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
+import { navigateHard } from "@/lib/navigate";
 import { emailError, normaliseEmail } from "@/lib/validation";
 
 import { Icon } from "../Icon";
@@ -19,7 +19,6 @@ const MESSAGES: Record<Problem, string> = {
 
 /** Email + password only: staff have no Google sign-in and no self sign-up. */
 export function SigninForm({ next }: { next: string }) {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [emailProblem, setEmailProblem] = useState<string | null>(null);
@@ -48,8 +47,7 @@ export function SigninForm({ next }: { next: string }) {
         body: JSON.stringify({ email: normaliseEmail(email), password }),
       });
       if (response.ok) {
-        router.replace(next);
-        router.refresh();
+        navigateHard(next);
         return;
       }
       const body = (await response.json().catch(() => ({}))) as { error?: string };

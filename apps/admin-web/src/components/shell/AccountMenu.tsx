@@ -20,9 +20,9 @@ export function AccountMenu() {
   return (
     <details className="group relative">
       <summary
-        aria-label="Your account"
         className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full bg-brand-mint font-semibold text-brand-navy ring-2 ring-transparent hover:ring-white/60 [&::-webkit-details-marker]:hidden"
       >
+        <span className="sr-only">Your account</span>
         {initials ? <span aria-hidden="true">{initials}</span> : <Icon name="user" size={22} />}
       </summary>
       <div className="absolute right-0 z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-card border border-line bg-surface p-4 text-text shadow-3">

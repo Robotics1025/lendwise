@@ -1,12 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
+
+import { navigateHard } from "@/lib/navigate";
 
 import { Icon } from "../Icon";
 
 export function SignOutButton({ label = "Log out", className = "btn-secondary w-full" }: { label?: string; className?: string }) {
-  const router = useRouter();
   const [pending, setPending] = useState(false);
   return (
     <button
@@ -18,8 +18,7 @@ export function SignOutButton({ label = "Log out", className = "btn-secondary w-
         try {
           await fetch("/api/auth/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
         } finally {
-          router.push("/signin");
-          router.refresh();
+          navigateHard("/signin");
         }
       }}
     >

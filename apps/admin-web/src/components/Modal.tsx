@@ -110,7 +110,10 @@ export function Modal({ open, onClose, title, hideTitle, children, footer, varia
             </button>
           ) : null}
         </div>
-        <div className={variant === "dialog" ? "overflow-y-auto px-5 py-4 text-sm" : "min-h-0 flex-1 overflow-auto"}>{children}</div>
+        {/* The viewer and drawer scroll: tabIndex lets keyboard users scroll them too. */}
+        <div tabIndex={variant === "dialog" ? undefined : 0} className={variant === "dialog" ? "overflow-y-auto px-5 py-4 text-sm" : "min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-brand-mint"}>
+          {children}
+        </div>
         {footer ? <div className="flex flex-col-reverse gap-2 border-t border-line px-5 py-4 sm:flex-row sm:justify-end">{footer}</div> : null}
       </div>
     </div>

@@ -126,7 +126,7 @@ export function DocumentViewer({ open, onClose, src, title, alt }: { open: boole
         </div>
       }
     >
-      <div className="flex min-h-full min-w-full items-center justify-center overflow-auto p-6">
+      <div className="flex min-h-full min-w-full items-center justify-center p-6">
         {/* eslint-disable-next-line @next/next/no-img-element -- see DocumentImage */}
         <img
           src={src}

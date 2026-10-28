@@ -1,7 +1,5 @@
 import Link from "next/link";
 
-import { BRAND } from "@/lib/brand";
-
 import { Logo } from "../Logo";
 import { ThemeToggle } from "../ThemeToggle";
 import { AccountMenu } from "./AccountMenu";
@@ -17,8 +15,9 @@ export function TopBar() {
     <header className="on-dark sticky top-0 z-30 bg-frame text-white lg:static">
       <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:pl-2 lg:pr-6">
         <MobileNav />
-        <Link href="/" aria-label={`${BRAND.name} console home`} className="min-w-0 shrink rounded-button lg:hidden">
+        <Link href="/" className="min-w-0 shrink rounded-button lg:hidden">
           <Logo className="text-white" tag={false} />
+          <span className="sr-only"> console home</span>
         </Link>
         <ConsoleSearch className="hidden max-w-xl flex-1 sm:block" />
         <div className="ml-auto flex items-center gap-2">

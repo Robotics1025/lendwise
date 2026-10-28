@@ -7,12 +7,12 @@ import { useCallback, useEffect, useState } from "react";
 import { listIdentityReviews, type ApiFailure } from "@/lib/client-api";
 import { formatDateTime, waitingLabel } from "@/lib/format";
 import { reasonLabel } from "@/lib/identity";
+import type { IdentityTab } from "@/lib/views";
 
 import { IdentityStatusChip } from "../Chips";
 import { EmptyState, ErrorState, LoadingState } from "../StateViews";
 
-export type IdentityTab = "pending" | "verified" | "rejected";
-export const IDENTITY_TABS: { id: IdentityTab; label: string; empty: string }[] = [
+const IDENTITY_TABS: { id: IdentityTab; label: string; empty: string }[] = [
   { id: "pending", label: "Pending", empty: "No ID checks are waiting. Submitted IDs appear here, oldest first." },
   { id: "verified", label: "Verified", empty: "No identities have been verified yet." },
   { id: "rejected", label: "Rejected", empty: "No identities have been rejected." },

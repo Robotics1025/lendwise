@@ -1,7 +1,5 @@
 import Link from "next/link";
 
-import { BRAND } from "@/lib/brand";
-
 import { Logo } from "../Logo";
 import { ThemeSwitcher } from "../ThemeToggle";
 import { NAV_ITEM, NavList } from "./NavList";
@@ -12,8 +10,9 @@ export function Sidebar() {
   return (
     <aside className="on-dark hidden w-64 shrink-0 bg-frame text-white lg:block">
       <div className="sticky top-0 flex h-dvh flex-col">
-        <Link href="/" aria-label={`${BRAND.name} console home`} className="flex h-16 shrink-0 items-center px-5">
+        <Link href="/" className="flex h-16 shrink-0 items-center px-5">
           <Logo className="text-white" />
+          <span className="sr-only"> console home</span>
         </Link>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <NavList testId="sidebar" />

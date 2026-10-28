@@ -106,8 +106,10 @@ export function ApplicationReview({ applicationId }: { applicationId: string }) 
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <ApplicationStatusChip status={app.status} />
               {identity.kind === "known" ? (
-                <Link href={`/id-checks/${encodeURIComponent(app.borrower_id)}`} className="rounded-chip" aria-label={`Borrower identity: open ID check`}>
+                <Link href={`/id-checks/${encodeURIComponent(app.borrower_id)}`} className="rounded-chip">
+                  <span className="sr-only">Borrower identity: </span>
                   <IdentityStatusChip status={identity.status} />
+                  <span className="sr-only"> (open ID check)</span>
                 </Link>
               ) : identity.kind === "loading" ? (
                 <span className="text-sm text-text-muted">Checking identity…</span>

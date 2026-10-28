@@ -129,7 +129,7 @@ export function StaffManager() {
                       <button type="button" className="btn-secondary btn-sm" onClick={() => setEdit({ kind: "roles", member: m })} aria-label={`Edit roles for ${m.full_name}`}>
                         Edit roles
                       </button>
-                      <button type="button" className={m.active ? "btn-ghost btn-sm" : "btn-secondary btn-sm"} onClick={() => setEdit({ kind: "active", member: m })} aria-label={`${m.active ? "Deactivate" : "Reactivate"} ${m.full_name}`}>
+                      <button type="button" className="btn-secondary btn-sm" onClick={() => setEdit({ kind: "active", member: m })} aria-label={`${m.active ? "Deactivate" : "Reactivate"} ${m.full_name}`}>
                         {m.active ? "Deactivate" : "Reactivate"}
                       </button>
                     </span>

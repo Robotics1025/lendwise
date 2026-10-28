@@ -1,8 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
+import { navigateHard } from "@/lib/navigate";
 import { PASSWORD_MIN, confirmError, passwordError } from "@/lib/validation";
 
 import { Icon } from "../Icon";
@@ -12,7 +12,6 @@ type Problem = { kind: "expired" | "unavailable" } | { kind: "rejected"; detail?
 
 /** Invite links: POST /v1/auth/set-password with the token from the email, then straight in. */
 export function SetPasswordForm({ token }: { token: string }) {
-  const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [passwordProblem, setPasswordProblem] = useState<string | null>(null);
@@ -41,8 +40,7 @@ export function SetPasswordForm({ token }: { token: string }) {
         body: JSON.stringify({ token, password }),
       });
       if (response.ok) {
-        router.replace("/");
-        router.refresh();
+        navigateHard("/");
         return;
       }
       const body = (await response.json().catch(() => ({}))) as { error?: string; detail?: unknown };

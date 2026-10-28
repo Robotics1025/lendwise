@@ -69,7 +69,7 @@ export interface StatRowDef {
 /** Section card: a title and a 2x2 grid of linked stat rows separated by hairlines. */
 export function SectionCard({ title, rows, action }: { title: string; rows: StatRowDef[]; action?: ReactNode }) {
   return (
-    <section aria-label={title} className="rounded-[6px] border border-line bg-surface p-4 sm:p-5">
+    <section aria-label={title} className="rounded-[6px] border border-line bg-surface p-4 text-text sm:p-5">
       <div className="mb-2 flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">{title}</h2>
         {action}
@@ -77,13 +77,13 @@ export function SectionCard({ title, rows, action }: { title: string; rows: Stat
       <ul className="grid sm:grid-cols-2">
         {rows.map((row, i) => (
           <li key={row.label} className={`border-line ${i > 0 ? "border-t" : ""} ${i === 1 ? "sm:border-t-0 sm:border-l" : ""} ${i === 3 ? "sm:border-l" : ""}`}>
-            <Link href={row.href} className="group flex min-h-20 items-center gap-4 px-1 py-3 hover:bg-surface-raised sm:px-3">
+            <Link href={row.href} className="group flex min-h-20 items-center gap-4 px-1 py-3 text-text hover:bg-surface-raised sm:px-3">
               <IconTile icon={row.icon} tone={row.tone} />
               <span className="flex min-w-0 flex-1 flex-col">
                 {row.value === null ? (
                   <span className="font-semibold text-text-muted">Not enough data yet</span>
                 ) : (
-                  <span className="text-lg font-semibold tabular-nums">
+                  <span className="text-lg font-semibold text-text tabular-nums">
                     {row.value}
                     {row.unit ? <span className="ml-1 text-sm text-text-muted">{row.unit}</span> : null}
                   </span>
@@ -95,6 +95,37 @@ export function SectionCard({ title, rows, action }: { title: string; rows: Stat
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+export type BlockColour = "navy" | "green" | "coral" | "blue";
+const BLOCK: Record<BlockColour, string> = {
+  navy: "bg-[var(--block-navy)]",
+  green: "bg-[var(--block-green)]",
+  coral: "bg-[var(--block-coral)]",
+  blue: "bg-[var(--block-blue)]",
+};
+
+/** Solid stat block for detail pages: label and value on the left, icon panel on the right. */
+export function StatBlock({ label, value, icon, colour }: { label: string; value: ReactNode; icon: IconName; colour: BlockColour }) {
+  return (
+    <div className={`flex min-h-[5.5rem] overflow-hidden rounded-[6px] text-white ${BLOCK[colour]}`}>
+      <div className="flex min-w-0 flex-1 flex-col justify-center px-4 py-3">
+        <span className="text-sm font-medium text-white/90">{label}</span>
+        <span className="truncate text-xl font-bold tabular-nums">{value}</span>
+      </div>
+      <span aria-hidden="true" className="flex w-16 shrink-0 items-center justify-center bg-white/12">
+        <Icon name={icon} size={26} />
+      </span>
+    </div>
+  );
+}
+
+export function StatBlocks({ children, label }: { children: ReactNode; label: string }) {
+  return (
+    <section aria-label={label} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {children}
     </section>
   );
 }

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 
 import { decideIdentity, getIdentityReview, type ApiFailure } from "@/lib/client-api";
-import { formatDateTime, formatIsoDate } from "@/lib/format";
+import { formatDateTime, formatIsoDate, waitingLabel } from "@/lib/format";
 import { CHECKLIST, REJECT_CODES, VERIFY_CODE, ageOn, reasonLabel, type ChecklistId } from "@/lib/identity";
 import { isTransient, newIdempotencyKey, resolveAttempt, type Attempt } from "@/lib/idempotency";
 import { can } from "@/lib/roles";
@@ -16,6 +16,7 @@ import { Icon } from "../Icon";
 import { Fields } from "../review/Fields";
 import { useMe } from "../shell/MeContext";
 import { ErrorState, LoadingState } from "../StateViews";
+import { StatBlock, StatBlocks } from "../Stats";
 import { DocumentImage } from "./DocumentImage";
 
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; review: IdentityReview };
@@ -72,6 +73,13 @@ export function IdentityReviewView({ accountId }: { accountId: string }) {
           {r.submitted_at ? <span className="text-sm text-text-muted">Submitted {formatDateTime(r.submitted_at)}</span> : null}
         </div>
       </div>
+
+      <StatBlocks label="ID check figures">
+        <StatBlock colour="navy" icon="user" label="Age" value={age === null ? "—" : `${age} years`} />
+        <StatBlock colour="green" icon="image" label="Photos uploaded" value={`${r.documents.length} of 3`} />
+        <StatBlock colour="blue" icon="calendar-check" label="Submitted" value={r.submitted_at ? formatIsoDate(r.submitted_at.slice(0, 10)) : "—"} />
+        <StatBlock colour="coral" icon="hourglass" label={decided ? "Decided" : "Waiting"} value={decided ? formatIsoDate(r.decided_at?.slice(0, 10) ?? null) : waitingLabel(r.submitted_at, new Date())} />
+      </StatBlocks>
 
       <div role="status" className={notice ? { info: "notice-info", success: "alert-success", warning: "notice-warning", error: "alert-error" }[notice.tone] : "sr-only"}>
         {notice?.text}

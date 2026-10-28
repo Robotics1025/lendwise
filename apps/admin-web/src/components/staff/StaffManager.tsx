@@ -1,7 +1,7 @@
 "use client";
 
 import type { StaffMember, StaffRole } from "@zenka/api-types";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { inviteStaff, listStaff, updateStaff, type ApiFailure } from "@/lib/client-api";
 import { formatDateTime } from "@/lib/format";
@@ -14,7 +14,8 @@ import { ConfirmDialog } from "../ConfirmDialog";
 import { Icon } from "../Icon";
 import { Modal } from "../Modal";
 import { useMe } from "../shell/MeContext";
-import { EmptyState, ErrorState, LoadingState, PageHeader } from "../StateViews";
+import { ListFooter, ListHeader, SearchBox } from "../ListParts";
+import { EmptyState, ErrorState, LoadingState } from "../StateViews";
 import { RolePicker } from "./RolePicker";
 
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; items: StaffMember[]; next: string | null };
@@ -40,6 +41,11 @@ export function StaffManager() {
   const [inviting, setInviting] = useState(false);
   const [edit, setEdit] = useState<Edit>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const rows = useMemo(
+    () => (load.kind === "loaded" ? load.items.filter((m) => `${m.full_name} ${m.email}`.toLowerCase().includes(query.toLowerCase())) : []),
+    [load, query],
+  );
 
   const fetchFirst = useCallback(async () => {
     setLoad({ kind: "loading" });
@@ -67,25 +73,26 @@ export function StaffManager() {
 
   return (
     <>
-      <PageHeader
-        title="Staff"
-        lead="Who can use the console and what they can do. Invites email a set-password link valid for 72 hours."
-        actions={
-          <button type="button" className="btn-primary" onClick={() => setInviting(true)}>
-            <Icon name="user-plus" size={18} />
-            Invite staff
-          </button>
-        }
-      />
+      <ListHeader title="Staff" lead="Who can use the console and what they can do. Invites email a set-password link valid for 72 hours.">
+        <SearchBox label="Find staff by name or email" placeholder="Name or email" onSearch={setQuery} />
+        <button type="button" className="btn-primary shrink-0" onClick={() => setInviting(true)}>
+          <Icon name="user-plus" size={18} />
+          Invite staff
+        </button>
+      </ListHeader>
       <div role="status" className={notice ? "alert-success mb-4 flex items-center gap-2" : "sr-only"}>
         {notice ? <Icon name="circle-check" size={18} className="shrink-0 text-brand-green-text" /> : null}
         {notice}
       </div>
       {load.kind === "loading" ? <LoadingState label="Loading staff…" /> : null}
       {load.kind === "error" ? <ErrorState error={load.error} onRetry={() => void fetchFirst()} title="Couldn't load staff" /> : null}
-      {load.kind === "loaded" && load.items.length === 0 ? <EmptyState icon="users" title="No staff yet">Invite the first colleague.</EmptyState> : null}
-      {load.kind === "loaded" && load.items.length > 0 ? (
-        <div className="md:overflow-x-auto md:rounded-card md:border md:border-line md:bg-surface md:shadow-1">
+      {load.kind === "loaded" && rows.length === 0 ? (
+        <EmptyState icon="users" title={load.items.length ? "No match" : "No staff yet"}>
+          {load.items.length ? "No loaded staff member matches that name or email." : "Invite the first colleague."}
+        </EmptyState>
+      ) : null}
+      {load.kind === "loaded" && rows.length > 0 ? (
+        <div className="md:overflow-x-auto md:rounded-[6px] md:border md:border-line md:bg-surface">
           <table className="rtable w-full border-collapse text-sm">
             <caption className="sr-only">Staff members</caption>
             <thead>
@@ -100,7 +107,7 @@ export function StaffManager() {
               </tr>
             </thead>
             <tbody>
-              {load.items.map((m) => (
+              {rows.map((m) => (
                 <tr key={m.id}>
                   <td className="td" data-label="Name">
                     <span className="text-right md:text-left">
@@ -138,14 +145,7 @@ export function StaffManager() {
               ))}
             </tbody>
           </table>
-        </div>
-      ) : null}
-      {load.kind === "loaded" && load.next ? (
-        <div className="mt-4 flex flex-col items-center gap-3">
-          {more.error ? <ErrorState error={more.error} onRetry={() => void loadMore()} title="Couldn't load more" /> : null}
-          <button type="button" className="btn-secondary" onClick={() => void loadMore()} disabled={more.busy}>
-            {more.busy ? "Loading…" : "Load more"}
-          </button>
+          <ListFooter shown={rows.length} loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} />
         </div>
       ) : null}
 

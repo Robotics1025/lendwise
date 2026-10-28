@@ -14,6 +14,7 @@ import { Icon } from "../Icon";
 import { AssignDialog } from "../queue/AssignDialog";
 import { useMe } from "../shell/MeContext";
 import { ErrorState, LoadingState } from "../StateViews";
+import { StatBlock, StatBlocks } from "../Stats";
 import { Tabs } from "../Tabs";
 import { ActivityList } from "./ActivityList";
 import { ApplicantPanel } from "./ApplicantPanel";
@@ -125,20 +126,21 @@ export function ApplicationReview({ applicationId }: { applicationId: string }) 
               {sla ? <SlaChip state={sla} /> : null}
             </div>
           </div>
-          <div className="flex flex-col items-start gap-2 sm:items-end">
-            <p className="text-3xl font-bold tabular-nums" data-money>
-              {money(app.amount)}
-            </p>
-            <p className="text-sm text-text-muted">over {formatTerm(app.term_months)}</p>
-            {canDecide && isOpen(app.status) ? (
-              <button type="button" className="btn-secondary btn-sm" onClick={() => setAssigning(true)}>
-                <Icon name="user-plus" size={16} />
-                {app.assignee_id === me.id ? "Reassign" : "Assign"}
-              </button>
-            ) : null}
-          </div>
+          {canDecide && isOpen(app.status) ? (
+            <button type="button" className="btn-outline btn-sm self-start" onClick={() => setAssigning(true)}>
+              <Icon name="user-plus" size={16} />
+              {app.assignee_id === me.id ? "Reassign" : "Assign"}
+            </button>
+          ) : null}
         </div>
       </div>
+
+      <StatBlocks label="Application figures">
+        <StatBlock colour="navy" icon="banknote" label="Amount requested" value={<span data-money>{money(app.amount)}</span>} />
+        <StatBlock colour="green" icon="calendar-check" label="Term" value={formatTerm(app.term_months)} />
+        <StatBlock colour="blue" icon="package" label="Product" value={`${app.product_id} v${app.product_version}`} />
+        <StatBlock colour="coral" icon="user" label="Assignee" value={app.assignee_id ? (app.assignee_id === me.id ? "You" : app.assignee_id) : "Unassigned"} />
+      </StatBlocks>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
         <div className="card min-w-0">

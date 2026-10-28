@@ -31,22 +31,40 @@ for (const [name, url, heading] of PAGES) {
   });
 }
 
-test("navigation: sidebar on desktop, drawer on phones; role-aware items", async ({ page }) => {
-  await page.goto("/applications");
+test("navigation: sidebar on desktop, drawer on phones; accordion submenus and badges", async ({ page }) => {
+  await page.goto("/applications?view=mine");
+  let nav = page.getByTestId("sidebar");
   if (isPhone(page)) {
-    await expect(page.getByTestId("sidebar")).toBeHidden();
+    await expect(nav).toBeHidden();
     await page.getByRole("button", { name: "Open menu" }).click();
-    const drawer = page.getByRole("dialog", { name: "Menu" });
-    await expect(drawer.getByRole("link", { name: "Applications" })).toHaveAttribute("aria-current", "page");
-    await expect(drawer.getByRole("link", { name: "Staff" })).toBeVisible();
+    nav = page.getByRole("dialog", { name: "Menu" });
+  }
+  const apps = nav.getByRole("button", { name: /^Applications/ });
+  await expect(apps).toHaveAttribute("aria-expanded", "true");
+  await expect(apps).toContainText("4");
+  await expect(nav.getByRole("link", { name: "My queue" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("button", { name: /^ID checks/ })).toContainText("2");
+  for (const label of ["Home", "Products", "Staff", "Audit log"]) await expect(nav.getByRole("link", { name: new RegExp(`^${label}`) })).toBeVisible();
+  await expect(page.getByText(/LendWise Console v/).filter({ visible: true })).toBeVisible();
+  if (isPhone(page)) {
     await checkBothThemes(page, "nav-drawer");
     await page.keyboard.press("Escape");
-    await expect(drawer).toBeHidden();
-  } else {
-    const nav = page.getByTestId("sidebar");
-    await expect(nav.getByRole("link", { name: "Applications" })).toHaveAttribute("aria-current", "page");
-    for (const label of ["Home", "ID checks", "Products", "Staff", "Loans", "Audit log"]) await expect(nav.getByRole("link", { name: new RegExp(`^${label}`) })).toBeVisible();
+    await expect(nav).toBeHidden();
   }
+});
+
+test("Ctrl+K focuses search; the bell lists what needs attention", async ({ page }) => {
+  await page.goto("/");
+  const box = page.getByRole("combobox").filter({ visible: true });
+  // Retry until the page has hydrated and the shortcut listener is attached.
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(box).toBeFocused({ timeout: 1000 });
+  }).toPass();
+  await page.keyboard.press("Escape");
+  await page.locator("summary").filter({ hasText: "Notifications" }).click();
+  await expect(page.getByRole("link", { name: /ID checks waiting for review/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /past the SLA/ })).toBeVisible();
 });
 
 test("search opens an application by id and pages by name", async ({ page }) => {

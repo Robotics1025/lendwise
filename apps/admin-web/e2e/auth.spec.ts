@@ -72,7 +72,7 @@ test("an expired invite link explains what to do", async ({ page }) => {
 test("log out clears the session", async ({ page, context, baseURL }) => {
   await signIn(context, baseURL, "officer");
   await page.goto("/");
-  await page.locator("summary").click();
+  await page.locator("summary").filter({ hasText: "Your account" }).click();
   await page.locator("details[open]").getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL(/\/signin$/);
   await page.goto("/applications");

@@ -12,6 +12,7 @@ import type { QueueView } from "@/lib/views";
 
 import { ApplicationStatusChip, SlaChip } from "../Chips";
 import { Icon } from "../Icon";
+import { DateRangeFilter, ListFooter, ListHeader, SearchBox, inRange, type DateRange } from "../ListParts";
 import { useMe } from "../shell/MeContext";
 import { EmptyState, ErrorState, LoadingState } from "../StateViews";
 import { AssignDialog } from "./AssignDialog";
@@ -73,7 +74,16 @@ export function ApplicationQueue({ view }: { view: QueueView }) {
     }
   }
 
-  const rows = useMemo(() => (load.kind === "loaded" ? (def.filter ? load.items.filter((a) => def.filter!(a, now)) : load.items) : []), [load, def, now]);
+  const [query, setQuery] = useState("");
+  const [range, setRange] = useState<DateRange>({ from: "", to: "" });
+  const filtered = query !== "" || range.from !== "" || range.to !== "";
+  const rows = useMemo(
+    () =>
+      load.kind === "loaded"
+        ? load.items.filter((a) => (!def.filter || def.filter(a, now)) && a.id.toLowerCase().includes(query.toLowerCase()) && inRange(a.submitted_at, range))
+        : [],
+    [load, def, now, query, range],
+  );
   const selectable = rows.filter((a) => isOpen(a.status));
   const allSelected = selectable.length > 0 && selectable.every((a) => selected.has(a.id));
 
@@ -96,6 +106,11 @@ export function ApplicationQueue({ view }: { view: QueueView }) {
 
   return (
     <div className="space-y-4">
+      <ListHeader title={`${def.label} applications`} lead="Sorted by the backend; SLA in East Africa Time.">
+        <SearchBox label="Find by application number" placeholder="Application no." onSearch={setQuery} />
+        <DateRangeFilter value={range} onChange={setRange} />
+      </ListHeader>
+
       <nav aria-label="Saved views" className="-mx-1 overflow-x-auto pb-1">
         <ul className="flex min-w-max gap-2 px-1">
           {views.map((v) => {
@@ -105,8 +120,8 @@ export function ApplicationQueue({ view }: { view: QueueView }) {
                 <Link
                   href={`/applications?view=${v.id}`}
                   aria-current={active ? "page" : undefined}
-                  className={`inline-flex min-h-11 items-center rounded-chip px-4 text-sm font-semibold transition-colors ${
-                    active ? "bg-brand-navy text-white dark:bg-brand-mint dark:text-brand-navy" : "bg-surface text-text ring-1 ring-line hover:bg-surface-raised"
+                  className={`inline-flex min-h-11 items-center rounded-[6px] px-4 text-sm font-semibold transition-colors ${
+                    active ? "bg-brand-mint text-brand-navy" : "bg-surface text-text ring-1 ring-line hover:bg-surface-raised"
                   }`}
                 >
                   {v.label}
@@ -134,107 +149,95 @@ export function ApplicationQueue({ view }: { view: QueueView }) {
 
       {load.kind === "loading" ? <LoadingState label="Loading applications…" /> : null}
       {load.kind === "error" ? <ErrorState error={load.error} onRetry={() => void fetchFirst()} title="Couldn't load the queue" /> : null}
-      {load.kind === "loaded" && rows.length === 0 ? <EmptyState title={`${def.label}: nothing here`}>{def.empty}</EmptyState> : null}
-
-      {load.kind === "loaded" && rows.length > 0 ? (
-        <div className="md:overflow-x-auto md:rounded-card md:border md:border-line md:bg-surface md:shadow-1">
-          <table className="rtable w-full border-collapse text-sm">
-            <caption className="sr-only">{def.label} applications</caption>
-            <thead>
-              <tr>
-                {canAssign ? (
-                  <th scope="col" className="th w-10">
-                    <input
-                      type="checkbox"
-                      aria-label="Select all open applications"
-                      checked={allSelected}
-                      disabled={selectable.length === 0}
-                      onChange={() => setSelected(allSelected ? new Set() : new Set(selectable.map((a) => a.id)))}
-                      className="size-4 accent-[var(--color-brand-green-text)]"
-                    />
-                  </th>
-                ) : null}
-                <th scope="col" className="th">Application</th>
-                <th scope="col" className="th text-right">Amount</th>
-                <th scope="col" className="th">Term</th>
-                <th scope="col" className="th">Submitted</th>
-                <th scope="col" className="th">SLA</th>
-                <th scope="col" className="th">Status</th>
-                <th scope="col" className="th">Assignee</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((a) => {
-                const sla = isOpen(a.status) ? slaState(a.sla_due_at, now) : null;
-                return (
-                  <tr key={a.id} className="md:hover:bg-surface-raised">
-                    {canAssign ? (
-                      <td className="td" data-label="Select">
-                        {isOpen(a.status) ? (
-                          <input
-                            type="checkbox"
-                            aria-label={`Select ${a.id}`}
-                            checked={selected.has(a.id)}
-                            onChange={() => toggle(a.id)}
-                            className="size-5 accent-[var(--color-brand-green-text)] md:size-4"
-                          />
-                        ) : (
-                          <span className="text-text-muted">—</span>
-                        )}
-                      </td>
-                    ) : null}
-                    <td className="td" data-label="Application">
-                      <span className="text-right md:text-left">
-                        <Link href={`/applications/${encodeURIComponent(a.id)}`} className="link inline-flex min-h-6 items-center font-mono font-semibold">
-                          {a.id}
-                        </Link>
-                        <span className="block text-xs text-text-muted md:mt-0.5">
-                          {a.product_id} v{a.product_version}
-                        </span>
-                      </span>
-                    </td>
-                    <td className="td md:text-right" data-label="Amount">
-                      <span className="font-semibold tabular-nums" data-money>
-                        {money(a.amount)}
-                      </span>
-                    </td>
-                    <td className="td" data-label="Term">
-                      {formatTerm(a.term_months)}
-                    </td>
-                    <td className="td" data-label="Submitted">
-                      <time dateTime={a.submitted_at}>{formatDateTime(a.submitted_at)}</time>
-                    </td>
-                    <td className="td" data-label="SLA">
-                      {sla ? <SlaChip state={sla} /> : <span className="text-text-muted">—</span>}
-                    </td>
-                    <td className="td" data-label="Status">
-                      <ApplicationStatusChip status={a.status} />
-                    </td>
-                    <td className="td" data-label="Assignee">
-                      {a.assignee_id ? (
-                        a.assignee_id === me.id ? (
-                          <span className="font-semibold">You</span>
-                        ) : (
-                          <span className="font-mono text-xs">{a.assignee_id}</span>
-                        )
-                      ) : (
-                        <span className="text-text-muted">Unassigned</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+      {load.kind === "loaded" && rows.length === 0 ? (
+        <EmptyState title={`${def.label}: nothing here`}>{filtered ? "No loaded application matches the number or dates. Clear the filters or load more." : def.empty}</EmptyState>
       ) : null}
 
-      {load.kind === "loaded" && load.next ? (
-        <div className="flex flex-col items-center gap-3">
-          {more.error ? <ErrorState error={more.error} onRetry={() => void loadMore()} title="Couldn't load more" /> : null}
-          <button type="button" className="btn-secondary" onClick={() => void loadMore()} disabled={more.busy}>
-            {more.busy ? "Loading…" : "Load more"}
-          </button>
+      {load.kind === "loaded" && rows.length > 0 ? (
+        <div className="md:overflow-hidden md:rounded-[6px] md:border md:border-line md:bg-surface">
+          <div className="md:overflow-x-auto">
+            <table className="rtable w-full border-collapse text-sm">
+              <caption className="sr-only">{def.label} applications</caption>
+              <thead>
+                <tr>
+                  {canAssign ? (
+                    <th scope="col" className="th w-10">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all open applications"
+                        checked={allSelected}
+                        disabled={selectable.length === 0}
+                        onChange={() => setSelected(allSelected ? new Set() : new Set(selectable.map((a) => a.id)))}
+                        className="size-4"
+                      />
+                    </th>
+                  ) : null}
+                  <th scope="col" className="th">Application no. | Product</th>
+                  <th scope="col" className="th text-right">Amount | Term</th>
+                  <th scope="col" className="th">Submitted | SLA</th>
+                  <th scope="col" className="th">Status</th>
+                  <th scope="col" className="th">Assignee</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((a) => {
+                  const sla = isOpen(a.status) ? slaState(a.sla_due_at, now) : null;
+                  return (
+                    <tr key={a.id} className="md:hover:bg-surface-raised">
+                      {canAssign ? (
+                        <td className="td" data-label="Select">
+                          {isOpen(a.status) ? (
+                            <input type="checkbox" aria-label={`Select ${a.id}`} checked={selected.has(a.id)} onChange={() => toggle(a.id)} className="size-5 accent-[var(--color-brand-green-text)] md:size-4" />
+                          ) : (
+                            <span className="text-text-muted">—</span>
+                          )}
+                        </td>
+                      ) : null}
+                      <td className="td" data-label="Application">
+                        <span className="text-right md:text-left">
+                          <Link href={`/applications/${encodeURIComponent(a.id)}`} className="flex min-h-7 items-center justify-end font-mono font-bold text-text hover:underline md:justify-start">
+                            {a.id}
+                          </Link>
+                          <Link href={`/products/${encodeURIComponent(a.product_id)}`} className="link inline-flex min-h-6 items-center text-xs no-underline hover:underline">
+                            {a.product_id} v{a.product_version}
+                          </Link>
+                        </span>
+                      </td>
+                      <td className="td md:text-right" data-label="Amount">
+                        <span>
+                          <span className="block font-semibold tabular-nums" data-money>
+                            {money(a.amount)}
+                          </span>
+                          <span className="text-xs text-brand-green-text">{formatTerm(a.term_months)}</span>
+                        </span>
+                      </td>
+                      <td className="td" data-label="Submitted">
+                        <span className="flex flex-col items-end gap-1 md:items-start">
+                          <time dateTime={a.submitted_at}>{formatDateTime(a.submitted_at)}</time>
+                          {sla ? <SlaChip state={sla} /> : null}
+                        </span>
+                      </td>
+                      <td className="td" data-label="Status">
+                        <ApplicationStatusChip status={a.status} />
+                      </td>
+                      <td className="td" data-label="Assignee">
+                        {a.assignee_id ? (
+                          a.assignee_id === me.id ? (
+                            <span className="font-semibold">You</span>
+                          ) : (
+                            <span className="font-mono text-xs">{a.assignee_id}</span>
+                          )
+                        ) : (
+                          <span className="text-text-muted">Unassigned</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <ListFooter shown={rows.length} loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} />
         </div>
       ) : null}
 

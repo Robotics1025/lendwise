@@ -33,8 +33,18 @@
   --shell-muted: rgba(255, 255, 255, 0.78);
   --shell-active: var(--color-brand-mint);
   --shell-active-text: var(--color-brand-navy);
-  --badge: #f5a524;
+  --badge: var(--color-brand-mint);
   --badge-text: var(--color-brand-navy);
+
+  /* Table header row: brand green with white text (5.4:1). */
+  --table-head: var(--color-brand-green-text);
+  --table-head-text: #ffffff;
+
+  /* Solid stat blocks on detail pages (white text, each at least 4.5:1). */
+  --block-navy: var(--color-brand-navy);
+  --block-green: #0e7a43;
+  --block-coral: #a6461a;
+  --block-blue: #1d4ed8;
 
   /* Content canvas behind the cards. */
   --canvas: #f2f4f7;
@@ -54,6 +64,7 @@
   --chart-bar: #0e7a43;
 }
 .dark {
+  --table-head: #0e7a43;
   --line: #2a3b50;
   --mint-wash: #10301f;
   --info-wash: #15243d;
@@ -151,6 +162,15 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Data tables: a solid brand-green header row. */
+.rtable thead tr {
+  background: var(--table-head);
+  color: var(--table-head-text);
+}
+.rtable thead th input[type="checkbox"] {
+  accent-color: var(--color-brand-mint);
 }
 
 /*
@@ -274,7 +294,7 @@ body {
     @apply text-xs font-semibold uppercase tracking-wide text-text-muted;
   }
   .th {
-    @apply border-b border-line px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-text-muted;
+    @apply px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide;
   }
   .td {
     @apply border-b border-line px-3 py-3 align-middle;

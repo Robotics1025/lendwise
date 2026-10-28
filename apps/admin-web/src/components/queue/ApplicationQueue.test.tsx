@@ -145,4 +145,22 @@ describe("ApplicationQueue", () => {
     renderAs(<ApplicationQueue view="unassigned" />);
     expect(await screen.findByText("Every submitted application has an owner.")).toBeInTheDocument();
   });
+
+  it("filters loaded rows by application number and by submitted date (EAT)", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, page([application({ id: "app-1", submitted_at: "2026-10-20T08:00:00Z" }), application({ id: "app-2", submitted_at: "2026-10-27T08:00:00Z" })])),
+    );
+    renderAs(<ApplicationQueue view="open" />);
+    await screen.findByRole("link", { name: "app-1" });
+    await user.type(screen.getByRole("searchbox", { name: "Find by application number" }), "app-2");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    expect(screen.queryByRole("link", { name: "app-1" })).not.toBeInTheDocument();
+    expect(screen.getByText(/filtered from 2 loaded/)).toBeInTheDocument();
+    await user.clear(screen.getByRole("searchbox", { name: "Find by application number" }));
+    expect(screen.getByRole("link", { name: "app-1" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Start date"), "2026-10-25");
+    expect(screen.queryByRole("link", { name: "app-1" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "app-2" })).toBeInTheDocument();
+  });
 });

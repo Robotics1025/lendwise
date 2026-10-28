@@ -2,7 +2,7 @@
 
 import type { IdentityReview } from "@zenka/api-types";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { listIdentityReviews, type ApiFailure } from "@/lib/client-api";
 import { formatDateTime, waitingLabel } from "@/lib/format";
@@ -10,6 +10,7 @@ import { reasonLabel } from "@/lib/identity";
 import type { IdentityTab } from "@/lib/views";
 
 import { IdentityStatusChip } from "../Chips";
+import { DateRangeFilter, ListFooter, ListHeader, SearchBox, inRange, type DateRange } from "../ListParts";
 import { EmptyState, ErrorState, LoadingState } from "../StateViews";
 
 const IDENTITY_TABS: { id: IdentityTab; label: string; empty: string }[] = [
@@ -26,6 +27,13 @@ export function IdentityQueue({ tab }: { tab: IdentityTab }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [more, setMore] = useState<{ busy: boolean; error: ApiFailure | null }>({ busy: false, error: null });
   const [now, setNow] = useState(() => new Date());
+  const [query, setQuery] = useState("");
+  const [range, setRange] = useState<DateRange>({ from: "", to: "" });
+  const rows = useMemo(() => {
+    if (load.kind !== "loaded") return [];
+    const q = query.toLowerCase();
+    return load.items.filter((r) => `${r.full_name ?? ""} ${r.nin ?? ""} ${r.email ?? ""}`.toLowerCase().includes(q) && inRange(r.submitted_at, range));
+  }, [load, query, range]);
 
   const fetchFirst = useCallback(async () => {
     setLoad({ kind: "loading" });
@@ -50,6 +58,10 @@ export function IdentityQueue({ tab }: { tab: IdentityTab }) {
 
   return (
     <div className="space-y-4">
+      <ListHeader title={`${def.label} ID checks`} lead="National ID submissions, oldest first.">
+        <SearchBox label="Find by name or NIN" placeholder="Name or NIN" onSearch={setQuery} />
+        <DateRangeFilter value={range} onChange={setRange} />
+      </ListHeader>
       <nav aria-label="ID check status" className="-mx-1 overflow-x-auto pb-1">
         <ul className="flex min-w-max gap-2 px-1">
           {IDENTITY_TABS.map((t) => (
@@ -57,8 +69,8 @@ export function IdentityQueue({ tab }: { tab: IdentityTab }) {
               <Link
                 href={`/id-checks?status=${t.id}`}
                 aria-current={t.id === def.id ? "page" : undefined}
-                className={`inline-flex min-h-11 items-center rounded-chip px-4 text-sm font-semibold ${
-                  t.id === def.id ? "bg-brand-navy text-white dark:bg-brand-mint dark:text-brand-navy" : "bg-surface text-text ring-1 ring-line hover:bg-surface-raised"
+                className={`inline-flex min-h-11 items-center rounded-[6px] px-4 text-sm font-semibold ${
+                  t.id === def.id ? "bg-brand-mint text-brand-navy" : "bg-surface text-text ring-1 ring-line hover:bg-surface-raised"
                 }`}
               >
                 {t.label}
@@ -70,13 +82,13 @@ export function IdentityQueue({ tab }: { tab: IdentityTab }) {
 
       {load.kind === "loading" ? <LoadingState label="Loading ID checks…" /> : null}
       {load.kind === "error" ? <ErrorState error={load.error} onRetry={() => void fetchFirst()} title="Couldn't load ID checks" /> : null}
-      {load.kind === "loaded" && load.items.length === 0 ? (
+      {load.kind === "loaded" && rows.length === 0 ? (
         <EmptyState icon="id-card" title={`${def.label}: nothing here`}>
-          {def.empty}
+          {load.items.length > 0 ? "No loaded ID check matches the search or dates." : def.empty}
         </EmptyState>
       ) : null}
-      {load.kind === "loaded" && load.items.length > 0 ? (
-        <div className="md:overflow-x-auto md:rounded-card md:border md:border-line md:bg-surface md:shadow-1">
+      {load.kind === "loaded" && rows.length > 0 ? (
+        <div className="md:overflow-x-auto md:rounded-[6px] md:border md:border-line md:bg-surface">
           <table className="rtable w-full border-collapse text-sm">
             <caption className="sr-only">{def.label} ID checks</caption>
             <thead>
@@ -89,7 +101,7 @@ export function IdentityQueue({ tab }: { tab: IdentityTab }) {
               </tr>
             </thead>
             <tbody>
-              {load.items.map((r) => (
+              {rows.map((r) => (
                 <tr key={r.account_id} className="md:hover:bg-surface-raised">
                   <td className="td" data-label="Borrower">
                     <span className="text-right md:text-left">
@@ -115,14 +127,7 @@ export function IdentityQueue({ tab }: { tab: IdentityTab }) {
               ))}
             </tbody>
           </table>
-        </div>
-      ) : null}
-      {load.kind === "loaded" && load.next ? (
-        <div className="flex flex-col items-center gap-3">
-          {more.error ? <ErrorState error={more.error} onRetry={() => void loadMore()} title="Couldn't load more" /> : null}
-          <button type="button" className="btn-secondary" onClick={() => void loadMore()} disabled={more.busy}>
-            {more.busy ? "Loading…" : "Load more"}
-          </button>
+          <ListFooter shown={rows.length} loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} />
         </div>
       ) : null}
     </div>

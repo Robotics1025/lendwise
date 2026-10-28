@@ -17,7 +17,7 @@ export function AuthCard({ heading, children, footer }: { heading: string; child
         <div className="w-full max-w-[440px] overflow-hidden rounded-[8px] bg-surface text-text shadow-3">
           <div className="auth-band bg-brand-mint px-6 pb-12 pt-7 text-center text-brand-navy">
             <div className="mb-3 flex justify-center">
-              <Logo tag={false} />
+              <Logo tag={false} onMint />
             </div>
             <p className="text-lg font-semibold">Welcome to LendWise</p>
             <h1 className="text-2xl font-bold tracking-tight">{heading}</h1>

@@ -16,7 +16,7 @@ interface AxeViolation {
   id: string;
   impact: string | null;
   help: string;
-  nodes: { target: string[] }[];
+  nodes: { target: string[]; failureSummary?: string }[];
 }
 
 /** axe-core, WCAG 2.0/2.1/2.2 A + AA, every impact level. */
@@ -27,7 +27,9 @@ export async function expectAxeClean(page: Page) {
     const result = await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } });
     return result.violations as AxeViolation[];
   });
-  expect(violations.map((v) => `${v.impact} ${v.id}: ${v.help} @ ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+  expect(
+    violations.map((v) => `${v.impact} ${v.id}: ${v.help} @ ${v.nodes.map((n) => `${n.target} [${(n.failureSummary ?? "").replace(/\s+/g, " ").slice(0, 200)}]`).join(", ")}`),
+  ).toEqual([]);
 }
 
 export async function expectNoHorizontalScroll(page: Page) {

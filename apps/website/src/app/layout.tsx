@@ -36,6 +36,10 @@ export const viewport: Viewport = {
   themeColor: "#07213C",
 };
 
+// Rendered per request: BORROWER_PORTAL_URL (and BACKEND_URL) are runtime settings, Worker vars on
+// Cloudflare, so the portal links must not be frozen into HTML prerendered at build time.
+export const dynamic = "force-dynamic";
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // suppressHydrationWarning: the theme script adds `dark` to <html> before React hydrates.

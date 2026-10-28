@@ -6,7 +6,10 @@ import { afterEach } from "vitest";
 import "./next-mocks";
 
 // jsdom lacks these; defined directly (not stubbed) so tests that unstub their own globals keep them.
-window.scrollTo = () => {};
-window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+// Server-side tests opt into `@vitest-environment node`, where there is no window to patch.
+if (typeof window !== "undefined") {
+  window.scrollTo = () => {};
+  window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+}
 
 afterEach(() => cleanup());

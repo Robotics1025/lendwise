@@ -17,15 +17,31 @@ export function jsonError(status: number, error: string, detail: string): NextRe
   return NextResponse.json({ error, detail }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-/** Rejects cross-site browser requests to state-changing proxy routes. */
+/**
+ * Rejects cross-site browser requests to state-changing proxy routes.
+ *
+ * The Origin's host must equal the host the browser addressed: the first `X-Forwarded-Host`
+ * value when a proxy sets one, otherwise `Host` (on Cloudflare Workers, the custom domain or
+ * `*.workers.dev` host), otherwise the request URL's host.
+ */
 export function isSameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return true; // non-browser, or a same-origin GET without an Origin header
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  let originHost: string;
   try {
-    return new URL(origin).host === host;
+    originHost = new URL(origin).host;
   } catch {
     return false;
+  }
+  const forwarded = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  return originHost === (forwarded || request.headers.get("host") || requestHost(request));
+}
+
+function requestHost(request: Request): string | null {
+  try {
+    return new URL(request.url).host;
+  } catch {
+    return null;
   }
 }
 

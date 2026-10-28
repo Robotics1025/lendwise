@@ -61,7 +61,7 @@ function systemPrefersDark(): boolean {
 }
 
 /** Three-way switch (device · dark · light) for the dark sidebar. "Device" follows the OS live. */
-export function ThemeSwitcher({ className = "" }: { className?: string }) {
+export function ThemeSwitcher({ className = "", tone = "dark" }: { className?: string; tone?: "dark" | "light" }) {
   const [choice, setChoice] = useState<Choice | null>(null);
 
   useEffect(() => {
@@ -94,7 +94,7 @@ export function ThemeSwitcher({ className = "" }: { className?: string }) {
   }
 
   return (
-    <div role="radiogroup" aria-label="Theme" className={`grid grid-cols-3 gap-1 rounded-full bg-white/10 p-1 ${className}`}>
+    <div role="radiogroup" aria-label="Theme" className={`grid grid-cols-3 gap-1 rounded-full p-1 ${tone === "dark" ? "bg-white/10" : "bg-surface-raised ring-1 ring-line"} ${className}`}>
       {CHOICES.map((c) => {
         const selected = choice === c.value;
         return (
@@ -107,7 +107,13 @@ export function ThemeSwitcher({ className = "" }: { className?: string }) {
             title={c.label}
             onClick={() => pick(c.value)}
             className={`flex h-9 items-center justify-center rounded-full transition-colors duration-150 ${
-              selected ? "bg-white text-brand-navy shadow-1" : "text-white/75 hover:bg-white/10 hover:text-white"
+              selected
+                ? tone === "dark"
+                  ? "bg-white text-brand-navy shadow-1"
+                  : "bg-brand-navy text-white shadow-1 dark:bg-brand-mint dark:text-brand-navy"
+                : tone === "dark"
+                  ? "text-white/75 hover:bg-white/10 hover:text-white"
+                  : "text-text-muted hover:bg-surface hover:text-text"
             }`}
           >
             <Icon name={c.icon} size={18} />

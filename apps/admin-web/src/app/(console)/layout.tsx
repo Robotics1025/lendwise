@@ -1,13 +1,13 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { AuthCard } from "@/components/auth/AuthCard";
 import { Icon } from "@/components/Icon";
-import { Logo } from "@/components/Logo";
 import { MeProvider } from "@/components/shell/MeContext";
+import { NavCountsProvider } from "@/components/shell/NavCounts";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { SignOutButton } from "@/components/shell/SignOutButton";
 import { TopBar } from "@/components/shell/TopBar";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { BRAND } from "@/lib/brand";
 import { staffRolesOf } from "@/lib/roles";
 import { getAccount } from "@/lib/server/session";
@@ -22,72 +22,51 @@ export default async function ConsoleLayout({ children }: Readonly<{ children: R
     const here = safeNext((await headers()).get("x-lw-path"));
     redirect(here === "/" ? "/signin" : `/signin?next=${encodeURIComponent(here)}`);
   }
-  if (account.status === "unavailable") return <ServiceUnavailable />;
+  if (account.status === "unavailable") {
+    return (
+      <AuthCard heading="Service unavailable">
+        <p className="text-center text-text-muted">We can&apos;t reach the lending service right now. Nothing has been lost; refresh this page in a minute.</p>
+      </AuthCard>
+    );
+  }
   if (staffRolesOf(account.me.roles).length === 0) return <NotStaff email={account.me.email} />;
 
-  // Mailtrap-style frame: dark rail and top bar around a rounded content panel. On desktop only
-  // the panel scrolls, so the frame stays put.
+  // Fixed navy sidebar (250 px from 1024 px), navy top bar, grey canvas for the cards.
   return (
     <MeProvider me={account.me}>
-      <div className="flex min-h-dvh bg-frame lg:h-dvh lg:overflow-hidden">
+      <NavCountsProvider>
         <Sidebar />
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="min-h-dvh bg-canvas lg:pl-[250px]">
           <TopBar />
-          <div data-console-scroll className="flex flex-1 flex-col bg-surface-raised lg:overflow-y-auto lg:rounded-tl-3xl">
-            <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 pt-6 outline-none sm:px-6 lg:px-8 lg:pt-8">
-              {children}
-            </main>
-          </div>
+          <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 outline-none sm:px-6 lg:px-8 lg:pt-8">
+            {children}
+          </main>
         </div>
-      </div>
+      </NavCountsProvider>
     </MeProvider>
-  );
-}
-
-function StandaloneFrame({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex min-h-dvh flex-col bg-surface">
-      <header className="border-b border-line">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Logo />
-          <ThemeToggle />
-        </div>
-      </header>
-      <main id="main" tabIndex={-1} className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center gap-4 px-6 py-12 text-center outline-none">
-        {children}
-      </main>
-    </div>
   );
 }
 
 /** The contract's 403 page: a borrower (or any non-staff account) signed in here by mistake. */
 function NotStaff({ email }: { email: string | null }) {
   return (
-    <StandaloneFrame>
-      <span className="mx-auto flex size-16 items-center justify-center rounded-full bg-coral-wash">
-        <Icon name="lock" size={30} />
-      </span>
-      <h1 className="text-2xl font-bold tracking-tight">This portal is for {BRAND.name} staff</h1>
-      <p className="text-text-muted">
-        {email ? (
-          <>
-            You&apos;re signed in as <strong className="text-text">{email}</strong>, which isn&apos;t a staff account.{" "}
-          </>
-        ) : null}
-        Borrowers manage their loans in the {BRAND.name} app. If you work at {BRAND.name}, ask an admin to invite you.
-      </p>
-      <div className="mx-auto w-full max-w-xs">
-        <SignOutButton label="Log out" />
+    <AuthCard heading={`This portal is for ${BRAND.name} staff`}>
+      <div className="flex flex-col items-center gap-4 text-center">
+        <span className="flex size-14 items-center justify-center rounded-[6px] bg-tone-pending-wash text-tone-pending-icon">
+          <Icon name="lock" size={28} />
+        </span>
+        <p className="text-text-muted">
+          {email ? (
+            <>
+              You&apos;re signed in as <strong className="text-text">{email}</strong>, which isn&apos;t a staff account.{" "}
+            </>
+          ) : null}
+          Borrowers manage their loans in the {BRAND.name} app. If you work at {BRAND.name}, ask an admin to invite you.
+        </p>
+        <div className="w-full">
+          <SignOutButton label="Log out" />
+        </div>
       </div>
-    </StandaloneFrame>
-  );
-}
-
-function ServiceUnavailable() {
-  return (
-    <StandaloneFrame>
-      <h1 className="text-2xl font-bold">We can&apos;t reach the lending service</h1>
-      <p className="text-text-muted">Nothing has been lost. Refresh this page in a minute.</p>
-    </StandaloneFrame>
+    </AuthCard>
   );
 }

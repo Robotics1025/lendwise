@@ -3,6 +3,7 @@
 import { ROLE_LABELS, staffRolesOf } from "@/lib/roles";
 
 import { Icon } from "../Icon";
+import { ThemeSwitcher } from "../ThemeToggle";
 import { useMe } from "./MeContext";
 import { SignOutButton } from "./SignOutButton";
 
@@ -12,34 +13,37 @@ export function initialsOf(name: string | null | undefined): string {
   return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
-/** Account behind the avatar: a native <details> disclosure (keyboard-operable, no JS needed). */
+/** Avatar, name and caret; opens profile, theme and log out. A native <details> disclosure. */
 export function AccountMenu() {
   const me = useMe();
   const name = me.display_name ?? me.email ?? me.id;
   const initials = initialsOf(me.display_name);
   return (
     <details className="group relative">
-      <summary
-        className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full bg-brand-mint font-semibold text-brand-navy ring-2 ring-transparent hover:ring-white/60 [&::-webkit-details-marker]:hidden"
-      >
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-[6px] px-1.5 text-white hover:bg-shell-hover [&::-webkit-details-marker]:hidden">
+        <span aria-hidden="true" className="flex size-9 items-center justify-center rounded-full bg-brand-mint text-sm font-bold text-brand-navy ring-2 ring-white/70">
+          {initials || <Icon name="user" size={20} />}
+        </span>
+        <span className="hidden max-w-36 truncate text-sm font-semibold sm:inline">{me.display_name ?? me.email}</span>
         <span className="sr-only">Your account</span>
-        {initials ? <span aria-hidden="true">{initials}</span> : <Icon name="user" size={22} />}
+        <Icon name="chevron-down" size={16} className="transition-transform group-open:rotate-180" />
       </summary>
-      <div className="absolute right-0 z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-card border border-line bg-surface p-4 text-text shadow-3">
-        <p className="text-sm text-text-muted">Signed in as</p>
-        <p className="truncate font-semibold" title={name}>
+      <div className="absolute right-0 z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-[6px] border border-line bg-surface p-4 text-text shadow-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Profile</p>
+        <p className="mt-1 truncate font-semibold" title={name}>
           {name}
         </p>
         {me.email && me.email !== name ? <p className="truncate text-sm text-text-muted">{me.email}</p> : null}
-        <p className="mt-3 text-sm text-text-muted">Roles</p>
-        <ul className="mt-1 flex flex-wrap gap-1.5">
+        <ul aria-label="Your roles" className="mt-2 flex flex-wrap gap-1.5">
           {staffRolesOf(me.roles).map((r) => (
             <li key={r} className="rounded-chip bg-surface-raised px-2.5 py-0.5 text-xs font-medium ring-1 ring-line">
               {ROLE_LABELS[r]}
             </li>
           ))}
         </ul>
-        <div className="mt-4">
+        <p className="mb-1.5 mt-4 text-xs font-semibold uppercase tracking-wide text-text-muted">Theme</p>
+        <ThemeSwitcher tone="light" />
+        <div className="mt-4 border-t border-line pt-3">
           <SignOutButton />
         </div>
       </div>

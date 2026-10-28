@@ -13,6 +13,16 @@ export interface NavItem {
   roles: readonly Role[];
   /** Words the top-bar search also matches. */
   keywords?: string;
+  /** Sub-pages shown in an accordion under the item. */
+  children?: NavChild[];
+  /** Which pending-work count to badge the item with. */
+  badge?: "applications" | "identity";
+}
+
+export interface NavChild {
+  href: string;
+  label: string;
+  roles?: readonly Role[];
 }
 
 export interface NavGroup {
@@ -28,8 +38,36 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: "Origination",
     items: [
-      { href: "/applications", label: "Applications", icon: "inbox", phase: "mvp", roles: ACCESS.applications, keywords: "queue loans review decide" },
-      { href: "/id-checks", label: "ID checks", icon: "id-card", phase: "mvp", roles: ACCESS.identityReviews, keywords: "identity kyc verify nin" },
+      {
+        href: "/applications",
+        label: "Applications",
+        icon: "inbox",
+        phase: "mvp",
+        roles: ACCESS.applications,
+        keywords: "queue loans review decide",
+        badge: "applications",
+        children: [
+          { href: "/applications?view=open", label: "All open" },
+          { href: "/applications?view=mine", label: "My queue", roles: ACCESS.decideApplications },
+          { href: "/applications?view=unassigned", label: "Unassigned" },
+          { href: "/applications?view=due", label: "Due today" },
+          { href: "/applications?view=decided", label: "Decided" },
+        ],
+      },
+      {
+        href: "/id-checks",
+        label: "ID checks",
+        icon: "id-card",
+        phase: "mvp",
+        roles: ACCESS.identityReviews,
+        keywords: "identity kyc verify nin",
+        badge: "identity",
+        children: [
+          { href: "/id-checks?status=pending", label: "Pending" },
+          { href: "/id-checks?status=verified", label: "Verified" },
+          { href: "/id-checks?status=rejected", label: "Rejected" },
+        ],
+      },
       { href: "/products", label: "Products", icon: "package", phase: "mvp", roles: ACCESS.products, keywords: "loan products terms rates publish" },
     ],
   },
@@ -54,7 +92,23 @@ export const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
 /** The nav groups this person may use; empty groups are dropped. */
 export function navFor(roles: readonly Role[]): NavGroup[] {
-  return NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => hasAny(roles, i.roles)) })).filter((g) => g.items.length > 0);
+  return NAV_GROUPS.map((g) => ({
+    ...g,
+    items: g.items
+      .filter((i) => hasAny(roles, i.roles))
+      .map((i) => (i.children ? { ...i, children: i.children.filter((c) => !c.roles || hasAny(roles, c.roles)) } : i)),
+  })).filter((g) => g.items.length > 0);
+}
+
+/** Default value of each list page's filter parameter, so "/applications" counts as "All open". */
+const DEFAULT_QUERY: Record<string, [string, string]> = { "/applications": ["view", "open"], "/id-checks": ["status", "pending"] };
+
+/** Whether a submenu link is the current page (path and its one filter parameter). */
+export function isChildActive(child: NavChild, pathname: string, search: URLSearchParams): boolean {
+  const url = new URL(child.href, "http://x");
+  if (url.pathname !== pathname) return false;
+  const [key, fallback] = DEFAULT_QUERY[url.pathname] ?? ["", ""];
+  return (search.get(key) ?? fallback) === url.searchParams.get(key);
 }
 
 export function isActive(item: NavItem, pathname: string): boolean {

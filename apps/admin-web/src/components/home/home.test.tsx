@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { OriginationMetrics } from "@zenka/api-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { staffMe } from "@/test/fixtures";
+import { identityReview, page, staffMe } from "@/test/fixtures";
 import { jsonResponse, renderAs } from "@/test/render";
 
 import { HomeView } from "./HomeView";
@@ -26,27 +26,40 @@ const METRICS: OriginationMetrics = {
 
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
-  fetchMock = vi.fn(async () => jsonResponse(200, METRICS));
+  fetchMock = vi.fn(async (url: string) => {
+    const u = String(url);
+    if (u.startsWith("/api/identity-reviews?status=pending")) return jsonResponse(200, page([identityReview(), identityReview()], "next"));
+    if (u.startsWith("/api/identity-reviews?")) return jsonResponse(200, page([identityReview()]));
+    return jsonResponse(200, METRICS);
+  });
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("HomeView", () => {
-  it("renders four KPI tiles from the metrics", async () => {
+  it("renders KPI cards as links with label and number", async () => {
     renderAs(<HomeView />, staffMe(["credit_manager"]));
-    expect(await screen.findByText("14")).toBeInTheDocument();
-    expect(screen.getByText("Open applications")).toBeInTheDocument();
-    expect(screen.getByText("SLA breaches")).toBeInTheDocument();
-    expect(screen.getByText("66.7")).toBeInTheDocument();
-    expect(screen.getByText("4.0")).toBeInTheDocument();
-    expect(screen.getByText("90% decided within 24.8 h")).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith("/api/origination/metrics", expect.anything());
+    const open = await screen.findByRole("link", { name: /^Open applications\s*14/ });
+    expect(open).toHaveAttribute("href", "/applications?view=open");
+    expect(screen.getByRole("link", { name: /^SLA breaches\s*2/ })).toHaveAttribute("href", "/applications?view=due");
+    expect(screen.getByRole("link", { name: /^Pending ID checks\s*2\+/ })).toHaveAttribute("href", "/id-checks?status=pending");
+    expect(screen.getByRole("link", { name: /^Approval rate \(30d\)\s*66\.7/ })).toBeInTheDocument();
+  });
+
+  it("section cards link each stat row to the filtered list", async () => {
+    renderAs(<HomeView />, staffMe(["loan_officer"]));
+    const ids = await screen.findByRole("region", { name: "ID checks" });
+    expect(ids.querySelector('a[href="/id-checks?status=verified"]')).toHaveTextContent("1Verified");
+    const apps = screen.getByRole("region", { name: "Applications" });
+    expect(apps.querySelector('a[href="/applications?view=decided"]')).toHaveTextContent("4.0h");
   });
 
   it("null metrics say 'Not enough data yet'", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, { ...METRICS, approval_rate_30d: null, median_hours_to_decision_30d: null, p90_hours_to_decision_30d: null }));
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).startsWith("/api/identity-reviews") ? jsonResponse(200, page([])) : jsonResponse(200, { ...METRICS, approval_rate_30d: null, median_hours_to_decision_30d: null, p90_hours_to_decision_30d: null }),
+    );
     renderAs(<HomeView />);
-    expect(await screen.findAllByText("Not enough data yet")).toHaveLength(2);
+    expect(await screen.findAllByText("Not enough data yet")).toHaveLength(3);
   });
 
   it("the chart is an image with a summary label and a data table toggle with the same numbers", async () => {
@@ -59,19 +72,18 @@ describe("HomeView", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     await user.click(toggle);
     expect(screen.getByRole("button", { name: "Hide data table" })).toHaveAttribute("aria-expanded", "true");
-    const table = screen.getByRole("table", { name: "Applications submitted per day" });
-    const rows = table.querySelectorAll("tbody tr");
+    const rows = screen.getByRole("table", { name: "Applications submitted per day" }).querySelectorAll("tbody tr");
     expect(Array.from(rows).map((r) => r.textContent)).toEqual(["22 Oct3", "23 Oct5", "24 Oct9", "25 Oct2", "26 Oct6"]);
   });
 
-  it("has a retry state and a role-aware shortcut list", async () => {
+  it("product managers see no ID check figures; errors retry", async () => {
     const user = userEvent.setup();
     fetchMock.mockResolvedValueOnce(jsonResponse(502, { error: "backend_unavailable" }));
     renderAs(<HomeView />, staffMe(["product_manager"]));
-    expect(await screen.findByText("Couldn't load the metrics")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Products" })).toHaveAttribute("href", "/products");
-    expect(screen.queryByRole("link", { name: "Applications" })).not.toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load the dashboard")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("14")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /^Open applications/ })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "ID checks" })).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("identity-reviews"))).toBe(false);
   });
 });

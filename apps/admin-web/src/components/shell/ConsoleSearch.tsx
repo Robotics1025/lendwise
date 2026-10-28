@@ -13,7 +13,7 @@ import { useMe } from "./MeContext";
 
 /**
  * Top-bar search over console pages and applications by id. A combobox: arrow keys move, Enter
- * opens, Escape closes, "/" focuses it. The open queue loads once, on first focus.
+ * opens, Escape closes; Ctrl/Cmd+K (or "/") focuses it. The open queue loads once, on first focus.
  */
 export function ConsoleSearch({ className = "" }: { className?: string }) {
   const router = useRouter();
@@ -33,8 +33,11 @@ export function ConsoleSearch({ className = "" }: { className?: string }) {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       const typing = target?.closest("input, textarea, select, [contenteditable]");
-      // Only the visible copy (desktop or phone row) takes the "/" shortcut.
-      if (event.key === "/" && !typing && inputRef.current?.offsetParent !== null) {
+      const el = inputRef.current;
+      // Only the copy on screen (desktop field or phone row) takes the shortcut.
+      const visible = !!el && (typeof el.checkVisibility === "function" ? el.checkVisibility() : true);
+      const commandK = event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey);
+      if (visible && (commandK || (event.key === "/" && !typing))) {
         event.preventDefault();
         inputRef.current?.focus();
       }
@@ -98,7 +101,7 @@ export function ConsoleSearch({ className = "" }: { className?: string }) {
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={showList && results[active] ? `${listId}-${active}` : undefined}
-        placeholder={canApps ? "Search applications by id, or pages…" : "Search pages…"}
+        placeholder={canApps ? "Search here… applications by id, or pages" : "Search pages…"}
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
@@ -110,11 +113,12 @@ export function ConsoleSearch({ className = "" }: { className?: string }) {
           void loadApplications();
         }}
         onKeyDown={onKeyDown}
-        className="h-11 w-full rounded-full border border-white/15 bg-white/10 pl-11 pr-10 text-[0.95rem] text-white placeholder:text-white/70 hover:bg-white/15 focus:border-brand-mint focus:bg-white/15 [&::-webkit-search-cancel-button]:hidden"
+        className="h-12 w-full rounded-[6px] border border-white/20 bg-white/5 pl-11 pr-24 text-[0.95rem] text-white placeholder:text-white/70 hover:bg-white/15 focus:border-brand-mint focus:bg-white/15 [&::-webkit-search-cancel-button]:hidden"
       />
-      <kbd aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-white/25 px-1.5 text-xs text-white/70 sm:block">
-        /
-      </kbd>
+      <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 items-center gap-1 text-xs text-white/75 sm:flex">
+        <kbd className="rounded-[3px] bg-white/15 px-1.5 py-0.5 font-sans">Ctrl</kbd>
+        <kbd className="rounded-[3px] bg-white/15 px-1.5 py-0.5 font-sans">K</kbd>
+      </span>
       <ul
         id={listId}
         role="listbox"

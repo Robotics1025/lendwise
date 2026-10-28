@@ -86,7 +86,7 @@ export function Modal({ open, onClose, title, hideTitle, children, footer, varia
     variant === "drawer" ? "items-stretch justify-start" : variant === "viewer" ? "items-stretch p-0 sm:p-4" : "items-end justify-center sm:items-center sm:p-4";
   const panelClass =
     variant === "drawer"
-      ? "on-dark flex h-full w-[min(20rem,86vw)] flex-col bg-frame text-white shadow-3 motion-safe:animate-[lw-slide-in_200ms_ease-out]"
+      ? "on-dark flex h-full w-[min(20rem,86vw)] flex-col bg-shell text-white shadow-3 motion-safe:animate-[lw-slide-in_200ms_ease-out]"
       : variant === "viewer"
         ? "on-dark flex h-full w-full flex-col bg-[#050e18] text-white sm:rounded-card"
         : `flex max-h-[92dvh] w-full ${size === "lg" ? "sm:max-w-2xl" : "sm:max-w-lg"} flex-col rounded-t-card bg-surface text-text shadow-3 sm:rounded-card motion-safe:animate-[lw-pop_160ms_ease-out]`;

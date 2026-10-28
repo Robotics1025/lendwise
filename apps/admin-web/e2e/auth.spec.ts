@@ -5,7 +5,7 @@ import { checkBothThemes, signIn } from "./helpers";
 test("signed-out visitors go to /signin?next= and land back after signing in", async ({ page }) => {
   await page.goto("/applications?view=mine");
   await expect(page).toHaveURL(/\/signin\?next=%2Fapplications%3Fview%3Dmine$/);
-  await expect(page.getByRole("heading", { name: "LendWise staff sign-in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Staff sign-in" })).toBeVisible();
   await expect(page.getByText(/google/i)).toHaveCount(0);
   await expect(page.getByRole("link", { name: /sign up/i })).toHaveCount(0);
   await checkBothThemes(page, "signin");
@@ -58,7 +58,7 @@ test("invite link: set a password and go straight in", async ({ page }) => {
   await page.getByLabel("Confirm password", { exact: true }).fill("correct-horse-1");
   await page.getByRole("button", { name: "Set password and sign in" }).click();
   await expect(page).toHaveURL(/localhost:\d+\/$/);
-  await expect(page.getByRole("heading", { name: /Good (morning|afternoon|evening), Ann/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 });
 
 test("an expired invite link explains what to do", async ({ page }) => {

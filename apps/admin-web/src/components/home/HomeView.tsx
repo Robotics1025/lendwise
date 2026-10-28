@@ -4,105 +4,117 @@ import type { OriginationMetrics } from "@zenka/api-types";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
-import { getMetrics, type ApiFailure } from "@/lib/client-api";
-import { navFor } from "@/lib/nav";
+import { getMetrics, listIdentityReviews, type ApiFailure } from "@/lib/client-api";
+import { can } from "@/lib/roles";
 
 import { Icon } from "../Icon";
 import { useMe } from "../shell/MeContext";
-import { EmptyState, ErrorState, LoadingState, PageHeader } from "../StateViews";
-import { KpiTile } from "./KpiTile";
+import { badgeText } from "../shell/NavCounts";
+import { ErrorState, LoadingState, PageHeader } from "../StateViews";
+import { SectionCard, StatCard } from "../Stats";
 import { SubmittedChart } from "./SubmittedChart";
 
-type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; metrics: OriginationMetrics };
+type Load<T> = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; data: T };
+type IdCounts = Record<"pending" | "verified" | "rejected", string | null>;
 
-function greeting(now: Date): string {
-  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Africa/Kampala" }).format(now));
-  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+/** Count from the first page of a list ("25+" when the backend has another page); null if unknown. */
+async function countOf(status: "pending" | "verified" | "rejected"): Promise<string | null> {
+  const result = await listIdentityReviews(status);
+  return result.ok ? badgeText(result.data.items.length, result.data.next_cursor !== null) : null;
 }
 
-/** Home v0 (plan C5): origination KPIs from GET /v1/origination/metrics and shortcuts for the role. */
+/** Home (plan C5): KPI cards, section cards with linked stat rows, and submissions per day. */
 export function HomeView() {
   const me = useMe();
-  const [load, setLoad] = useState<Load>({ kind: "loading" });
-  const [hello, setHello] = useState("Hello");
+  const seesIds = can(me.roles, "identityReviews");
+  const seesApps = can(me.roles, "applications");
+  const [metrics, setMetrics] = useState<Load<OriginationMetrics>>({ kind: "loading" });
+  const [ids, setIds] = useState<IdCounts | null>(null);
 
-  const fetchMetrics = useCallback(async () => {
-    setLoad({ kind: "loading" });
-    const result = await getMetrics();
-    setLoad(result.ok ? { kind: "loaded", metrics: result.data } : { kind: "error", error: result });
-  }, []);
+  const fetchAll = useCallback(async () => {
+    setMetrics({ kind: "loading" });
+    const [m, pending, verified, rejected] = await Promise.all([
+      getMetrics(),
+      seesIds ? countOf("pending") : null,
+      seesIds ? countOf("verified") : null,
+      seesIds ? countOf("rejected") : null,
+    ]);
+    setMetrics(m.ok ? { kind: "loaded", data: m.data } : { kind: "error", error: m });
+    if (seesIds) setIds({ pending, verified, rejected });
+  }, [seesIds]);
   useEffect(() => {
-    setHello(greeting(new Date()));
-    void fetchMetrics();
-  }, [fetchMetrics]);
+    void fetchAll();
+  }, [fetchAll]);
 
   const first = (me.display_name ?? "").trim().split(/\s+/)[0];
-  const shortcuts = navFor(me.roles)
-    .flatMap((g) => g.items)
-    .filter((i) => i.phase === "mvp" && i.href !== "/");
 
   return (
     <>
-      <PageHeader title={`${hello}${first ? `, ${first}` : ""}`} lead="Origination at a glance. Figures come from the lending service and refresh when you reload." />
+      <PageHeader
+        title="Dashboard"
+        lead={first ? `Welcome back, ${first}. Figures come from the lending service.` : undefined}
+        actions={
+          seesApps ? (
+            <Link href="/applications?view=open" className="btn-outline btn-sm">
+              <Icon name="inbox" size={18} />
+              Open the queue
+            </Link>
+          ) : null
+        }
+      />
 
-      {load.kind === "loading" ? <LoadingState label="Loading metrics…" rows={3} /> : null}
-      {load.kind === "error" && load.error.status === 403 ? (
-        <EmptyState icon="lock" title="Metrics aren't available for your role">
-          Use the shortcuts below.
-        </EmptyState>
-      ) : null}
-      {load.kind === "error" && load.error.status !== 403 ? <ErrorState error={load.error} onRetry={() => void fetchMetrics()} title="Couldn't load the metrics" /> : null}
+      {metrics.kind === "loading" ? <LoadingState label="Loading dashboard…" rows={4} /> : null}
+      {metrics.kind === "error" ? <ErrorState error={metrics.error} onRetry={() => void fetchAll()} title="Couldn't load the dashboard" /> : null}
 
-      {load.kind === "loaded" ? (
+      {metrics.kind === "loaded" ? (
         <div className="space-y-6">
           <section aria-label="Key figures" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiTile icon="inbox" label="Open applications" value={load.metrics.open_applications} detail="Submitted or in review" />
-            <KpiTile
+            <StatCard href="/applications?view=open" icon="inbox" tone="info" label="Open applications" value={metrics.data.open_applications} />
+            <StatCard
+              href="/applications?view=due"
               icon="triangle-alert"
-              tone={load.metrics.sla_breaches > 0 ? "danger" : "neutral"}
+              tone={metrics.data.sla_breaches > 0 ? "problem" : "good"}
               label="SLA breaches"
-              value={load.metrics.sla_breaches}
-              detail={load.metrics.sla_breaches > 0 ? <Link href="/applications?view=open" className="link">Open the queue</Link> : "None overdue"}
+              value={metrics.data.sla_breaches}
             />
-            <KpiTile icon="circle-check" label="Approval rate (30 days)" value={load.metrics.approval_rate_30d} unit="%" detail="Approved out of decided" />
-            <KpiTile
-              icon="clock"
-              label="Median time to decision (30 days)"
-              value={load.metrics.median_hours_to_decision_30d}
-              unit="h"
-              detail={load.metrics.p90_hours_to_decision_30d !== null ? `90% decided within ${load.metrics.p90_hours_to_decision_30d} h` : undefined}
-            />
+            {seesIds ? (
+              <StatCard href="/id-checks?status=pending" icon="id-card" tone="pending" label="Pending ID checks" value={ids?.pending ?? null} />
+            ) : (
+              <StatCard href="/applications?view=decided" icon="clock" tone="pending" label="Median time to decision (30d)" value={metrics.data.median_hours_to_decision_30d} unit="h" />
+            )}
+            <StatCard href="/applications?view=decided" icon="circle-check" tone="good" label="Approval rate (30d)" value={metrics.data.approval_rate_30d} unit="%" />
           </section>
+
+          <div className={`grid gap-6 ${seesIds ? "xl:grid-cols-2" : ""}`}>
+            <SectionCard
+              title="Applications"
+              rows={[
+                { href: "/applications?view=open", label: "Open applications", value: metrics.data.open_applications, icon: "inbox", tone: "info" },
+                { href: "/applications?view=due", label: "Past the SLA", value: metrics.data.sla_breaches, icon: "triangle-alert", tone: metrics.data.sla_breaches > 0 ? "problem" : "good" },
+                { href: "/applications?view=decided", label: "Median hours to decision (30d)", value: metrics.data.median_hours_to_decision_30d, unit: "h", icon: "clock", tone: "pending" },
+                { href: "/applications?view=decided", label: "90% decided within (30d)", value: metrics.data.p90_hours_to_decision_30d, unit: "h", icon: "hourglass", tone: "info" },
+              ]}
+            />
+            {seesIds ? (
+              <SectionCard
+                title="ID checks"
+                rows={[
+                  { href: "/id-checks?status=pending", label: "Waiting for review", value: ids?.pending ?? null, icon: "hourglass", tone: "pending" },
+                  { href: "/id-checks?status=verified", label: "Verified", value: ids?.verified ?? null, icon: "shield-check", tone: "good" },
+                  { href: "/id-checks?status=rejected", label: "Rejected", value: ids?.rejected ?? null, icon: "circle-x", tone: "problem" },
+                  { href: "/id-checks?status=pending", label: "Oldest first in the queue", value: "Review", icon: "id-card", tone: "info" },
+                ]}
+              />
+            ) : null}
+          </div>
+
           <section aria-labelledby="chart-heading" className="card">
             <h2 id="chart-heading" className="card-title">
               Applications submitted per day
             </h2>
-            {load.metrics.submitted_per_day.length === 0 ? (
-              <p className="text-text-muted">No submissions in this period yet.</p>
-            ) : (
-              <SubmittedChart days={load.metrics.submitted_per_day} />
-            )}
+            {metrics.data.submitted_per_day.length === 0 ? <p className="text-text-muted">No submissions in this period yet.</p> : <SubmittedChart days={metrics.data.submitted_per_day} />}
           </section>
         </div>
-      ) : null}
-
-      {shortcuts.length > 0 ? (
-        <section aria-labelledby="shortcuts-heading" className="mt-6">
-          <h2 id="shortcuts-heading" className="card-title">
-            Go to
-          </h2>
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {shortcuts.map((s) => (
-              <li key={s.href}>
-                <Link href={s.href} className="card flex min-h-16 items-center gap-3 font-semibold hover:border-brand-green-text">
-                  <Icon name={s.icon} size={22} className="text-brand-green-text" />
-                  {s.label}
-                  <Icon name="chevron-right" size={18} className="ml-auto text-text-muted" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
       ) : null}
     </>
   );

@@ -12,6 +12,11 @@
  * Console-only derived tokens (as in the borrower portal). Components never use raw hex: they use
  * the design tokens or these. `--line` is a hairline that stays visible in both themes.
  */
+/*
+ * ONE place for the console palette. The layout follows a loan-admin pattern (fixed dark sidebar,
+ * dark top bar, grey canvas, bordered KPI cards with tinted icon tiles) in LendWise colours.
+ * To re-brand (e.g. indigo), change only these variables.
+ */
 :root {
   --line: #dde3ea;
   --mint-wash: #e8f8ef;
@@ -20,19 +25,49 @@
   --danger-wash: #fdecec;
   --coral-wash: #fdeee6;
   --focus: var(--color-brand-green-text);
-  /* App frame (sidebar and top bar) around the rounded content panel. */
-  --frame: var(--color-brand-navy);
+
+  /* Shell: sidebar and top bar. */
+  --shell: var(--color-brand-navy);
+  --shell-hover: var(--color-brand-navy-2);
+  --shell-text: #ffffff;
+  --shell-muted: rgba(255, 255, 255, 0.78);
+  --shell-active: var(--color-brand-mint);
+  --shell-active-text: var(--color-brand-navy);
+  --badge: #f5a524;
+  --badge-text: var(--color-brand-navy);
+
+  /* Content canvas behind the cards. */
+  --canvas: #f2f4f7;
+
+  /* Semantic tones: card border, icon tile wash, icon colour. */
+  --tone-good: var(--color-brand-green-text);
+  --tone-good-wash: #e3f6eb;
+  --tone-pending: #f59565;
+  --tone-pending-wash: #fdeee6;
+  --tone-pending-icon: #b4501f;
+  --tone-problem: var(--color-danger);
+  --tone-problem-wash: #fdecec;
+  --tone-info: var(--color-info);
+  --tone-info-wash: #eaf1fe;
+
   /* Chart mark colour, validated with the dataviz palette checks against each surface. */
   --chart-bar: #0e7a43;
 }
 .dark {
-  --frame: #050e18;
   --line: #2a3b50;
   --mint-wash: #10301f;
   --info-wash: #15243d;
   --warning-wash: #33260f;
   --danger-wash: #3a1717;
   --coral-wash: #3a2a22;
+  --shell: #050e18;
+  --shell-hover: #132338;
+  --canvas: var(--color-surface-raised);
+  --tone-good-wash: #10301f;
+  --tone-pending-wash: #3a2a22;
+  --tone-pending-icon: #f8b48f;
+  --tone-problem-wash: #3a1717;
+  --tone-info-wash: #15243d;
   --chart-bar: #1aa85c;
 }
 
@@ -46,7 +81,22 @@
   --color-warning-wash: var(--warning-wash);
   --color-danger-wash: var(--danger-wash);
   --color-coral-wash: var(--coral-wash);
-  --color-frame: var(--frame);
+  --color-shell: var(--shell);
+  --color-shell-hover: var(--shell-hover);
+  --color-shell-active: var(--shell-active);
+  --color-shell-active-text: var(--shell-active-text);
+  --color-canvas: var(--canvas);
+  --color-badge: var(--badge);
+  --color-badge-text: var(--badge-text);
+  --color-tone-good: var(--tone-good);
+  --color-tone-good-wash: var(--tone-good-wash);
+  --color-tone-pending: var(--tone-pending);
+  --color-tone-pending-wash: var(--tone-pending-wash);
+  --color-tone-pending-icon: var(--tone-pending-icon);
+  --color-tone-problem: var(--tone-problem);
+  --color-tone-problem-wash: var(--tone-problem-wash);
+  --color-tone-info: var(--tone-info);
+  --color-tone-info-wash: var(--tone-info-wash);
 }
 
 @keyframes lw-fade {
@@ -67,7 +117,7 @@
 }
 
 body {
-  background: var(--color-surface-raised);
+  background: var(--canvas);
   color: var(--color-text);
   font-family: var(--font-sans);
   line-height: 1.5;
@@ -125,7 +175,7 @@ body {
   }
   .rtable tr {
     border: 1px solid var(--line);
-    border-radius: var(--radius-card);
+    border-radius: 6px;
     background: var(--color-surface);
     padding: 0.25rem 1rem;
     margin-bottom: 0.75rem;
@@ -157,13 +207,13 @@ body {
     @apply sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-button focus:bg-surface focus:px-4 focus:py-3 focus:font-semibold focus:text-text;
   }
   .page-title {
-    @apply text-2xl font-bold tracking-tight text-text sm:text-[1.75rem] sm:leading-tight;
+    @apply text-xl font-semibold tracking-tight text-text sm:text-2xl;
   }
   .page-lead {
     @apply mt-1 text-text-muted;
   }
   .card {
-    @apply rounded-card border border-line bg-surface p-4 text-text shadow-1 sm:p-6;
+    @apply rounded-[6px] border border-line bg-surface p-4 text-text sm:p-5;
   }
   .card-title {
     @apply mb-3 text-lg font-semibold;
@@ -181,16 +231,20 @@ body {
     @apply mt-1.5 flex items-center gap-1.5 text-sm font-medium text-danger;
   }
   .btn-primary {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-button px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none bg-brand-mint text-brand-navy hover:bg-brand-mint-hover;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none bg-brand-mint text-brand-navy hover:bg-brand-mint-hover;
   }
   .btn-secondary {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-button px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none border border-text-muted bg-surface text-text hover:bg-surface-raised;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none border border-text-muted bg-surface text-text hover:bg-surface-raised;
   }
   .btn-danger {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-button px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none bg-danger text-white hover:opacity-90 dark:text-brand-navy;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none bg-danger text-white hover:opacity-90 dark:text-brand-navy;
   }
   .btn-ghost {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-button px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none text-text hover:bg-surface-raised;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none text-text hover:bg-surface-raised;
+  }
+  /* Outlined page action (top right of a page header). */
+  .btn-outline {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none border border-brand-green-text bg-surface text-brand-green-text hover:bg-mint-wash;
   }
   .btn-sm {
     @apply min-h-10 px-3 py-1.5 text-sm;
@@ -228,4 +282,16 @@ body {
   .skeleton {
     @apply rounded-button bg-line motion-safe:animate-[lw-shimmer_1.4s_ease-in-out_infinite];
   }
+}
+
+/* Sign-in backdrop: navy gradient with a faint triangle pattern (decorative). */
+.auth-backdrop {
+  background-color: var(--shell);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='104' viewBox='0 0 120 104'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.06' stroke-width='1.2'%3E%3Cpath d='M0 104 60 0l60 104z'/%3E%3Cpath d='M-60 104 0 0l60 104M60 104 120 0l60 104'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(135deg, var(--shell) 0%, var(--color-brand-navy-2) 55%, #0b3a5c 100%);
+}
+/* Header band of the sign-in card: a chevron-shaped bottom edge. */
+.auth-band {
+  clip-path: polygon(0 0, 100% 0, 100% 78%, 50% 100%, 0 78%);
 }

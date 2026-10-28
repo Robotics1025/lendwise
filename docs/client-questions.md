@@ -72,3 +72,8 @@ becomes a setting in the system; no rebuild is needed.
 4. What happens when a borrower repays late or defaults: keep the level, drop to the start level, or block new loans? After how many days overdue is a loan "defaulted"?
 5. Late fees: how much, and when? UMRA rules cap total charges on a defaulted loan at 50% of the amount lent.
 6. Is a first loan discounted or interest-free (some lenders do this to attract new borrowers)?
+
+## Hosting and data location (added 2026-10-28)
+
+1. The database is hosted on Supabase in Frankfurt (EU), because no provider offers an East Africa region. Under the Data Protection and Privacy Act 2019, is storing borrower data (including ID photos) outside Uganda acceptable, and is borrower consent or a PDPO registration needed for it?
+2. Who should own the production cloud accounts (Supabase, Cloudflare, Firebase): the client's company or the developer?

@@ -45,7 +45,7 @@ test.describe("borrowing limit (ADR 0007)", () => {
       await pick(page, /Quick loan/);
       await expect(page.getByTestId("borrow-up-to")).toHaveText(/You can borrow up to UGX 1,000,000/);
       await expect(page.getByLabel("Amount slider")).toHaveAttribute("max", "1000000");
-      for (const label of ["7 days", "14 days", "30 days"]) await expect(page.getByRole("radio", { name: label })).toBeAttached();
+      for (const label of ["7 days", "14 days", "30 days"]) await expect(page.getByRole("radio", { name: label, exact: true })).toBeAttached();
       await page.getByLabel("How much do you want to borrow?").fill("300000");
       await pick(page, "14 days");
       // Mock pricing (fixture): 300,000 × 2.5% × 14/30 = 3,500 interest, one payment 14 days out.
@@ -74,7 +74,7 @@ test.describe("borrowing limit (ADR 0007)", () => {
     await page.getByRole("button", { name: "Continue" }).click();
     await page.getByRole("checkbox", { name: "The information I've given is true." }).check();
     await page.getByRole("button", { name: "Submit application" }).click();
-    await expect(page.getByRole("alert")).toHaveText(/You can borrow up to UGX 700,000 right now/);
+    await expect(page.getByRole("alert").filter({ hasText: "You can borrow up to UGX 700,000 right now." })).toBeVisible();
     await expect(page.getByLabel("How much do you want to borrow?")).toBeFocused();
     await expect(page.getByTestId("borrow-up-to")).toHaveText(/UGX 700,000/);
   });

@@ -72,6 +72,19 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    title: "Credit",
+    items: [
+      {
+        href: "/limits",
+        label: "Borrowing limits",
+        icon: "trending-up",
+        phase: "mvp",
+        roles: ACCESS.limitPolicies,
+        keywords: "limit policy levels ladder borrower credit",
+      },
+    ],
+  },
+  {
     title: "Admin",
     items: [{ href: "/staff", label: "Staff", icon: "users", phase: "mvp", roles: ACCESS.staff, keywords: "team invite roles accounts" }],
   },

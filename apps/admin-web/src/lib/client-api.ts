@@ -5,7 +5,12 @@
 import type {
   ActivityItem,
   ApplicationView,
+  BorrowerLimitView,
+  BorrowingLimit,
   CreateStaffRequest,
+  LimitAdjustmentRequest,
+  LimitPolicyTerms,
+  LimitPolicyView,
   IdentityDecisionRequest,
   IdentityReview,
   IdentityStatus,
@@ -205,4 +210,30 @@ export function inviteStaff(body: CreateStaffRequest, idempotencyKey: string): P
 
 export function updateStaff(id: string, body: UpdateStaffRequest, idempotencyKey: string): Promise<ApiResult<StaffMember>> {
   return request(`/api/staff/${enc(id)}`, send("PATCH", body, idempotencyKey));
+}
+
+// --- Borrowing limits (ADR 0007) ------------------------------------------------------------
+
+export function getBorrowerLimit(borrowerId: string): Promise<ApiResult<BorrowerLimitView>> {
+  return request(`/api/borrowers/${enc(borrowerId)}/borrowing-limit`);
+}
+
+export function adjustBorrowerLimit(borrowerId: string, body: LimitAdjustmentRequest, idempotencyKey: string): Promise<ApiResult<BorrowingLimit>> {
+  return request(`/api/borrowers/${enc(borrowerId)}/borrowing-limit/adjustments`, send("POST", body, idempotencyKey));
+}
+
+export function listLimitPolicies(): Promise<ApiResult<LimitPolicyView[]>> {
+  return request("/api/limit-policies");
+}
+
+export function draftLimitPolicy(terms: LimitPolicyTerms, idempotencyKey: string): Promise<ApiResult<LimitPolicyView>> {
+  return request("/api/limit-policies", send("POST", terms, idempotencyKey));
+}
+
+export function reviseLimitPolicy(version: number, terms: LimitPolicyTerms, idempotencyKey: string): Promise<ApiResult<LimitPolicyView>> {
+  return request(`/api/limit-policies/${version}`, send("PATCH", terms, idempotencyKey));
+}
+
+export function publishLimitPolicy(version: number, idempotencyKey: string): Promise<ApiResult<LimitPolicyView>> {
+  return request(`/api/limit-policies/${version}/publication`, send("POST", {}, idempotencyKey));
 }

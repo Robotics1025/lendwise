@@ -46,10 +46,12 @@ describe("product terms", () => {
     expect(draftFromTerms({ currency: "UGX", min_amount: "100000.00", max_amount: "5000000", term_unit: "day", allowed_terms: [7, 14], repayment_style: "single", monthly_interest_rate: "2.5", annual_interest_rate: "30", interest_basis: "flat", fees: [] })).toMatchObject({ min_amount: "100000", term_unit: "day", allowed_terms: [7, 14], repayment_style: "single" });
   });
   it("day products: terms in days, one payment only", () => {
-    const day: TermsDraft = { ...good, term_unit: "day", allowed_terms: [30, 7, 14], repayment_style: "single" };
+    const day: TermsDraft = { ...good, term_unit: "day", allowed_terms: [30, 7, 14], repayment_style: "single", interest_basis: "flat" };
     expect(validateTerms(day).terms).toMatchObject({ term_unit: "day", allowed_terms: [7, 14, 30], repayment_style: "single" });
     expect(validateTerms({ ...day, repayment_style: "monthly_instalments" }).errors.repayment_style).toBe("Day products are repaid in a single payment.");
     expect(validateTerms({ ...day, allowed_terms: [400] }).errors.allowed_terms).toBe("Each term must be a whole number from 1 to 366.");
+    expect(validateTerms({ ...day, interest_basis: "reducing" }).errors.interest_basis).toBe("Day products use flat interest.");
+    expect(validateTerms({ ...good, repayment_style: "single" }).errors.repayment_style).toBe("Month products are repaid in monthly instalments.");
   });
   it("chips editor helpers parse and keep terms unique and ascending", () => {
     expect(parseTerm(" 14 ", "day")).toEqual({ term: 14 });

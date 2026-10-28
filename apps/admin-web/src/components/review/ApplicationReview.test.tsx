@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { ApplicationView } from "@lendwise/api-types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { application, identityReview, REASON_CODES, staffMe } from "@/test/fixtures";
+import { application, borrowerLimit, identityReview, REASON_CODES, staffMe } from "@/test/fixtures";
 import { jsonResponse, renderAs } from "@/test/render";
 
 import { ApplicationReview } from "./ApplicationReview";
@@ -27,6 +27,7 @@ interface Routes {
   decision?: Response[];
   identity?: Response;
   activity?: Response;
+  limit?: Response;
 }
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -37,6 +38,7 @@ function serve(routes: Routes) {
     const u = String(url);
     if (u === "/api/reason-codes") return jsonResponse(200, REASON_CODES);
     if (u.startsWith("/api/identity-reviews/")) return routes.identity?.clone() ?? jsonResponse(200, identityReview({ status: "verified" }));
+    if (u.startsWith("/api/borrowers/")) return routes.limit?.clone() ?? jsonResponse(200, borrowerLimit());
     if (u.endsWith("/activity")) return routes.activity?.clone() ?? jsonResponse(200, []);
     if (u.endsWith("/decision")) return decisions.length > 1 ? decisions.shift()! : decisions[0];
     if (u.startsWith("/api/applications/")) return (apps.length > 1 ? apps.shift()! : apps[0]).clone();
@@ -181,6 +183,7 @@ describe("ApplicationReview", () => {
       if (u === "/api/reason-codes") return jsonResponse(200, REASON_CODES);
       if (u.startsWith("/api/identity-reviews/")) return jsonResponse(200, identityReview({ status: "verified" }));
       if (u.endsWith("/decision")) return new Promise<Response>((r) => (resolve = r));
+      if (u.startsWith("/api/borrowers/")) return jsonResponse(200, borrowerLimit());
       return jsonResponse(200, application());
     });
     renderAs(<ApplicationReview applicationId="app-1001" />);
@@ -261,5 +264,25 @@ describe("ApplicationReview", () => {
     expect(await screen.findByText("Couldn't load this application")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("radio", { name: "Approve" })).toBeInTheDocument();
+  });
+
+  it("shows the borrower's limit and level next to the amount and opens the limit panel", async () => {
+    const user = userEvent.setup();
+    serve({ app: [jsonResponse(200, application({ amount: "1000000" }))] });
+    renderAs(<ApplicationReview applicationId="app-1001" />, staffMe(["loan_officer"]));
+    await waitFor(() => expect(screen.getByTestId("review-limit")).toHaveTextContent("UGX 400,000"));
+    expect(screen.getByText("Borrower limit · level 3")).toBeInTheDocument();
+    expect(screen.getByTestId("above-limit")).toHaveTextContent("above this borrower's current limit of UGX 400,000");
+    expect(screen.getAllByText("6 months").length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: /View borrowing limit and history/ }));
+    expect(screen.getByRole("tab", { name: "Borrowing limit" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByTestId("limit-panel")).toBeInTheDocument();
+  });
+
+  it("says calmly when limits aren't set up yet", async () => {
+    serve({ limit: jsonResponse(503, { error: "limit_policy_missing", detail: "No policy." }) });
+    renderAs(<ApplicationReview applicationId="app-1001" />, staffMe(["loan_officer"]));
+    await waitFor(() => expect(screen.getByTestId("review-limit")).toHaveTextContent("Not set up"));
+    expect(screen.getByTestId("limits-not-set-up")).toBeInTheDocument();
   });
 });

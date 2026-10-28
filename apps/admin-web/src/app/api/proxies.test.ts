@@ -13,6 +13,11 @@ import { GET as document } from "./identity-reviews/[id]/documents/[kind]/route"
 import { POST as publish } from "./loan-products/[id]/versions/[version]/publication/route";
 import { PATCH as revise } from "./loan-products/[id]/drafts/[version]/route";
 import { GET as listStaff, POST as invite } from "./staff/route";
+import { GET as borrowerLimit } from "./borrowers/[id]/borrowing-limit/route";
+import { POST as adjustLimit } from "./borrowers/[id]/borrowing-limit/adjustments/route";
+import { GET as listPolicies, POST as draftPolicy } from "./limit-policies/route";
+import { PATCH as revisePolicy } from "./limit-policies/[version]/route";
+import { POST as publishPolicy } from "./limit-policies/[version]/publication/route";
 import { PATCH as updateStaff } from "./staff/[id]/route";
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -164,5 +169,42 @@ describe("staff proxies", () => {
     expect(calledInit().method).toBe("PATCH");
     expect(JSON.parse(String(calledInit().body))).toEqual({ active: false });
     expect(res.status).toBe(409);
+  });
+});
+
+describe("borrowing-limit proxies (ADR 0007)", () => {
+  it("reads a borrower's limit; malformed ids never reach the backend", async () => {
+    await borrowerLimit(new Request("http://localhost/x"), params({ id: "acc-sarah" }));
+    expect(calledUrl()).toBe("http://localhost:8000/v1/borrowers/acc-sarah/borrowing-limit");
+    fetchMock.mockClear();
+    expect((await borrowerLimit(new Request("http://localhost/x"), params({ id: "../x" }))).status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("adjustments need an Idempotency-Key and forward only {limit, reason}", async () => {
+    expect((await adjustLimit(write("POST", {}, { limit: "500000", reason: "Payslips checked" }), params({ id: "acc-sarah" }))).status).toBe(422);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await adjustLimit(write("POST", { "idempotency-key": "adjust-key-123" }, { limit: "500000", reason: "Payslips checked", actor_id: "spoof" }), params({ id: "acc-sarah" }));
+    expect(calledUrl()).toBe("http://localhost:8000/v1/borrowers/acc-sarah/borrowing-limit/adjustments");
+    expect(calledHeaders()["Idempotency-Key"]).toBe("adjust-key-123");
+    expect(JSON.parse(String(calledInit().body))).toEqual({ limit: "500000", reason: "Payslips checked" });
+  });
+
+  it("policies: list, draft, revise (PATCH) and publish", async () => {
+    await listPolicies();
+    expect(calledUrl()).toBe("http://localhost:8000/v1/limit-policies");
+    const terms = { levels: [{ level: 1, limit: "100000" }], start_level: 1, default_after_days: 30 };
+    fetchMock.mockClear();
+    await draftPolicy(write("POST", { "idempotency-key": "policy-key-123" }, { ...terms, status: "published" }));
+    expect(JSON.parse(String(calledInit().body))).toEqual(terms);
+    fetchMock.mockClear();
+    await revisePolicy(write("PATCH", { "idempotency-key": "policy-key-124" }, terms), params({ version: "2" }));
+    expect(calledUrl()).toBe("http://localhost:8000/v1/limit-policies/2");
+    expect(calledInit().method).toBe("PATCH");
+    fetchMock.mockClear();
+    expect((await revisePolicy(write("PATCH", { "idempotency-key": "policy-key-124" }, terms), params({ version: "0" }))).status).toBe(404);
+    await publishPolicy(write("POST", { "idempotency-key": "policy-pub-125" }, {}), params({ version: "2" }));
+    expect(calledUrl()).toBe("http://localhost:8000/v1/limit-policies/2/publication");
+    expect(calledHeaders()["Idempotency-Key"]).toBe("policy-pub-125");
   });
 });

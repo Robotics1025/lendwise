@@ -146,8 +146,15 @@ export function validateTerms(draft: TermsDraft): { errors: TermsErrors; terms: 
   else if (terms.some((t) => !Number.isInteger(t) || t < 1 || t > maxTerm)) {
     errors.allowed_terms = `Each term must be a whole number from 1 to ${maxTerm}.`;
   }
+  // The backend accepts only these pairs (422 otherwise): day → single + flat; month → monthly_instalments.
   if (draft.term_unit === "day" && draft.repayment_style !== "single") {
     errors.repayment_style = "Day products are repaid in a single payment.";
+  }
+  if (draft.term_unit === "month" && draft.repayment_style !== "monthly_instalments") {
+    errors.repayment_style = "Month products are repaid in monthly instalments.";
+  }
+  if (draft.term_unit === "day" && draft.interest_basis !== "flat") {
+    errors.interest_basis = "Day products use flat interest.";
   }
   const rate = draft.monthly_interest_rate.trim();
   if (!RATE.test(rate)) errors.monthly_interest_rate = "Enter a percentage with up to 4 decimals, like 2.5.";
@@ -196,6 +203,11 @@ export function draftFromTerms(terms: TermsView | null): TermsDraft {
     interest_basis: terms.interest_basis,
     fees: terms.fees.map((f) => ({ ...f })),
   };
+}
+
+/** The repayment style and interest basis the backend requires for a term unit. */
+export function rulesFor(unit: "day" | "month"): { repayment_style: "single" | "monthly_instalments"; interest_bases: ("reducing" | "flat")[] } {
+  return unit === "day" ? { repayment_style: "single", interest_bases: ["flat"] } : { repayment_style: "monthly_instalments", interest_bases: ["reducing", "flat"] };
 }
 
 /** "One payment" or "Monthly instalments". */

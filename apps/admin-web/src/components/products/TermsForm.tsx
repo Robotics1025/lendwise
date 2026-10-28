@@ -4,7 +4,7 @@ import { useId, useRef, useState } from "react";
 
 import { draftProduct, reviseDraft } from "@/lib/client-api";
 import { isTransient, newIdempotencyKey, resolveAttempt, type Attempt } from "@/lib/idempotency";
-import { MONTHLY_CAP, PRODUCT_ID, aboveMonthlyCap, draftFromTerms, validateTerms, type TermsDraft, type TermsErrors, type TermsInput, type TermsView, type VersionView } from "@/lib/products";
+import { MONTHLY_CAP, PRODUCT_ID, aboveMonthlyCap, rulesFor, draftFromTerms, validateTerms, type TermsDraft, type TermsErrors, type TermsInput, type TermsView, type VersionView } from "@/lib/products";
 
 import { AllowedTermsEditor } from "./AllowedTermsEditor";
 
@@ -155,7 +155,8 @@ export function TermsForm({ open, onClose, onSaved, mode }: Props) {
                   ...d,
                   term_unit: unit,
                   allowed_terms: unit === d.term_unit ? d.allowed_terms : [],
-                  repayment_style: unit === "day" ? "single" : d.repayment_style,
+                  repayment_style: rulesFor(unit).repayment_style,
+                  interest_basis: unit === "day" ? "flat" : d.interest_basis,
                 }));
               }}
             >
@@ -175,9 +176,13 @@ export function TermsForm({ open, onClose, onSaved, mode }: Props) {
               aria-invalid={errors.repayment_style ? true : undefined}
               aria-describedby={errors.repayment_style ? `${id}-style-error` : undefined}
             >
-              <option value="monthly_instalments">Monthly instalments</option>
-              <option value="single">One payment at the end</option>
+              {draft.term_unit === "day" ? (
+                <option value="single">One payment at the end</option>
+              ) : (
+                <option value="monthly_instalments">Monthly instalments</option>
+              )}
             </select>
+            <p className="hint">{draft.term_unit === "day" ? "Day products are always repaid in one payment." : "Month products are repaid in monthly instalments."}</p>
             {errors.repayment_style ? (
               <p id={`${id}-style-error`} className="field-error">
                 {errors.repayment_style}
@@ -197,10 +202,25 @@ export function TermsForm({ open, onClose, onSaved, mode }: Props) {
             <label htmlFor={`${id}-basis`} className="label">
               Interest basis
             </label>
-            <select id={`${id}-basis`} className="input" value={draft.interest_basis} onChange={(e) => set("interest_basis", e.target.value as "reducing" | "flat")}>
-              <option value="reducing">Reducing balance</option>
-              <option value="flat">Flat</option>
+            <select
+              id={`${id}-basis`}
+              className="input"
+              value={draft.interest_basis}
+              onChange={(e) => set("interest_basis", e.target.value as "reducing" | "flat")}
+              aria-invalid={errors.interest_basis ? true : undefined}
+              aria-describedby={errors.interest_basis ? `${id}-basis-error` : undefined}
+            >
+              {rulesFor(draft.term_unit).interest_bases.map((b) => (
+                <option key={b} value={b}>
+                  {b === "reducing" ? "Reducing balance" : "Flat"}
+                </option>
+              ))}
             </select>
+            {errors.interest_basis ? (
+              <p id={`${id}-basis-error`} className="field-error">
+                {errors.interest_basis}
+              </p>
+            ) : null}
           </div>
         </div>
         {aboveMonthlyCap(draft.monthly_interest_rate) ? (

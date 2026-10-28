@@ -2,15 +2,17 @@
 
 import type { ApplicationView, IdentityStatus, ReasonCode } from "@lendwise/api-types";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { getApplication, getIdentityReview, getReasonCodes, type ApiFailure } from "@/lib/client-api";
+import { getApplication, getBorrowerLimit, getIdentityReview, getReasonCodes, type ApiFailure } from "@/lib/client-api";
+import { compareAmount } from "@/lib/limits";
 import { formatDateTime, formatTerm, money } from "@/lib/format";
 import { can } from "@/lib/roles";
 import { isOpen, slaState } from "@/lib/sla";
 
 import { ApplicationStatusChip, IdentityStatusChip, SlaChip } from "../Chips";
 import { Icon } from "../Icon";
+import { BorrowerLimitPanel, LimitsNotSetUp, type LimitLoad } from "../limits/BorrowerLimitPanel";
 import { AssignDialog } from "../queue/AssignDialog";
 import { useMe } from "../shell/MeContext";
 import { ErrorState, LoadingState } from "../StateViews";
@@ -33,6 +35,9 @@ export function isDecided(app: ApplicationView): boolean {
 export function ApplicationReview({ applicationId }: { applicationId: string }) {
   const me = useMe();
   const canDecide = can(me.roles, "decideApplications");
+  const canSeeLimit = can(me.roles, "borrowerLimits");
+  const [limit, setLimit] = useState<LimitLoad>({ kind: "loading" });
+  const tabsRef = useRef<HTMLDivElement>(null);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [codes, setCodes] = useState<ReasonCode[] | ApiFailure | null>(null);
   const [identity, setIdentity] = useState<Identity>({ kind: "loading" });
@@ -71,6 +76,29 @@ export function ApplicationReview({ applicationId }: { applicationId: string }) 
   useEffect(() => {
     void fetchIdentity();
   }, [fetchIdentity]);
+
+  /** `quiet`: refresh in place (after an adjustment) without a loading flash that would drop the panel's notice. */
+  const fetchLimit = useCallback(async (quiet = false) => {
+    if (!borrowerId || !canSeeLimit) return;
+    if (!quiet) setLimit({ kind: "loading" });
+    const result = await getBorrowerLimit(borrowerId);
+    if (result.ok) setLimit({ kind: "loaded", limit: result.data });
+    else if (result.status === 404) setLimit({ kind: "empty" });
+    else if (result.code === "limit_policy_missing") setLimit({ kind: "not_set_up" });
+    else setLimit({ kind: "error", error: result });
+  }, [borrowerId, canSeeLimit]);
+
+  useEffect(() => {
+    void fetchLimit();
+  }, [fetchLimit]);
+
+  function openLimitPanel() {
+    setTab("limit");
+    requestAnimationFrame(() => {
+      tabsRef.current?.scrollIntoView({ block: "start" });
+      tabsRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    });
+  }
 
   if (load.kind === "loading") return <LoadingState label="Loading application…" rows={5} />;
   if (load.kind === "error") {
@@ -135,15 +163,57 @@ export function ApplicationReview({ applicationId }: { applicationId: string }) 
         </div>
       </div>
 
-      <StatBlocks label="Application figures">
+      <StatBlocks label="Application figures" columns={canSeeLimit ? 5 : 4}>
         <StatBlock colour="navy" icon="banknote" label="Amount requested" value={<span data-money>{money(app.amount)}</span>} />
-        <StatBlock colour="green" icon="calendar-check" label="Term" value={formatTerm(app.term, app.term_unit)} />
-        <StatBlock colour="blue" icon="package" label="Product" value={`${app.product_id} v${app.product_version}`} />
+        {canSeeLimit ? (
+          <StatBlock
+            colour="green"
+            icon="trending-up"
+            label={limit.kind === "loaded" && limit.limit.level !== null ? `Borrower limit · level ${limit.limit.level}` : "Borrower limit"}
+            value={
+              <span data-testid="review-limit">
+                {limit.kind === "loaded"
+                  ? `${money(limit.limit.limit)}${limit.limit.status === "frozen" ? " (frozen)" : limit.limit.source === "manual" ? " (manual)" : ""}`
+                  : limit.kind === "loading"
+                    ? "…"
+                    : limit.kind === "empty"
+                      ? "None yet"
+                      : limit.kind === "not_set_up"
+                        ? "Not set up"
+                      : "Unavailable"}
+              </span>
+            }
+          />
+        ) : null}
+        <StatBlock colour="blue" icon="calendar-check" label="Term" value={formatTerm(app.term, app.term_unit)} />
+        <StatBlock colour="navy" icon="package" label="Product" value={`${app.product_id} v${app.product_version}`} />
         <StatBlock colour="coral" icon="user" label="Assignee" value={app.assignee_id ? (app.assignee_id === me.id ? "You" : app.assignee_id) : "Unassigned"} />
       </StatBlocks>
 
+      {canSeeLimit ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="limit-strip">
+          {limit.kind === "loaded" && compareAmount(app.amount, limit.limit.limit) > 0 ? (
+            <p className="notice-warning flex gap-2" data-testid="above-limit">
+              <Icon name="triangle-alert" size={18} className="mt-0.5 shrink-0 text-warning" />
+              The amount requested is above this borrower&apos;s current limit of {money(limit.limit.limit)}.
+            </p>
+          ) : null}
+          {limit.kind === "not_set_up" ? <LimitsNotSetUp /> : null}
+          {limit.kind === "loaded" && limit.limit.status === "frozen" ? (
+            <p className="notice-warning flex gap-2">
+              <Icon name="lock" size={18} className="mt-0.5 shrink-0 text-warning" />
+              This borrower&apos;s borrowing is frozen.
+            </p>
+          ) : null}
+          <button type="button" className="link inline-flex min-h-11 items-center gap-1 text-sm font-semibold" onClick={openLimitPanel}>
+            View borrowing limit and history
+            <Icon name="arrow-right" size={16} />
+          </button>
+        </div>
+      ) : null}
+
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
-        <div className="card min-w-0">
+        <div className="card min-w-0" ref={tabsRef}>
           <Tabs
             label="Application sections"
             active={tab}
@@ -152,6 +222,7 @@ export function ApplicationReview({ applicationId }: { applicationId: string }) 
               { id: "overview", label: "Overview" },
               { id: "applicant", label: "Applicant" },
               { id: "activity", label: "Activity" },
+              ...(canSeeLimit ? [{ id: "limit", label: "Borrowing limit" }] : []),
             ]}
           >
             {tab === "overview" ? (
@@ -168,6 +239,8 @@ export function ApplicationReview({ applicationId }: { applicationId: string }) 
               />
             ) : tab === "applicant" ? (
               <ApplicantPanel applicant={app.applicant} />
+            ) : tab === "limit" ? (
+              <BorrowerLimitPanel borrowerId={app.borrower_id} load={limit} onRetry={() => void fetchLimit()} onAdjusted={() => void fetchLimit(true)} />
             ) : (
               <ActivityList applicationId={app.id} version={version} />
             )}

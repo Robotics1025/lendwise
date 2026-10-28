@@ -64,6 +64,8 @@ type LimitState =
   | { kind: "error"; message: string }
   /** `none`: no limit on record yet (404); the product's own range applies and the backend decides. */
   | { kind: "none" }
+  /** 503 limit_policy_missing: limits aren't set up, so applications are refused for now. */
+  | { kind: "not_set_up" }
   | { kind: "loaded"; limit: BorrowingLimit };
 
 interface SubmitFailure {
@@ -149,6 +151,7 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
     const result = await getBorrowingLimit();
     if (result.ok) setLimitState({ kind: "loaded", limit: result.data });
     else if (result.status === 404) setLimitState({ kind: "none" });
+    else if (result.code === "limit_policy_missing") setLimitState({ kind: "not_set_up" });
     else setLimitState({ kind: "error", message: result.message });
   }, []);
 
@@ -321,6 +324,12 @@ export function ApplyWizard({ generateKey }: { generateKey?: KeyGenerator }) {
         needsSupport: true,
         message:
           "New loans are paused on your account until an overdue loan is repaid. Our Support team can help you with a plan.",
+      });
+    } else if (response.code === "limit_policy_missing") {
+      setFailure({
+        ...base,
+        retryable: false,
+        message: "Borrowing limits aren't set up yet, so we can't take applications just now. Please try again later.",
       });
     } else if (response.code === "term_not_allowed") {
       const message = `That term isn't available for this loan any more. Please choose one of the terms shown.`;
@@ -896,6 +905,17 @@ function LimitNotice({
           <Icon name="refresh-cw" size={18} />
           Check again
         </button>
+      </div>
+    );
+  }
+  if (state.kind === "not_set_up") {
+    return (
+      <div className="notice-info" role="status" data-testid="limit-not-set-up">
+        <p className="font-semibold">Borrowing limits aren&apos;t set up yet</p>
+        <p className="mt-1">
+          You can check what a loan would cost, but we can&apos;t take applications until limits are ready. Please try again
+          later.
+        </p>
       </div>
     );
   }

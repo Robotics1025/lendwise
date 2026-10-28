@@ -112,7 +112,11 @@ function borrowingLimit(token) {
     source: "policy",
     levels: LEVELS,
     next_limit: next ? next.limit : null,
-    how_to_increase: next ? `Repay on time to unlock UGX ${Number(next.limit).toLocaleString("en-US")}` : null,
+    how_to_increase: frozen
+      ? "Repay your overdue loan in full to borrow again."
+      : next
+        ? `Repay on time to unlock UGX ${Number(next.limit).toLocaleString("en-US")}`
+        : null,
     updated_at: "2026-10-20T08:00:00Z",
   };
 }

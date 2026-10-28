@@ -23,12 +23,15 @@ describe("BorrowingLimitCard", () => {
   });
 
   it("explains a frozen limit calmly and links to Support", async () => {
-    routeFetch({ "/api/me/borrowing-limit": () => jsonResponse(200, borrowingLimit({ status: "frozen", level: 1, limit: "100000" })) });
+    routeFetch({
+      "/api/me/borrowing-limit": () =>
+        jsonResponse(200, borrowingLimit({ status: "frozen", level: 1, limit: "100000", how_to_increase: "Repay your overdue loan in full to borrow again." })),
+    });
     render(<BorrowingLimitCard />);
     expect(await screen.findByText("New loans are paused for now")).toBeInTheDocument();
     expect(screen.getByText("Paused")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Contact Support/ })).toHaveAttribute("href", "/help#contact");
-    expect(screen.queryByTestId("limit-how-to")).not.toBeInTheDocument();
+    expect(screen.getByTestId("limit-how-to")).toHaveTextContent("Repay your overdue loan in full to borrow again.");
   });
 
   it("says when a manual limit was set by the credit team", () => {
@@ -45,6 +48,18 @@ describe("BorrowingLimitCard", () => {
     const alert = await screen.findByRole("alert");
     within(alert).getByRole("button", { name: /Try again/ }).click();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("says calmly when limits aren't set up yet (503 limit_policy_missing)", async () => {
+    routeFetch({ "/api/me/borrowing-limit": () => jsonResponse(503, { error: "limit_policy_missing", detail: "No policy." }) });
+    render(<BorrowingLimitCard />);
+    expect(await screen.findByTestId("limit-not-set-up")).toHaveTextContent("Borrowing limits aren't set up yet.");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("hides how_to_increase when the backend sends null (top level or manual override)", () => {
+    render(<BorrowingLimitCard initial={borrowingLimit({ source: "manual", level: null, how_to_increase: null })} />);
+    expect(screen.queryByTestId("limit-how-to")).not.toBeInTheDocument();
   });
 
   it("shows an empty state when no limit exists yet", async () => {

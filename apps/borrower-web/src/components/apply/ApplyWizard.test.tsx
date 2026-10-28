@@ -348,4 +348,19 @@ describe("ApplyWizard", () => {
     expect(await screen.findByRole("button", { name: "Check again" })).toBeInTheDocument();
     expect(screen.getByLabelText("How much do you want to borrow?")).toBeEnabled();
   });
+
+  it("explains when limits aren't set up yet, on step 1 and on submit", async () => {
+    routes({
+      "/api/me/borrowing-limit": () => jsonResponse(503, { error: "limit_policy_missing", detail: "No policy." }),
+      "/api/loan-applications": () => jsonResponse(503, { error: "limit_policy_missing", detail: "No policy." }),
+    });
+    render(<ApplyWizard generateKey={generateKey} />);
+    expect(await screen.findByTestId("limit-not-set-up")).toHaveTextContent("Borrowing limits aren't set up yet");
+    await reachReview();
+    fireEvent.click(screen.getByRole("checkbox", { name: "The information I've given is true." }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit application" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Borrowing limits aren't set up yet");
+    expect(alert).not.toHaveTextContent(/safe to press/);
+  });
 });

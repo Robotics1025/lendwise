@@ -12,6 +12,8 @@ import { Icon } from "../Icon";
 type State =
   | { kind: "loading" }
   | { kind: "empty" }
+  /** 503 limit_policy_missing: no limit policy has been published yet. */
+  | { kind: "not_set_up" }
   | { kind: "error"; message: string }
   | { kind: "loaded"; limit: BorrowingLimit };
 
@@ -28,6 +30,7 @@ export function BorrowingLimitCard({ initial }: { initial?: BorrowingLimit }) {
     const result = await getBorrowingLimit();
     if (result.ok) setState({ kind: "loaded", limit: result.data });
     else if (result.status === 404) setState({ kind: "empty" });
+    else if (result.code === "limit_policy_missing") setState({ kind: "not_set_up" });
     else setState({ kind: "error", message: result.message });
   }, []);
 
@@ -70,6 +73,13 @@ export function BorrowingLimitCard({ initial }: { initial?: BorrowingLimit }) {
         </p>
       ) : null}
 
+      {state.kind === "not_set_up" ? (
+        <p className="mt-3 text-text-muted" data-testid="limit-not-set-up">
+          Borrowing limits aren&apos;t set up yet. You can still check what a loan would cost; we&apos;ll show your limit here
+          as soon as it&apos;s ready.
+        </p>
+      ) : null}
+
       {state.kind === "loaded" ? <LimitBody limit={state.limit} /> : null}
     </section>
   );
@@ -106,8 +116,8 @@ function LimitBody({ limit }: { limit: BorrowingLimit }) {
             New loans are paused for now
           </p>
           <p className="mt-1 text-text-muted">
-            This happens when a loan is well past its due date. Once it is repaid you can borrow again. If you think
-            this is a mistake or you need help with a payment plan, we&apos;re here to help.
+            This happens when a loan is well past its due date. If you think this is a mistake or you need help with a
+            payment plan, we&apos;re here to help.
           </p>
           <Link href="/help#contact" className="link mt-2 inline-flex min-h-11 items-center gap-1 font-semibold">
             Contact Support
@@ -152,9 +162,9 @@ function LimitBody({ limit }: { limit: BorrowingLimit }) {
         </div>
       ) : null}
 
-      {!frozen && limit.how_to_increase ? (
+      {limit.how_to_increase ? (
         <p className="mt-4 flex items-start gap-2 rounded-card bg-mint-wash p-3 text-sm" data-testid="limit-how-to">
-          <Icon name="sprout" size={18} className="mt-0.5 shrink-0 text-brand-green-text" />
+          <Icon name={frozen ? "info" : "sprout"} size={18} className="mt-0.5 shrink-0 text-brand-green-text" />
           <span>{limit.how_to_increase}</span>
         </p>
       ) : null}

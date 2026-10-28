@@ -1,0 +1,265 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ApplicationView } from "@zenka/api-types";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { application, identityReview, REASON_CODES, staffMe } from "@/test/fixtures";
+import { jsonResponse, renderAs } from "@/test/render";
+
+import { ApplicationReview } from "./ApplicationReview";
+
+const decided = (overrides: Partial<ApplicationView> = {}): ApplicationView =>
+  application({
+    status: "approved",
+    decision: { outcome: "approve", reason_codes: ["A01"], decided_at: "2026-10-28T10:00:00Z", actor_id: "staff-other", note: "Payslips checked." },
+    offer: {
+      quote: { total_repayable: "1089300", amount_received: "1000000" } as never,
+      issued_at: "2026-10-28T10:00:00Z",
+      expires_at: "2026-11-04T10:00:00Z",
+      accepted_at: null,
+      confirmation_text_required: "I understand",
+    },
+    ...overrides,
+  });
+
+interface Routes {
+  app?: Response[];
+  decision?: Response[];
+  identity?: Response;
+  activity?: Response;
+}
+
+let fetchMock: ReturnType<typeof vi.fn>;
+function serve(routes: Routes) {
+  const apps = routes.app ?? [jsonResponse(200, application())];
+  const decisions = routes.decision ?? [];
+  fetchMock = vi.fn(async (url: string) => {
+    const u = String(url);
+    if (u === "/api/reason-codes") return jsonResponse(200, REASON_CODES);
+    if (u.startsWith("/api/identity-reviews/")) return routes.identity?.clone() ?? jsonResponse(200, identityReview({ status: "verified" }));
+    if (u.endsWith("/activity")) return routes.activity?.clone() ?? jsonResponse(200, []);
+    if (u.endsWith("/decision")) return decisions.length > 1 ? decisions.shift()! : decisions[0];
+    if (u.startsWith("/api/applications/")) return (apps.length > 1 ? apps.shift()! : apps[0]).clone();
+    throw new Error(`unexpected ${u}`);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+}
+const decisionCalls = () => fetchMock.mock.calls.filter((c) => String(c[0]).endsWith("/decision"));
+const keyOf = (call: unknown[]) => ((call[1] as RequestInit).headers as Record<string, string>)["Idempotency-Key"];
+
+beforeEach(() => serve({}));
+afterEach(() => vi.unstubAllGlobals());
+
+async function decide(user: ReturnType<typeof userEvent.setup>, outcome: "Approve" | "Reject", codes: string[], note = "") {
+  await user.click(await screen.findByRole("radio", { name: outcome }));
+  for (const c of codes) await user.click(screen.getByRole("checkbox", { name: new RegExp(`^${c} `) }));
+  const box = screen.getByLabelText(/internal note/i);
+  await user.clear(box);
+  if (note) await user.type(box, note);
+  await user.click(screen.getByRole("button", { name: `${outcome}…` }));
+  const dialog = await screen.findByRole("dialog");
+  await user.click(within(dialog).getByRole("button", { name: /^record/i }));
+}
+
+describe("ApplicationReview", () => {
+  it("shows the header with UGX amount, status and the borrower's identity chip linking to the ID check", async () => {
+    renderAs(<ApplicationReview applicationId="app-1001" />);
+    expect(await screen.findByRole("heading", { name: /application app-1001/i })).toBeInTheDocument();
+    expect(screen.getAllByText("UGX 1,000,000").length).toBeGreaterThan(0);
+    const chip = await screen.findByRole("link", { name: /borrower identity/i });
+    expect(chip).toHaveAttribute("href", "/id-checks/acc-sarah");
+    expect(chip).toHaveTextContent("ID verified");
+    expect(fetchMock).toHaveBeenCalledWith("/api/identity-reviews/acc-sarah", expect.anything());
+  });
+
+  it("Applicant tab shows the exact self-declared banner; Activity lists items oldest first", async () => {
+    const user = userEvent.setup();
+    serve({
+      activity: jsonResponse(200, [
+        { event_type: "ApplicationSubmitted", occurred_at: "2026-10-27T08:30:00Z", actor_id: null, summary: "Submitted by the borrower" },
+        { event_type: "ApplicationAssigned", occurred_at: "2026-10-27T09:00:00Z", actor_id: "staff-ann", summary: "Assigned to staff-ann" },
+      ]),
+    });
+    renderAs(<ApplicationReview applicationId="app-1001" />);
+    await user.click(await screen.findByRole("tab", { name: "Applicant" }));
+    expect(screen.getByText("Self-declared — not verified")).toBeInTheDocument();
+    expect(screen.getByText("UGX 1,800,000")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Activity" }));
+    const items = await screen.findAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("Submitted by the borrower");
+    expect(items[1]).toHaveTextContent("Assigned to staff-ann");
+  });
+
+  it("tabs move with the arrow keys", async () => {
+    const user = userEvent.setup();
+    renderAs(<ApplicationReview applicationId="app-1001" />);
+    const overview = await screen.findByRole("tab", { name: "Overview" });
+    overview.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("tab", { name: "Applicant" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Applicant" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("requires an outcome and 1 to 4 reason codes; reject codes are hidden for approve", async () => {
+    const user = userEvent.setup();
+    renderAs(<ApplicationReview applicationId="app-1001" />);
+    await user.click(await screen.findByRole("button", { name: "Record decision…" }));
+    expect(screen.getByText("Choose Approve or Reject.")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Approve" }));
+    expect(screen.queryByRole("checkbox", { name: /^R01 / })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Approve…" }));
+    expect(screen.getByText("Choose at least one reason code.")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Reject" }));
+    for (const c of ["R01", "R02", "R03", "R04"]) await user.click(screen.getByRole("checkbox", { name: new RegExp(`^${c} `) }));
+    expect(screen.getByRole("checkbox", { name: /^R05 / })).toBeDisabled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(decisionCalls()).toHaveLength(0);
+  });
+
+  it("confirms with a summary; Esc cancels without submitting", async () => {
+    const user = userEvent.setup();
+    renderAs(<ApplicationReview applicationId="app-1001" />);
+    await user.click(await screen.findByRole("radio", { name: "Reject" }));
+    await user.click(screen.getByRole("checkbox", { name: /^R01 / }));
+    await user.type(screen.getByLabelText(/internal note/i), "Income too low for the repayment.");
+    await user.click(screen.getByRole("button", { name: "Reject…" }));
+    const dialog = screen.getByRole("dialog", { name: "Confirm rejection" });
+    expect(within(dialog).getByText("Rejected")).toBeInTheDocument();
+    expect(within(dialog).getByText("R01")).toBeInTheDocument();
+    expect(within(dialog).getByText("Income too low for the repayment.")).toBeInTheDocument();
+    expect(within(dialog).getByText(/Ann Mukasa/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Go back" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(decisionCalls()).toHaveLength(0);
+  });
+
+  it("sends {outcome, reason_codes, note} and then shows the record and offer read-only", async () => {
+    const user = userEvent.setup();
+    serve({ decision: [jsonResponse(200, decided({ decision: { outcome: "approve", reason_codes: ["A01"], decided_at: "2026-10-28T10:00:00Z", actor_id: "staff-ann", note: "ok" } }))] });
+    renderAs(<ApplicationReview applicationId="app-1001" />);
+    await decide(user, "Approve", ["A01"], "  ok  ");
+    expect(await screen.findByRole("heading", { name: /decision recorded: approved/i })).toBeInTheDocument();
+    expect(JSON.parse(String((decisionCalls()[0][1] as RequestInit).body))).toEqual({ outcome: "approve", reason_codes: ["A01"], note: "ok" });
+    expect(screen.getByText("UGX 1,089,300")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /approve…|reject…/i })).not.toBeInTheDocument();
+  });
+
+  it("reuses the Idempotency-Key on retry after transient failures", async () => {
+    const user = userEvent.setup();
+    serve({ decision: [jsonResponse(502, { error: "backend_unavailable" }), jsonResponse(504, { error: "backend_timeout" }), jsonResponse(200, decided())] });
+    renderAs(<ApplicationReview applicationId="app-1001" />);
+    await decide(user, "Approve", ["A01"]);
+    await user.click(await screen.findByRole("button", { name: "Retry recording decision" }));
+    await screen.findByRole("button", { name: "Retry recording decision" });
+    // Re-confirming the identical decision through the dialog reuses the key too.
+    await user.click(screen.getByRole("button", { name: "Approve…" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Record approval" }));
+    await waitFor(() => expect(decisionCalls()).toHaveLength(3));
+    const keys = decisionCalls().map(keyOf);
+    expect(keys[0]).toMatch(/^.{8,128}$/);
+    expect(new Set(keys).size).toBe(1);
+  });
+
+  it("uses a new key when the payload changes after a failure", async () => {
+    const user = userEvent.setup();
+    serve({ decision: [jsonResponse(503, { error: "unavailable" }), jsonResponse(200, decided())] });
+    renderAs(<ApplicationReview applicationId="app-1001" />);
+    await decide(user, "Approve", ["A01"]);
+    await screen.findByRole("button", { name: "Retry recording decision" });
+    await decide(user, "Approve", [], "Added a note");
+    await waitFor(() => expect(decisionCalls()).toHaveLength(2));
+    expect(keyOf(decisionCalls()[0])).not.toBe(keyOf(decisionCalls()[1]));
+  });
+
+  it("disables controls while recording", async () => {
+    const user = userEvent.setup();
+    let resolve!: (r: Response) => void;
+    serve({});
+    fetchMock.mockImplementation(async (url: string) => {
+      const u = String(url);
+      if (u === "/api/reason-codes") return jsonResponse(200, REASON_CODES);
+      if (u.startsWith("/api/identity-reviews/")) return jsonResponse(200, identityReview({ status: "verified" }));
+      if (u.endsWith("/decision")) return new Promise<Response>((r) => (resolve = r));
+      return jsonResponse(200, application());
+    });
+    renderAs(<ApplicationReview applicationId="app-1001" />);
+    await decide(user, "Reject", ["R01"]);
+    expect(screen.getByRole("radio", { name: "Approve" })).toBeDisabled();
+    expect(screen.getByLabelText(/internal note/i)).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Recording…" })).toBeDisabled();
+    resolve(jsonResponse(200, decided({ status: "rejected", decision: { outcome: "reject", reason_codes: ["R01"], decided_at: "2026-10-28T10:00:00Z", actor_id: "staff-ann" }, offer: null })));
+    expect(await screen.findByText("Decision recorded: Rejected.")).toBeInTheDocument();
+  });
+
+  it("renders a decided application read-only", async () => {
+    serve({ app: [jsonResponse(200, decided())] });
+    renderAs(<ApplicationReview applicationId="app-1001" />);
+    expect(await screen.findByRole("heading", { name: /decision recorded: approved/i })).toBeInTheDocument();
+    expect(screen.getByText("staff-other")).toBeInTheDocument();
+    expect(screen.getByText("Payslips checked.")).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  it("after a 409 conflict re-fetches and shows the existing decision", async () => {
+    const user = userEvent.setup();
+    serve({ app: [jsonResponse(200, application()), jsonResponse(200, decided())], decision: [jsonResponse(409, { error: "state_conflict", detail: "already decided" })] });
+    renderAs(<ApplicationReview applicationId="app-1001" />);
+    await decide(user, "Reject", ["R01"]);
+    expect(await screen.findByText(/already decided by staff-other/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /decision recorded: approved/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /retry/i })).not.toBeInTheDocument();
+  });
+
+  it("shows the backend's 409 identity_not_verified clearly with a link to the borrower's ID check", async () => {
+    const user = userEvent.setup();
+    serve({
+      identity: jsonResponse(200, identityReview({ status: "pending" })),
+      decision: [jsonResponse(409, { error: "identity_not_verified", detail: "The borrower's identity is not verified." })],
+    });
+    renderAs(<ApplicationReview applicationId="app-1001" />);
+    expect(await screen.findByText("ID check pending")).toBeInTheDocument();
+    await decide(user, "Approve", ["A01"]);
+    const status = await screen.findByText("Approval refused: identity not verified");
+    const box = status.closest("[role=status]") as HTMLElement;
+    expect(box).toHaveTextContent("The borrower's identity is not verified.");
+    expect(within(box).getByRole("link", { name: /open this borrower's id check/i })).toHaveAttribute("href", "/id-checks/acc-sarah");
+    // Not mistaken for "already decided": the form stays and nothing was re-fetched as a conflict.
+    expect(screen.getByRole("radio", { name: "Approve" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /retry recording/i })).not.toBeInTheDocument();
+  });
+
+  it("warns before approving when identity is not verified", async () => {
+    const user = userEvent.setup();
+    serve({ identity: jsonResponse(404, { error: "not_found", detail: "none" }) });
+    renderAs(<ApplicationReview applicationId="app-1001" />);
+    expect(await screen.findByText("ID not started")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Approve" }));
+    expect(screen.getByText(/refuses approval until the ID check is verified/)).toBeInTheDocument();
+  });
+
+  it("shows the business-rule detail on 422 without a retry", async () => {
+    const user = userEvent.setup();
+    serve({ decision: [jsonResponse(422, { error: "domain_rule_violation", detail: "an officer cannot decide their own application" })] });
+    renderAs(<ApplicationReview applicationId="app-1001" />);
+    await decide(user, "Approve", ["A01"]);
+    expect(await screen.findByText(/cannot decide their own application/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /retry recording/i })).not.toBeInTheDocument();
+  });
+
+  it("auditors see the application read-only", async () => {
+    renderAs(<ApplicationReview applicationId="app-1001" />, staffMe(["auditor"]));
+    expect(await screen.findByText(/read-only/i)).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /assign/i })).not.toBeInTheDocument();
+  });
+
+  it("shows a retryable error when the application can't load", async () => {
+    const user = userEvent.setup();
+    serve({ app: [jsonResponse(502, { error: "backend_unavailable" }), jsonResponse(200, application())] });
+    renderAs(<ApplicationReview applicationId="app-1001" />);
+    expect(await screen.findByText("Couldn't load this application")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("radio", { name: "Approve" })).toBeInTheDocument();
+  });
+});

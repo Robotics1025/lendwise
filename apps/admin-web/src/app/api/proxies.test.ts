@@ -134,7 +134,7 @@ describe("identity review proxies", () => {
 
 describe("product proxies", () => {
   it("revise draft uses PATCH and keeps only terms fields", async () => {
-    const terms = { currency: "UGX", min_amount: "100000", max_amount: "5000000", min_term_months: 1, max_term_months: 12, monthly_interest_rate: "2.5", interest_basis: "reducing", fees: [], repayment_frequency: "monthly" };
+    const terms = { currency: "UGX", min_amount: "100000", max_amount: "5000000", term_unit: "day", allowed_terms: [7, 14, 30], repayment_style: "single", monthly_interest_rate: "2.5", interest_basis: "reducing", fees: [] };
     await revise(write("PATCH", { "idempotency-key": "revise-key-123" }, { ...terms, drafted_by: "spoof" }), params({ id: "salary-advance", version: "3" }));
     expect(calledUrl()).toBe("http://localhost:8000/v1/loan-products/salary-advance/drafts/3");
     expect(calledInit().method).toBe("PATCH");

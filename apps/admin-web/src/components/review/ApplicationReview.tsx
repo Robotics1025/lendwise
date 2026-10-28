@@ -137,7 +137,7 @@ export function ApplicationReview({ applicationId }: { applicationId: string }) 
 
       <StatBlocks label="Application figures">
         <StatBlock colour="navy" icon="banknote" label="Amount requested" value={<span data-money>{money(app.amount)}</span>} />
-        <StatBlock colour="green" icon="calendar-check" label="Term" value={formatTerm(app.term_months)} />
+        <StatBlock colour="green" icon="calendar-check" label="Term" value={formatTerm(app.term, app.term_unit)} />
         <StatBlock colour="blue" icon="package" label="Product" value={`${app.product_id} v${app.product_version}`} />
         <StatBlock colour="coral" icon="user" label="Assignee" value={app.assignee_id ? (app.assignee_id === me.id ? "You" : app.assignee_id) : "Unassigned"} />
       </StatBlocks>
@@ -158,7 +158,7 @@ export function ApplicationReview({ applicationId }: { applicationId: string }) 
               <Fields
                 rows={[
                   ["Amount requested", <span key="a" className="font-semibold tabular-nums">{money(app.amount)}</span>],
-                  ["Term", formatTerm(app.term_months)],
+                  ["Term", formatTerm(app.term, app.term_unit)],
                   ["Product", <span key="p"><span className="font-mono">{app.product_id}</span> · version {app.product_version}</span>],
                   ["Borrower account", <span key="b" className="font-mono">{app.borrower_id}</span>],
                   ["Submitted", <time key="s" dateTime={app.submitted_at}>{formatDateTime(app.submitted_at)}</time>],

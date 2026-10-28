@@ -1,3 +1,5 @@
+import type { RepaymentStyle, TermUnit } from "@lendwise/api-types";
+
 /**
  * Loan product shapes for the staff screens. The contract defers these to plan Task B3; they mirror
  * the backend's `ProductView` / `VersionView` (backend/src/lending/loan_products/application/views.py).
@@ -15,12 +17,13 @@ export interface TermsView {
   currency: string;
   min_amount: string;
   max_amount: string;
-  min_term_months: number;
-  max_term_months: number;
+  /** ADR 0007: replaces min/max_term_months. */
+  term_unit: TermUnit;
+  allowed_terms: number[];
+  repayment_style: RepaymentStyle;
   monthly_interest_rate: string;
   annual_interest_rate: string;
   interest_basis: "reducing" | "flat";
-  repayment_frequency: string;
   fees: FeeTerm[];
 }
 
@@ -48,24 +51,25 @@ export interface TermsInput {
   currency: "UGX";
   min_amount: string;
   max_amount: string;
-  min_term_months: number;
-  max_term_months: number;
+  term_unit: TermUnit;
+  /** Ascending, unique. */
+  allowed_terms: number[];
+  repayment_style: RepaymentStyle;
   monthly_interest_rate: string;
   interest_basis: "reducing" | "flat";
   fees: FeeTerm[];
-  repayment_frequency: "monthly";
 }
 
 export const TERMS_FIELDS = [
   "currency",
   "min_amount",
   "max_amount",
-  "min_term_months",
-  "max_term_months",
+  "term_unit",
+  "allowed_terms",
+  "repayment_style",
   "monthly_interest_rate",
   "interest_basis",
   "fees",
-  "repayment_frequency",
 ] as const;
 
 export const PRODUCT_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -83,7 +87,10 @@ export function compareDecimal(a: string, b: string): number {
   return ai === bi ? 0 : ai < bi ? -1 : 1;
 }
 
-/** The 2.8% monthly money-lender cap is policy, so going above it is a warning, not a block. */
+/**
+ * The 2.8% monthly money-lender cap (ADR 0007). Drafting above it is allowed (a warning here), but the
+ * backend refuses to PUBLISH such a version with `422 rate_above_cap` carrying its configured cap.
+ */
 export const MONTHLY_CAP = "2.8";
 
 export function aboveMonthlyCap(rate: string): boolean {
@@ -94,14 +101,33 @@ export function aboveMonthlyCap(rate: string): boolean {
 export interface TermsDraft {
   min_amount: string;
   max_amount: string;
-  min_term_months: string;
-  max_term_months: string;
+  term_unit: TermUnit;
+  allowed_terms: number[];
+  repayment_style: RepaymentStyle;
   monthly_interest_rate: string;
   interest_basis: "reducing" | "flat";
   fees: FeeTerm[];
 }
 
 export type TermsErrors = Partial<Record<keyof TermsDraft | `fee-${number}`, string>>;
+
+/** Longest allowed term per unit (a sanity bound; the backend validates authoritatively). */
+export const MAX_TERM: Record<TermUnit, number> = { day: 366, month: 600 };
+
+/** Parses one typed term for the chips editor: a whole number in 1..MAX_TERM[unit], else an error. */
+export function parseTerm(raw: string, unit: TermUnit): { term: number } | { error: string } {
+  const value = raw.trim();
+  const max = MAX_TERM[unit];
+  if (!/^\d{1,3}$/.test(value) || Number(value) < 1 || Number(value) > max) {
+    return { error: `Enter a whole number of ${unit === "day" ? "days" : "months"} from 1 to ${max}.` };
+  }
+  return { term: Number(value) };
+}
+
+/** Adds a term to the list, keeping it unique and ascending (as the contract requires). */
+export function addTerm(terms: readonly number[], term: number): number[] {
+  return [...new Set([...terms, term])].sort((a, b) => a - b);
+}
 
 const digits = (raw: string) => raw.replace(/[\s,]/g, "").replace(/^0+(?=\d)/, "");
 
@@ -114,14 +140,14 @@ export function validateTerms(draft: TermsDraft): { errors: TermsErrors; terms: 
   if (!errors.min_amount && !errors.max_amount && BigInt(min) > BigInt(max)) {
     errors.max_amount = "The maximum must be at least the minimum.";
   }
-  const term = (raw: string) => (/^\d{1,3}$/.test(raw.trim()) ? Number(raw.trim()) : NaN);
-  const minTerm = term(draft.min_term_months);
-  const maxTerm = term(draft.max_term_months);
-  const termOk = (n: number) => Number.isInteger(n) && n >= 1 && n <= 600;
-  if (!termOk(minTerm)) errors.min_term_months = "Enter 1 to 600 months.";
-  if (!termOk(maxTerm)) errors.max_term_months = "Enter 1 to 600 months.";
-  if (!errors.min_term_months && !errors.max_term_months && minTerm > maxTerm) {
-    errors.max_term_months = "The longest term must be at least the shortest.";
+  const maxTerm = MAX_TERM[draft.term_unit];
+  const terms = [...new Set(draft.allowed_terms)].sort((x, y) => x - y);
+  if (terms.length === 0) errors.allowed_terms = "Add at least one allowed term.";
+  else if (terms.some((t) => !Number.isInteger(t) || t < 1 || t > maxTerm)) {
+    errors.allowed_terms = `Each term must be a whole number from 1 to ${maxTerm}.`;
+  }
+  if (draft.term_unit === "day" && draft.repayment_style !== "single") {
+    errors.repayment_style = "Day products are repaid in a single payment.";
   }
   const rate = draft.monthly_interest_rate.trim();
   if (!RATE.test(rate)) errors.monthly_interest_rate = "Enter a percentage with up to 4 decimals, like 2.5.";
@@ -137,27 +163,42 @@ export function validateTerms(draft: TermsDraft): { errors: TermsErrors; terms: 
       currency: "UGX",
       min_amount: min,
       max_amount: max,
-      min_term_months: minTerm,
-      max_term_months: maxTerm,
+      term_unit: draft.term_unit,
+      allowed_terms: terms,
+      repayment_style: draft.repayment_style,
       monthly_interest_rate: rate,
       interest_basis: draft.interest_basis,
       fees: draft.fees.map((f) => ({ name: f.name.trim(), kind: f.kind, value: f.value.trim() })),
-      repayment_frequency: "monthly",
     },
   };
 }
 
 export function draftFromTerms(terms: TermsView | null): TermsDraft {
   if (!terms) {
-    return { min_amount: "", max_amount: "", min_term_months: "", max_term_months: "", monthly_interest_rate: "", interest_basis: "reducing", fees: [] };
+    return {
+      min_amount: "",
+      max_amount: "",
+      term_unit: "month",
+      allowed_terms: [],
+      repayment_style: "monthly_instalments",
+      monthly_interest_rate: "",
+      interest_basis: "reducing",
+      fees: [],
+    };
   }
   return {
     min_amount: terms.min_amount.replace(/\.0+$/, ""),
     max_amount: terms.max_amount.replace(/\.0+$/, ""),
-    min_term_months: String(terms.min_term_months),
-    max_term_months: String(terms.max_term_months),
+    term_unit: terms.term_unit,
+    allowed_terms: [...terms.allowed_terms],
+    repayment_style: terms.repayment_style,
     monthly_interest_rate: terms.monthly_interest_rate,
     interest_basis: terms.interest_basis,
     fees: terms.fees.map((f) => ({ ...f })),
   };
+}
+
+/** "One payment" or "Monthly instalments". */
+export function repaymentLabel(style: RepaymentStyle): string {
+  return style === "single" ? "One payment" : "Monthly instalments";
 }

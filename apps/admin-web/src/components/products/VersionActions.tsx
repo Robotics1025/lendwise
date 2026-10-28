@@ -4,11 +4,12 @@ import { useId, useRef, useState } from "react";
 
 import { publishVersion, retireVersion } from "@/lib/client-api";
 import { isTransient, newIdempotencyKey, resolveAttempt, type Attempt } from "@/lib/idempotency";
-import type { VersionView } from "@/lib/products";
+import { MONTHLY_CAP, aboveMonthlyCap, type VersionView } from "@/lib/products";
 
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Icon } from "../Icon";
 import { useMe } from "../shell/MeContext";
+import { rateAboveCapMessage } from "./TermsForm";
 
 /**
  * Maker-checker publication: the dialog shows the author(s) next to the approver (you) and blocks
@@ -37,7 +38,13 @@ export function PublishDialog({ version, open, onClose, onDone }: { version: Ver
       return;
     }
     if (!isTransient(result.status)) attempt.current = null;
-    setProblem(isTransient(result.status) ? "The service could not be reached. Publishing again is safe." : `Not published: ${result.detail ?? result.message}`);
+    setProblem(
+      isTransient(result.status)
+        ? "The service could not be reached. Publishing again is safe."
+        : result.code === "rate_above_cap"
+          ? rateAboveCapMessage(result.cap)
+          : `Not published: ${result.detail ?? result.message}`,
+    );
   }
 
   return (
@@ -77,8 +84,17 @@ export function PublishDialog({ version, open, onClose, onDone }: { version: Ver
           <input id={`${id}-ref`} aria-describedby={`${id}-ref-hint`} className="input" value={reference} maxLength={200} onChange={(e) => setReference(e.target.value)} />
         </div>
       )}
+      {aboveMonthlyCap(version.terms.monthly_interest_rate) && !isAuthor ? (
+        <p className="notice-warning mt-3 flex gap-2" data-testid="publish-cap-warning">
+          <Icon name="triangle-alert" size={18} className="mt-0.5 shrink-0 text-warning" />
+          <span>
+            {version.terms.monthly_interest_rate}% a month is above the {MONTHLY_CAP}% money-lender cap. The lending service
+            will refuse to publish it.
+          </span>
+        </p>
+      ) : null}
       {problem ? (
-        <p role="alert" className="alert-error mt-3">
+        <p role="alert" className="alert-error mt-3" data-testid="publish-problem">
           {problem}
         </p>
       ) : null}

@@ -6,6 +6,8 @@ import { draftProduct, reviseDraft } from "@/lib/client-api";
 import { isTransient, newIdempotencyKey, resolveAttempt, type Attempt } from "@/lib/idempotency";
 import { MONTHLY_CAP, PRODUCT_ID, aboveMonthlyCap, draftFromTerms, validateTerms, type TermsDraft, type TermsErrors, type TermsInput, type TermsView, type VersionView } from "@/lib/products";
 
+import { AllowedTermsEditor } from "./AllowedTermsEditor";
+
 import { Icon } from "../Icon";
 import { Modal } from "../Modal";
 
@@ -19,7 +21,10 @@ interface Props {
 
 type Payload = { productId: string; terms: TermsInput; version?: number };
 
-/** Product terms form (product managers). Currency UGX, monthly repayments; the backend validates again. */
+/**
+ * Product terms form (product managers). Currency UGX; term unit, allowed terms and repayment style
+ * per ADR 0007. The backend validates again and refuses to publish above the interest cap.
+ */
 export function TermsForm({ open, onClose, onSaved, mode }: Props) {
   const id = useId();
   const initial = mode.kind === "revise" ? draftFromTerms(mode.version.terms) : mode.kind === "new-version" ? draftFromTerms(mode.from) : draftFromTerms(null);
@@ -57,7 +62,9 @@ export function TermsForm({ open, onClose, onSaved, mode }: Props) {
         ? "The draft may not have been saved because the service could not be reached. Saving again is safe."
         : result.status === 403
           ? "Only product managers can draft product terms."
-          : `The draft was not saved: ${result.detail ?? result.message}`,
+          : result.code === "rate_above_cap"
+            ? rateAboveCapMessage(result.cap)
+            : `The draft was not saved: ${result.detail ?? result.message}`,
     );
   }
 
@@ -133,8 +140,58 @@ export function TermsForm({ open, onClose, onSaved, mode }: Props) {
         <div className="grid gap-4 sm:grid-cols-2">
           {field("min_amount", "Smallest loan (UGX)", "Whole shillings, e.g. 100000")}
           {field("max_amount", "Largest loan (UGX)", "Whole shillings, e.g. 5000000")}
-          {field("min_term_months", "Shortest term (months)")}
-          {field("max_term_months", "Longest term (months)")}
+          <div>
+            <label htmlFor={`${id}-unit`} className="label">
+              Term unit
+            </label>
+            <select
+              id={`${id}-unit`}
+              className="input"
+              value={draft.term_unit}
+              onChange={(e) => {
+                const unit = e.target.value as "day" | "month";
+                // Terms in one unit mean nothing in the other; day products are always one payment.
+                setDraft((d) => ({
+                  ...d,
+                  term_unit: unit,
+                  allowed_terms: unit === d.term_unit ? d.allowed_terms : [],
+                  repayment_style: unit === "day" ? "single" : d.repayment_style,
+                }));
+              }}
+            >
+              <option value="month">Months</option>
+              <option value="day">Days</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor={`${id}-style`} className="label">
+              Repayment style
+            </label>
+            <select
+              id={`${id}-style`}
+              className="input"
+              value={draft.repayment_style}
+              onChange={(e) => set("repayment_style", e.target.value as "single" | "monthly_instalments")}
+              aria-invalid={errors.repayment_style ? true : undefined}
+              aria-describedby={errors.repayment_style ? `${id}-style-error` : undefined}
+            >
+              <option value="monthly_instalments">Monthly instalments</option>
+              <option value="single">One payment at the end</option>
+            </select>
+            {errors.repayment_style ? (
+              <p id={`${id}-style-error`} className="field-error">
+                {errors.repayment_style}
+              </p>
+            ) : null}
+          </div>
+          <div className="sm:col-span-2">
+            <AllowedTermsEditor
+              unit={draft.term_unit}
+              terms={draft.allowed_terms}
+              onChange={(t) => set("allowed_terms", t)}
+              error={errors.allowed_terms}
+            />
+          </div>
           {field("monthly_interest_rate", "Monthly interest rate (%)", "e.g. 2.5 — the backend derives the annual rate", "decimal")}
           <div>
             <label htmlFor={`${id}-basis`} className="label">
@@ -149,7 +206,10 @@ export function TermsForm({ open, onClose, onSaved, mode }: Props) {
         {aboveMonthlyCap(draft.monthly_interest_rate) ? (
           <p className="notice-warning flex gap-2" data-testid="cap-warning">
             <Icon name="triangle-alert" size={18} className="mt-0.5 shrink-0 text-warning" />
-            Above the {MONTHLY_CAP}% monthly money-lender cap — check with compliance
+            <span>
+              Above the {MONTHLY_CAP}% monthly money-lender cap — you can save this draft, but it cannot be published
+              until the rate is at or below the cap. Check with compliance.
+            </span>
           </p>
         ) : null}
 
@@ -192,7 +252,10 @@ export function TermsForm({ open, onClose, onSaved, mode }: Props) {
             Add fee
           </button>
         </fieldset>
-        <p className="text-sm text-text-muted">Currency UGX · monthly repayments.</p>
+        <p className="text-sm text-text-muted">
+          Currency UGX ·{" "}
+          {draft.term_unit === "day" ? "day products charge flat interest: principal × monthly rate × days ÷ 30." : "monthly terms."}
+        </p>
         {problem ? (
           <p role="alert" className="alert-error">
             {problem}
@@ -201,4 +264,9 @@ export function TermsForm({ open, onClose, onSaved, mode }: Props) {
       </div>
     </Modal>
   );
+}
+
+/** The blocking `422 rate_above_cap` message, quoting the cap the backend reported. */
+export function rateAboveCapMessage(cap: string | undefined): string {
+  return `Blocked: the monthly interest rate is above the legal cap of ${cap ?? MONTHLY_CAP}% a month. Lower the rate in a new draft before publishing.`;
 }

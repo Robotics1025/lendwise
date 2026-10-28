@@ -80,7 +80,7 @@ describe("ProductDetail", () => {
     const rate = screen.getByLabelText("Monthly interest rate (%)");
     await user.clear(rate);
     await user.type(rate, "3.1");
-    expect(screen.getByTestId("cap-warning")).toHaveTextContent("Above the 2.8% monthly money-lender cap — check with compliance");
+    expect(screen.getByTestId("cap-warning")).toHaveTextContent(/Above the 2.8% monthly money-lender cap — you can save this draft, but it cannot be published/);
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     const [url, init] = writes()[0];
@@ -98,6 +98,36 @@ describe("ProductDetail", () => {
     await user.type(screen.getByLabelText("Approval reference"), "CRC-1");
     await user.click(screen.getByRole("button", { name: "Publish version" }));
     expect(await screen.findByText(/an author cannot publish their own draft/)).toBeInTheDocument();
+  });
+
+  it("shows the backend's 422 rate_above_cap as a blocking error with the cap", async () => {
+    const user = userEvent.setup();
+    renderAs(<ProductDetail productId="salary-advance" />, staffMe(["product_approver"], { id: "staff-checker" }));
+        await user.click(await screen.findByRole("button", { name: "Publish…" }));
+    fetchMock.mockResolvedValueOnce(jsonResponse(422, { error: "rate_above_cap", detail: "Rate above cap.", cap: "2.8" }));
+    await user.type(screen.getByLabelText("Approval reference"), "CRC-1");
+    await user.click(screen.getByRole("button", { name: "Publish version" }));
+    expect(await screen.findByTestId("publish-problem")).toHaveTextContent(
+      "Blocked: the monthly interest rate is above the legal cap of 2.8% a month.",
+    );
+  });
+
+  it("warns in the publish dialog when the version's rate is above the cap", async () => {
+    const user = userEvent.setup();
+    const high = version({ version: 2, status: "draft", open_for_applications: false, approval: null });
+    high.terms = { ...high.terms, monthly_interest_rate: "3.5" };
+    fetchMock.mockImplementation(async () => jsonResponse(200, product([version(), high])));
+    renderAs(<ProductDetail productId="salary-advance" />, staffMe(["product_approver"], { id: "staff-checker" }));
+    await user.click(await screen.findByRole("button", { name: "Publish…" }));
+    expect(screen.getByTestId("publish-cap-warning")).toHaveTextContent("3.5% a month is above the 2.8% money-lender cap");
+  });
+
+  it("shows terms with their unit and the repayment style", async () => {
+    const day = version({ product_id: "quick-loan" });
+    day.terms = { ...day.terms, term_unit: "day", allowed_terms: [7, 14, 30], repayment_style: "single" };
+    fetchMock.mockImplementation(async () => jsonResponse(200, { product_id: "quick-loan", versions: [day] }));
+    renderAs(<ProductDetail productId="quick-loan" />, staffMe(["auditor"]));
+    expect(await screen.findByText("7–30 days · One payment")).toBeInTheDocument();
   });
 
   it("has a retry state", async () => {
@@ -122,8 +152,19 @@ describe("ProductList", () => {
     await user.type(screen.getByLabelText("Product id"), "boda-loan");
     await user.type(screen.getByLabelText("Smallest loan (UGX)"), "200000");
     await user.type(screen.getByLabelText("Largest loan (UGX)"), "3,000,000");
-    await user.type(screen.getByLabelText("Shortest term (months)"), "3");
-    await user.type(screen.getByLabelText("Longest term (months)"), "9");
+    await user.selectOptions(screen.getByLabelText("Term unit"), "day");
+    expect(screen.getByLabelText("Repayment style")).toHaveValue("single");
+    const add = screen.getByLabelText("Add a term in days");
+    await user.type(add, "30{Enter}");
+    await user.type(add, "7");
+    await user.click(screen.getByRole("button", { name: "Add term" }));
+    await user.type(add, "0{Enter}");
+    expect(screen.getByText("Enter a whole number of days from 1 to 366.")).toBeInTheDocument();
+    await user.clear(add);
+    await user.type(add, "14{Enter}");
+    await user.type(add, "21{Enter}");
+    await user.click(screen.getByRole("button", { name: "Remove 21 days" }));
+    expect(within(screen.getByTestId("allowed-terms")).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["7 days", "14 days", "30 days"]);
     await user.type(screen.getByLabelText("Monthly interest rate (%)"), "2.5");
     await user.click(screen.getByRole("button", { name: "Add fee" }));
     await user.type(screen.getByLabelText("Fee name"), "Processing");
@@ -131,7 +172,14 @@ describe("ProductList", () => {
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0][0]).toBe("/api/loan-products/boda-loan/drafts");
-    expect(JSON.parse(writes()[0][1].body)).toMatchObject({ max_amount: "3000000", fees: [{ name: "Processing", kind: "fixed", value: "10000" }] });
+    expect(JSON.parse(writes()[0][1].body)).toMatchObject({
+      max_amount: "3000000",
+      term_unit: "day",
+      allowed_terms: [7, 14, 30],
+      repayment_style: "single",
+      fees: [{ name: "Processing", kind: "fixed", value: "10000" }],
+    });
+    expect(JSON.parse(writes()[0][1].body)).not.toHaveProperty("min_term_months");
   });
 
   it("empty state", async () => {

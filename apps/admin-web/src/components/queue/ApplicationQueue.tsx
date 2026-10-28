@@ -208,7 +208,7 @@ export function ApplicationQueue({ view }: { view: QueueView }) {
                           <span className="block font-semibold tabular-nums" data-money>
                             {money(a.amount)}
                           </span>
-                          <span className="text-xs text-brand-green-text">{formatTerm(a.term_months)}</span>
+                          <span className="text-xs text-brand-green-text">{formatTerm(a.term, a.term_unit)}</span>
                         </span>
                       </td>
                       <td className="td" data-label="Submitted">

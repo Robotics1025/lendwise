@@ -18,12 +18,24 @@ import type {
 
 import type { ProductView, TermsInput, VersionView } from "./products";
 
-export type ApiFailure = { ok: false; status: number; code: string; detail: string | null; message: string };
+export type ApiFailure = {
+  ok: false;
+  status: number;
+  code: string;
+  detail: string | null;
+  message: string;
+  /** `422 rate_above_cap`: the backend's configured monthly cap, e.g. "2.8". */
+  cap?: string;
+  /** `422 amount_above_limit`: the borrower's limit. */
+  limit?: string;
+};
 export type ApiResult<T> = { ok: true; status: number; data: T } | ApiFailure;
 
 interface ErrorBody {
   error?: unknown;
   detail?: unknown;
+  cap?: unknown;
+  limit?: unknown;
 }
 
 const FALLBACK: Record<number, string> = {
@@ -51,7 +63,10 @@ export function failure(status: number, body: ErrorBody | null): ApiFailure {
         .join("; ") || null;
   }
   const message = FALLBACK[status] ?? (status >= 500 ? FALLBACK[502] : "Something went wrong. Try again.");
-  return { ok: false, status, code, detail, message };
+  const extra: { cap?: string; limit?: string } = {};
+  if (typeof body?.cap === "string" || typeof body?.cap === "number") extra.cap = String(body.cap);
+  if (typeof body?.limit === "string") extra.limit = body.limit;
+  return { ok: false, status, code, detail, message, ...extra };
 }
 
 export async function request<T>(input: string, init?: RequestInit): Promise<ApiResult<T>> {

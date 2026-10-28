@@ -17,8 +17,9 @@ from uuid import UUID
 
 from cryptography.fernet import Fernet
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from PIL import Image
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 
 from lending.credit.application.commands import (
     AdjustLimit,
@@ -49,6 +50,7 @@ from lending.identity.infrastructure.documents import (
     EncryptedDocumentStore,
     FilesystemDocumentStore,
     InMemoryDocumentStore,
+    PostgresDocumentStore,
     generate_key,
 )
 from lending.identity.infrastructure.firebase import FirebaseTokenVerifier
@@ -118,10 +120,12 @@ from lending.shared.presentation.errors import install_error_handlers
 
 logger = logging.getLogger(__name__)
 
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
 # backend/config, next to src/; override with LENDING_CONFIG_DIR (e.g. in a container image).
-DEFAULT_CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
+DEFAULT_CONFIG_DIR = BACKEND_ROOT / "config"
 # Encrypted ID images in development; override with KYC_STORAGE_DIR. Gitignored.
-DEFAULT_KYC_STORAGE_DIR = Path(__file__).resolve().parents[2] / ".kyc-store"
+DEFAULT_KYC_STORAGE_DIR = BACKEND_ROOT / ".kyc-store"
+ALEMBIC_INI = BACKEND_ROOT / "alembic.ini"
 
 
 def config_dir() -> Path:
@@ -237,12 +241,16 @@ def create_app(
     identity_verification_service: IdentityVerificationService | None = None,
     staff_service: StaffService | None = None,
     credit_service: CreditService | None = None,
+    readiness: Callable[[], str | None] | None = None,
 ) -> FastAPI:
     """Wire the HTTP app. Identity and its verification must share one store, so pass both
     or neither (neither: in-memory, with an ephemeral encryption key; tests only).
 
     Staff administration also shares that store: it is built alongside the in-memory identity
     services, and otherwise mounted only when `staff_service` is passed.
+
+    `readiness` backs `/readyz`: it returns `None` when the app can serve traffic, otherwise a
+    short reason code. `/healthz` (and the older `/health`) never touch the database.
     """
     if loan_product_service is None:
         loan_product_service = LoanProductService(
@@ -288,8 +296,22 @@ def create_app(
         app.include_router(staff_router)
 
     @app.get("/health")
+    @app.get("/healthz")
     def health() -> dict[str, str]:
+        """Liveness: the process answers. Never touches the database."""
         return {"status": "ok"}
+
+    @app.get("/readyz", response_model=None)
+    def ready() -> dict[str, str] | JSONResponse:
+        """Readiness: the database answers and its schema is at the migrations' head."""
+        reason = readiness() if readiness is not None else None
+        if reason is None:
+            return {"status": "ready"}
+        return JSONResponse(
+            {"status": "unavailable", "reason": reason},
+            status_code=503,
+            headers={"Cache-Control": "no-store"},
+        )
 
     return app
 
@@ -376,10 +398,65 @@ def seed_limit_policy(credit: CreditService, data: dict[str, Any]) -> None:
     )
 
 
+def _pool_setting(name: str) -> int | None:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return None
+    if not raw.isdigit():
+        raise RuntimeError(f"{name} must be a whole number, got {raw!r}")
+    return int(raw)
+
+
 def database_engine() -> Engine | None:
-    """The shared PostgreSQL engine when `DATABASE_URL` is set (run `alembic upgrade head`)."""
+    """The shared PostgreSQL engine when `DATABASE_URL` is set (run `alembic upgrade head`).
+
+    `DATABASE_POOL_SIZE` and `DATABASE_MAX_OVERFLOW` cap connections per process (useful behind
+    a connection pooler with a client limit, such as Supabase's session pooler).
+    """
     database_url = os.environ.get("DATABASE_URL")
-    return create_origination_engine(database_url) if database_url else None
+    if not database_url:
+        return None
+    options: dict[str, Any] = {}
+    for env_name, option in (
+        ("DATABASE_POOL_SIZE", "pool_size"),
+        ("DATABASE_MAX_OVERFLOW", "max_overflow"),
+    ):
+        value = _pool_setting(env_name)
+        if value is not None:
+            options[option] = value
+    return create_origination_engine(database_url, **options)
+
+
+def alembic_head() -> str | None:
+    """The newest migration revision shipped with this code, or None without migrations."""
+    if not ALEMBIC_INI.is_file():
+        return None
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    return ScriptDirectory.from_config(Config(str(ALEMBIC_INI))).get_current_head()
+
+
+def database_readiness(engine: Engine, expected_head: str | None) -> Callable[[], str | None]:
+    """`/readyz` check: the database answers and is migrated to `expected_head`."""
+
+    def check() -> str | None:
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+                if expected_head is None:
+                    return None
+                if conn.execute(text("SELECT to_regclass('alembic_version')")).scalar() is None:
+                    return "migrations_pending"
+                current = conn.execute(
+                    text("SELECT version_num FROM alembic_version")
+                ).scalar_one_or_none()
+        except Exception:
+            logger.warning("readiness check: database unavailable", exc_info=True)
+            return "database_unavailable"
+        return None if current == expected_head else "migrations_pending"
+
+    return check
 
 
 def origination_uow_factory(engine: Engine | None = None) -> Callable[[], UnitOfWork]:
@@ -448,10 +525,36 @@ def kyc_encryption_key() -> str:
     raise RuntimeError("KYC_ENCRYPTION_KEY must be set outside development")
 
 
-def kyc_document_store() -> DocumentStore:
-    """Encrypted ID images on disk under KYC_STORAGE_DIR (default backend/.kyc-store)."""
+KYC_STORAGE_CHOICES = ("filesystem", "postgres")
+
+
+def kyc_storage(default: str = "filesystem") -> str:
+    """`KYC_STORAGE`: `filesystem` (development default) or `postgres` (production default)."""
+    raw = os.environ.get("KYC_STORAGE", "").strip().lower() or default
+    if raw not in KYC_STORAGE_CHOICES:
+        raise RuntimeError(
+            f"KYC_STORAGE must be one of {', '.join(KYC_STORAGE_CHOICES)}; got {raw!r}"
+        )
+    return raw
+
+
+def kyc_document_store(
+    engine: Engine | None = None, *, default: str = "filesystem"
+) -> DocumentStore:
+    """Encrypted ID images, chosen by `KYC_STORAGE`.
+
+    `filesystem`: on disk under KYC_STORAGE_DIR (default backend/.kyc-store); lost with the
+    container's disk. `postgres`: in `identity.document_blobs` (migration 0008); needs
+    DATABASE_URL. Either way the store only ever sees Fernet ciphertext.
+    """
+    storage = kyc_storage(default)
+    key = kyc_encryption_key()
+    if storage == "postgres":
+        if engine is None:
+            raise RuntimeError("KYC_STORAGE=postgres needs DATABASE_URL")
+        return EncryptedDocumentStore(PostgresDocumentStore(engine), key)
     root = Path(os.environ.get("KYC_STORAGE_DIR") or DEFAULT_KYC_STORAGE_DIR)
-    return EncryptedDocumentStore(FilesystemDocumentStore(root), kyc_encryption_key())
+    return EncryptedDocumentStore(FilesystemDocumentStore(root), key)
 
 
 def identity_verification_service(
@@ -675,31 +778,21 @@ def seed_demo_applications(
     decide(past, "expired", submit(past, "expired", "300000"), "approve")
 
 
-def create_dev_app() -> FastAPI:
-    """Development app. Run: `uvicorn lending.main:create_dev_app --factory`.
-
-    Borrowers and staff sign in with accounts (bearer sessions). Create the first admin with
-    `python -m lending.main create-staff` (see backend/README.md). Development headers still
-    work for operational staff roles, but never for `borrower` or `admin`.
-
-    Stores applications in PostgreSQL when `DATABASE_URL` is set (run `alembic upgrade head`
-    first), otherwise in memory, which is lost on restart. Loan products are always in memory
-    and seeded from `config/dev-seed-products.json`. `LENDING_SEED_DEMO=1` adds a fake demo
-    borrower with a verified identity and one demo application in each status; it never
-    creates staff accounts or any account with a known password. ID images are
-    encrypted with `KYC_ENCRYPTION_KEY` (ephemeral, with a warning, when unset) and stored under
-    `KYC_STORAGE_DIR` (default `backend/.kyc-store`). Refuses to start unless
-    `LENDING_ENV=development`, because `DevHeaderAuthenticator` lets any caller claim any identity.
-    """
-    if os.environ.get("LENDING_ENV") != "development":
-        raise RuntimeError("create_dev_app requires LENDING_ENV=development")
-
+def _compose(
+    *,
+    engine: Engine | None,
+    dev_headers: bool,
+    seed_fixtures: bool,
+    seed_demo: bool,
+    kyc_default: str,
+) -> FastAPI:
+    """Wire every context to its adapters. Shared by the development and production apps."""
     clock: Clock = SystemClock()
     products = loan_product_service(clock)
-    # Development fixture only; NOT an approved lending policy.
-    seed_dev_products(products, load_config("dev-seed-products.json"))
+    if seed_fixtures:
+        # Development fixture only; NOT an approved lending policy.
+        seed_dev_products(products, load_config("dev-seed-products.json"))
 
-    engine = database_engine()
     uow_factory = origination_uow_factory(engine)
     identity_uow = (
         PostgresIdentityStore(engine).unit_of_work
@@ -715,7 +808,8 @@ def create_dev_app() -> FastAPI:
         settings=identity_settings(),
         google=google_verifier_from_env(),
     )
-    verification = identity_verification_service(identity_uow, clock, kyc_document_store())
+    documents = kyc_document_store(engine, default=kyc_default)
+    verification = identity_verification_service(identity_uow, clock, documents)
     staff = staff_service(identity_uow, clock, email)
     credit_uow = (
         PostgresCreditStore(engine).unit_of_work
@@ -723,15 +817,19 @@ def create_dev_app() -> FastAPI:
         else InMemoryCreditStore().unit_of_work
     )
     credit = credit_service(credit_uow, clock, products, verification)
-    # Development placeholder only; NOT an approved limit policy (ADR 0007).
-    seed_limit_policy(credit, load_config("dev-seed-limit-policy.json"))
-    # Borrowers and staff sign in with accounts (bearer sessions); a bearer token always wins.
-    # Without one, development headers may still claim operational staff roles (scripts and
-    # tests), but never `borrower` and never `admin`: staff administration needs a real account.
-    authenticator = CompositeAuthenticator(
-        SessionAuthenticator(identity),
-        DevHeaderAuthenticator(allowed_roles=frozenset(Role) - {Role.BORROWER, Role.ADMIN}),
-    )
+    if seed_fixtures:
+        # Development placeholder only; NOT an approved limit policy (ADR 0007).
+        seed_limit_policy(credit, load_config("dev-seed-limit-policy.json"))
+    sessions = SessionAuthenticator(identity)
+    authenticator: Authenticator = sessions
+    if dev_headers:
+        # Borrowers and staff sign in with accounts (bearer sessions); a bearer token always
+        # wins. Without one, development headers may still claim operational staff roles
+        # (scripts and tests), but never `borrower` and never `admin`.
+        authenticator = CompositeAuthenticator(
+            sessions,
+            DevHeaderAuthenticator(allowed_roles=frozenset(Role) - {Role.BORROWER, Role.ADMIN}),
+        )
     settings = OriginationSettings.from_dict(load_config("origination.json"))
     # DRAFT catalogue: needs client approval before real use (see the file).
     reason_codes = ReasonCodeCatalog.from_dict(load_config("reason-codes.json"))
@@ -747,7 +845,7 @@ def create_dev_app() -> FastAPI:
             limits=CreditLimitDirectory(credit),
         )
 
-    if os.environ.get("LENDING_SEED_DEMO") == "1":
+    if seed_demo:
         borrower = seed_demo_borrower(identity_uow, verification, clock)
         seed_demo_limit(credit, borrower)
         seed_demo_applications(make_service, clock, borrower)
@@ -761,6 +859,129 @@ def create_dev_app() -> FastAPI:
         identity_verification_service=verification,
         staff_service=staff,
         credit_service=credit,
+        readiness=None if engine is None else database_readiness(engine, alembic_head()),
+    )
+
+
+def create_dev_app() -> FastAPI:
+    """Development app. Run: `uvicorn lending.main:create_dev_app --factory`.
+
+    Borrowers and staff sign in with accounts (bearer sessions). Create the first admin with
+    `python -m lending.main create-staff` (see backend/README.md). Development headers still
+    work for operational staff roles, but never for `borrower` or `admin`.
+
+    Stores applications in PostgreSQL when `DATABASE_URL` is set (run `alembic upgrade head`
+    first), otherwise in memory, which is lost on restart. Loan products are always in memory
+    and seeded from `config/dev-seed-products.json`. `LENDING_SEED_DEMO=1` adds a fake demo
+    borrower with a verified identity and one demo application in each status; it never
+    creates staff accounts or any account with a known password. ID images are
+    encrypted with `KYC_ENCRYPTION_KEY` (ephemeral, with a warning, when unset) and stored by
+    `KYC_STORAGE` (default `filesystem`, under `KYC_STORAGE_DIR`, default `backend/.kyc-store`).
+    Refuses to start unless `LENDING_ENV=development`, because `DevHeaderAuthenticator` lets
+    any caller claim any identity.
+    """
+    if os.environ.get("LENDING_ENV") != "development":
+        raise RuntimeError("create_dev_app requires LENDING_ENV=development")
+    return _compose(
+        engine=database_engine(),
+        dev_headers=True,
+        seed_fixtures=True,
+        seed_demo=os.environ.get("LENDING_SEED_DEMO") == "1",
+        kyc_default="filesystem",
+    )
+
+
+class ConfigurationError(RuntimeError):
+    """The production app's configuration is missing or invalid; it refuses to start."""
+
+
+# Required by the production app. Values come from the hosting platform's secret store.
+PRODUCTION_REQUIRED_ENV = (
+    "DATABASE_URL",
+    "KYC_ENCRYPTION_KEY",
+    "BORROWER_PORTAL_URL",
+    "ADMIN_PORTAL_URL",
+    "SMTP_USER",
+    "SMTP_PASSWORD",
+)
+
+
+def _is_http_url(value: str) -> bool:
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(value)
+    return parts.scheme in ("http", "https") and bool(parts.netloc)
+
+
+def check_production_settings() -> None:
+    """Fail closed: every required setting is present and well formed, or startup stops.
+
+    Lists every problem at once, naming variables but never printing their values.
+    """
+    env = os.environ
+    problems = [
+        f"{name} is not set" for name in PRODUCTION_REQUIRED_ENV if not env.get(name, "").strip()
+    ]
+    if env.get("LENDING_ENV", "").strip() == "development":
+        problems.append("LENDING_ENV=development is for create_dev_app only")
+    database_url = env.get("DATABASE_URL", "").strip()
+    if database_url and not database_url.startswith(("postgresql://", "postgresql+psycopg://")):
+        problems.append("DATABASE_URL must be a postgresql:// or postgresql+psycopg:// URL")
+    for name in ("BORROWER_PORTAL_URL", "ADMIN_PORTAL_URL"):
+        value = env.get(name, "").strip()
+        if value and not _is_http_url(value):
+            problems.append(f"{name} must be an absolute http(s) URL")
+    checks: tuple[Callable[[], object], ...] = (
+        kyc_encryption_key if env.get("KYC_ENCRYPTION_KEY", "").strip() else lambda: None,
+        interest_cap_monthly,
+        lambda: _pool_setting("DATABASE_POOL_SIZE"),
+        lambda: _pool_setting("DATABASE_MAX_OVERFLOW"),
+    )
+    for check in checks:
+        try:
+            check()
+        except RuntimeError as error:
+            problems.append(str(error))
+    try:
+        storage: str | None = kyc_storage("postgres")
+    except RuntimeError as error:
+        problems.append(str(error))
+        storage = None
+    if storage == "filesystem" and not env.get("KYC_STORAGE_DIR", "").strip():
+        problems.append("KYC_STORAGE=filesystem needs KYC_STORAGE_DIR on a persistent volume")
+    if problems:
+        raise ConfigurationError(
+            "refusing to start: production configuration is incomplete:\n  - "
+            + "\n  - ".join(problems)
+        )
+
+
+def create_production_app() -> FastAPI:
+    """Production app. Run: `uvicorn lending.main:create_production_app --factory`.
+
+    Accounts, sessions, applications, limits and ID images live in PostgreSQL (`DATABASE_URL`;
+    run `python -m lending.main migrate` first, never on start). No development headers: only
+    bearer sessions authenticate. Nothing is seeded unless `LENDING_SEED_DEMO=1`, which adds the
+    placeholder products, the placeholder limit policy and the fake demo borrower (for a demo
+    environment only). ID images default to `KYC_STORAGE=postgres`. Missing or invalid settings
+    stop startup with one message listing every problem (`check_production_settings`).
+    """
+    check_production_settings()
+    engine = database_engine()
+    if engine is None:  # pragma: no cover - check_production_settings requires DATABASE_URL
+        raise ConfigurationError("DATABASE_URL is not set")
+    seed_demo = os.environ.get("LENDING_SEED_DEMO") == "1"
+    if seed_demo:
+        logger.warning(
+            "LENDING_SEED_DEMO=1: seeding PLACEHOLDER products, limit policy and a fake demo "
+            "borrower. Never enable this for real borrowers."
+        )
+    return _compose(
+        engine=engine,
+        dev_headers=False,
+        seed_fixtures=seed_demo,
+        seed_demo=seed_demo,
+        kyc_default="postgres",
     )
 
 
@@ -793,10 +1014,27 @@ def create_staff_command(
     return 0
 
 
+def migrate_command(out: Any = None) -> int:
+    """`migrate`: `alembic upgrade head` against DATABASE_URL. Never run on app start."""
+    out = sys.stdout if out is None else out
+    if not os.environ.get("DATABASE_URL", "").strip():
+        print("error: set DATABASE_URL to run migrations", file=sys.stderr)
+        return 2
+    from alembic import command
+    from alembic.config import Config
+
+    command.upgrade(Config(str(ALEMBIC_INI)), "head")
+    print(f"database migrated to {alembic_head()}", file=out)
+    return 0
+
+
 def _cli_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m lending.main")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("expire-offers", help="expire approved offers past their deadline")
+    commands.add_parser(
+        "migrate", help="apply database migrations up to head (DATABASE_URL); run before deploys"
+    )
     staff = commands.add_parser(
         "create-staff",
         help="invite a staff member (the first admin, or emergencies) and print the link",
@@ -810,7 +1048,8 @@ def _cli_parser() -> argparse.ArgumentParser:
 
 
 def cli(argv: Sequence[str] | None = None) -> int:
-    """Operational commands. Run: `python -m lending.main expire-offers` or
+    """Operational commands. Run: `python -m lending.main migrate`,
+    `python -m lending.main expire-offers` or
     `python -m lending.main create-staff --email E --name N --roles r1,r2`.
 
     Lives in the composition root because it wires adapters (ADR 0001 allows that only here).
@@ -820,6 +1059,8 @@ def cli(argv: Sequence[str] | None = None) -> int:
         parsed = _cli_parser().parse_args(args)
     except SystemExit as exit_:
         return 2 if exit_.code not in (0, None) else 0
+    if parsed.command == "migrate":
+        return migrate_command()
     if parsed.command == "expire-offers":
         expired = OfferExpiryJob(uow_factory=origination_uow_factory()).expire_due_offers(
             SystemClock().now()

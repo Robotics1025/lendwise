@@ -1,4 +1,4 @@
-"""PostgreSQL identity storage (schema `identity`). Tables must match migrations 0003 to 0005.
+"""PostgreSQL identity storage (schema `identity`). Tables match migrations 0003-0005 and 0008.
 
 One transaction per unit of work: statements run on the unit of work's connection and become
 visible only on `commit()`. Unique violations (email, Google subject) surface as `Conflict`;
@@ -25,6 +25,7 @@ from sqlalchemy import (
     Identity,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     PrimaryKeyConstraint,
     Row,
@@ -174,6 +175,21 @@ identity_documents = Table(
     Column("sha256", CHAR(64), nullable=False),
     PrimaryKeyConstraint("account_id", "kind", name="pk_identity_documents"),
     CheckConstraint(f"kind IN ({_DOCUMENT_KINDS})", name="ck_identity_documents_kind"),
+)
+
+# Fernet ciphertext of ID images when `KYC_STORAGE=postgres` (migration 0008). The application
+# encrypts before writing, so no plaintext image ever reaches this table.
+_UUID_PATTERN = "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+document_blobs = Table(
+    "document_blobs",
+    metadata,
+    Column("storage_key", Text, primary_key=True),
+    Column("ciphertext", LargeBinary, nullable=False),
+    Column("stored_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    CheckConstraint(
+        f"storage_key ~ '^{_UUID_PATTERN}/{_UUID_PATTERN}$'", name="ck_document_blobs_storage_key"
+    ),
+    CheckConstraint("octet_length(ciphertext) > 0", name="ck_document_blobs_not_empty"),
 )
 
 audit_log = Table(

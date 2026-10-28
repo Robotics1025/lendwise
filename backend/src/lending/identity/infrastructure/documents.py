@@ -1,8 +1,10 @@
-"""Document stores for ID images: in memory (tests), filesystem (development), and a Fernet
-wrapper that encrypts every blob at rest (key from `KYC_ENCRYPTION_KEY`, ADR 0006).
+"""Document stores for ID images: in memory (tests), filesystem (development), PostgreSQL
+(hosted containers without a persistent disk), and a Fernet wrapper that encrypts every blob at
+rest (key from `KYC_ENCRYPTION_KEY`, ADR 0006).
 
-Compose them as `EncryptedDocumentStore(FilesystemDocumentStore(dir), key)`; the inner store only
-ever sees ciphertext.
+Compose them as `EncryptedDocumentStore(FilesystemDocumentStore(dir), key)` or
+`EncryptedDocumentStore(PostgresDocumentStore(engine), key)`; the inner store only ever sees
+ciphertext.
 """
 
 from __future__ import annotations
@@ -14,9 +16,12 @@ import threading
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
+from sqlalchemy import Engine, delete, select
+from sqlalchemy.dialects.postgresql import insert
 
 from lending.identity.application.errors import DocumentUnreadable
 from lending.identity.application.ports import DocumentStore
+from lending.identity.infrastructure.postgres import document_blobs
 
 # "<account uuid>/<document uuid>": no dots or separators beyond the one slash, so a key can
 # never point outside the storage directory.
@@ -81,6 +86,44 @@ class FilesystemDocumentStore:
 
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)
+
+
+class PostgresDocumentStore:
+    """One row per blob in `identity.document_blobs` (migration 0008).
+
+    Each call is its own short transaction, like a file write: the blob is stored before the
+    verification's metadata row is committed, and an orphan blob is harmless (it is unreferenced
+    ciphertext). Wrap it in `EncryptedDocumentStore`; it stores whatever bytes it is given.
+    """
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def put(self, key: str, data: bytes) -> None:
+        statement = insert(document_blobs).values(storage_key=check_key(key), ciphertext=data)
+        statement = statement.on_conflict_do_update(
+            index_elements=[document_blobs.c.storage_key],
+            set_={
+                "ciphertext": statement.excluded.ciphertext,
+                "stored_at": statement.excluded.stored_at,
+            },
+        )
+        with self._engine.begin() as conn:
+            conn.execute(statement)
+
+    def get(self, key: str) -> bytes | None:
+        query = select(document_blobs.c.ciphertext).where(
+            document_blobs.c.storage_key == check_key(key)
+        )
+        with self._engine.connect() as conn:
+            value = conn.execute(query).scalar_one_or_none()
+        return None if value is None else bytes(value)
+
+    def delete(self, key: str) -> None:
+        with self._engine.begin() as conn:
+            conn.execute(
+                delete(document_blobs).where(document_blobs.c.storage_key == check_key(key))
+            )
 
 
 class EncryptedDocumentStore:

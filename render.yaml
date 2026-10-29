@@ -1,0 +1,149 @@
+# Render Blueprint for LendWise: the FastAPI backend plus the three Next.js apps, all on the
+# Free plan in Frankfurt (next to the Supabase database). Runbook: docs/deploy/render.md.
+#
+# Every secret and every environment-specific URL uses `sync: false`: Render asks for it once,
+# when the Blueprint is first created, and never overwrites it afterwards. Render cannot pass
+# another service's PUBLIC URL (`fromService` only exposes private-network host/port, and Free
+# services cannot receive private traffic), so the service URLs are entered by hand after the
+# first deploy shows them (docs/deploy/render.md, step 6).
+
+services:
+  # --- Backend API (Docker) ------------------------------------------------------------------
+  - type: web
+    name: lendwise-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    # Liveness only: never touches the database, so a cold start is not held back by Supabase.
+    # /readyz (database reachable and migrated) is for manual checks after a deploy.
+    healthCheckPath: /healthz
+    buildFilter:
+      paths:
+        - backend/**
+    envVars:
+      # Free plan has no pre-deploy step: the entrypoint runs `migrate` as its own process
+      # before the server starts. On a paid plan, remove this and add
+      # `preDeployCommand: python -m lending.main migrate` instead.
+      - key: MIGRATE_ON_START
+        value: "1"
+      - key: DATABASE_URL # Supabase session pooler URL with ?sslmode=require
+        sync: false
+      - key: KYC_ENCRYPTION_KEY # Fernet key, generated once; back it up
+        sync: false
+      - key: BORROWER_PORTAL_URL # https://lendwise-portal-xxxx.onrender.com or custom domain
+        sync: false
+      - key: ADMIN_PORTAL_URL # https://lendwise-admin-xxxx.onrender.com or custom domain
+        sync: false
+      - key: SMTP_USER # Gmail address that sends the emails
+        sync: false
+      - key: SMTP_PASSWORD # Gmail app password (16 characters), not the account password
+        sync: false
+      - key: SMTP_FROM # optional; defaults to SMTP_USER
+        sync: false
+      - key: FIREBASE_PROJECT_ID # optional; Google sign-in answers 503 without it
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_STARTTLS
+        value: "true"
+      - key: KYC_STORAGE
+        value: postgres
+      # One instance, one worker: stay well under the Supabase session pooler's client limit.
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: DATABASE_POOL_SIZE
+        value: "3"
+      - key: DATABASE_MAX_OVERFLOW
+        value: "2"
+
+  # --- Public website (Next.js) --------------------------------------------------------------
+  - type: web
+    name: lendwise-website
+    runtime: node
+    plan: free
+    region: frankfurt
+    # npm workspaces: install from the repository root, build one app.
+    buildCommand: npm ci && npm run build --workspace website
+    startCommand: cd apps/website && npx next start --port $PORT
+    healthCheckPath: /
+    buildFilter:
+      paths:
+        - apps/website/**
+        - packages/**
+        - package.json
+        - package-lock.json
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: BACKEND_URL # https://lendwise-api-xxxx.onrender.com (runtime)
+        sync: false
+      - key: BORROWER_PORTAL_URL # the portal's URL, for Sign in / Apply links (runtime)
+        sync: false
+      # Build-time. Leave EMPTY for the real launch: the build then fails while [TBC] legal
+      # placeholders remain. Set to 1 only for a private preview.
+      - key: LENDWISE_ALLOW_PLACEHOLDERS
+        sync: false
+
+  # --- Borrower portal (Next.js) -------------------------------------------------------------
+  - type: web
+    name: lendwise-portal
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run build --workspace borrower-web
+    startCommand: cd apps/borrower-web && npx next start --port $PORT
+    healthCheckPath: /signin
+    buildFilter:
+      paths:
+        - apps/borrower-web/**
+        - packages/**
+        - package.json
+        - package-lock.json
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: BACKEND_URL # runtime
+        sync: false
+      - key: WEBSITE_URL # the public site's URL, for the logo link (runtime)
+        sync: false
+      # Build-time: compiled into the browser bundle, so a change needs a redeploy.
+      # Firebase console > Project settings > Your apps > Web app config. Public by design.
+      - key: NEXT_PUBLIC_FIREBASE_API_KEY
+        sync: false
+      - key: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+        sync: false
+      - key: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+        sync: false
+      - key: NEXT_PUBLIC_FIREBASE_APP_ID
+        sync: false
+
+  # --- Staff console (Next.js) ---------------------------------------------------------------
+  - type: web
+    name: lendwise-admin
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run build --workspace admin-web
+    startCommand: cd apps/admin-web && npx next start --port $PORT
+    healthCheckPath: /signin
+    buildFilter:
+      paths:
+        - apps/admin-web/**
+        - packages/**
+        - package.json
+        - package-lock.json
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: BACKEND_URL # runtime
+        sync: false

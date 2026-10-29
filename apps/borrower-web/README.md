@@ -95,3 +95,18 @@ npm run test:e2e     # Playwright on :3100 with e2e/mock-backend.mjs on :8799
 The e2e specs run at 1280 px and 360 px, run axe-core (WCAG 2.2 AA) on each screen and save
 screenshots to `e2e/screenshots/`. ID photos are PNGs generated at test time. To use another
 port, run `PORT=3110 npx playwright test`.
+
+## Deploying
+
+Hosted on Render as `lendwise-portal` (`render.yaml`, runbook `docs/deploy/render.md`): built from
+the repository root with `npm ci && npm run build --workspace borrower-web`, served with
+`next start --port $PORT`.
+
+| Variable | When | Value |
+| --- | --- | --- |
+| `BACKEND_URL` | runtime | The backend's public URL (`lendwise-api`). |
+| `WEBSITE_URL` | runtime | The public site's URL (logo link on sign-in pages). |
+| `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID` | build | Firebase web app config; set before building, redeploy after a change. |
+
+Add the portal's host to Firebase **Authentication > Settings > Authorized domains**, or Google
+sign-in popups are refused.

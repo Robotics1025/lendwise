@@ -71,3 +71,16 @@ Every colour is a token in `src/app/globals.css` (`--shell*`, `--tone-*`, `--tab
   shapes are not in `@lendwise/api-types`, so they are mirrored in `src/lib/products.ts`.
 - Identity reason codes have no endpoint. The contract list is mirrored in `src/lib/identity.ts`.
 - List endpoints return no totals, so counts come from the first page (for example, "25+").
+
+## Deploying
+
+Hosted on Render as `lendwise-admin` (`render.yaml`, runbook `docs/deploy/render.md`): built from
+the repository root with `npm ci && npm run build --workspace admin-web`, served with
+`next start --port $PORT`.
+
+| Variable | When | Value |
+| --- | --- | --- |
+| `BACKEND_URL` | runtime | The backend's public URL (`lendwise-api`). |
+
+No secrets: the staff session lives only in the httpOnly, `Secure` (production) cookie
+`lw_staff_session`.

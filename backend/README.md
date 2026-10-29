@@ -66,8 +66,8 @@ docker run --rm --env-file prod.env -p 8000:8000 lendwise-backend
 ```
 
 If Docker Hub is unreachable, pass a mirror: `--build-arg PYTHON_IMAGE=mirror.gcr.io/library/python:3.12-slim-bookworm`.
-Hosting runbook (Cloudflare Workers, Cloudflare Containers or Render, Supabase):
-`docs/deploy/cloudflare.md`.
+Hosting runbook (Render Free plan + Supabase; Cloudflare later):
+`docs/deploy/render.md` (`docs/deploy/cloudflare.md` for the later move).
 
 ## Staff accounts: create the first admin
 

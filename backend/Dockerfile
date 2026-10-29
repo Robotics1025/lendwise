@@ -2,6 +2,8 @@
 #   docker build -t lendwise-backend .
 # Runs `lending.main:create_production_app` on $PORT (default 8000) as a non-root user.
 # Migrations are a separate step: docker run --rm -e DATABASE_URL=... lendwise-backend migrate
+# (MIGRATE_ON_START=1 runs them just before the server instead, for hosts without a
+# pre-deploy step such as Render's free plan.)
 # See docs/deploy/cloudflare.md for every environment variable.
 
 ARG PYTHON_IMAGE=python:3.12-slim-bookworm
@@ -18,12 +20,10 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /app
 # Dependencies first, so source edits do not reinstall them.
 COPY pyproject.toml uv.lock ./
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --no-install-project
+RUN uv sync --locked --no-dev --no-install-project --no-cache
 COPY src ./src
 # Editable install: lending.main finds config/, migrations/ and alembic.ini next to src/.
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev
+RUN uv sync --locked --no-dev --no-cache
 
 FROM ${PYTHON_IMAGE} AS runtime
 RUN groupadd --system --gid 10001 lending \

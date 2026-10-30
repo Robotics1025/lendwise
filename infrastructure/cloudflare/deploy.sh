@@ -20,7 +20,8 @@ SECRETS_FILE="${LENDWISE_SECRETS_FILE:-$HERE/secrets.env}"
 export WRANGLER_SEND_METRICS=false
 # Prefer IPv4: on hosts with broken IPv6, Node's fetch (wrangler, the vinext font download)
 # otherwise times out with UND_ERR_CONNECT_TIMEOUT.
-export NODE_OPTIONS="${NODE_OPTIONS:-} --dns-result-order=ipv4first"
+# The longer happy-eyeballs attempt timeout helps the same hosts on slow connections.
+export NODE_OPTIONS="${NODE_OPTIONS:-} --dns-result-order=ipv4first --network-family-autoselection-attempt-timeout=2000"
 
 die() { printf 'deploy.sh: %s\n' "$*" >&2; exit 1; }
 step() { printf '\n==> %s\n' "$*"; }
@@ -111,12 +112,13 @@ deploy_app() {
   install_apps
   step "$name (apps/$workspace)"
   # Google Fonts are downloaded and self-hosted at build time; cf:build fails if that download
-  # did not complete (flaky network), so retry a few times.
+  # did not complete (flaky network), so retry a few times. Downloaded files stay cached in
+  # apps/<app>/.vinext/fonts between tries.
   local n
-  for n in 1 2 3; do
+  for n in 1 2 3 4 5; do
     if (cd "$ROOT" && npm run cf:build --workspace "$workspace"); then break; fi
-    [ "$n" = 3 ] && die "build of $workspace failed"
-    echo "build failed, retrying ($n/3)"
+    [ "$n" = 5 ] && die "build of $workspace failed"
+    echo "build failed, retrying ($n/5)"
   done
   (cd "$ROOT/apps/$workspace" && npx wrangler deploy --config dist/server/wrangler.json "$@")
 }

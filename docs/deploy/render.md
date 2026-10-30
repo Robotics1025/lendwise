@@ -1,8 +1,12 @@
 # Deploying LendWise on Render (Free plan) with Supabase
 
-This is the current hosting plan: four Render web services on the Free plan, defined in
-[`render.yaml`](../../render.yaml), and a Supabase Postgres database. Cloudflare Workers comes
-later ([cloudflare.md](cloudflare.md)).
+Four Render web services on the Free plan, defined in [`render.yaml`](../../render.yaml), and a
+Supabase Postgres database.
+
+> **Superseded by Cloudflare Workers** ([cloudflare.md](cloudflare.md)). The apps now build with
+> vinext for Workers and no longer contain `next build` / `next start`, so the three app services
+> in `render.yaml` fail on this code. The `lendwise-api` service (Docker) still works. The
+> Supabase, email, Firebase and migration sections below still apply on Cloudflare.
 
 The runbook names every setting but never contains a value. Secrets stay in Render's
 environment settings and in the team password manager.

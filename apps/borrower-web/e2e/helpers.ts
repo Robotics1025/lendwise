@@ -1,8 +1,12 @@
 import { expect, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
+import { createRequire } from "node:module";
 import path from "node:path";
+import zlib from "node:zlib";
+import { fileURLToPath } from "node:url";
 
-// Playwright compiles specs to CommonJS, so require.resolve is available.
-const AXE_PATH = require.resolve("axe-core/axe.min.js");
+// The package is ESM ("type": "module"), so specs have no require or __dirname of their own.
+const AXE_PATH = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+const E2E_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 interface AxeViolation {
   id: string;
@@ -41,7 +45,7 @@ export async function snap(page: Page, testInfo: TestInfo, name: string) {
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   await page.setViewportSize({ width: viewport.width, height: Math.max(height, viewport.height) });
   await page.screenshot({
-    path: path.join(__dirname, "screenshots", `${name}-${viewport.width}.png`),
+    path: path.join(E2E_DIR, "screenshots", `${name}-${viewport.width}.png`),
     animations: "disabled",
   });
   await page.setViewportSize(viewport);
@@ -103,8 +107,6 @@ function chunk(type: string, data: Buffer): Buffer {
  * binary fixtures are committed. Big enough for the 600 px short-side rule.
  */
 export function makePng(width = 1000, height = 640, rgb: [number, number, number] = [34, 209, 114]): Buffer {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const zlib = require("node:zlib") as typeof import("node:zlib");
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);

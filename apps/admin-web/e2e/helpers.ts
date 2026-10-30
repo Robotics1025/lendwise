@@ -1,8 +1,11 @@
 import { expect, type BrowserContext, type Page } from "@playwright/test";
+import { createRequire } from "node:module";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-// Playwright compiles specs to CommonJS, so require.resolve is available.
-const AXE_PATH = require.resolve("axe-core/axe.min.js");
+// The package is ESM ("type": "module"), so specs have no require or __dirname of their own.
+const AXE_PATH = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+const E2E_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 export const TOKENS = {
   admin: "e2e-admin-session-token",
@@ -65,7 +68,7 @@ export async function checkBothThemes(page: Page, name: string) {
       return Math.max(document.documentElement.scrollHeight, inner);
     });
     await page.setViewportSize({ width: viewport.width, height: Math.min(Math.max(height, viewport.height), 4000) });
-    await page.screenshot({ path: path.join(__dirname, "screenshots", `${name}-${theme}-${viewport.width}.png`), animations: "disabled" });
+    await page.screenshot({ path: path.join(E2E_DIR, "screenshots", `${name}-${theme}-${viewport.width}.png`), animations: "disabled" });
     await page.setViewportSize(viewport);
   }
   await setTheme(page, "light");

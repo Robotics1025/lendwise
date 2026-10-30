@@ -344,24 +344,37 @@ h3 {
   }
 }
 
-/* Loan Solutions: stacking cards. Each card sticks slightly lower than the previous one, so scrolling
-   slides the next card over it. Plain CSS (no JavaScript); the gap gives each card scroll distance. */
+/* Loan Solutions: AWS-style stacking cards. Each big pastel card sticks slightly lower than the
+   previous one, so scrolling slides the next card over it. Plain CSS; the gap gives scroll distance. */
 .stack-list {
   display: grid;
-  gap: 2rem;
-  padding-bottom: 2rem;
+  gap: 3rem;
+  padding-bottom: 3rem;
 }
 .stack-card {
+  --tint: color-mix(in srgb, var(--accent) 13%, #ffffff);
   position: sticky;
-  top: calc(6.5rem + var(--i, 0) * 1.25rem);
-  min-height: 15rem;
-  box-shadow: 0 -8px 24px -12px rgb(7 33 60 / 0.18), 0 12px 32px -16px rgb(7 33 60 / 0.25);
+  top: calc(5.5rem + var(--i, 0) * 1rem);
+  display: grid;
+  min-height: min(78vh, 34rem);
+  overflow: hidden;
+  border-radius: 1.75rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
+    var(--tint);
+  box-shadow: 0 -10px 30px -18px rgb(7 33 60 / 0.25), 0 20px 40px -24px rgb(7 33 60 / 0.3);
+}
+.dark .stack-card {
+  --tint: color-mix(in srgb, var(--accent) 14%, #0b1724);
+}
+@media (min-width: 768px) {
+  .stack-card { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
 }
 @media (min-width: 1024px) {
-  .stack-list { gap: 6rem; padding-bottom: 6rem; }
-  .stack-card { top: calc(8rem + var(--i, 0) * 1.5rem); min-height: 17rem; }
+  .stack-list { gap: 8rem; padding-bottom: 8rem; }
+  .stack-card { top: calc(7rem + var(--i, 0) * 1.25rem); }
 }
-/* Cards that have been covered shrink and dim slightly (browsers with scroll-driven animations). */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .stack-card {
@@ -372,5 +385,63 @@ h3 {
   }
 }
 @keyframes stack-recede {
-  to { transform: scale(0.94); filter: brightness(0.97); }
+  to { transform: scale(0.94); filter: brightness(0.96); }
+}
+
+/* Loan card illustration (LoanArt). */
+.loan-art {
+  position: relative;
+  min-height: 15rem;
+  color: var(--color-brand-navy);
+}
+.dark .loan-art { color: var(--color-text); }
+.loan-art-blob {
+  position: absolute; inset: 12% 10%;
+  border-radius: 46% 54% 52% 48% / 55% 45% 55% 45%;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.loan-art-ring {
+  position: absolute; inset: 22% 22%;
+  border-radius: 9999px;
+  border: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.loan-art-tile {
+  position: absolute; left: 50%; top: 50%;
+  margin: -4.25rem 0 0 -4.25rem;
+  display: flex; height: 8.5rem; width: 8.5rem; align-items: center; justify-content: center;
+  border-radius: 2rem;
+  background: var(--color-surface);
+  color: var(--accent);
+  box-shadow: 0 18px 40px -18px rgb(7 33 60 / 0.45);
+}
+.loan-art-chip {
+  position: absolute; right: 12%; top: 18%;
+  border-radius: 9999px;
+  background: var(--color-brand-navy);
+  padding: 0.4rem 0.9rem;
+  font-size: 0.8rem; font-weight: 700;
+  color: var(--color-brand-mint);
+  white-space: nowrap;
+}
+.loan-art-coin {
+  position: absolute; height: 2.6rem; width: 2.6rem; border-radius: 9999px;
+  border: 3px solid currentColor;
+}
+.loan-art-coin-a { left: 16%; bottom: 20%; background: #f59565; }
+.loan-art-coin-b { left: 26%; bottom: 30%; height: 2rem; width: 2rem; background: #22d172; }
+.loan-art-spark {
+  position: absolute; height: 0.7rem; width: 0.7rem; border-radius: 2px; transform: rotate(45deg);
+  background: var(--accent);
+}
+.loan-art-spark-a { left: 18%; top: 22%; }
+.loan-art-spark-b { right: 18%; bottom: 22%; animation-delay: 0.8s; }
+.loan-art-spark-c { right: 30%; top: 12%; background: #f59565; animation-delay: 1.6s; }
+@media (min-width: 768px) { .loan-art { min-height: 100%; } }
+
+@keyframes lw-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
+@keyframes lw-twinkle { 0%, 100% { opacity: 0.25; scale: 0.8; } 50% { opacity: 1; scale: 1.1; } }
+@media (prefers-reduced-motion: no-preference) {
+  .anim-float { animation: lw-float 4s ease-in-out infinite; }
+  .anim-float-slow { animation: lw-float 5.5s ease-in-out infinite 0.8s; }
+  .anim-twinkle { animation: lw-twinkle 2.4s ease-in-out infinite; }
 }

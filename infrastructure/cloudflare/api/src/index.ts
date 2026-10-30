@@ -1,0 +1,122 @@
+/**
+ * lendwise-api: a thin Worker in front of the FastAPI backend, which runs as a Cloudflare
+ * Container built from backend/Dockerfile (`lending.main:create_production_app` on port 8000).
+ *
+ * Every request, including /healthz and /readyz, is forwarded unchanged to one container
+ * instance. The container sleeps after SLEEP_AFTER without traffic; the next request starts it
+ * again (a cold start, plus `migrate` while MIGRATE_ON_START=1).
+ *
+ * Settings reach the container as process environment variables: the Container class passes
+ * `envVars` when it starts the container, and they are copied here from the Worker's own vars
+ * (wrangler.jsonc and `--var`) and secrets (`--secrets-file` / `wrangler secret put`).
+ * Runbook: docs/deploy/cloudflare.md.
+ */
+import { Container, getContainer } from "@cloudflare/containers";
+
+// Only the Durable Object class and the default handler may be exported from a Worker entry.
+
+/** Names copied from the Worker's environment into the container's environment, when set. */
+const CONTAINER_ENV_NAMES = [
+  // Secrets.
+  "DATABASE_URL",
+  "KYC_ENCRYPTION_KEY",
+  "SMTP_PASSWORD",
+  // Account-specific settings (secrets or vars).
+  "SMTP_USER",
+  "SMTP_FROM",
+  "FIREBASE_PROJECT_ID",
+  "BORROWER_PORTAL_URL",
+  "ADMIN_PORTAL_URL",
+  // Fixed settings (wrangler.jsonc vars).
+  "SMTP_HOST",
+  "SMTP_PORT",
+  "SMTP_STARTTLS",
+  "KYC_STORAGE",
+  "MIGRATE_ON_START",
+  "WEB_CONCURRENCY",
+  "DATABASE_POOL_SIZE",
+  "DATABASE_MAX_OVERFLOW",
+  // Optional policy settings; the backend has defaults.
+  "KYC_REQUIRE_SELFIE",
+  "INTEREST_CAP_MONTHLY",
+] as const;
+
+type ContainerEnvName = (typeof CONTAINER_ENV_NAMES)[number];
+
+interface Env extends Partial<Record<ContainerEnvName, string>> {
+  API: DurableObjectNamespace<LendwiseApi>;
+}
+
+/** Port the backend listens on inside the container (backend/Dockerfile, PORT). */
+const CONTAINER_PORT = 8000;
+
+/** One named instance: the backend keeps no state in the container, Supabase holds it all. */
+const INSTANCE_NAME = "primary";
+
+/**
+ * How long a cold start may take before the request fails: image start, `migrate` (while
+ * MIGRATE_ON_START=1) and uvicorn binding the port.
+ */
+const PORT_READY_TIMEOUT_MS = 120_000;
+
+/** The container environment: the listed names that are set, plus the fixed port. */
+function containerEnv(env: Env): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const name of CONTAINER_ENV_NAMES) {
+    const value = env[name];
+    if (typeof value === "string" && value !== "") out[name] = value;
+  }
+  out.PORT = String(CONTAINER_PORT);
+  return out;
+}
+
+export class LendwiseApi extends Container<Env> {
+  defaultPort = CONTAINER_PORT;
+  // Stop the container after this long without a request; the next request starts it again.
+  sleepAfter = "15m";
+  // The backend reaches Supabase, SMTP and Google's public keys on the internet.
+  enableInternet = true;
+  // Start-up probe: liveness only, never touches the database.
+  pingEndpoint = "localhost/healthz";
+
+  constructor(ctx: DurableObjectState<{}>, env: Env) {
+    super(ctx, env);
+    this.envVars = containerEnv(env);
+  }
+
+  override onStart(): void {
+    console.log("lendwise-api container started");
+  }
+
+  override onStop(): void {
+    console.log("lendwise-api container stopped");
+  }
+
+  override onError(error: unknown): unknown {
+    console.error("lendwise-api container error", error instanceof Error ? error.message : String(error));
+    throw error;
+  }
+
+  override async fetch(request: Request): Promise<Response> {
+    // Wake a sleeping container with a timeout long enough for migrations (the library default
+    // is 20 seconds). A running container is used as it is.
+    if (!this.ctx.container?.running) {
+      await this.startAndWaitForPorts(CONTAINER_PORT, { portReadyTimeoutMS: PORT_READY_TIMEOUT_MS });
+    }
+    return super.fetch(request);
+  }
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    try {
+      return await getContainer(env.API, INSTANCE_NAME).fetch(request);
+    } catch (error) {
+      console.error("lendwise-api: container unavailable", error instanceof Error ? error.message : String(error));
+      return Response.json(
+        { error: "backend_unavailable", detail: "The lending service is starting or unavailable. Try again." },
+        { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "10" } },
+      );
+    }
+  },
+} satisfies ExportedHandler<Env>;

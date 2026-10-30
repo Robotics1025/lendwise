@@ -1,0 +1,46 @@
+// lendwise-api: the FastAPI backend (backend/Dockerfile) as a Cloudflare Container behind a small
+// Worker (src/index.ts). Runbook: docs/deploy/cloudflare.md.
+//
+// Secrets are never kept here. infrastructure/cloudflare/deploy.sh uploads them with
+// `--secrets-file` from the gitignored infrastructure/cloudflare/secrets.env, and passes
+// BORROWER_PORTAL_URL and ADMIN_PORTAL_URL with `--var`.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lendwise-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "containers": [
+    {
+      "class_name": "LendwiseApi",
+      // Paths are relative to this file. The build context is backend/, as for `docker build`.
+      "image": "../../../backend/Dockerfile",
+      "image_build_context": "../../../backend",
+      // basic: 1/4 vCPU, 1 GiB memory. One instance (src/index.ts routes everything to it).
+      "instance_type": "basic",
+      "max_instances": 1
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "API", "class_name": "LendwiseApi" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LendwiseApi"] }],
+  // Fixed, non-secret backend settings, passed into the container by src/index.ts.
+  "vars": {
+    "SMTP_HOST": "smtp.gmail.com",
+    "SMTP_PORT": "587",
+    "SMTP_STARTTLS": "true",
+    // ID images live in Supabase (encrypted): container disks are ephemeral.
+    "KYC_STORAGE": "postgres",
+    // `migrate` runs before the server on every container start. See the runbook for the
+    // separate migrate command that replaces it.
+    "MIGRATE_ON_START": "1",
+    // One process with at most 5 connections: well under the Supabase session pooler's limit.
+    "WEB_CONCURRENCY": "1",
+    "DATABASE_POOL_SIZE": "3",
+    "DATABASE_MAX_OVERFLOW": "2"
+  }
+}

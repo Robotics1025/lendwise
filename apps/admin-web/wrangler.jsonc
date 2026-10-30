@@ -1,0 +1,24 @@
+// Cloudflare Worker for the staff console (admin) (vinext build). Runbook: docs/deploy/cloudflare.md.
+// Runtime settings are not kept here: infrastructure/cloudflare/deploy.sh passes BACKEND_URL with
+// `--var`, so every deploy states it.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "lendwise-admin",
+  "compatibility_date": "2026-10-20",
+  // nodejs_compat: Node APIs, and process.env filled from the Worker's vars and secrets.
+  // global_fetch_strictly_public: fetch(BACKEND_URL) goes out over the internet, so it reaches
+  // the lendwise-api Worker on workers.dev like any other public URL.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "main": "vinext/server/fetch-handler",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "dist/client",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "binding": "ASSETS",
+    // Pages, route handlers and the /api proxy run in the Worker; hashed build files are static.
+    "run_worker_first": ["/*", "!/_next/static/*", "!/*/_next/static/*"]
+  }
+}

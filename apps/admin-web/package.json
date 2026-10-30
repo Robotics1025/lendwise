@@ -3,14 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --port 3001",
-    "build": "next build",
-    "start": "next start --port 3001",
+    "dev": "vite dev --port 3001",
+    "build": "vite build",
+    "start": "wrangler dev --config dist/server/wrangler.json --port 3001",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "vinext typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "cf:build": "vite build && node ../../infrastructure/cloudflare/check-app-build.mjs",
+    "cf:preview": "npm run cf:build && wrangler dev --config dist/server/wrangler.json",
+    "cf:deploy": "npm run cf:build && wrangler deploy --config dist/server/wrangler.json"
   },
   "dependencies": {
     "@lendwise/api-types": "*",

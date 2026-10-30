@@ -1,7 +1,8 @@
+import { createRequire } from "node:module";
 import { expect, type Page } from "@playwright/test";
 
-// Playwright compiles specs to CommonJS, so require.resolve is available.
-const AXE_PATH = require.resolve("axe-core/axe.min.js");
+// The package is ESM ("type": "module"), so specs have no require of their own.
+const AXE_PATH = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 
 export const VIEWPORTS = [
   { name: "mobile", width: 360, height: 780 },

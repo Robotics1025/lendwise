@@ -18,6 +18,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 SECRETS_FILE="${LENDWISE_SECRETS_FILE:-$HERE/secrets.env}"
 export WRANGLER_SEND_METRICS=false
+# Prefer IPv4: on hosts with broken IPv6, Node's fetch (wrangler, the vinext font download)
+# otherwise times out with UND_ERR_CONNECT_TIMEOUT.
+export NODE_OPTIONS="${NODE_OPTIONS:-} --dns-result-order=ipv4first"
 
 die() { printf 'deploy.sh: %s\n' "$*" >&2; exit 1; }
 step() { printf '\n==> %s\n' "$*"; }

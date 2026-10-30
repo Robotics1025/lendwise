@@ -343,3 +343,34 @@ h3 {
     transition: none;
   }
 }
+
+/* Loan Solutions: stacking cards. Each card sticks slightly lower than the previous one, so scrolling
+   slides the next card over it. Plain CSS (no JavaScript); the gap gives each card scroll distance. */
+.stack-list {
+  display: grid;
+  gap: 2rem;
+  padding-bottom: 2rem;
+}
+.stack-card {
+  position: sticky;
+  top: calc(6.5rem + var(--i, 0) * 1.25rem);
+  min-height: 15rem;
+  box-shadow: 0 -8px 24px -12px rgb(7 33 60 / 0.18), 0 12px 32px -16px rgb(7 33 60 / 0.25);
+}
+@media (min-width: 1024px) {
+  .stack-list { gap: 6rem; padding-bottom: 6rem; }
+  .stack-card { top: calc(8rem + var(--i, 0) * 1.5rem); min-height: 17rem; }
+}
+/* Cards that have been covered shrink and dim slightly (browsers with scroll-driven animations). */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .stack-card {
+      animation: stack-recede linear both;
+      animation-timeline: view();
+      animation-range: exit-crossing 0% exit-crossing 100%;
+    }
+  }
+}
+@keyframes stack-recede {
+  to { transform: scale(0.94); filter: brightness(0.97); }
+}

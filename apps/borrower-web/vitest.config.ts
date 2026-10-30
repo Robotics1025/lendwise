@@ -1,11 +1,15 @@
 import { fileURLToPath } from "node:url";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  // Next.js owns the app build; Vitest only needs esbuild's automatic JSX runtime.
-  esbuild: { jsx: "automatic" },
+  plugins: [react()],
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    alias: [
+      { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
+      // The app builds with vinext, which provides next/* as shims; tests use the same modules.
+      { find: /^next\/(server|link|navigation|headers)$/, replacement: "vinext/shims/$1" },
+    ],
   },
   test: {
     environment: "jsdom",

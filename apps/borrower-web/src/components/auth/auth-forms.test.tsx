@@ -23,21 +23,19 @@ afterEach(() => {
 const ME = { id: "a", roles: ["borrower"], email: "jane@example.com", email_verified: true, display_name: null, mobile_money_number: null };
 
 describe("SignupForm (Figma design)", () => {
-  function fillAll(overrides: Partial<Record<"name" | "email" | "password" | "confirm", string>> = {}) {
-    const v = { name: "Jane Achieng", email: "Jane@Example.com", password: "correct-horse-1", confirm: "correct-horse-1", ...overrides };
-    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: v.name } });
+  function fillAll(overrides: Partial<Record<"email" | "password" | "confirm", string>> = {}) {
+    const v = { email: "Jane@Example.com", password: "correct-horse-1", confirm: "correct-horse-1", ...overrides };
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: v.email } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: v.password } });
     fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: v.confirm } });
   }
 
-  beforeEach(() => localStorage.clear());
-
-  it("shows every field, the terms box, and Apple and Google", () => {
+  it("asks only for email and password (onboarding asks for the name), plus terms, Apple and Google", () => {
     render(<SignupForm />);
-    for (const label of ["Full name", "Email", "Password", "Confirm password"]) {
+    for (const label of ["Email", "Password", "Confirm password"]) {
       expect(screen.getByLabelText(label)).toBeInTheDocument();
     }
+    expect(screen.queryByLabelText("Full name")).not.toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: /terms & privacy policy/i })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Continue with Apple" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /continue with google/i })).toBeInTheDocument();
@@ -48,12 +46,11 @@ describe("SignupForm (Figma design)", () => {
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "jane" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "short" } });
     fireEvent.click(screen.getByRole("button", { name: "Create Account" }));
-    expect(await screen.findByText("Enter your full name.")).toBeInTheDocument();
-    expect(screen.getByText("Enter a valid email address, like name@example.com.")).toBeInTheDocument();
+    expect(await screen.findByText("Enter a valid email address, like name@example.com.")).toBeInTheDocument();
     expect(screen.getByText("Use at least 10 characters.")).toBeInTheDocument();
     expect(screen.getByText("Type your password again.")).toBeInTheDocument();
     expect(screen.getByText("Agree to the Terms and Privacy Policy to continue.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Full name")).toHaveFocus();
+    expect(screen.getByLabelText("Email")).toHaveFocus();
     expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
   });
 
@@ -67,10 +64,10 @@ describe("SignupForm (Figma design)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("creates the account, keeps the name for onboarding, and moves to the check-your-email screen", async () => {
+  it("creates the account and moves to the check-your-email screen", async () => {
     const fetchMock = routeFetch({ "/api/auth/signup": () => jsonResponse(202, { status: "verification_sent" }) });
     render(<SignupForm />);
-    fillAll({ name: "  Jane Achieng " });
+    fillAll();
     fireEvent.click(screen.getByRole("checkbox", { name: /terms/i }));
     fireEvent.click(screen.getByRole("button", { name: "Create Account" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/signup/check-email?email=jane%40example.com"));
@@ -78,7 +75,6 @@ describe("SignupForm (Figma design)", () => {
       email: "jane@example.com",
       password: "correct-horse-1",
     });
-    expect(localStorage.getItem("lw-signup-name")).toBe("Jane Achieng");
   });
 
   it("keeps the form and offers a retry when the service is down", async () => {
@@ -89,7 +85,6 @@ describe("SignupForm (Figma design)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create Account" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't create your account just now");
     expect(push).not.toHaveBeenCalled();
-    expect(localStorage.getItem("lw-signup-name")).toBeNull();
   });
 
   it("disables Google with an explanation when Firebase isn't configured", () => {

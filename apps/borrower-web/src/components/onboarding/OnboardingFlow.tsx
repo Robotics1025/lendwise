@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { BRAND } from "@/content/brand";
-import { SIGNUP_NAME_KEY } from "@/lib/auth/signup-name";
 import { fullNameError, normaliseUgMobile } from "@/lib/auth/validation";
 
 import { AuthField } from "../auth/AuthField";
@@ -35,19 +34,6 @@ export function OnboardingFlow({ initialName, email }: { initialName: string; em
   const [pending, setPending] = useState(false);
   const [identitySubmitted, setIdentitySubmitted] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
-
-  // Pre-fill the name typed on the sign-up form, if this browser still has it.
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(SIGNUP_NAME_KEY);
-      if (saved) {
-        localStorage.removeItem(SIGNUP_NAME_KEY);
-        if (!initialName) setFullName(saved);
-      }
-    } catch {
-      // Storage blocked: the borrower types the name here instead.
-    }
-  }, [initialName]);
 
   // Move focus to each new step's heading so screen-reader users hear where they are.
   useEffect(() => {

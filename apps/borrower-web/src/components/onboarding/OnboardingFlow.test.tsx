@@ -24,18 +24,6 @@ describe("OnboardingFlow", () => {
     expect(screen.getByText("Step 1 of 3")).toBeInTheDocument();
   });
 
-  it("pre-fills the name typed at sign-up, once, unless the account already has one", () => {
-    localStorage.setItem("lw-signup-name", "Jane Achieng");
-    const { unmount } = render(<OnboardingFlow initialName="" email={null} />);
-    expect(screen.getByLabelText("Full name")).toHaveValue("Jane Achieng");
-    expect(localStorage.getItem("lw-signup-name")).toBeNull();
-    unmount();
-
-    localStorage.setItem("lw-signup-name", "Jane Achieng");
-    render(<OnboardingFlow initialName="Sarah Namutebi" email={null} />);
-    expect(screen.getByLabelText("Full name")).toHaveValue("Sarah Namutebi");
-  });
-
   it("requires the privacy notice and credit check; marketing is optional and unticked", () => {
     render(<OnboardingFlow initialName="" email={null} />);
     completeStepOne();

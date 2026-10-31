@@ -15,7 +15,8 @@ test.describe("sign up, confirm email, onboarding", () => {
       await page.goto("/signup");
       await expect(page.getByRole("heading", { level: 1, name: "Create account" })).toBeVisible();
       await expect(page.getByRole("link", { name: "Sign Up" })).toHaveAttribute("aria-current", "page");
-      await expect(page.getByLabel("Full name")).toBeVisible();
+      await expect(page.getByLabel("Email")).toBeVisible();
+      await expect(page.getByLabel("Full name")).toHaveCount(0);
       await expect(page.getByRole("checkbox", { name: /terms & privacy policy/i })).toBeVisible();
       await expect(page.getByRole("button", { name: "Continue with Apple" })).toBeVisible();
       await expect(page.getByRole("button", { name: /continue with google/i })).toBeVisible();
@@ -30,7 +31,6 @@ test.describe("sign up, confirm email, onboarding", () => {
 
   test("email sign-up leads to the confirm-your-email screen", async ({ page }, testInfo) => {
     await page.goto("/signup");
-    await page.getByLabel("Full name").fill("Jane Achieng");
     await page.getByLabel("Email").fill("Jane@Example.com");
     await page.getByLabel("Password", { exact: true }).fill("correct-horse-1");
     await page.getByLabel("Confirm password", { exact: true }).fill("correct-horse-1");

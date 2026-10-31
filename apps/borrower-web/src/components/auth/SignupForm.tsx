@@ -3,15 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
-import { SIGNUP_NAME_KEY } from "@/lib/auth/signup-name";
-import { confirmError, emailError, fullNameError, normaliseEmail, passwordError } from "@/lib/auth/validation";
+import { confirmError, emailError, normaliseEmail, passwordError } from "@/lib/auth/validation";
 
 import { AuthField } from "./AuthField";
 import { OrDivider } from "./OrDivider";
 import { SocialButtons } from "./SocialButtons";
 
 type Errors = {
-  name?: string | null;
   email?: string | null;
   password?: string | null;
   confirm?: string | null;
@@ -19,12 +17,11 @@ type Errors = {
 };
 
 /**
- * The design's sign-up form. Copy never reveals whether an email already has an account (the
+ * The design's sign-up form: email and password only; onboarding asks for the name. Copy never reveals whether an email already has an account (the
  * backend sends that person an email instead).
  */
 export function SignupForm() {
   const router = useRouter();
-  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -32,7 +29,6 @@ export function SignupForm() {
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLInputElement>(null);
@@ -42,7 +38,6 @@ export function SignupForm() {
     event.preventDefault();
     if (pending) return;
     const next: Errors = {
-      name: fullNameError(name),
       email: emailError(email),
       password: passwordError(password),
       confirm: confirmError(password, confirm),
@@ -50,7 +45,6 @@ export function SignupForm() {
     };
     setErrors(next);
     setFormError(null);
-    if (next.name) return nameRef.current?.focus();
     if (next.email) return emailRef.current?.focus();
     if (next.password) return passwordRef.current?.focus();
     if (next.confirm) return confirmRef.current?.focus();
@@ -65,11 +59,6 @@ export function SignupForm() {
         body: JSON.stringify({ email: address, password }),
       });
       if (response.ok) {
-        try {
-          localStorage.setItem(SIGNUP_NAME_KEY, name.trim());
-        } catch {
-          // Storage can be blocked; onboarding simply asks for the name again.
-        }
         router.push(`/signup/check-email?email=${encodeURIComponent(address)}`);
         return;
       }
@@ -90,17 +79,6 @@ export function SignupForm() {
     <div className="flex flex-col">
       <form noValidate onSubmit={submit} className="flex flex-col">
         <div className="flex flex-col gap-[15px]">
-          <AuthField
-            ref={nameRef}
-            variant="figma"
-            label="Full name"
-            name="name"
-            autoComplete="name"
-            placeholder="Enter your full name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            error={errors.name}
-          />
           <AuthField
             ref={emailRef}
             variant="figma"

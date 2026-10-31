@@ -14,13 +14,14 @@ import { backendUrl } from "./backend";
 export const SESSION_COOKIE = "lw_session";
 const TOKEN = /^[A-Za-z0-9_-]{16,256}$/;
 
-export function setSessionCookie(response: NextResponse, session: Session): void {
+/** `persistent: false` ("Remember me" unticked) makes a browser-session cookie that ends when the browser closes. */
+export function setSessionCookie(response: NextResponse, session: Session, persistent = true): void {
   response.cookies.set(SESSION_COOKIE, session.token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    expires: new Date(session.expires_at),
+    ...(persistent ? { expires: new Date(session.expires_at) } : {}),
   });
 }
 

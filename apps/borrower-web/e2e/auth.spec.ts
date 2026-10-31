@@ -10,14 +10,18 @@ test.describe("sign up, confirm email, onboarding", () => {
   });
 
   for (const theme of ["light", "dark"] as const) {
-    test(`sign-up page follows the Mailtrap layout (${theme})`, async ({ page }, testInfo) => {
+    test(`sign-up page follows the Figma design (${theme})`, async ({ page }, testInfo) => {
       await setTheme(page, theme);
       await page.goto("/signup");
-      await expect(page.getByRole("heading", { level: 1, name: "Create your free account" })).toBeVisible();
-      await expect(page.getByText(/By creating a LendWise account, you agree/)).toBeVisible();
-      // Firebase isn't configured in tests: the Google button explains itself instead of failing.
-      await expect(page.getByRole("button", { name: /continue with google/i })).toBeDisabled();
-      await expect(page.getByRole("button", { name: "Sign up with your email" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Create account" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Sign Up" })).toHaveAttribute("aria-current", "page");
+      await expect(page.getByLabel("Full name")).toBeVisible();
+      await expect(page.getByRole("checkbox", { name: /terms & privacy policy/i })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Continue with Apple" })).toBeVisible();
+      await expect(page.getByRole("button", { name: /continue with google/i })).toBeVisible();
+      // The illustration panel shows beside the form on wide screens only; phones get the form alone.
+      const wide = (page.viewportSize()?.width ?? 0) >= 1024;
+      await expect(page.getByText("Start your borrowing journey.")).toBeVisible({ visible: wide });
       await expectNoHorizontalScroll(page);
       await expectAxeClean(page);
       await snap(page, testInfo, `signup-${theme}`);
@@ -26,11 +30,12 @@ test.describe("sign up, confirm email, onboarding", () => {
 
   test("email sign-up leads to the confirm-your-email screen", async ({ page }, testInfo) => {
     await page.goto("/signup");
-    await page.getByRole("button", { name: "Sign up with your email" }).click();
+    await page.getByLabel("Full name").fill("Jane Achieng");
     await page.getByLabel("Email").fill("Jane@Example.com");
     await page.getByLabel("Password", { exact: true }).fill("correct-horse-1");
     await page.getByLabel("Confirm password", { exact: true }).fill("correct-horse-1");
-    await page.getByRole("button", { name: "Create account" }).click();
+    await page.getByRole("checkbox", { name: /terms/i }).check();
+    await page.getByRole("button", { name: "Create Account" }).click();
     await expect(page).toHaveURL(/\/signup\/check-email\?email=jane%40example\.com$/);
     await expect(page.getByRole("heading", { name: "Confirm your email" })).toBeVisible();
     await expect(page.getByText("jane@example.com")).toBeVisible();
@@ -128,20 +133,36 @@ test.describe("sign up, confirm email, onboarding", () => {
 });
 
 test.describe("log in", () => {
+  test("log in page in dark mode, and the tabs switch pages", async ({ page }, testInfo) => {
+    await setTheme(page, "dark");
+    await page.goto("/signin");
+    await expect(page.getByRole("checkbox", { name: "Remember me" })).not.toBeChecked();
+    await page.getByRole("button", { name: "Forgot password?" }).click();
+    await expect(page.getByText(/Password reset is coming soon/)).toBeVisible();
+    await expectAxeClean(page);
+    await snap(page, testInfo, "signin-dark");
+    await page.getByRole("link", { name: "Sign Up", exact: true }).click();
+    await expect(page).toHaveURL(/\/signup$/);
+  });
+
   test("log in page, wrong password, unconfirmed email", async ({ page }, testInfo) => {
     await page.goto("/signin");
-    await expect(page.getByRole("heading", { level: 1, name: "Log in to LendWise" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Welcome back" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign In" })).toHaveAttribute("aria-current", "page");
+    const wide = (page.viewportSize()?.width ?? 0) >= 1024;
+    await expect(page.getByText("Borrow with confidence.")).toBeVisible({ visible: wide });
+    await expectNoHorizontalScroll(page);
     await expectAxeClean(page);
     await snap(page, testInfo, "signin");
 
     await page.getByLabel("Email").fill("sarah@example.com");
     await page.getByLabel("Password", { exact: true }).fill("wrong-password");
-    await page.getByRole("button", { name: "Log in" }).click();
+    await page.getByRole("button", { name: "Login" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "don't match an account" })).toBeVisible();
 
     await page.getByLabel("Email").fill("unverified@example.com");
     await page.getByLabel("Password", { exact: true }).fill("correct-horse-1");
-    await page.getByRole("button", { name: "Log in" }).click();
+    await page.getByRole("button", { name: "Login" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Confirm your email first" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Resend confirmation email" })).toBeVisible();
   });
@@ -150,7 +171,7 @@ test.describe("log in", () => {
     await page.goto("/signin?next=https://evil.example/phish");
     await page.getByLabel("Email").fill("sarah@example.com");
     await page.getByLabel("Password", { exact: true }).fill("correct-horse-1");
-    await page.getByRole("button", { name: "Log in" }).click();
+    await page.getByRole("button", { name: "Login" }).click();
     await expect(page).toHaveURL(/localhost:\d+\/$/);
   });
 });

@@ -16,6 +16,8 @@ interface AuthPostOptions {
   startsSession?: boolean;
   /** Send the current session as a bearer token. */
   withSession?: boolean;
+  /** Read a boolean `remember` from the body (default true), keep it from the backend, and make the cookie last only for the browser session when false. */
+  remember?: boolean;
   /** Adjust the JSON body before forwarding (e.g. normalise the email). */
   transform?: (body: Record<string, unknown>) => Record<string, unknown>;
 }
@@ -30,6 +32,12 @@ export async function authPost(request: Request, path: string, options: AuthPost
     body = parsed as Record<string, unknown>;
   } catch {
     return jsonError(400, "bad_request", "Expected a JSON object.");
+  }
+  let persistent = true;
+  if (options.remember) {
+    const { remember, ...rest } = body;
+    persistent = remember !== false;
+    body = rest;
   }
   if (options.transform) body = options.transform(body);
 
@@ -66,7 +74,7 @@ export async function authPost(request: Request, path: string, options: AuthPost
   if (options.startsSession && upstream.ok) {
     const session = payload as Session;
     const response = NextResponse.json({ me: session.me }, { headers: { "Cache-Control": "no-store" } });
-    setSessionCookie(response, session);
+    setSessionCookie(response, session, persistent);
     return response;
   }
   return NextResponse.json(payload ?? {}, { status: upstream.status, headers: { "Cache-Control": "no-store" } });

@@ -22,61 +22,86 @@ afterEach(() => {
 
 const ME = { id: "a", roles: ["borrower"], email: "jane@example.com", email_verified: true, display_name: null, mobile_money_number: null };
 
-describe("SignupForm (Mailtrap-style)", () => {
-  it("shows Google and an email button first, then reveals the email fields", () => {
+describe("SignupForm (Figma design)", () => {
+  function fillAll(overrides: Partial<Record<"name" | "email" | "password" | "confirm", string>> = {}) {
+    const v = { name: "Jane Achieng", email: "Jane@Example.com", password: "correct-horse-1", confirm: "correct-horse-1", ...overrides };
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: v.name } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: v.email } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: v.password } });
+    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: v.confirm } });
+  }
+
+  beforeEach(() => localStorage.clear());
+
+  it("shows every field, the terms box, and Apple and Google", () => {
     render(<SignupForm />);
+    for (const label of ["Full name", "Email", "Password", "Confirm password"]) {
+      expect(screen.getByLabelText(label)).toBeInTheDocument();
+    }
+    expect(screen.getByRole("checkbox", { name: /terms & privacy policy/i })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Continue with Apple" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /continue with google/i })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Sign up with your email" }));
-    expect(screen.getByLabelText("Email")).toHaveFocus();
-    expect(screen.getByLabelText("Password")).toBeInTheDocument();
-    expect(screen.getByLabelText("Confirm password")).toBeInTheDocument();
   });
 
   it("explains every problem next to its field and focuses the first", async () => {
     render(<SignupForm />);
-    fireEvent.click(screen.getByRole("button", { name: "Sign up with your email" }));
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "jane" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "short" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
-    expect(await screen.findByText("Enter a valid email address, like name@example.com.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create Account" }));
+    expect(await screen.findByText("Enter your full name.")).toBeInTheDocument();
+    expect(screen.getByText("Enter a valid email address, like name@example.com.")).toBeInTheDocument();
     expect(screen.getByText("Use at least 10 characters.")).toBeInTheDocument();
     expect(screen.getByText("Type your password again.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Email")).toHaveFocus();
+    expect(screen.getByText("Agree to the Terms and Privacy Policy to continue.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Full name")).toHaveFocus();
     expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
   });
 
-  it("creates the account and moves to the check-your-email screen", async () => {
+  it("needs the terms box ticked before sending anything", async () => {
+    const fetchMock = routeFetch({ "/api/auth/signup": () => jsonResponse(202, {}) });
+    render(<SignupForm />);
+    fillAll();
+    fireEvent.click(screen.getByRole("button", { name: "Create Account" }));
+    expect(await screen.findByText("Agree to the Terms and Privacy Policy to continue.")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /terms/i })).toHaveFocus();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("creates the account, keeps the name for onboarding, and moves to the check-your-email screen", async () => {
     const fetchMock = routeFetch({ "/api/auth/signup": () => jsonResponse(202, { status: "verification_sent" }) });
     render(<SignupForm />);
-    fireEvent.click(screen.getByRole("button", { name: "Sign up with your email" }));
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "Jane@Example.com" } });
-    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct-horse-1" } });
-    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "correct-horse-1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    fillAll({ name: "  Jane Achieng " });
+    fireEvent.click(screen.getByRole("checkbox", { name: /terms/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Create Account" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/signup/check-email?email=jane%40example.com"));
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
       email: "jane@example.com",
       password: "correct-horse-1",
     });
+    expect(localStorage.getItem("lw-signup-name")).toBe("Jane Achieng");
   });
 
   it("keeps the form and offers a retry when the service is down", async () => {
     routeFetch({ "/api/auth/signup": () => jsonResponse(502, { error: "backend_unavailable", detail: "x" }) });
     render(<SignupForm />);
-    fireEvent.click(screen.getByRole("button", { name: "Sign up with your email" }));
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "jane@example.com" } });
-    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct-horse-1" } });
-    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "correct-horse-1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    fillAll();
+    fireEvent.click(screen.getByRole("checkbox", { name: /terms/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Create Account" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't create your account just now");
     expect(push).not.toHaveBeenCalled();
+    expect(localStorage.getItem("lw-signup-name")).toBeNull();
   });
 
   it("disables Google with an explanation when Firebase isn't configured", () => {
     render(<SignupForm />);
     expect(screen.getByRole("button", { name: /continue with google/i })).toBeDisabled();
-    expect(screen.getByText(/isn't set up yet/)).toBeInTheDocument();
+    expect(screen.getByText(/Google sign-in isn't set up yet/)).toBeInTheDocument();
+  });
+
+  it("explains that Apple sign-in isn't available yet", async () => {
+    render(<SignupForm />);
+    fireEvent.click(screen.getByRole("button", { name: "Continue with Apple" }));
+    expect(await screen.findByText(/Apple sign-in isn't available yet/)).toBeInTheDocument();
   });
 });
 
@@ -84,8 +109,31 @@ describe("SigninForm", () => {
   function fill(email: string, password: string) {
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
-    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Login" }));
   }
+
+  it("sends 'remember' as ticked; it starts unticked", async () => {
+    const fetchMock = routeFetch({ "/api/auth/login": () => jsonResponse(200, { me: { ...ME, onboarding_completed: true } }) });
+    render(<SigninForm next="/" />);
+    const remember = screen.getByRole("checkbox", { name: "Remember me" });
+    expect(remember).not.toBeChecked();
+    fireEvent.click(remember);
+    fill("jane@example.com", "correct-horse-1");
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      email: "jane@example.com",
+      password: "correct-horse-1",
+      remember: true,
+    });
+  });
+
+  it("explains that password reset is coming", () => {
+    render(<SigninForm next="/" />);
+    const forgot = screen.getByRole("button", { name: "Forgot password?" });
+    fireEvent.click(forgot);
+    expect(forgot).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/Password reset is coming soon/)).toBeInTheDocument();
+  });
 
   it("signs in and goes to onboarding when it isn't finished", async () => {
     routeFetch({ "/api/auth/login": () => jsonResponse(200, { me: { ...ME, onboarding_completed: false } }) });

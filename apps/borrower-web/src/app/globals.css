@@ -178,3 +178,84 @@ body {
     @apply text-sm font-medium text-text-muted;
   }
 }
+
+/*
+ * Sign-in and sign-up pages, from the Figma file (webpage page: "Desktop_Login", "Lenwise · Sign Up"
+ * and their dark-mode frames). Colours are the design's; the only changes are for contrast:
+ * navy text on the green button and a darker grey for the "Don't have an account?" line.
+ */
+.auth-figma {
+  --af-page: #ffffff;
+  --af-heading: #1a2e44;
+  --af-label: #212121;
+  --af-input-bg: #ffffff;
+  --af-input-line: #d9e5df;
+  --af-placeholder: #bcc1ca;
+  --af-tabs: #e7f9ee;
+  --af-tab-text: #212121;
+  --af-panel: #f7fcf9;
+  --af-panel-line: #ebf2ed;
+  --af-panel-body: #526577;
+  --af-link: #4c58ea;
+  --af-muted: #6b7785;
+  --af-check-line: #dfe8f4;
+  --af-social-line: #dfe8f4;
+  --af-rule: #dfe8f4;
+  font-family: var(--font-inter), var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+  background: var(--af-page);
+  color: var(--af-label);
+}
+.dark .auth-figma {
+  --af-page: #101e2b;
+  --af-heading: #e9f3f1;
+  --af-label: #e9f3f1;
+  --af-input-bg: #1e3443;
+  --af-input-line: #365365;
+  --af-placeholder: #93a6b4;
+  --af-tabs: #263e4d;
+  --af-tab-text: #b7c8ce;
+  --af-panel: #162d3a;
+  --af-panel-line: #294453;
+  --af-panel-body: #b9cbd2;
+  --af-link: #7fe5a8;
+  --af-muted: #b9cbd2;
+  --af-check-line: #b9cbd2;
+  --af-social-line: #dfe8f4;
+  --af-rule: #dfe8f4;
+}
+
+@layer components {
+  .af-tabs {
+    @apply grid grid-cols-2 gap-1 rounded-[8px] bg-[var(--af-tabs)] p-[5px];
+  }
+  .af-tab {
+    @apply flex min-h-[49px] items-center justify-center rounded-[4px] text-[16px] font-medium text-[var(--af-tab-text)] transition-colors duration-150 motion-reduce:transition-none;
+  }
+  .af-tab[aria-current="page"] {
+    @apply bg-white text-[#212121];
+  }
+  .af-tab:not([aria-current="page"]):hover {
+    @apply bg-white/50 dark:bg-white/10;
+  }
+  .af-label {
+    @apply text-[14px] font-medium text-[var(--af-label)];
+  }
+  .af-input {
+    @apply block min-h-[47px] w-full rounded-[10px] border border-[var(--af-input-line)] bg-[var(--af-input-bg)] px-[10px] py-[13px] text-[14px] font-medium text-[var(--af-label)] placeholder:text-[var(--af-placeholder)] aria-invalid:border-danger aria-invalid:ring-1 aria-invalid:ring-danger;
+  }
+  .af-check {
+    @apply size-[18px] shrink-0 cursor-pointer appearance-none rounded-[3px] border-2 border-[var(--af-check-line)] bg-transparent bg-center bg-no-repeat checked:border-brand-mint checked:bg-brand-mint aria-invalid:border-danger;
+  }
+  .af-check:checked {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2307213C' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
+  }
+  .af-primary {
+    @apply flex min-h-[49px] w-full cursor-pointer items-center justify-center rounded-[11px] bg-brand-mint px-[10px] text-[16px] font-medium text-brand-navy transition-colors duration-150 hover:bg-brand-mint-hover disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none;
+  }
+  .af-social {
+    @apply flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-[var(--af-social-line)] px-[10px] text-[14px] font-medium text-[var(--af-label)] transition-colors duration-150 hover:bg-black/[0.03] disabled:cursor-not-allowed disabled:opacity-55 motion-reduce:transition-none dark:hover:bg-white/5;
+  }
+  .af-link {
+    @apply cursor-pointer text-[14px] font-medium text-[var(--af-link)] hover:underline;
+  }
+}

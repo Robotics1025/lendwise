@@ -6,6 +6,7 @@ import { Icon } from "@/components/Icon";
 import { emailError, normaliseEmail } from "@/lib/auth/validation";
 
 import { AuthAside } from "../../AuthAside";
+import { AuthColumn } from "../../AuthColumn";
 
 export const metadata: Metadata = { title: "Confirm your email" };
 
@@ -16,7 +17,8 @@ export default async function CheckEmailPage({ searchParams }: { searchParams: S
   const email = typeof raw === "string" && !emailError(raw) ? normaliseEmail(raw) : null;
   return (
     <>
-      <section aria-labelledby="check-title" className="mx-auto w-full max-w-[420px] text-center lg:mx-0 lg:justify-self-end">
+      <AuthColumn labelledBy="check-title">
+        <div className="text-center">
         <span className="mx-auto mb-6 flex size-16 items-center justify-center rounded-full bg-mint-wash text-brand-green-text">
           <Icon name="mail" size={32} />
         </span>
@@ -40,8 +42,9 @@ export default async function CheckEmailPage({ searchParams }: { searchParams: S
             Start again
           </Link>
         </p>
-      </section>
-      <AuthAside note="Almost there" />
+        </div>
+      </AuthColumn>
+      <AuthAside title="Almost there." body="Confirm your email to finish creating your account, then apply in minutes." />
     </>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- static SVG marks from the design */
 
 import type { Me } from "@lendwise/api-types";
 import { useRouter } from "next/navigation";
@@ -6,27 +7,21 @@ import { useId, useState } from "react";
 
 import { getGoogleIdToken, isGoogleConfigured } from "@/lib/firebase-client";
 
-/** Google's "G" mark, as its sign-in branding guidelines require on a Google button. */
-function GoogleMark() {
-  return (
-    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48">
-      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
-      <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
-      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
-      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
-    </svg>
-  );
-}
-
-export function GoogleButton({ next }: { next: string }) {
+/**
+ * The design's Apple and Google buttons, side by side. Google signs in through Firebase. Apple
+ * sign-in isn't built yet, so its button explains that instead of failing silently.
+ */
+export function SocialButtons({ next }: { next: string }) {
   const router = useRouter();
   const hintId = useId();
   const configured = isGoogleConfigured();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [appleNote, setAppleNote] = useState(false);
 
-  async function signIn() {
+  async function signInWithGoogle() {
     setError(null);
+    setAppleNote(false);
     setPending(true);
     try {
       let idToken: string;
@@ -59,19 +54,41 @@ export function GoogleButton({ next }: { next: string }) {
 
   return (
     <div>
-      <button
-        type="button"
-        onClick={signIn}
-        disabled={!configured || pending}
-        aria-describedby={configured ? undefined : hintId}
-        title={configured ? undefined : "Google sign-in isn't set up yet"}
-        className="auth-provider-button"
-      >
-        <GoogleMark />
-        {pending ? "Connecting to Google…" : "Continue with Google"}
-      </button>
+      <div className="grid grid-cols-[154fr_164fr] gap-[9px]">
+        <button
+          type="button"
+          className="af-social"
+          aria-label="Continue with Apple"
+          onClick={() => {
+            setError(null);
+            setAppleNote(true);
+          }}
+        >
+          <img src="/auth/apple.svg" alt="" width={17} height={21} className="dark:invert" />
+          Apple
+        </button>
+        <button
+          type="button"
+          onClick={signInWithGoogle}
+          disabled={!configured || pending}
+          aria-label={pending ? "Connecting to Google…" : "Continue with Google"}
+          aria-describedby={configured ? undefined : hintId}
+          title={configured ? undefined : "Google sign-in isn't set up yet"}
+          className="af-social"
+        >
+          <img src="/auth/google.svg" alt="" width={25} height={24} />
+          Google
+        </button>
+      </div>
+      <div aria-live="polite">
+        {appleNote ? (
+          <p className="mt-2 text-center text-xs text-[var(--af-muted)]">
+            Apple sign-in isn&apos;t available yet. Use Google or your email.
+          </p>
+        ) : null}
+      </div>
       {configured ? null : (
-        <p id={hintId} className="mt-2 text-center text-xs text-text-muted">
+        <p id={hintId} className="mt-2 text-center text-xs text-[var(--af-muted)]">
           Google sign-in isn&apos;t set up yet. Use your email for now.
         </p>
       )}

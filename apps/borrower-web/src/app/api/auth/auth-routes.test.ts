@@ -56,6 +56,20 @@ describe("auth proxy routes", () => {
     });
   });
 
+  it("login keeps 'remember' from the backend; unticked makes a browser-session cookie", async () => {
+    const fetchMock = routeFetch({ "http://localhost:8000/v1/auth/login": () => jsonResponse(200, SESSION) });
+    const remembered = await login(post({ email: "jane@example.com", password: "correct-horse", remember: true }));
+    expect((remembered.headers.get("set-cookie") ?? "").toLowerCase()).toContain("expires=");
+    const forgotten = await login(post({ email: "jane@example.com", password: "correct-horse", remember: false }));
+    const cookie = (forgotten.headers.get("set-cookie") ?? "").toLowerCase();
+    expect(cookie).toContain("lw_session=raw-secret-token");
+    expect(cookie).not.toContain("expires=");
+    expect(cookie).not.toContain("max-age=");
+    for (const call of fetchMock.mock.calls) {
+      expect(JSON.parse(String(call[1]?.body))).toEqual({ email: "jane@example.com", password: "correct-horse" });
+    }
+  });
+
   it("login passes backend errors through without setting a cookie", async () => {
     routeFetch({
       "http://localhost:8000/v1/auth/login": () =>

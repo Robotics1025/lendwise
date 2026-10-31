@@ -1,75 +1,54 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import { confirmError, emailError, normaliseEmail, passwordError } from "@/lib/auth/validation";
+import { emailError, normaliseEmail } from "@/lib/auth/validation";
 
-import { AuthField } from "./AuthField";
 import { OrDivider } from "./OrDivider";
 import { SocialButtons } from "./SocialButtons";
 
-type Errors = {
-  email?: string | null;
-  password?: string | null;
-  confirm?: string | null;
-  terms?: string | null;
-};
-
 /**
- * The design's sign-up form: email and password only; onboarding asks for the name. Copy never reveals whether an email already has an account (the
- * backend sends that person an email instead).
+ * Sign-up step 1 from the design: the email address only. The backend emails a 6-digit code and
+ * never says whether the address already has an account.
  */
 export function SignupForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [terms, setTerms] = useState(false);
-  const [errors, setErrors] = useState<Errors>({});
+  const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const emailRef = useRef<HTMLInputElement>(null);
-  const passwordRef = useRef<HTMLInputElement>(null);
-  const confirmRef = useRef<HTMLInputElement>(null);
-  const termsRef = useRef<HTMLInputElement>(null);
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    const next: Errors = {
-      email: emailError(email),
-      password: passwordError(password),
-      confirm: confirmError(password, confirm),
-      terms: terms ? null : "Agree to the Terms and Privacy Policy to continue.",
-    };
-    setErrors(next);
+    const problem = emailError(email);
+    setError(problem);
     setFormError(null);
-    if (next.email) return emailRef.current?.focus();
-    if (next.password) return passwordRef.current?.focus();
-    if (next.confirm) return confirmRef.current?.focus();
-    if (next.terms) return termsRef.current?.focus();
-
+    if (problem) {
+      event.currentTarget.querySelector<HTMLInputElement>("#signup-email")?.focus();
+      return;
+    }
     setPending(true);
     try {
       const address = normaliseEmail(email);
       const response = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: address, password }),
+        body: JSON.stringify({ email: address }),
       });
       if (response.ok) {
-        router.push(`/signup/check-email?email=${encodeURIComponent(address)}`);
+        router.push(`/signup/verify?email=${encodeURIComponent(address)}`);
         return;
       }
       const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
       setFormError(
         response.status === 422 && typeof body.detail === "string"
           ? body.detail
-          : "We couldn't create your account just now. Please try again in a moment.",
+          : "We couldn't send the code just now. Please try again in a moment.",
       );
     } catch {
-      setFormError("We couldn't create your account just now. Please try again in a moment.");
+      setFormError("We couldn't send the code just now. Please try again in a moment.");
     } finally {
       setPending(false);
     }
@@ -78,60 +57,27 @@ export function SignupForm() {
   return (
     <div className="flex flex-col">
       <form noValidate onSubmit={submit} className="flex flex-col">
-        <div className="flex flex-col gap-[15px]">
-          <AuthField
-            ref={emailRef}
-            variant="figma"
-            label="Email"
-            type="email"
-            name="email"
-            autoComplete="email"
-            inputMode="email"
-            placeholder="email@mail.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            error={errors.email}
-          />
-          <AuthField
-            ref={passwordRef}
-            variant="figma"
-            label="Password"
-            type="password"
-            name="new-password"
-            autoComplete="new-password"
-            placeholder="Your password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            error={errors.password}
-          />
-          <AuthField
-            ref={confirmRef}
-            variant="figma"
-            label="Confirm password"
-            type="password"
-            name="confirm-password"
-            autoComplete="new-password"
-            placeholder="Re-enter your password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            error={errors.confirm}
-          />
-        </div>
-        <label className="mt-[25px] flex cursor-pointer items-center gap-[5px] text-[14px] font-medium text-[var(--af-label)]">
-          <input
-            ref={termsRef}
-            type="checkbox"
-            className="af-check"
-            checked={terms}
-            onChange={(e) => setTerms(e.target.checked)}
-            aria-invalid={errors.terms ? true : undefined}
-            aria-describedby={errors.terms ? "terms-error" : undefined}
-          />
-          I agree to the Terms &amp; Privacy Policy
+        <p className="af-step-title">Email address</p>
+        <p className="af-step-sub">We&apos;ll send a one-time code to your email.</p>
+        <label htmlFor="signup-email" className="af-step-label mt-[38px]">
+          Email
         </label>
-        {errors.terms ? (
-          <p id="terms-error" className="mt-1.5 text-sm text-danger">
-            {errors.terms}
+        <input
+          id="signup-email"
+          type="email"
+          name="email"
+          autoComplete="email"
+          inputMode="email"
+          placeholder="you@example.com"
+          className="af-step-input mt-[10px]"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "signup-email-error" : undefined}
+        />
+        {error ? (
+          <p id="signup-email-error" className="mt-1.5 text-sm text-danger">
+            {error}
           </p>
         ) : null}
         {formError ? (
@@ -139,8 +85,8 @@ export function SignupForm() {
             {formError}
           </p>
         ) : null}
-        <button type="submit" className="af-primary mt-8" disabled={pending}>
-          {pending ? "Creating your account…" : "Create Account"}
+        <button type="submit" className="af-step-button mt-[75px]" disabled={pending}>
+          {pending ? "Sending…" : "Send verification email"}
         </button>
       </form>
       <div className="mt-[22px]">

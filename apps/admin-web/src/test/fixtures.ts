@@ -13,6 +13,7 @@ export function staffMe(roles: Role[] = ["loan_officer"], overrides: Partial<Me>
     mobile_money_number: null,
     onboarding_completed: true,
     identity_status: "not_started",
+    profile: null,
     ...overrides,
   };
 }
@@ -58,9 +59,9 @@ export function identityReview(overrides: Partial<IdentityReview> = {}): Identit
     card_number: "012345678",
     date_of_birth: "1994-03-12",
     documents: [
-      { kind: "id_front", uploaded_at: "2026-10-26T09:00:00Z" },
-      { kind: "id_back", uploaded_at: "2026-10-26T09:01:00Z" },
-      { kind: "selfie", uploaded_at: "2026-10-26T09:02:00Z" },
+      { kind: "id_front", uploaded_at: "2026-10-26T09:00:00Z", content_type: "image/jpeg" },
+      { kind: "id_back", uploaded_at: "2026-10-26T09:01:00Z", content_type: "image/jpeg" },
+      { kind: "selfie", uploaded_at: "2026-10-26T09:02:00Z", content_type: "image/jpeg" },
     ],
     submitted_at: "2026-10-26T09:05:00Z",
     decided_at: null,

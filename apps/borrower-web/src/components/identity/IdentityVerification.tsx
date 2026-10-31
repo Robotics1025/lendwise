@@ -13,7 +13,7 @@ import { IdentityDetailsForm } from "./IdentityDetailsForm";
 import { IdentityStatusPanel } from "./IdentityStatusPanel";
 import { PhotoCapture, type PhotoCaptureHandle } from "./PhotoCapture";
 
-const PHOTO_HINTS: Record<IdentityDocumentKind, string> = {
+const PHOTO_HINTS: Partial<Record<IdentityDocumentKind, string>> = {
   id_front: "Lay the card flat in good light. All 4 corners visible, no glare, text sharp.",
   id_back: "Turn the card over. All 4 corners visible, no glare or fingers over the text.",
   selfie: "Face the camera in good light. No hat, sunglasses or face covering.",
@@ -321,7 +321,7 @@ export function IdentityVerification({
                   photoRefs.current[kind] = handle;
                 }}
                 kind={kind}
-                hint={PHOTO_HINTS[kind]}
+                hint={PHOTO_HINTS[kind] ?? ""}
                 uploadedAt={uploadedAt(kind)}
                 externalError={photoErrors[kind] ?? null}
                 disabled={submitting}

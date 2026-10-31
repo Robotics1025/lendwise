@@ -22,13 +22,20 @@ _DOCUMENT_ORDER = tuple(DocumentKind)
 class DocumentRef:
     kind: str
     uploaded_at: str
+    # "image/jpeg", or "application/pdf" (income_proof only). Defaulted for replays stored
+    # before PDFs existed.
+    content_type: str = "image/jpeg"
 
 
 def _documents(verification: IdentityVerification | None) -> tuple[DocumentRef, ...]:
     if verification is None:
         return ()
     return tuple(
-        DocumentRef(kind=kind.value, uploaded_at=doc.uploaded_at.isoformat())
+        DocumentRef(
+            kind=kind.value,
+            uploaded_at=doc.uploaded_at.isoformat(),
+            content_type=doc.content_type.value,
+        )
         for kind in _DOCUMENT_ORDER
         if (doc := verification.documents.get(kind)) is not None
     )

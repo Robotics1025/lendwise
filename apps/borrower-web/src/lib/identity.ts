@@ -119,6 +119,8 @@ export const DOCUMENT_LABEL = {
   id_front: "Front of your ID",
   id_back: "Back of your ID",
   selfie: "Selfie",
+  profile_photo: "Profile picture",
+  income_proof: "Income document",
 } as const;
 
 /** Borrower wording for the names in `422 identity_incomplete.missing`. */
@@ -131,6 +133,7 @@ export function describeMissing(missing: string[]): string {
     id_front: "a photo of the front of your ID",
     id_back: "a photo of the back of your ID",
     selfie: "a selfie",
+    onboarding: "your onboarding details",
   };
   const items = missing.map((m) => words[m] ?? m.replace(/_/g, " "));
   if (items.length === 0) return "";

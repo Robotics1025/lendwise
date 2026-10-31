@@ -1,4 +1,4 @@
-"""PostgreSQL identity storage (schema `identity`). Tables match migrations 0003-0005 and 0008.
+"""PostgreSQL identity storage (schema `identity`). Tables match migrations 0003-5, 0008, 0010-11.
 
 One transaction per unit of work: statements run on the unit of work's connection and become
 visible only on `commit()`. Unique violations (email, Google subject) surface as `Conflict`;
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from decimal import Decimal
 from types import TracebackType
 from typing import Any, Self
 from uuid import UUID
@@ -50,13 +51,19 @@ from lending.identity.application.ports import AuditEntry, ReviewPosition, Staff
 from lending.identity.domain.account import (
     STAFF_ROLES,
     Account,
+    BorrowerProfile,
     Consent,
+    EmailCode,
+    EmploymentStatus,
+    IncomeSource,
     Onboarding,
     Session,
     TokenPurpose,
     VerificationToken,
 )
 from lending.identity.domain.verification import (
+    PDF_KINDS,
+    ContentType,
     DocumentKind,
     IdentityDetails,
     IdentityDocument,
@@ -67,11 +74,20 @@ from lending.identity.domain.verification import (
 )
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
+from lending.shared.domain.money import Money
 
 SCHEMA = "identity"
 UNIQUE_VIOLATION = "23505"
 
 metadata = MetaData(schema=SCHEMA)
+
+_EMAIL_CODE_TOGETHER = (
+    "(email_code_digest IS NULL AND email_code_issued_at IS NULL"
+    " AND email_code_expires_at IS NULL AND email_code_attempts IS NULL)"
+    " OR (email_code_digest IS NOT NULL AND email_code_issued_at IS NOT NULL"
+    " AND email_code_expires_at > email_code_issued_at"
+    " AND email_code_attempts BETWEEN 0 AND 5)"
+)
 
 accounts = Table(
     "accounts",
@@ -90,6 +106,12 @@ accounts = Table(
     Column("invited_at", DateTime(timezone=True), nullable=True),
     Column("activated_at", DateTime(timezone=True), nullable=True),
     Column("last_sign_in_at", DateTime(timezone=True), nullable=True),
+    # The latest emailed sign-up code, digest only (migration 0011).
+    Column("email_code_digest", CHAR(64), nullable=True),
+    Column("email_code_issued_at", DateTime(timezone=True), nullable=True),
+    Column("email_code_expires_at", DateTime(timezone=True), nullable=True),
+    Column("email_code_attempts", Integer, nullable=True),
+    CheckConstraint(_EMAIL_CODE_TOGETHER, name="ck_accounts_email_code"),
     # A borrower or staff, never both (the domain enforces the same rule).
     CheckConstraint(
         "NOT ('borrower' = ANY(roles) AND cardinality(roles) > 1)",
@@ -137,6 +159,14 @@ email_log = Table(
 
 _VERIFICATION_STATUSES = ", ".join(f"'{s.value}'" for s in IdentityStatus)
 _DOCUMENT_KINDS = ", ".join(f"'{k.value}'" for k in DocumentKind)
+_PDF_KINDS = ", ".join(f"'{k.value}'" for k in sorted(PDF_KINDS))
+# A JPEG has positive dimensions; a PDF (allowed kinds only) has none.
+_DOCUMENT_SHAPE = (
+    "size_bytes > 0 AND ("
+    "(content_type = 'image/jpeg' AND coalesce(width, 0) > 0 AND coalesce(height, 0) > 0)"
+    f" OR (content_type = 'application/pdf' AND kind IN ({_PDF_KINDS})"
+    " AND width IS NULL AND height IS NULL))"
+)
 
 identity_verifications = Table(
     "identity_verifications",
@@ -170,11 +200,14 @@ identity_documents = Table(
     Column("storage_key", Text, nullable=False, unique=True),
     Column("uploaded_at", DateTime(timezone=True), nullable=False),
     Column("size_bytes", Integer, nullable=False),
-    Column("width", Integer, nullable=False),
-    Column("height", Integer, nullable=False),
+    # Pixel dimensions of an image; NULL for a PDF (migration 0010).
+    Column("width", Integer, nullable=True),
+    Column("height", Integer, nullable=True),
     Column("sha256", CHAR(64), nullable=False),
+    Column("content_type", String(32), nullable=False, server_default=text("'image/jpeg'")),
     PrimaryKeyConstraint("account_id", "kind", name="pk_identity_documents"),
     CheckConstraint(f"kind IN ({_DOCUMENT_KINDS})", name="ck_identity_documents_kind"),
+    CheckConstraint(_DOCUMENT_SHAPE, name="ck_identity_documents_shape"),
 )
 
 # Fernet ciphertext of ID images when `KYC_STORAGE=postgres` (migration 0008). The application
@@ -225,10 +258,45 @@ def _utc_or_none(value: datetime | None) -> datetime | None:
     return None if value is None else value.astimezone(UTC)
 
 
+def _profile_json(profile: BorrowerProfile | None) -> dict[str, Any] | None:
+    if profile is None:
+        return None
+    return {
+        "nationality": profile.nationality,
+        "district": profile.district,
+        "address": profile.address,
+        "employment_status": profile.employment_status.value,
+        "occupation": profile.occupation,
+        "employer": profile.employer,
+        "income_source": profile.income_source.value,
+        "monthly_income": {
+            "amount": str(profile.monthly_income.amount),
+            "currency": profile.monthly_income.currency,
+        },
+    }
+
+
+def _profile_from(data: Mapping[str, Any] | None) -> BorrowerProfile | None:
+    if data is None:
+        return None
+    income = data["monthly_income"]
+    return BorrowerProfile(
+        nationality=data["nationality"],
+        district=data["district"],
+        address=data["address"],
+        employment_status=EmploymentStatus(data["employment_status"]),
+        occupation=data["occupation"],
+        employer=data["employer"],
+        income_source=IncomeSource(data["income_source"]),
+        monthly_income=Money(Decimal(income["amount"]), income["currency"]),
+    )
+
+
 def _onboarding_json(onboarding: Onboarding | None) -> dict[str, Any] | None:
     if onboarding is None:
         return None
     return {
+        "profile": _profile_json(onboarding.profile),
         "full_name": onboarding.full_name,
         "mobile_money_number": onboarding.mobile_money_number,
         "completed_at": onboarding.completed_at.isoformat(),
@@ -260,6 +328,8 @@ def _onboarding_from(data: Mapping[str, Any] | None) -> Onboarding | None:
             )
             for c in data["consents"]
         ),
+        # Absent in onboardings recorded before migration 0010.
+        profile=_profile_from(data.get("profile")),
     )
 
 
@@ -280,10 +350,21 @@ def _account_from(row: Row[Any]) -> Account:
         invited_at=_utc_or_none(m["invited_at"]),
         activated_at=_utc_or_none(m["activated_at"]),
         last_sign_in_at=_utc_or_none(m["last_sign_in_at"]),
+        email_code=(
+            None
+            if m["email_code_digest"] is None
+            else EmailCode(
+                code_digest=m["email_code_digest"],
+                issued_at=_utc(m["email_code_issued_at"]),
+                expires_at=_utc(m["email_code_expires_at"]),
+                attempts=m["email_code_attempts"],
+            )
+        ),
     )
 
 
 def _account_values(account: Account) -> dict[str, Any]:
+    code = account.email_code
     return {
         "email": account.email,
         "email_verified": account.email_verified,
@@ -296,6 +377,10 @@ def _account_values(account: Account) -> dict[str, Any]:
         "invited_at": account.invited_at,
         "activated_at": account.activated_at,
         "last_sign_in_at": account.last_sign_in_at,
+        "email_code_digest": None if code is None else code.code_digest,
+        "email_code_issued_at": None if code is None else code.issued_at,
+        "email_code_expires_at": None if code is None else code.expires_at,
+        "email_code_attempts": None if code is None else code.attempts,
     }
 
 
@@ -505,6 +590,7 @@ def _document_from(row: Row[Any]) -> IdentityDocument:
         width=m["width"],
         height=m["height"],
         sha256=m["sha256"],
+        content_type=ContentType(m["content_type"]),
     )
 
 
@@ -561,6 +647,7 @@ class _Verifications(_Repo):
                         "width": doc.width,
                         "height": doc.height,
                         "sha256": doc.sha256,
+                        "content_type": doc.content_type.value,
                     }
                     for doc in verification.documents.values()
                 ],

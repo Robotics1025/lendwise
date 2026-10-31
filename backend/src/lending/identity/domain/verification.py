@@ -32,6 +32,7 @@ MIN_SHORT_SIDE_PX = 600
 # never trusted.
 _JPEG = b"\xff\xd8\xff"
 _PNG = b"\x89PNG\r\n\x1a\n"
+_PDF = b"%PDF-"
 
 
 class InvalidIdentity(DomainError):
@@ -69,6 +70,19 @@ class DocumentKind(StrEnum):
     ID_FRONT = "id_front"
     ID_BACK = "id_back"
     SELFIE = "selfie"
+    PROFILE_PHOTO = "profile_photo"  # optional
+    INCOME_PROOF = "income_proof"  # optional; an image or a PDF (payslip, bank statement)
+
+
+class ContentType(StrEnum):
+    """What a stored document is: images are always re-encoded to JPEG; PDFs are kept as sent."""
+
+    JPEG = "image/jpeg"
+    PDF = "application/pdf"
+
+
+# Kinds that may be uploaded as a PDF instead of an image.
+PDF_KINDS = frozenset({DocumentKind.INCOME_PROOF})
 
 
 class ReviewOutcome(StrEnum):
@@ -91,6 +105,11 @@ def detect_image_type(data: bytes) -> ImageType | None:
     if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return ImageType.WEBP
     return None
+
+
+def is_pdf(data: bytes) -> bool:
+    """A PDF by its leading bytes (`%PDF-`)."""
+    return data.startswith(_PDF)
 
 
 def age_on(date_of_birth: date, day: date) -> int:
@@ -157,23 +176,36 @@ class IdentityDetails:
 
 @dataclass(frozen=True, slots=True)
 class IdentityDocument:
-    """Metadata of one stored ID image. `storage_key` names the encrypted blob."""
+    """Metadata of one stored document. `storage_key` names the encrypted blob.
+
+    Images are re-encoded JPEGs with their pixel dimensions; a PDF (only for `PDF_KINDS`) has
+    no dimensions.
+    """
 
     kind: DocumentKind
     storage_key: str
     uploaded_at: datetime
     size_bytes: int
-    width: int
-    height: int
-    sha256: str  # of the stored (re-encoded, unencrypted) JPEG
+    width: int | None
+    height: int | None
+    sha256: str  # of the stored, unencrypted bytes (the re-encoded JPEG, or the PDF as sent)
+    content_type: ContentType = ContentType.JPEG
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "kind", DocumentKind(self.kind))
+        object.__setattr__(self, "content_type", ContentType(self.content_type))
         object.__setattr__(self, "uploaded_at", require_utc(self.uploaded_at, "uploaded_at"))
         if not self.storage_key:
             raise InvalidIdentity("storage_key is required")
-        if self.size_bytes <= 0 or self.width <= 0 or self.height <= 0:
-            raise InvalidIdentity("document size and dimensions must be positive")
+        if self.size_bytes <= 0:
+            raise InvalidIdentity("document size must be positive")
+        if self.content_type is ContentType.PDF:
+            if self.kind not in PDF_KINDS:
+                raise InvalidIdentity(f"{self.kind.value} must be an image, not a PDF")
+            if self.width is not None or self.height is not None:
+                raise InvalidIdentity("a PDF document has no pixel dimensions")
+        elif self.width is None or self.height is None or self.width <= 0 or self.height <= 0:
+            raise InvalidIdentity("image dimensions must be positive")
 
 
 @dataclass(frozen=True, slots=True)

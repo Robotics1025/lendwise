@@ -24,6 +24,8 @@ export const DOCUMENT_LABELS: Record<IdentityDocumentKind, string> = {
   id_front: "ID front",
   id_back: "ID back",
   selfie: "Selfie",
+  profile_photo: "Profile picture",
+  income_proof: "Income document",
 };
 
 export const IDENTITY_STATUS_LABELS: Record<IdentityStatus, string> = {

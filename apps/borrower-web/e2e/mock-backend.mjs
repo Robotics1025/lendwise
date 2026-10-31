@@ -254,7 +254,18 @@ http
     const unauthenticated = () => send(res, 401, { error: "authentication_required", detail: "Sign in." });
 
     if (route === "GET /v1/me") return signedIn ? send(res, 200, me(token)) : unauthenticated();
-    if (route === "POST /v1/auth/signup") return send(res, 202, { status: "verification_sent" });
+    if (route === "POST /v1/auth/signup") {
+      if ("password" in body) return send(res, 422, { error: "validation_error", detail: "Extra field." });
+      return send(res, 202, { status: "verification_sent" });
+    }
+    if (route === "POST /v1/auth/verify-email-code") {
+      return body.code === "123456" ? send(res, 200, session(freshToken())) : send(res, 422, { error: "invalid_or_expired_code", detail: "That code is wrong or has expired." });
+    }
+    if (route === "POST /v1/me/password") {
+      if (!signedIn) return unauthenticated();
+      if (String(body.password ?? "").length < 10) return send(res, 422, { error: "validation_error", detail: "password must be 10 to 128 characters" });
+      return send(res, 200, me(token));
+    }
     if (route === "POST /v1/auth/resend-verification") return send(res, 202, {});
     if (route === "POST /v1/auth/login") {
       if (body.email === "unverified@example.com") return send(res, 403, { error: "email_not_verified", detail: "Confirm your email." });
@@ -269,6 +280,13 @@ http
     if (route === "POST /v1/auth/logout") return send(res, 204);
     if (route === "POST /v1/me/onboarding") {
       if (!signedIn) return unauthenticated();
+      const c = body.consents ?? {};
+      const required = ["privacy_notice", "credit_reference_check", "accurate_information", "identity_verification"];
+      if (!required.every((k) => c[k] === true)) return send(res, 422, { error: "validation_error", detail: "Consents are required." });
+      const p = body.profile ?? {};
+      if (!p.nationality || !p.district || !p.address || !p.employment_status || !p.occupation || !p.income_source || !/^\d+$/.test(p.monthly_income ?? "")) {
+        return send(res, 422, { error: "validation_error", detail: "Check your profile." });
+      }
       onboarded.add(token);
       return send(res, 200, me(token));
     }
@@ -289,8 +307,9 @@ http
         if (raw.length > MAX_IMAGE + 64 * 1024) return send(res, 413, { error: "file_too_large", detail: "Max 5 MB." });
         const parts = readMultipart(raw, req.headers["content-type"]);
         const kind = parts?.kind?.toString("utf8");
-        if (!["id_front", "id_back", "selfie"].includes(kind)) return send(res, 422, { error: "validation_error", detail: "kind" });
-        if (!isImage(parts.file)) return send(res, 415, { error: "unsupported_image", detail: "Not an image." });
+        if (!["id_front", "id_back", "selfie", "profile_photo", "income_proof"].includes(kind)) return send(res, 422, { error: "validation_error", detail: "kind" });
+        const pdf = kind === "income_proof" && parts.file?.subarray(0, 5).toString("latin1") === "%PDF-";
+        if (!pdf && !isImage(parts.file)) return send(res, 415, { error: "unsupported_image", detail: "Not an image." });
         if (parts.file.length > MAX_IMAGE) return send(res, 413, { error: "file_too_large", detail: "Max 5 MB." });
         id.documents = [...id.documents.filter((d) => d.kind !== kind), { kind, uploaded_at: new Date().toISOString() }];
         id.status = "in_progress";
@@ -303,6 +322,7 @@ http
     if (route === "POST /v1/me/identity/submission") {
       const id = identityOf(token);
       const missing = [];
+      if (!onboarded.has(token)) missing.push("onboarding");
       if (!id.details) missing.push("details");
       for (const kind of ["id_front", "id_back"]) if (!id.documents.some((d) => d.kind === kind)) missing.push(kind);
       if (missing.length) return send(res, 422, { error: "identity_incomplete", detail: "Incomplete.", missing });

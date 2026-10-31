@@ -9,6 +9,7 @@ import pytest
 
 from lending.identity.domain.review_codes import ReviewCodeCatalog
 from lending.identity.domain.verification import (
+    ContentType,
     DocumentKind,
     IdentityDetails,
     IdentityDocument,
@@ -21,6 +22,7 @@ from lending.identity.domain.verification import (
     Review,
     ReviewOutcome,
     detect_image_type,
+    is_pdf,
 )
 from lending.shared.domain.model import StateConflict
 from tests.support import load_config
@@ -269,3 +271,58 @@ def test_codes_must_match_the_outcome() -> None:
         codes.check(ReviewOutcome.REJECT, "ID_OK")
     with pytest.raises(InvalidIdentity, match="unknown"):
         codes.check(ReviewOutcome.REJECT, "R01")
+
+
+# --- Optional documents: profile photo and income proof ------------------------------------
+
+
+def pdf_document(
+    kind: DocumentKind = DocumentKind.INCOME_PROOF, **overrides: object
+) -> IdentityDocument:
+    fields: dict[str, object] = {
+        "kind": kind,
+        "storage_key": f"{uuid4()}/{uuid4()}",
+        "uploaded_at": AT,
+        "size_bytes": 1000,
+        "width": None,
+        "height": None,
+        "sha256": "0" * 64,
+        "content_type": ContentType.PDF,
+    }
+    fields.update(overrides)
+    return IdentityDocument(**fields)  # type: ignore[arg-type]
+
+
+def test_pdfs_are_recognised_by_their_leading_bytes() -> None:
+    assert is_pdf(b"%PDF-1.7\n...")
+    assert not is_pdf(b"hello %PDF-1.7")
+    assert detect_image_type(b"%PDF-1.7") is None
+
+
+def test_an_income_proof_may_be_a_pdf_without_dimensions() -> None:
+    doc = pdf_document()
+    assert (doc.content_type, doc.width, doc.height) == (ContentType.PDF, None, None)
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [DocumentKind.ID_FRONT, DocumentKind.ID_BACK, DocumentKind.SELFIE, DocumentKind.PROFILE_PHOTO],
+)
+def test_other_kinds_cannot_be_pdfs(kind: DocumentKind) -> None:
+    with pytest.raises(InvalidIdentity, match="must be an image"):
+        pdf_document(kind)
+
+
+def test_a_pdf_has_no_dimensions_and_an_image_needs_them() -> None:
+    with pytest.raises(InvalidIdentity, match="no pixel dimensions"):
+        pdf_document(width=800, height=600)
+    with pytest.raises(InvalidIdentity, match="dimensions must be positive"):
+        pdf_document(content_type=ContentType.JPEG)
+
+
+def test_optional_documents_are_never_missing() -> None:
+    verification = IdentityVerification(uuid4())
+    assert verification.missing(require_selfie=True) == ("details", "id_front", "id_back", "selfie")
+    verification.attach(document(DocumentKind.PROFILE_PHOTO))
+    verification.attach(pdf_document())
+    assert verification.missing(require_selfie=False) == ("details", "id_front", "id_back")

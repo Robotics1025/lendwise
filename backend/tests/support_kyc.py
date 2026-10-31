@@ -23,13 +23,14 @@ from lending.identity.infrastructure.documents import (
 )
 from lending.identity.infrastructure.images import PillowImageSanitizer
 from lending.identity.infrastructure.verifiers import ManualReviewVerifier
-from tests.support import FixedClock, load_config
+from tests.support import ONBOARDING_CONSENTS, ONBOARDING_PROFILE, FixedClock, load_config
 
 OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
 ONBOARDING = {
     "full_name": "Amina Nakato",
     "mobile_money_number": "256772123456",
-    "consents": {"privacy_notice": True, "credit_reference_check": True, "marketing": False},
+    "consents": ONBOARDING_CONSENTS,
+    "profile": ONBOARDING_PROFILE,
 }
 # Fake details: a valid shape, not a real person. Born 1990-05-17 (age 36 in October 2026).
 DETAILS = {"nin": "CF90012345678A", "card_number": "012345678", "date_of_birth": "1990-05-17"}

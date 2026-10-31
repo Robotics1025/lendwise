@@ -27,7 +27,7 @@ from lending.identity.application.verification_service import (
     DecideIdentity,
     IdentityVerificationService,
 )
-from lending.identity.domain.account import Account
+from lending.identity.domain.account import Account, BorrowerProfile
 from lending.identity.domain.verification import InvalidIdentity, ReviewOutcome
 from lending.identity.infrastructure.documents import InMemoryDocumentStore
 from lending.identity.infrastructure.images import PillowImageSanitizer
@@ -39,7 +39,7 @@ from lending.shared.application.errors import (
 )
 from lending.shared.application.security import Actor, Role
 from lending.shared.domain.model import StateConflict
-from tests.support import FixedClock, load_config
+from tests.support import ONBOARDING_CONSENTS, ONBOARDING_PROFILE, FixedClock, load_config
 from tests.support_kyc import (
     DETAILS,
     encrypted_memory_store,
@@ -52,7 +52,7 @@ OFFICER = Actor("officer-1", frozenset({Role.LOAN_OFFICER}))
 MANAGER = Actor("manager-1", frozenset({Role.CREDIT_MANAGER}))
 AUDITOR = Actor("auditor-1", frozenset({Role.AUDITOR}))
 PHOTO = image_bytes()
-CONSENTS = {"privacy_notice": True, "credit_reference_check": True, "marketing": False}
+CONSENTS = ONBOARDING_CONSENTS
 
 
 def new_borrower(
@@ -75,6 +75,7 @@ def new_borrower(
             mobile_money_number="256772123456",
             consents=CONSENTS,
             notice_versions=load_config("consents.json")["notices"],
+            profile=BorrowerProfile.parse(ONBOARDING_PROFILE),
             at=clock.now(),
         )
     with uow_factory() as uow:
@@ -249,7 +250,8 @@ def test_png_disguised_as_jpeg_is_detected_by_its_bytes(
     view = kyc.upload_document(borrower, kind="id_front", data=image_bytes("PNG"))
     assert [d.kind for d in view.documents] == ["id_front"]
     stored = kyc.read_document(OFFICER, borrower.id, "id_front")
-    assert stored.startswith(b"\xff\xd8\xff")  # stored as a re-encoded JPEG
+    assert stored.content_type == "image/jpeg"
+    assert stored.data.startswith(b"\xff\xd8\xff")  # stored as a re-encoded JPEG
 
 
 @pytest.mark.parametrize(
@@ -277,8 +279,52 @@ def test_images_are_stored_encrypted_without_metadata(
 
     [ciphertext] = raw_store.blobs.values()
     assert not ciphertext.startswith(b"\xff\xd8") and b"TestCam" not in ciphertext
-    plain = kyc.read_document(OFFICER, borrower.id, "id_front")
+    plain = kyc.read_document(OFFICER, borrower.id, "id_front").data
     assert b"TestCam" not in plain and b"Exif" not in plain
+
+
+PDF = b"%PDF-1.4\n%fake payslip, not a real document\n%%EOF\n"
+
+
+def test_an_income_proof_pdf_is_stored_encrypted_as_sent(
+    kyc: IdentityVerificationService, borrower: Actor, raw_store: InMemoryDocumentStore
+) -> None:
+    view = kyc.upload_document(borrower, kind="income_proof", data=PDF)
+    assert [(d.kind, d.content_type) for d in view.documents] == [
+        ("income_proof", "application/pdf")
+    ]
+    [ciphertext] = raw_store.blobs.values()
+    assert b"payslip" not in ciphertext
+    stored = kyc.read_document(OFFICER, borrower.id, "income_proof")
+    assert (stored.data, stored.content_type) == (PDF, "application/pdf")
+
+
+@pytest.mark.parametrize("kind", ["id_front", "id_back", "selfie", "profile_photo"])
+def test_only_income_proof_may_be_a_pdf(
+    kyc: IdentityVerificationService, borrower: Actor, kind: str
+) -> None:
+    with pytest.raises(UnsupportedImage, match="must be a JPEG, PNG or WebP image"):
+        kyc.upload_document(borrower, kind=kind, data=PDF)
+
+
+def test_a_profile_photo_follows_the_image_rules(
+    kyc: IdentityVerificationService, borrower: Actor
+) -> None:
+    with pytest.raises(ImageTooSmall):
+        kyc.upload_document(borrower, kind="profile_photo", data=image_bytes(size=(500, 500)))
+    view = kyc.upload_document(borrower, kind="profile_photo", data=image_bytes(exif=True))
+    assert [(d.kind, d.content_type) for d in view.documents] == [("profile_photo", "image/jpeg")]
+    stored = kyc.read_document(OFFICER, borrower.id, "profile_photo")
+    assert b"TestCam" not in stored.data
+
+
+def test_replacing_a_pdf_income_proof_with_a_photo(
+    kyc: IdentityVerificationService, borrower: Actor, raw_store: InMemoryDocumentStore
+) -> None:
+    kyc.upload_document(borrower, kind="income_proof", data=PDF)
+    kyc.upload_document(borrower, kind="income_proof", data=PHOTO)
+    assert len(raw_store.blobs) == 1
+    assert kyc.read_document(OFFICER, borrower.id, "income_proof").content_type == "image/jpeg"
 
 
 def test_replacing_a_document_deletes_the_old_blob(

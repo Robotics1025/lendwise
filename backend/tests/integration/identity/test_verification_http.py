@@ -126,6 +126,65 @@ def test_upload_returns_201_and_error_codes(client: TestClient, borrower: dict[s
     assert disguised.status_code == 201
 
 
+PDF = b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
+
+
+def test_optional_profile_photo_and_income_proof(
+    client: TestClient, borrower: dict[str, str]
+) -> None:
+    photo = upload(client, borrower, "profile_photo", image_bytes())
+    assert photo.status_code == 201
+    pdf_photo = upload(client, borrower, "profile_photo", PDF, name="me.pdf")
+    assert (pdf_photo.status_code, pdf_photo.json()["error"]) == (415, "unsupported_image")
+
+    payslip = upload(client, borrower, "income_proof", PDF, name="payslip.pdf")
+    assert payslip.status_code == 201
+    refs = {d["kind"]: d["content_type"] for d in payslip.json()["documents"]}
+    assert refs == {"profile_photo": "image/jpeg", "income_proof": "application/pdf"}
+    # An income proof may also be a photo of the payslip.
+    assert upload(client, borrower, "income_proof", image_bytes()).status_code == 201
+    junk = upload(client, borrower, "income_proof", b"hello, not a document", name="x.pdf")
+    assert (junk.status_code, junk.json()["error"]) == (415, "unsupported_image")
+    assert "or a PDF" in junk.json()["detail"]
+
+
+def test_pdfs_are_refused_for_id_images(client: TestClient, borrower: dict[str, str]) -> None:
+    for kind in ("id_front", "id_back", "selfie"):
+        refused = upload(client, borrower, kind, PDF, name="id.pdf")
+        assert (refused.status_code, refused.json()["error"]) == (415, "unsupported_image")
+
+
+def test_optional_documents_are_not_required_to_submit(
+    client: TestClient, borrower: dict[str, str]
+) -> None:
+    view = submit_identity(client, borrower)
+    assert view["status"] == "pending"
+
+
+def test_staff_read_an_income_proof_pdf_as_application_pdf(
+    client: TestClient, borrower: dict[str, str]
+) -> None:
+    assert upload(client, borrower, "income_proof", PDF, name="payslip.pdf").status_code == 201
+    assert upload(client, borrower, "profile_photo", image_bytes()).status_code == 201
+    submit_identity(client, borrower)
+    me_id = account_id(client, borrower)
+
+    pdf = client.get(f"/v1/identity-reviews/{me_id}/documents/income_proof", headers=OFFICER)
+    assert pdf.status_code == 200
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.headers["Cache-Control"] == "no-store"
+    assert pdf.content == PDF
+    photo = client.get(f"/v1/identity-reviews/{me_id}/documents/profile_photo", headers=OFFICER)
+    assert (photo.status_code, photo.headers["content-type"]) == (200, "image/jpeg")
+    review = client.get(f"/v1/identity-reviews/{me_id}", headers=AUDITOR).json()
+    assert [d["kind"] for d in review["documents"]] == [
+        "id_front",
+        "id_back",
+        "profile_photo",
+        "income_proof",
+    ]
+
+
 def test_upload_validates_the_form(client: TestClient, borrower: dict[str, str]) -> None:
     assert upload(client, borrower, "passport", image_bytes()).status_code == 422
     missing_file = client.post(

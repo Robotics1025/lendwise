@@ -46,6 +46,8 @@ from lending.identity.domain.review_codes import ReviewCodeCatalog
 from lending.identity.domain.verification import (
     MAX_DOCUMENT_BYTES,
     MIN_SHORT_SIDE_PX,
+    PDF_KINDS,
+    ContentType,
     DocumentKind,
     IdentityDetails,
     IdentityDocument,
@@ -57,6 +59,7 @@ from lending.identity.domain.verification import (
     Review,
     ReviewOutcome,
     detect_image_type,
+    is_pdf,
 )
 from lending.shared.application.errors import (
     Conflict,
@@ -73,6 +76,14 @@ logger = logging.getLogger(__name__)
 REVIEWER_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.AUDITOR)
 DECIDER_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER)
 MAX_LIMIT = 100
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentContent:
+    """A decrypted stored document and its media type (`image/jpeg` or `application/pdf`)."""
+
+    data: bytes
+    content_type: str
 
 
 def require_any_role(actor: Actor, roles: tuple[Role, ...]) -> None:
@@ -177,21 +188,36 @@ class IdentityVerificationService:
                 f"kind must be one of {[k.value for k in DocumentKind]}"
             ) from None
         if len(data) > MAX_DOCUMENT_BYTES:
-            raise FileTooLarge(f"images may be at most {MAX_DOCUMENT_BYTES} bytes")
-        image_type = detect_image_type(data)
-        if image_type is None:
-            raise UnsupportedImage("upload a JPEG, PNG or WebP image")
+            raise FileTooLarge(f"files may be at most {MAX_DOCUMENT_BYTES} bytes")
+        pdf_allowed = document_kind in PDF_KINDS
+        pdf = is_pdf(data)
+        image_type = None if pdf else detect_image_type(data)
+        if pdf and not pdf_allowed:
+            raise UnsupportedImage(f"{document_kind.value} must be a JPEG, PNG or WebP image")
+        if not pdf and image_type is None:
+            raise UnsupportedImage(
+                "upload a JPEG, PNG or WebP image" + (" or a PDF" if pdf_allowed else "")
+            )
         with self._uow_factory() as uow:
             # Fail fast before the expensive decode when the identity is locked.
             account = self._borrower_account(uow, actor)
             current = uow.verifications.get(account.id)
             if current is not None and not current.editable:
                 raise IdentityLockedError(f"identity is {current.status.value}; it is locked")
-        image = self._images.sanitize(data, image_type)
-        if min(image.width, image.height) < MIN_SHORT_SIDE_PX:
-            raise ImageTooSmall(
-                f"the short side of the image must be at least {MIN_SHORT_SIDE_PX} px"
-            )
+        stored: bytes
+        width: int | None
+        height: int | None
+        if image_type is None:
+            # A PDF is stored as sent (encrypted at rest); only staff with a decider role read it.
+            stored, width, height, content_type = data, None, None, ContentType.PDF
+        else:
+            image = self._images.sanitize(data, image_type)
+            if min(image.width, image.height) < MIN_SHORT_SIDE_PX:
+                raise ImageTooSmall(
+                    f"the short side of the image must be at least {MIN_SHORT_SIDE_PX} px"
+                )
+            stored, width, height = image.jpeg, image.width, image.height
+            content_type = ContentType.JPEG
 
         now = self._clock.now()
         key = f"{account.id}/{self._new_id()}"
@@ -199,12 +225,13 @@ class IdentityVerificationService:
             kind=document_kind,
             storage_key=key,
             uploaded_at=now,
-            size_bytes=len(image.jpeg),
-            width=image.width,
-            height=image.height,
-            sha256=hashlib.sha256(image.jpeg).hexdigest(),
+            size_bytes=len(stored),
+            width=width,
+            height=height,
+            sha256=hashlib.sha256(stored).hexdigest(),
+            content_type=content_type,
         )
-        self._documents.put(key, image.jpeg)
+        self._documents.put(key, stored)
         try:
             with self._uow_factory() as uow:
                 verification, is_new = self._load_or_start(uow, account.id)
@@ -281,8 +308,8 @@ class IdentityVerificationService:
             account = self._account(uow, key)
             return IdentityReviewView.of(account, uow.verifications.get(key))
 
-    def read_document(self, actor: Actor, account_id: str, kind: str) -> bytes:
-        """The decrypted JPEG. The read is committed to the audit log before it is returned."""
+    def read_document(self, actor: Actor, account_id: str, kind: str) -> DocumentContent:
+        """The decrypted document. The read is committed to the audit log before it is returned."""
         require_any_role(actor, DECIDER_ROLES)
         key = self._known_account_id(account_id)
         try:
@@ -309,7 +336,7 @@ class IdentityVerificationService:
                 )
             )
             uow.commit()
-        return data
+        return DocumentContent(data=data, content_type=document.content_type.value)
 
     def decide(self, actor: Actor, command: DecideIdentity) -> IdentityReviewView:
         """Record a manual review decision. Only a pending identity can be decided."""

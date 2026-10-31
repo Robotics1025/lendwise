@@ -11,19 +11,22 @@ from __future__ import annotations
 
 import logging
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from lending.identity.application.errors import (
+    INVALID_CODE_DETAIL,
     AccountDisabled,
     AccountRequired,
     EmailNotVerified,
     GoogleNotConfigured,
     InvalidCredentials,
     InvalidGoogleToken,
+    InvalidOrExpiredCode,
     InvalidOrExpiredToken,
     InvalidSession,
+    PasswordAlreadySetError,
     StaffGoogleSignIn,
 )
 from lending.identity.application.ports import (
@@ -36,12 +39,16 @@ from lending.identity.application.ports import (
 from lending.identity.application.settings import IdentitySettings
 from lending.identity.application.views import MeView, SessionView
 from lending.identity.domain.account import (
+    EMAIL_CODE,
     Account,
+    BorrowerProfile,
     InvalidAccount,
+    PasswordAlreadySet,
     Session,
     VerificationToken,
     check_password_policy,
     digest,
+    email_code_digest,
     normalise_email,
 )
 from lending.identity.domain.verification import IdentityStatus
@@ -58,6 +65,16 @@ _RATE_WINDOW = timedelta(hours=1)
 def new_secret() -> str:
     """32 random bytes, URL-safe base64 (43 characters of [A-Za-z0-9_-])."""
     return secrets.token_urlsafe(32)
+
+
+def new_email_code() -> str:
+    """Six random digits from the `secrets` CSPRNG, e.g. "042917"."""
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def needs_email_code(account: Account) -> bool:
+    """Sign-up is unfinished: the email is unproven, or proven but no password was chosen."""
+    return not account.is_staff and (not account.email_verified or account.password_hash is None)
 
 
 class IdentityService:
@@ -84,9 +101,13 @@ class IdentityService:
 
     # --- Email and password --------------------------------------------------------------
 
-    def signup(self, email: str, password: str) -> None:
-        """Always 'verification sent'. A verified address gets a 'you have an account' email."""
-        check_password_policy(password)
+    def signup(self, email: str) -> None:
+        """Step 1 of 3: always 'verification sent'; emails a 6-digit code (and a link).
+
+        No password yet: it is chosen only after the code proves the address
+        (`set_first_password`). A verified address that already has a password gets a 'you
+        have an account' email instead.
+        """
         address = normalise_email(email)
         now = self._clock.now()
         outgoing: Callable[[], None] | None = None
@@ -104,16 +125,18 @@ class IdentityService:
                         email_verified=False,
                         roles=BORROWER_ROLES,
                         created_at=now,
-                        password_hash=self._hasher.hash(password),
                     )
                     uow.accounts.add(account)
                     outgoing = self._stage_verification(uow, account, now)
-                elif existing.email_verified:
-                    outgoing = self._stage_notice(uow, address, now)
-                else:
-                    # Never change the password of an unverified account here: that would let
-                    # anyone who knows the address set the password the owner later verifies.
+                    uow.accounts.update(account)
+                elif needs_email_code(existing):
+                    # Unverified, or verified but never given a password (sign-up abandoned
+                    # before step 3, or a Google account): a fresh code. A password already on
+                    # an unverified account is never changed here.
                     outgoing = self._stage_verification(uow, existing, now)
+                    uow.accounts.update(existing)
+                else:
+                    outgoing = self._stage_notice(uow, address, now)
                 uow.commit()
         except Conflict:
             return  # a concurrent sign-up for the same address won; same answer either way
@@ -121,7 +144,10 @@ class IdentityService:
             outgoing()
 
     def resend_verification(self, email: str) -> None:
-        """Always accepted. Sends only to an unverified account, at most 3 emails an hour."""
+        """Always accepted. A fresh code (the old one stops working) for an unfinished sign-up.
+
+        At most one per minute per account and 3 emails an hour per address.
+        """
         try:
             address = normalise_email(email)
         except InvalidAccount:
@@ -131,14 +157,40 @@ class IdentityService:
             account = uow.accounts.get_by_email(address)
             if (
                 account is None
-                or account.is_staff
-                or account.email_verified
+                or not needs_email_code(account)
+                or (account.email_code is not None and not account.email_code.may_resend(now))
                 or not self._may_email(uow, address, now)
             ):
                 return
             outgoing = self._stage_verification(uow, account, now)
+            uow.accounts.update(account)
             uow.commit()
         outgoing()
+
+    def verify_email_code(self, email: str, code: str) -> SessionView:
+        """Step 2 of 3: the emailed code proves the address and signs the borrower in."""
+        try:
+            address = normalise_email(email)
+        except InvalidAccount:
+            raise InvalidOrExpiredCode(INVALID_CODE_DETAIL) from None
+        if not isinstance(code, str) or not EMAIL_CODE.fullmatch(code):
+            raise InvalidOrExpiredCode(INVALID_CODE_DETAIL)
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            account = uow.accounts.get_by_email(address)
+            if account is None or account.is_staff or account.email_code is None:
+                raise InvalidOrExpiredCode(INVALID_CODE_DETAIL)
+            matched = account.redeem_email_code(email_code_digest(account.id, code), now)
+            uow.accounts.update(account)
+            if not matched:
+                uow.commit()  # the wrong guess counts even though the request fails
+                raise InvalidOrExpiredCode(INVALID_CODE_DETAIL)
+            if not account.active:
+                raise AccountDisabled("this account has been deactivated")
+            uow.tokens.revoke_unused(account.id, now)  # the emailed link is spent too
+            session = start_session(uow, account, now)
+            uow.commit()
+        return session
 
     def verify_email(self, token: str) -> SessionView:
         now = self._clock.now()
@@ -153,11 +205,27 @@ class IdentityService:
                 raise InvalidOrExpiredToken("this link is invalid, used or expired")
             if not account.active:
                 raise AccountDisabled("this account has been deactivated")
-            account.verify_email()
+            account.verify_email()  # also retires the emailed code
             uow.accounts.update(account)
             session = start_session(uow, account, now)
             uow.commit()
         return session
+
+    def set_first_password(self, actor: Actor, password: str) -> MeView:
+        """Step 3 of 3: a signed-in account without a password (email code or Google) sets one."""
+        check_password_policy(password)
+        with self._uow_factory() as uow:
+            account = self._load_account(uow, actor)
+            if account.password_hash is not None:
+                raise PasswordAlreadySetError("this account already has a password")
+            try:
+                account.set_first_password(self._hasher.hash(password))
+            except PasswordAlreadySet as error:
+                raise PasswordAlreadySetError(str(error)) from None
+            uow.accounts.update(account)
+            status = identity_status(uow, account.id)
+            uow.commit()
+        return MeView.of_account(account, status)
 
     def login(self, email: str, password: str) -> SessionView:
         try:
@@ -274,10 +342,17 @@ class IdentityService:
             return MeView.of_account(account, identity_status(uow, account.id))
 
     def complete_onboarding(
-        self, actor: Actor, *, full_name: str, mobile_money_number: str, consents: dict[str, bool]
+        self,
+        actor: Actor,
+        *,
+        full_name: str,
+        mobile_money_number: str,
+        consents: dict[str, bool],
+        profile: Mapping[str, object],
     ) -> MeView:
         if not actor.has(Role.BORROWER):
             raise AccountRequired("onboarding is for borrower accounts")
+        borrower_profile = BorrowerProfile.parse(profile)
         now = self._clock.now()
         with self._uow_factory() as uow:
             account = self._load_account(uow, actor)
@@ -286,6 +361,7 @@ class IdentityService:
                 mobile_money_number=mobile_money_number,
                 consents=consents,
                 notice_versions=dict(self._settings.notice_versions),
+                profile=borrower_profile,
                 at=now,
             )
             uow.accounts.update(account)
@@ -312,18 +388,24 @@ class IdentityService:
     def _stage_verification(
         self, uow: UnitOfWork, account: Account, now: datetime
     ) -> Callable[[], None]:
+        """Issue a new code and link, replacing earlier ones. The caller then stores the account."""
+        code = new_email_code()
+        account.issue_email_code(email_code_digest(account.id, code), now)
         secret = new_secret()
+        link = f"{self._settings.borrower_portal_url}/verify-email?token={secret}"
+
         uow.tokens.revoke_unused(account.id, now)
         uow.tokens.add(VerificationToken.issue(digest(secret), account.id, now))
         uow.email_log.add(account.email, now)
-        link = f"{self._settings.borrower_portal_url}/verify-email?token={secret}"
         body = (
-            "Confirm your email address to finish creating your account:\n\n"
-            f"{link}\n\n"
+            f"Your LendWise verification code is {code}\n\n"
+            "Enter it on the sign-up page to confirm your email address. "
+            "It expires in 15 minutes.\n\n"
+            f"Or open this link to confirm instead:\n{link}\n\n"
             "The link works once and expires in 24 hours. "
             "If you did not create an account, ignore this email and no account will be activated."
         )
-        return self._sender(account.email, "Confirm your email address", body)
+        return self._sender(account.email, f"Your verification code: {code}", body)
 
     def _stage_notice(self, uow: UnitOfWork, address: str, now: datetime) -> Callable[[], None]:
         uow.email_log.add(address, now)

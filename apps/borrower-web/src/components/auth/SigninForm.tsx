@@ -124,7 +124,7 @@ export function SigninForm({ next }: { next: string }) {
             {problem.kind === "credentials"
               ? "That email and password don't match an account. Check them and try again."
               : problem.kind === "unverified"
-                ? "Confirm your email first. Open the link we sent you, or get a new one below."
+                ? "Confirm your email first. Use the code we sent you, or get a new one below."
                 : "We couldn't sign you in just now. Please try again in a moment."}
           </div>
         ) : null}

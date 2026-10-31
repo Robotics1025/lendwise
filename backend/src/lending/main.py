@@ -45,7 +45,7 @@ from lending.identity.application.verification_service import (
     DecideIdentity,
     IdentityVerificationService,
 )
-from lending.identity.domain.account import Account
+from lending.identity.domain.account import Account, BorrowerProfile
 from lending.identity.domain.review_codes import ReviewCodeCatalog
 from lending.identity.infrastructure.documents import (
     EncryptedDocumentStore,
@@ -726,9 +726,23 @@ def seed_demo_borrower(
                 consents={
                     "privacy_notice": True,
                     "credit_reference_check": True,
+                    "accurate_information": True,
+                    "identity_verification": True,
                     "marketing": False,
                 },
                 notice_versions=dict(identity_settings().notice_versions),
+                profile=BorrowerProfile.parse(
+                    {
+                        "nationality": "Ugandan",
+                        "district": "Kampala",
+                        "address": "Demo Village, Demo Parish",
+                        "employment_status": "employed",
+                        "occupation": "Demo occupation",
+                        "employer": None,
+                        "income_source": "salary",
+                        "monthly_income": "1000000",
+                    }
+                ),
                 at=clock.now(),
             )
             uow.accounts.add(account)

@@ -222,9 +222,13 @@ def test_0009_downgrade_refuses_while_products_exist(
 
     service_on(store, clock).draft_version(MAKER, draft_cmd())
     config = alembic_config(engine.url.render_as_string(hide_password=False))
-    with pytest.raises(RuntimeError, match="still holds products"):
-        command.downgrade(config, "0008")  # type: ignore[arg-type]
-    assert count(engine, "products") == 1
+    try:
+        with pytest.raises(RuntimeError, match="still holds products"):
+            command.downgrade(config, "0008")  # type: ignore[arg-type]
+        assert count(engine, "products") == 1
+    finally:
+        # Later migrations were undone on the way down; restore head for the next tests.
+        command.upgrade(config, "head")  # type: ignore[arg-type]
 
 
 # --- seed-placeholder-products ---------------------------------------------------------------

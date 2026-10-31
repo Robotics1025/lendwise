@@ -11,14 +11,18 @@ adapter, and verification, invite and session tokens only as their SHA-256 diges
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from decimal import Decimal
 from enum import StrEnum
+from typing import cast
 from uuid import UUID
 
 from lending.shared.domain.model import DomainError, require_utc
+from lending.shared.domain.money import Money
 
 PASSWORD_LENGTH = (10, 128)
 EMAIL_MAX_LENGTH = 254
@@ -27,6 +31,10 @@ _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 UGANDA_MSISDN = re.compile(r"2567[0-9]{8}")
 FULL_NAME_LENGTH = (2, 100)
 VERIFICATION_TTL = timedelta(hours=24)
+EMAIL_CODE_TTL = timedelta(minutes=15)
+EMAIL_CODE_MAX_ATTEMPTS = 5
+EMAIL_CODE_RESEND_AFTER = timedelta(seconds=60)
+EMAIL_CODE = re.compile(r"[0-9]{6}")
 INVITE_TTL = timedelta(hours=72)
 SESSION_TTL = timedelta(days=30)
 # Staff sessions are absolute: they never slide past 12 hours from sign-in.
@@ -45,8 +53,13 @@ STAFF_ROLES = frozenset(
     }
 )
 ADMIN_ROLE = "admin"
-REQUIRED_CONSENTS = ("privacy_notice", "credit_reference_check")
+# Consents an onboarding recorded before the borrower profile existed (no `profile`) required.
+LEGACY_REQUIRED_CONSENTS = ("privacy_notice", "credit_reference_check")
+REQUIRED_CONSENTS = (*LEGACY_REQUIRED_CONSENTS, "accurate_information", "identity_verification")
 CONSENT_KINDS = (*REQUIRED_CONSENTS, "marketing")
+PROFILE_CURRENCY = "UGX"
+MAX_MONTHLY_INCOME = Decimal(1_000_000_000)
+_WHOLE_SHILLINGS = re.compile(r"[0-9]{1,10}")
 
 
 class InvalidAccount(DomainError):
@@ -89,6 +102,51 @@ def digest(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
+def email_code_digest(account_id: UUID, code: str) -> str:
+    """SHA-256 of a 6-digit email code, bound to its account so equal codes never match."""
+    return hashlib.sha256(f"{account_id}:{code}".encode()).hexdigest()
+
+
+class PasswordAlreadySet(DomainError):
+    """A first password was set on an account that already has one."""
+
+
+@dataclass(frozen=True, slots=True)
+class EmailCode:
+    """The 6-digit sign-up code most recently emailed to an account (only its digest).
+
+    Valid for 15 minutes and 5 wrong guesses; a correct guess consumes it. A new code
+    replaces the old one.
+    """
+
+    code_digest: str
+    issued_at: datetime
+    expires_at: datetime
+    attempts: int = 0
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "issued_at", require_utc(self.issued_at, "issued_at"))
+        object.__setattr__(self, "expires_at", require_utc(self.expires_at, "expires_at"))
+        if not self.code_digest:
+            raise InvalidAccount("an email code needs its digest")
+        if not 0 <= self.attempts <= EMAIL_CODE_MAX_ATTEMPTS:
+            raise InvalidAccount(f"attempts must be 0 to {EMAIL_CODE_MAX_ATTEMPTS}")
+
+    @classmethod
+    def issue(cls, code_digest: str, at: datetime) -> EmailCode:
+        at = require_utc(at, "at")
+        return cls(code_digest, at, at + EMAIL_CODE_TTL)
+
+    def usable(self, at: datetime) -> bool:
+        return self.attempts < EMAIL_CODE_MAX_ATTEMPTS and at < self.expires_at
+
+    def matches(self, code_digest: str) -> bool:
+        return hmac.compare_digest(self.code_digest, code_digest)
+
+    def may_resend(self, at: datetime) -> bool:
+        return at >= self.issued_at + EMAIL_CODE_RESEND_AFTER
+
+
 @dataclass(frozen=True, slots=True)
 class Consent:
     kind: str
@@ -102,12 +160,123 @@ class Consent:
         object.__setattr__(self, "recorded_at", require_utc(self.recorded_at, "recorded_at"))
 
 
+class EmploymentStatus(StrEnum):
+    EMPLOYED = "employed"
+    SELF_EMPLOYED = "self_employed"
+    STUDENT = "student"
+    UNEMPLOYED = "unemployed"
+    OTHER = "other"
+
+
+class IncomeSource(StrEnum):
+    SALARY = "salary"
+    BUSINESS = "business"
+    FARMING = "farming"
+    REMITTANCES = "remittances"
+    PENSION = "pension"
+    OTHER = "other"
+
+
+def _text(raw: object, name: str, low: int, high: int) -> str:
+    """Whitespace collapsed to single spaces, then `low` to `high` characters."""
+    value = " ".join(raw.split()) if isinstance(raw, str) else ""
+    if not low <= len(value) <= high:
+        raise InvalidAccount(f"{name} must be {low} to {high} characters")
+    return value
+
+
+def _choice[E: StrEnum](enum: type[E], raw: object, name: str) -> E:
+    for member in enum:
+        if member.value == raw:
+            return member
+    raise InvalidAccount(f"{name} must be one of {[e.value for e in enum]}")
+
+
+def parse_monthly_income(raw: object) -> Money:
+    """A JSON decimal string of whole Uganda shillings, e.g. "1200000"."""
+    value = raw.strip() if isinstance(raw, str) else ""
+    if not _WHOLE_SHILLINGS.fullmatch(value):
+        raise InvalidAccount('monthly_income must be a whole number of shillings, like "1200000"')
+    return Money(Decimal(value), PROFILE_CURRENCY)
+
+
+@dataclass(frozen=True, slots=True)
+class BorrowerProfile:
+    """Where the borrower lives and how they earn, as they declared it during onboarding.
+
+    Self-declared and unverified: an income proof upload (identity documents) supports it, and
+    no credit rule reads it yet.
+    """
+
+    nationality: str
+    district: str
+    address: str  # village, parish or area
+    employment_status: EmploymentStatus
+    occupation: str
+    employer: str | None
+    income_source: IncomeSource
+    monthly_income: Money  # UGX, whole shillings
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "nationality", _text(self.nationality, "nationality", 2, 60))
+        object.__setattr__(self, "district", _text(self.district, "district", 2, 60))
+        object.__setattr__(self, "address", _text(self.address, "address", 2, 200))
+        object.__setattr__(
+            self,
+            "employment_status",
+            _choice(EmploymentStatus, self.employment_status, "employment_status"),
+        )
+        object.__setattr__(self, "occupation", _text(self.occupation, "occupation", 2, 100))
+        employer = self.employer
+        if employer is not None:
+            if not isinstance(employer, str):
+                raise InvalidAccount("employer must be text or null")
+            employer = " ".join(employer.split()) or None
+            if employer is not None and len(employer) > 150:
+                raise InvalidAccount("employer must be at most 150 characters")
+        object.__setattr__(self, "employer", employer)
+        object.__setattr__(
+            self, "income_source", _choice(IncomeSource, self.income_source, "income_source")
+        )
+        income = self.monthly_income
+        if not isinstance(income, Money) or income.currency != PROFILE_CURRENCY:
+            raise InvalidAccount(f"monthly_income must be an amount in {PROFILE_CURRENCY}")
+        if not Decimal(0) <= income.amount <= MAX_MONTHLY_INCOME:
+            raise InvalidAccount(
+                f"monthly_income must be between 0 and {MAX_MONTHLY_INCOME} {PROFILE_CURRENCY}"
+            )
+
+    @classmethod
+    def parse(cls, fields: Mapping[str, object]) -> BorrowerProfile:
+        """Build from request primitives; `monthly_income` is a decimal string."""
+        return cls(
+            nationality=_text(fields.get("nationality"), "nationality", 2, 60),
+            district=_text(fields.get("district"), "district", 2, 60),
+            address=_text(fields.get("address"), "address", 2, 200),
+            employment_status=_choice(
+                EmploymentStatus, fields.get("employment_status"), "employment_status"
+            ),
+            occupation=_text(fields.get("occupation"), "occupation", 2, 100),
+            employer=cast("str | None", fields.get("employer")),  # checked in __post_init__
+            income_source=_choice(IncomeSource, fields.get("income_source"), "income_source"),
+            monthly_income=parse_monthly_income(fields.get("monthly_income")),
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class Onboarding:
+    """The borrower's onboarding answers.
+
+    `profile` is None only for onboardings recorded before the borrower profile existed
+    (migration 0010); those required only `LEGACY_REQUIRED_CONSENTS`. Every new or repeated
+    onboarding goes through `Account.complete_onboarding`, which always records a profile.
+    """
+
     full_name: str
     mobile_money_number: str
     consents: tuple[Consent, ...]
     completed_at: datetime
+    profile: BorrowerProfile | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "full_name", check_full_name(self.full_name))
@@ -115,8 +284,11 @@ class Onboarding:
             self.mobile_money_number
         ):
             raise InvalidAccount("mobile_money_number must be a Uganda number like 2567XXXXXXXX")
+        if self.profile is not None and not isinstance(self.profile, BorrowerProfile):
+            raise InvalidAccount("profile must be a BorrowerProfile")
         by_kind = {c.kind: c for c in self.consents}
-        for kind in REQUIRED_CONSENTS:
+        required = LEGACY_REQUIRED_CONSENTS if self.profile is None else REQUIRED_CONSENTS
+        for kind in required:
             if kind not in by_kind or not by_kind[kind].granted:
                 raise InvalidAccount(f"consent {kind} is required")
         object.__setattr__(self, "completed_at", require_utc(self.completed_at, "completed_at"))
@@ -143,6 +315,7 @@ class Account:
     invited_at: datetime | None = None  # staff: when the invite was issued
     activated_at: datetime | None = None  # staff: when the password was first set
     last_sign_in_at: datetime | None = None
+    email_code: EmailCode | None = None
 
     def __post_init__(self) -> None:
         self.email = normalise_email(self.email)
@@ -212,6 +385,33 @@ class Account:
 
     def verify_email(self) -> None:
         self.email_verified = True
+        self.email_code = None
+
+    def issue_email_code(self, code_digest: str, at: datetime) -> None:
+        """Replace any earlier code with a fresh one."""
+        self.email_code = EmailCode.issue(code_digest, at)
+
+    def redeem_email_code(self, code_digest: str, at: datetime) -> bool:
+        """Spend one guess. A match within expiry verifies the email and consumes the code.
+
+        A wrong guess counts towards the limit; an expired or exhausted code never matches.
+        """
+        code = self.email_code
+        if code is None or not code.usable(at):
+            return False
+        if not code.matches(code_digest):
+            self.email_code = replace(code, attempts=code.attempts + 1)
+            return False
+        self.verify_email()
+        return True
+
+    def set_first_password(self, password_hash: str) -> None:
+        """A borrower who signed up by email code, or with Google, chooses a password once."""
+        if self.password_hash is not None:
+            raise PasswordAlreadySet("this account already has a password")
+        if not password_hash:
+            raise InvalidAccount("password hash is required")
+        self.password_hash = password_hash
 
     def link_google(self, subject: str, *, display_name: str | None) -> None:
         """Attach a Google identity that proved ownership of this account's email.
@@ -238,10 +438,13 @@ class Account:
         mobile_money_number: str,
         consents: dict[str, bool],
         notice_versions: dict[str, str],
+        profile: BorrowerProfile,
         at: datetime,
     ) -> None:
         """Record the profile and consents. Re-submitting keeps first grant timestamps."""
         at = require_utc(at, "at")
+        if not isinstance(profile, BorrowerProfile):
+            raise InvalidAccount("a borrower profile is required")
         previous = self.onboarding
         recorded: list[Consent] = []
         for kind in CONSENT_KINDS:
@@ -258,6 +461,7 @@ class Account:
             mobile_money_number=mobile_money_number,
             consents=tuple(recorded),
             completed_at=at if previous is None else previous.completed_at,
+            profile=profile,
         )
         self.display_name = self.onboarding.full_name
 

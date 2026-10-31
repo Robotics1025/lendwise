@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, cast
+from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -33,6 +33,16 @@ class EmailRequest(_Strict):
     email: str = Field(min_length=1, max_length=320)
 
 
+class EmailCodeRequest(_Strict):
+    email: str = Field(min_length=1, max_length=320)
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class PasswordRequest(_Strict):
+    # Bound here only caps input size; the 10-128 rule is a domain rule (422 + detail).
+    password: str = Field(min_length=1, max_length=1024)
+
+
 class TokenRequest(_Strict):
     token: str = Field(min_length=1, max_length=512)
 
@@ -44,13 +54,29 @@ class GoogleRequest(_Strict):
 class Consents(_Strict):
     privacy_notice: bool
     credit_reference_check: bool
+    accurate_information: bool
+    identity_verification: bool
     marketing: bool
+
+
+class ProfileRequest(_Strict):
+    # Bounds here only cap input size; the exact lengths and the income rule are domain rules
+    # (422 with a readable detail).
+    nationality: str = Field(max_length=200)
+    district: str = Field(max_length=200)
+    address: str = Field(max_length=400)
+    employment_status: Literal["employed", "self_employed", "student", "unemployed", "other"]
+    occupation: str = Field(max_length=300)
+    employer: str | None = Field(default=None, max_length=300)
+    income_source: Literal["salary", "business", "farming", "remittances", "pension", "other"]
+    monthly_income: str = Field(max_length=32)  # decimal string of whole UGX, e.g. "1200000"
 
 
 class OnboardingRequest(_Strict):
     full_name: str = Field(max_length=200)
     mobile_money_number: str = Field(max_length=32)
     consents: Consents
+    profile: ProfileRequest
 
 
 def get_service(request: Request) -> IdentityService:
@@ -61,8 +87,8 @@ Service = Annotated[IdentityService, Depends(get_service)]
 
 
 @router.post("/auth/signup", status_code=status.HTTP_202_ACCEPTED)
-def signup(body: Credentials, service: Service) -> dict[str, str]:
-    service.signup(body.email, body.password)
+def signup(body: EmailRequest, service: Service) -> dict[str, str]:
+    service.signup(body.email)
     return ACCEPTED
 
 
@@ -75,6 +101,11 @@ def resend_verification(body: EmailRequest, service: Service) -> dict[str, str]:
 @router.post("/auth/verify-email", response_model=SessionView)
 def verify_email(body: TokenRequest, service: Service) -> SessionView:
     return service.verify_email(body.token)
+
+
+@router.post("/auth/verify-email-code", response_model=SessionView)
+def verify_email_code(body: EmailCodeRequest, service: Service) -> SessionView:
+    return service.verify_email_code(body.email, body.code)
 
 
 @router.post("/auth/login", response_model=SessionView)
@@ -101,6 +132,11 @@ def me(actor: CurrentActor, service: Service) -> MeView:
     return service.me(actor)
 
 
+@router.post("/me/password", response_model=MeView)
+def set_password(body: PasswordRequest, actor: CurrentActor, service: Service) -> MeView:
+    return service.set_first_password(actor, body.password)
+
+
 @router.post("/me/onboarding", response_model=MeView)
 def complete_onboarding(body: OnboardingRequest, actor: CurrentActor, service: Service) -> MeView:
     return service.complete_onboarding(
@@ -108,4 +144,5 @@ def complete_onboarding(body: OnboardingRequest, actor: CurrentActor, service: S
         full_name=body.full_name,
         mobile_money_number=body.mobile_money_number,
         consents=body.consents.model_dump(),
+        profile=body.profile.model_dump(),
     )

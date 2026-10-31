@@ -39,8 +39,27 @@ to the backend as `Authorization: Bearer <token>`. Browsers never see or store t
 | `POST /v1/auth/login` | `{email, password}` → `200 Session`; wrong credentials → `401 {error: "invalid_credentials"}` (same for unknown email); unverified → `403 {error: "email_not_verified"}` |
 | `POST /v1/auth/google` | `{id_token}` — a **Firebase Authentication** ID token from `signInWithPopup(GoogleAuthProvider)` in the portal → `200 Session`; backend verifies it without any service account: RS256 signature against Google's securetoken JWKS (`https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`), `aud` = `FIREBASE_PROJECT_ID`, `iss` = `https://securetoken.google.com/<FIREBASE_PROJECT_ID>`, `exp`/`iat`/`auth_time` sane, `sub` non-empty, `firebase.sign_in_provider` = `google.com`, `email_verified` true; links to an existing account with the same verified email. If `FIREBASE_PROJECT_ID` is unset → `503 {error: "google_not_configured"}` |
 | `POST /v1/auth/logout` | bearer → `204` (revokes the session) |
-| `GET /v1/me` | bearer → `Me` (now includes `email`, `email_verified`, `display_name`) |
-| `POST /v1/me/onboarding` | bearer + `{full_name, mobile_money_number, consents: {privacy_notice: true, credit_reference_check: true, marketing: boolean}}` → `200 Me` with `onboarding_completed: true`; `privacy_notice` and `credit_reference_check` must be `true` (422 otherwise); stores each consent with its timestamp and the notice version (`config/consents.json`); `full_name` 2–100 chars; `mobile_money_number` matches `^2567[0-9]{8}$`. Idempotent (re-submitting updates the profile and keeps the first consent timestamps) |
+| `GET /v1/me` | bearer → `Me` (now includes `email`, `email_verified`, `display_name`, `profile`) |
+| `POST /v1/me/onboarding` | bearer + `{full_name, mobile_money_number, consents: {privacy_notice: true, credit_reference_check: true, accurate_information: true, identity_verification: true, marketing: boolean}, profile: BorrowerProfile}` → `200 Me` with `onboarding_completed: true` and `profile` set; `privacy_notice`, `credit_reference_check`, `accurate_information` and `identity_verification` must be `true` (422 otherwise); all five consent keys are required booleans; stores each consent with its timestamp and the notice version (`config/consents.json`); `full_name` 2–100 chars; `mobile_money_number` matches `^2567[0-9]{8}$`; `profile` rules below. Idempotent (re-submitting updates the profile and keeps the first consent timestamps) |
+
+`BorrowerProfile` (added 2026-10-31, ADR 0008; strict object). Wrong JSON types, unknown keys, a missing field or an
+unknown `employment_status`/`income_source` value → FastAPI's `422 {detail: [...]}`. Text is whitespace-collapsed
+before length checks; length and income rule failures are `422 {error: "domain_rule_violation", detail}`:
+
+| Field | Rule |
+|---|---|
+| `nationality` | string, 2–60 chars |
+| `district` | string, 2–60 chars |
+| `address` | string, 2–200 chars (village, parish or area) |
+| `employment_status` | `"employed"` \| `"self_employed"` \| `"student"` \| `"unemployed"` \| `"other"` |
+| `occupation` | string, 2–100 chars |
+| `employer` | string ≤ 150 chars, or `null`; blank → `null`; may be omitted (→ `null`) |
+| `income_source` | `"salary"` \| `"business"` \| `"farming"` \| `"remittances"` \| `"pension"` \| `"other"` |
+| `monthly_income` | decimal **string** of whole UGX (`^[0-9]{1,10}$`, e.g. `"1200000"`), 0 ≤ value ≤ 1,000,000,000; no fraction digits, sign or exponent. Stored as Decimal + `UGX`; returned the same way (`"1200000"`) |
+
+`Me.profile` is `null` before onboarding, and also for accounts onboarded before 2026-10-31 (no profile was
+collected then; `onboarding_completed` stays `true`). Portals should send a borrower with `profile: null` back
+through onboarding to fill it in. Profile values are self-declared and unverified; no credit rule reads them yet.
 
 Rules: password 10–128 characters, hashed with Argon2id; email normalised (trim, lower-case); verification
 token 32 random bytes, stored hashed, single use, 24 h expiry; verification email sent through an
@@ -62,14 +81,17 @@ controlled by Firebase Auth authorised domains). If unset, the Google button ren
 |---|---|
 | `GET /v1/me/identity` | borrower → `IdentityView` (status `not_started` until anything is saved) |
 | `PUT /v1/me/identity` | borrower + `{nin, card_number, date_of_birth}` → `IdentityView`. `nin`: 14 characters, upper-cased, `^C[MF][A-Z0-9]{12}$`; `card_number`: `^[0-9]{9}$`; `date_of_birth`: ISO date, age 18–75 today (Africa/Kampala). Allowed while status is `not_started`, `in_progress` or `rejected` (else `409 {error: "identity_locked"}`); sets status `in_progress` |
-| `POST /v1/me/identity/documents` | borrower, `multipart/form-data` with `kind` (`id_front`, `id_back`, `selfie`) and `file` (JPEG, PNG or WebP by magic bytes, ≤ 5 MB, ≥ 600 px on the short side) → `201 IdentityView`. Replaces the earlier image of the same kind. Images are re-encoded to JPEG (metadata stripped) and encrypted at rest. Same locking as PUT. `413 {error: "file_too_large"}`, `415 {error: "unsupported_image"}`, `422 {error: "image_too_small"}` |
+| `POST /v1/me/identity/documents` | borrower, `multipart/form-data` with `kind` (`id_front`, `id_back`, `selfie`, `profile_photo`, `income_proof`) and `file` (JPEG, PNG or WebP by magic bytes, ≤ 5 MB, ≥ 600 px on the short side; `income_proof` may instead be a PDF, recognised by its leading bytes `%PDF-`, ≤ 5 MB) → `201 IdentityView`. Replaces the earlier document of the same kind. Images are re-encoded to JPEG (metadata stripped); PDFs are stored as sent; both are encrypted at rest. `profile_photo` and `income_proof` are optional and never required for submission. Same locking as PUT. `413 {error: "file_too_large"}`, `415 {error: "unsupported_image"}` (also a PDF for any kind other than `income_proof`), `422 {error: "image_too_small"}` |
 | `POST /v1/me/identity/submission` | borrower → `IdentityView` with status `pending`; requires details + `id_front` + `id_back` (+ `selfie` when `KYC_REQUIRE_SELFIE=true`), else `422 {error: "identity_incomplete", missing: string[]}` |
 | `GET /v1/identity-reviews?status&cursor&limit` | loan_officer, credit_manager, auditor → `Page<IdentityReview>` (oldest submitted first) |
 | `GET /v1/identity-reviews/{account_id}` | loan_officer, credit_manager, auditor → `IdentityReview` |
-| `GET /v1/identity-reviews/{account_id}/documents/{kind}` | loan_officer, credit_manager → `image/jpeg` bytes, `Cache-Control: no-store`; every read is recorded in the audit log |
+| `GET /v1/identity-reviews/{account_id}/documents/{kind}` | loan_officer, credit_manager → `image/jpeg` bytes, or `application/pdf` for a PDF `income_proof`; `Cache-Control: no-store`; every read is recorded in the audit log |
 | `POST /v1/identity-reviews/{account_id}/decision` | loan_officer, credit_manager + `{outcome: "verify" \| "reject", reason_code, note}` + Idempotency-Key → `IdentityReview`. Only from `pending` (else `409`). Reject reason codes (draft, `config/identity_reason_codes.json`): `ID_UNREADABLE`, `ID_DETAILS_MISMATCH`, `NAME_MISMATCH`, `SELFIE_MISMATCH`, `ID_EXPIRED_OR_INVALID`; verify uses `ID_OK`. A rejected borrower can correct and resubmit |
 
 Status flow: `not_started` → `in_progress` (details or a document saved) → `pending` (submitted) → `verified` | `rejected` (→ `in_progress` on any change).
+`IdentityView.documents` and `IdentityReview.documents` items are `{kind, uploaded_at, content_type}` with
+`content_type` `"image/jpeg"` or `"application/pdf"`, listed in the order `id_front`, `id_back`, `selfie`,
+`profile_photo`, `income_proof`.
 `Me` gains `identity_status`. The verifier is a port (`IdentityVerifier`); the first adapter is manual officer review. Backend config: `KYC_ENCRYPTION_KEY` (Fernet key, required outside tests), `KYC_STORAGE_DIR` (dev filesystem adapter), `KYC_REQUIRE_SELFIE` (default `false`).
 
 ## Staff accounts and admin sign-in (added 2026-10-25)

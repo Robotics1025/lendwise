@@ -20,6 +20,21 @@ class InvalidOrExpiredToken(CodedError):
     error_code = "invalid_or_expired_token"
 
 
+class InvalidOrExpiredCode(CodedError):
+    """Wrong, expired, used or exhausted sign-up code, or an unknown email: one answer for all."""
+
+    status_code = 422
+    error_code = "invalid_or_expired_code"
+
+
+INVALID_CODE_DETAIL = "That code is wrong or has expired."
+
+
+class PasswordAlreadySetError(CodedError):
+    status_code = 409
+    error_code = "password_already_set"
+
+
 class GoogleNotConfigured(CodedError):
     status_code = 503
     error_code = "google_not_configured"

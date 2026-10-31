@@ -74,7 +74,7 @@ describe("IdentityVerification", () => {
     });
     upload.fn.mockImplementation(async (kind: string, _blob: Blob, _name: string, options: { onProgress?: (p: number) => void }) => {
       options.onProgress?.(50);
-      view = { ...view, documents: [...view.documents, { kind: kind as "id_front", uploaded_at: "2026-10-25T06:00:00Z" }] };
+      view = { ...view, documents: [...view.documents, { kind: kind as "id_front", uploaded_at: "2026-10-25T06:00:00Z", content_type: "image/jpeg" as const }] };
       return { ok: true, status: 201, data: view };
     });
 
@@ -148,8 +148,8 @@ describe("IdentityVerification", () => {
           identityView({
             ...IDENTITY_DETAILS_SAVED,
             documents: [
-              { kind: "id_front", uploaded_at: "2026-10-25T06:00:00Z" },
-              { kind: "id_back", uploaded_at: "2026-10-25T06:00:00Z" },
+              { kind: "id_front", uploaded_at: "2026-10-25T06:00:00Z", content_type: "image/jpeg" as const },
+              { kind: "id_back", uploaded_at: "2026-10-25T06:00:00Z", content_type: "image/jpeg" as const },
             ],
           }),
         ),
@@ -168,7 +168,7 @@ describe("IdentityVerification", () => {
             ...IDENTITY_DETAILS_SAVED,
             status: "rejected",
             rejection_reason: "The photo of the front of your ID was too blurry to read.",
-            documents: [{ kind: "id_front", uploaded_at: "2026-10-25T06:00:00Z" }],
+            documents: [{ kind: "id_front", uploaded_at: "2026-10-25T06:00:00Z", content_type: "image/jpeg" as const }],
           }),
         ),
     });

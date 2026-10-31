@@ -4,9 +4,36 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from lending.identity.domain.account import Account
+from lending.identity.domain.account import Account, BorrowerProfile
 from lending.identity.domain.verification import IdentityStatus
 from lending.shared.application.security import Actor
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileView:
+    """Contract type `BorrowerProfile`. `monthly_income` is a decimal string of whole UGX."""
+
+    nationality: str
+    district: str
+    address: str
+    employment_status: str
+    occupation: str
+    employer: str | None
+    income_source: str
+    monthly_income: str
+
+    @classmethod
+    def of(cls, profile: BorrowerProfile) -> ProfileView:
+        return cls(
+            nationality=profile.nationality,
+            district=profile.district,
+            address=profile.address,
+            employment_status=profile.employment_status.value,
+            occupation=profile.occupation,
+            employer=profile.employer,
+            income_source=profile.income_source.value,
+            monthly_income=str(profile.monthly_income.amount),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,6 +46,8 @@ class MeView:
     mobile_money_number: str | None
     onboarding_completed: bool
     identity_status: str
+    # None until onboarded, and for onboardings recorded before profiles existed (re-onboard).
+    profile: ProfileView | None
 
     @classmethod
     def of_account(cls, account: Account, identity_status: IdentityStatus) -> MeView:
@@ -31,6 +60,11 @@ class MeView:
             mobile_money_number=account.mobile_money_number,
             onboarding_completed=account.onboarding_completed,
             identity_status=identity_status.value,
+            profile=(
+                None
+                if account.onboarding is None or account.onboarding.profile is None
+                else ProfileView.of(account.onboarding.profile)
+            ),
         )
 
     @classmethod
@@ -45,6 +79,7 @@ class MeView:
             mobile_money_number=None,
             onboarding_completed=False,
             identity_status=IdentityStatus.NOT_STARTED.value,
+            profile=None,
         )
 
 

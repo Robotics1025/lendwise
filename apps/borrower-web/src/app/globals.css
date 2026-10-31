@@ -201,6 +201,10 @@ body {
   --af-check-line: #dfe8f4;
   --af-social-line: #dfe8f4;
   --af-rule: #dfe8f4;
+  --af-step-muted: #5b6e7a;
+  --af-step-line: #c8d5dc;
+  /* Design #22d172; darker so the "Resend code" link passes WCAG AA on white. */
+  --af-step-link: #1a7f4b;
   font-family: var(--font-inter), var(--font-plex), ui-sans-serif, system-ui, sans-serif;
   background: var(--af-page);
   color: var(--af-label);
@@ -222,6 +226,9 @@ body {
   --af-check-line: #b9cbd2;
   --af-social-line: #dfe8f4;
   --af-rule: #dfe8f4;
+  --af-step-muted: #b9cbd2;
+  --af-step-line: #365365;
+  --af-step-link: #22d172;
 }
 
 @layer components {
@@ -258,4 +265,129 @@ body {
   .af-link {
     @apply cursor-pointer text-[14px] font-medium text-[var(--af-link)] hover:underline;
   }
+  /* Sign-up steps (Figma "Lenwise · Sign Up", "Verify Email Code", "Set Password"). */
+  .af-step-title {
+    @apply text-[15px] font-semibold text-[var(--af-heading)];
+  }
+  .af-step-sub {
+    @apply mt-[14px] text-[13px] text-[var(--af-step-muted)];
+  }
+  .af-step-label {
+    @apply text-[13px] font-semibold text-[var(--af-heading)];
+  }
+  .af-step-input {
+    @apply block h-[49px] w-full rounded-[9px] border border-[var(--af-step-line)] bg-[var(--af-input-bg)] px-[13px] text-[14px] text-[var(--af-heading)] placeholder:text-[var(--af-step-muted)] aria-invalid:border-danger aria-invalid:ring-1 aria-invalid:ring-danger;
+  }
+  .af-step-button {
+    @apply flex h-[50px] w-full cursor-pointer items-center justify-center rounded-[10px] bg-[#22d172] text-[15px] font-semibold text-[#143a2a] transition-colors duration-150 hover:bg-brand-mint-hover disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none;
+  }
+  .af-step-link {
+    @apply cursor-pointer text-[13px] text-[var(--af-step-link)] hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-70;
+  }
+}
+
+/*
+ * Onboarding, from the Figma file (webpage page: "Personal onboarding · …" and their dark-mode
+ * frames). Colours are the design's; the one change is navy text on the green buttons for contrast.
+ */
+.onb {
+  --onb-page: #ffffff;
+  --onb-sidebar: #f0f8f3;
+  --onb-sidebar-line: #2d3829;
+  --onb-heading: #1a2e44;
+  --onb-muted: #526577;
+  --onb-active: rgba(34, 34, 34, 0.2);
+  --onb-ring: #b0b0b0;
+  --onb-support: rgba(34, 34, 34, 0.2);
+  /* Darker than --onb-muted so small text on the grey pills passes WCAG AA (design: #526577). */
+  --onb-pill-muted: #33475a;
+  --onb-complete: #20794c;
+  /* Design #a46b14, darkened to pass WCAG AA on the grey "current step" pill. */
+  --onb-progress: #784d0d;
+  --onb-support-link: #33475a;
+  --onb-input: rgba(34, 34, 34, 0.02);
+  --onb-line: #dddddd;
+  --onb-avatar: #ebebeb;
+  --onb-drop: #ffffff;
+  --onb-drop-line: #b0b0b0;
+  --onb-drop-note: #526577;
+  --onb-badge: #ebebeb;
+  --onb-notice-line: rgba(255, 112, 67, 0.4);
+  --onb-accent: #ff7043;
+  --onb-edit: #526577;
+  --onb-check: #ffffff;
+  --onb-check-line: #c2c2c2;
+  --onb-consent-link: #b84621;
+  font-family: var(--font-manrope), var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+  background: var(--onb-page);
+  color: var(--onb-heading);
+}
+.dark .onb {
+  --onb-page: #0e1d2b;
+  --onb-sidebar: #152a39;
+  --onb-heading: #eaf5f2;
+  --onb-muted: #a8beca;
+  --onb-ring: #385367;
+  --onb-support: #213f4c;
+  --onb-pill-muted: #a8beca;
+  --onb-complete: #8be5ac;
+  --onb-progress: #ffd48b;
+  --onb-notice-line: rgba(34, 209, 114, 0.4);
+  --onb-support-link: #91efb9;
+  --onb-line: #385367;
+  --onb-avatar: #263d4c;
+  --onb-drop: #1c3445;
+  --onb-drop-line: #486577;
+  --onb-drop-note: #b8c9d3;
+  --onb-badge: #263d4c;
+  --onb-accent: #22d172;
+  --onb-edit: #22d172;
+  --onb-check: #1c3445;
+  --onb-check-line: #385367;
+  --onb-consent-link: #eaf5f2;
+}
+
+@layer components {
+  .onb-label {
+    @apply text-[16px] leading-[24px] font-bold text-[var(--onb-heading)];
+  }
+  .onb-note {
+    @apply text-[12px] leading-[18px] text-[var(--onb-muted)];
+  }
+  .onb-input {
+    @apply block h-[56px] w-full min-w-0 rounded-full border border-[var(--onb-line)] bg-[var(--onb-input)] px-[20px] text-[16px] leading-[24px] text-[var(--onb-heading)] placeholder:text-[var(--onb-muted)] aria-invalid:border-danger aria-invalid:ring-1 aria-invalid:ring-danger;
+  }
+  .onb-input-wrap {
+    @apply flex h-[56px] w-full items-center gap-[12px] rounded-full border border-[var(--onb-line)] bg-[var(--onb-input)] px-[20px] text-[16px] text-[var(--onb-muted)] focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-[var(--focus)] has-[[aria-invalid=true]]:border-danger has-[[aria-invalid=true]]:ring-1 has-[[aria-invalid=true]]:ring-danger;
+  }
+  .onb-input-wrap > input,
+  .onb-input-wrap > select {
+    @apply h-full min-w-0 flex-1 appearance-none bg-transparent text-[16px] leading-[24px] text-[var(--onb-heading)] outline-none placeholder:text-[var(--onb-muted)];
+  }
+  .onb-pill {
+    @apply inline-flex h-[40px] cursor-pointer items-center justify-center gap-[8px] rounded-full border border-[var(--onb-line)] bg-[var(--onb-input)] px-[21px] text-[14px] font-medium text-[var(--onb-heading)] transition-colors duration-150 hover:bg-black/[0.04] motion-reduce:transition-none dark:hover:bg-white/5;
+  }
+  .onb-pill-on {
+    @apply border-transparent bg-[#22d172] px-[20px] font-bold text-brand-navy hover:bg-brand-mint-hover;
+  }
+  .onb-primary {
+    @apply inline-flex h-[48px] min-w-[160px] cursor-pointer items-center justify-center gap-[8px] rounded-full bg-[#22d172] px-[34px] text-[14px] font-bold text-brand-navy shadow-[0px_10px_15px_-3px_rgba(255,112,67,0.4),0px_4px_6px_-4px_rgba(255,112,67,0.4)] transition-colors duration-150 hover:bg-brand-mint-hover disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none;
+  }
+  .onb-ghost {
+    @apply inline-flex h-[48px] cursor-pointer items-center justify-center rounded-full px-[32px] text-[14px] font-bold text-[var(--onb-heading)] transition-colors duration-150 hover:bg-black/[0.04] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none dark:hover:bg-white/5;
+  }
+  .onb-card {
+    @apply rounded-[24px] border border-[var(--onb-line)] p-[20px] sm:p-[24px];
+  }
+  .onb-check {
+    @apply mt-px size-[20px] shrink-0 cursor-pointer appearance-none rounded-[4px] border-[1.5px] border-[var(--onb-check-line)] bg-[var(--onb-check)] bg-center bg-no-repeat checked:border-[#22d172] checked:bg-[#22d172] aria-invalid:border-danger;
+  }
+  .onb-check:checked {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2307213C' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
+  }
+}
+/* The rounded wrapper shows the focus ring for its inner input or select (one ring, not two). */
+.onb-input-wrap > input:focus-visible,
+.onb-input-wrap > select:focus-visible {
+  outline: none;
 }

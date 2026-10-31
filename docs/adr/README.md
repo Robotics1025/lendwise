@@ -7,5 +7,6 @@
 | [0003](0003-idempotency-and-transactional-outbox.md) | Idempotency keys and transactional outbox | Proposed |
 | [0004](0004-payment-verification-before-activation.md) | Loans activate only on verified disbursement | Proposed |
 | [0005](0005-human-recorded-origination-decisions.md) | Origination decisions are recorded human decisions | Proposed |
+| [0008](0008-borrower-profile-and-optional-documents.md) | Borrower profile at onboarding; optional profile photo and income proof | Proposed |
 
 An ADR moves from Proposed to Accepted only when the product owner approves it.

@@ -34,7 +34,7 @@ from lending.shared.presentation.auth import (
 from tests.support import FixedClock, make_origination_service
 from tests.support_kyc import make_verification_service, submit_identity
 
-from .conftest import PASSWORD, last_invite_token, last_link_token
+from .conftest import last_invite_token, last_link_token
 
 STAFF_PASSWORD = "staff password 123"
 STAFF_MEMBER_FIELDS = {
@@ -136,7 +136,7 @@ def staff_session(
 
 
 def borrower_session(client: TestClient, mailbox: InMemoryEmailSender) -> dict[str, Any]:
-    body = {"email": "amina@example.com", "password": PASSWORD}
+    body = {"email": "amina@example.com"}
     assert client.post("/v1/auth/signup", json=body).status_code == 202
     response = client.post("/v1/auth/verify-email", json={"token": last_link_token(mailbox)})
     assert response.status_code == 200

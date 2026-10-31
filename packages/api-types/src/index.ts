@@ -28,7 +28,19 @@ export interface Page<T> { items: T[]; next_cursor: string | null }
 export interface ReasonCode { code: string; label: string; borrower_text: string; outcome: "approve" | "reject" }
 export interface ActivityItem { event_type: string; occurred_at: string; actor_id: string | null; summary: string }
 export interface Me { id: string; roles: Role[]; email: string | null; email_verified: boolean; display_name: string | null;
-  mobile_money_number: string | null; onboarding_completed: boolean; identity_status: IdentityStatus }
+  mobile_money_number: string | null; onboarding_completed: boolean; identity_status: IdentityStatus;
+  /** null before onboarding, and for accounts onboarded before profiles existed (send them back to onboarding). */
+  profile: BorrowerProfile | null }
+export type EmploymentStatus = "employed" | "self_employed" | "student" | "unemployed" | "other";
+export type IncomeSource = "salary" | "business" | "farming" | "remittances" | "pension" | "other";
+/** Self-declared at onboarding (ADR 0008). Text is whitespace-collapsed by the server. */
+export interface BorrowerProfile { nationality: string; district: string;
+  /** Village, parish or area. */
+  address: string; employment_status: EmploymentStatus; occupation: string;
+  /** Blank is stored as null. */
+  employer: string | null; income_source: IncomeSource;
+  /** Decimal string of whole UGX, e.g. "1200000"; 0 to 1,000,000,000. */
+  monthly_income: string }
 export type Role = "borrower" | "loan_officer" | "credit_manager" | "product_manager" | "product_approver" | "operations" | "auditor" | "admin";
 export interface OriginationMetrics { open_applications: number; sla_breaches: number;
   approval_rate_30d: string | null; median_hours_to_decision_30d: string | null;
@@ -52,21 +64,28 @@ export interface VerifyEmailRequest { token: string }
 /** Returned by verify-email, login and google. `token` is forwarded by portals as a bearer token
  *  and stored only in an httpOnly cookie; never exposed to browser JavaScript. */
 export interface Session { token: string; expires_at: string; me: Me }
+export interface OnboardingConsents { privacy_notice: true; credit_reference_check: true;
+  accurate_information: true; identity_verification: true; marketing: boolean }
+export type ConsentKind = keyof OnboardingConsents;
 export interface OnboardingRequest { full_name: string; mobile_money_number: string;
-  consents: { privacy_notice: true; credit_reference_check: true; marketing: boolean } }
+  consents: OnboardingConsents; profile: BorrowerProfile }
 
 // Identity verification (docs/api/mvp-contract.md, "Identity verification"; ADR 0006).
 export type IdentityStatus = "not_started" | "in_progress" | "pending" | "verified" | "rejected";
-export type IdentityDocumentKind = "id_front" | "id_back" | "selfie";
+/** `profile_photo` and `income_proof` are optional; only `income_proof` may be a PDF. */
+export type IdentityDocumentKind = "id_front" | "id_back" | "selfie" | "profile_photo" | "income_proof";
+export type IdentityDocumentContentType = "image/jpeg" | "application/pdf";
+export interface IdentityDocumentRef { kind: IdentityDocumentKind; uploaded_at: string;
+  content_type: IdentityDocumentContentType }
 export interface IdentityDetailsRequest { nin: string; card_number: string; date_of_birth: string }
 export interface IdentityView { status: IdentityStatus; nin_masked: string | null; card_number_masked: string | null;
-  date_of_birth: string | null; documents: { kind: IdentityDocumentKind; uploaded_at: string }[];
+  date_of_birth: string | null; documents: IdentityDocumentRef[];
   selfie_required: boolean; submitted_at: string | null; decided_at: string | null;
   /** Borrower-facing wording of the rejection reason; never the officer's note. */
   rejection_reason: string | null }
 export interface IdentityReview { account_id: string; status: IdentityStatus; full_name: string | null; email: string | null;
   mobile_money_number: string | null; nin: string | null; card_number: string | null; date_of_birth: string | null;
-  documents: { kind: IdentityDocumentKind; uploaded_at: string }[]; submitted_at: string | null;
+  documents: IdentityDocumentRef[]; submitted_at: string | null;
   decided_at: string | null; decided_by: string | null; reason_code: string | null; note: string | null }
 export interface IdentityDecisionRequest { outcome: "verify" | "reject"; reason_code: string; note: string }
 /** What the borrower types when applying; NIN, date of birth and MoMo number come from their account. */

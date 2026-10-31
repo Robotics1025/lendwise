@@ -5,7 +5,7 @@
  */
 export default function AuthLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <div className="auth-figma min-h-dvh lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,618px)] lg:py-[30px] lg:pr-[30px]">
+    <div className="auth-figma min-h-dvh lg:grid lg:grid-cols-2 lg:py-[30px] lg:pr-[30px]">
       {children}
     </div>
   );

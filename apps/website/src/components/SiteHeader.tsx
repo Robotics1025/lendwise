@@ -13,20 +13,20 @@ export function SiteHeader() {
   const apply = applyUrl();
   return (
     <header className="fw-header">
-      <div className="mx-auto max-w-[1440px] px-4 pt-4 sm:px-6 xl:px-[70px]">
-        <div className="fw-navbar relative flex h-[60px] items-center justify-between gap-4 rounded-[36px] px-5 sm:px-8 lg:h-[72px] xl:px-10">
+      <div className="mx-auto max-w-[1440px] px-3 pt-4 sm:px-6 xl:px-[70px]">
+        <div className="fw-navbar relative flex h-[60px] items-center justify-between gap-2 rounded-[36px] px-4 sm:gap-4 sm:px-8 lg:h-[72px] xl:px-10">
           <a href="#top" className="rounded-button text-[var(--fw-logo)]">
             <Logo />
           </a>
 
           <nav aria-label="Main" className="hidden lg:block">
-            <ul className="flex items-center gap-8 xl:gap-12">
+            <ul className="flex items-center gap-6 xl:gap-12">
               {NAV_LINKS.map((link, i) => (
                 <li key={link.href} className="flex flex-col items-center gap-1">
                   <a
                     href={link.href}
                     aria-current={i === 0 ? "page" : undefined}
-                    className="fw-nav-link font-dm font-dm-opsz text-[20px] leading-6 tracking-[0.5px] whitespace-nowrap xl:text-[24px]"
+                    className="fw-nav-link font-dm font-dm-opsz text-[18px] leading-6 tracking-[0.5px] whitespace-nowrap xl:text-[24px]"
                   >
                     {link.label}
                   </a>
@@ -38,8 +38,8 @@ export function SiteHeader() {
             </ul>
           </nav>
 
-          <div className="hidden items-center gap-6 lg:flex">
-            <a href={signIn} className="fw-nav-link font-dm font-dm-opsz text-base tracking-[0.5px] underline-offset-4 hover:underline">
+          <div className="hidden items-center gap-4 lg:flex xl:gap-6">
+            <a href={signIn} className="fw-nav-link font-dm font-dm-opsz text-base tracking-[0.5px] whitespace-nowrap underline-offset-4 hover:underline">
               Sign in
             </a>
             <ThemeToggle />

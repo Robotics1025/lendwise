@@ -13,24 +13,23 @@
   --font-poppins: var(--nf-poppins), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Website-only surfaces derived from the brand navy/mint (hero gradient, hairlines). */
+/* Focus ring colour: green on light, mint on dark surfaces. */
 :root {
-  --site-forest: #0a4a35;
-  --site-forest-deep: #062a24;
-  --site-line: #e2e8ef;
-  --site-mint-wash: #e6f8ee;
   --focus: var(--color-brand-green-text);
 }
-/* Dark theme for website-only surfaces (tokens.css switches the shared palette on the same class). */
 .dark {
-  --site-line: #24364c;
-  --site-mint-wash: rgba(34, 209, 114, 0.12);
+  --focus: var(--color-brand-mint);
 }
 /* `dark:` utilities follow the .dark class (set by the theme script), not only the OS setting. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 html {
   scroll-behavior: smooth;
+}
+/* Full-bleed artwork (the hero globe) may run past the viewport: the page wrapper clips it there,
+   not each section. `clip` (not `hidden`) keeps the sticky navbar working. */
+.fw-page {
+  overflow-x: clip;
 }
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -85,371 +84,15 @@ body {
   .btn-outline-light {
     @apply border border-white/50 text-white hover:border-white hover:bg-white/10;
   }
-  .btn-outline {
-    @apply border border-text-muted bg-surface text-text hover:bg-surface-raised;
-  }
-  .btn-green {
-    /* Solid action on light backgrounds: white on brand-green-text (5.4:1). */
-    @apply bg-brand-green-text text-white hover:bg-[#0b6537];
-  }
 
-  .nav-link {
-    @apply inline-flex min-h-11 items-center rounded-md px-3 text-[15px] font-medium text-white/85 hover:text-white;
-  }
   .mobile-nav-link {
     @apply flex min-h-12 items-center border-b border-white/10 text-lg font-medium text-white;
   }
-  .footer-link {
-    @apply inline-flex min-h-11 items-center text-text-on-dark-muted underline-offset-4 hover:text-white hover:underline;
-  }
-  .footer-link-mint {
-    @apply font-semibold text-brand-mint hover:text-brand-mint;
-  }
 
-  .container-site {
-    @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
-  }
-  .section {
-    @apply py-16 sm:py-20;
-  }
-  .section-title {
-    @apply text-center text-[1.75rem] leading-tight font-bold text-text sm:text-4xl;
-  }
-  .section-sub {
-    @apply mx-auto mt-3 max-w-2xl text-center text-text-muted sm:text-lg;
-  }
-  .card-site {
-    @apply rounded-[14px] border border-[var(--site-line)] bg-surface shadow-1;
-  }
-  .icon-tile {
-    @apply inline-flex size-12 shrink-0 items-center justify-center rounded-xl bg-[var(--site-mint-wash)] text-brand-green-text;
-  }
 }
 
 .mobile-menu > summary::-webkit-details-marker {
   display: none;
-}
-
-.money {
-  font-family: var(--nf-dm-sans), ui-sans-serif, system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Hero: deep navy into forest green, with a slow mint glow (opacity/transform only). */
-.hero {
-  background:
-    radial-gradient(ellipse 60% 55% at 78% 35%, rgba(34, 209, 114, 0.2), transparent 70%),
-    linear-gradient(180deg, var(--color-brand-navy) 0%, #08332f 55%, var(--site-forest-deep) 100%);
-}
-.hero-glow {
-  position: absolute;
-  inset: -20% -10% auto auto;
-  width: 70%;
-  aspect-ratio: 1;
-  border-radius: 999px;
-  background: radial-gradient(circle, rgba(34, 209, 114, 0.18), transparent 65%);
-  animation: hero-glow 14s ease-in-out infinite alternate;
-  pointer-events: none;
-}
-@keyframes hero-glow {
-  from { transform: translate3d(0, 0, 0) scale(1); opacity: 0.7; }
-  to { transform: translate3d(-8%, 10%, 0) scale(1.12); opacity: 1; }
-}
-.hero-blob {
-  position: absolute;
-  right: 4%;
-  top: 8%;
-  width: 82%;
-  aspect-ratio: 1;
-  border-radius: 46% 54% 42% 58% / 55% 45% 55% 45%;
-  background: linear-gradient(160deg, rgba(34, 209, 114, 0.55), rgba(14, 122, 67, 0.25));
-  filter: blur(2px);
-}
-/* The cut-out photo fades into the hero at the bottom instead of ending on a hard edge. */
-.hero-person {
-  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 80%, transparent 100%);
-}
-.glass {
-  background: rgba(7, 33, 60, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.5);
-}
-@media (prefers-reduced-motion: reduce) {
-  .hero-glow { animation: none; }
-}
-
-/* Calculator */
-.calc-section {
-  background:
-    radial-gradient(ellipse 50% 40% at 50% 0%, var(--site-mint-wash), transparent 70%),
-    var(--color-surface-raised);
-}
-.calc-result {
-  background:
-    radial-gradient(ellipse 80% 50% at 100% 0%, rgba(34, 209, 114, 0.16), transparent 60%),
-    var(--color-brand-navy);
-}
-.calc-range {
-  appearance: none;
-  height: 44px;
-  background: transparent;
-  cursor: pointer;
-}
-.calc-range::-webkit-slider-runnable-track {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--site-line);
-}
-.calc-range::-moz-range-track {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--site-line);
-}
-.calc-range::-webkit-slider-thumb {
-  appearance: none;
-  width: 26px;
-  height: 26px;
-  margin-top: -10px;
-  border-radius: 999px;
-  background: var(--color-brand-navy);
-  border: 4px solid var(--color-brand-mint);
-}
-.calc-range::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  background: var(--color-brand-navy);
-  border: 4px solid var(--color-brand-mint);
-}
-.calc-schedule > summary::-webkit-details-marker {
-  display: none;
-}
-.tween {
-  animation: tween-in 180ms ease-out;
-}
-@keyframes tween-in {
-  from { opacity: 0.25; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tween { animation: none; }
-}
-
-/* Promise cards: a quiet mint corner mark. */
-.promise-mark {
-  position: absolute;
-  top: -40px;
-  right: -40px;
-  width: 110px;
-  height: 110px;
-  border-radius: 999px;
-  border: 14px solid var(--site-mint-wash);
-}
-
-/* Commitment band */
-.commitment {
-  background:
-    radial-gradient(ellipse 60% 90% at 100% 50%, rgba(34, 209, 114, 0.14), transparent 70%),
-    linear-gradient(120deg, var(--color-brand-navy), #0a2f33);
-}
-.ring-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 88px;
-  height: 88px;
-  border-radius: 999px;
-  border: 3px solid var(--color-brand-mint);
-  color: var(--color-brand-mint);
-  box-shadow: 0 0 0 8px rgba(34, 209, 114, 0.08);
-}
-
-/* How it works: numbered steps joined by a line on wide screens. */
-.step-num {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-  background: var(--color-brand-navy);
-  color: var(--color-brand-mint);
-  font-weight: 700;
-  position: relative;
-  z-index: 1;
-}
-@media (min-width: 768px) {
-  .steps > li:not(:last-child)::after {
-    content: "";
-    position: absolute;
-    top: 22px;
-    left: 56px;
-    right: -12px;
-    height: 2px;
-    background: repeating-linear-gradient(90deg, var(--site-line) 0 6px, transparent 6px 12px);
-  }
-}
-
-/* FAQ plus/minus */
-.faq > summary::-webkit-details-marker {
-  display: none;
-}
-.faq-toggle {
-  position: relative;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  border-radius: 999px;
-  background: var(--site-mint-wash);
-}
-.faq-toggle::before,
-.faq-toggle::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 12px;
-  height: 2px;
-  margin: -1px 0 0 -6px;
-  border-radius: 2px;
-  background: var(--color-brand-green-text);
-  transition: transform 160ms ease-out;
-}
-.faq-toggle::after {
-  transform: rotate(90deg);
-}
-.faq[open] .faq-toggle::after {
-  transform: rotate(0deg);
-}
-
-/* RevealOnScroll: hidden only after the island marks the page ready. */
-.reveal-ready [data-reveal]:not(.is-revealed) {
-  opacity: 0;
-  transform: translateY(12px);
-}
-.reveal-ready [data-reveal] {
-  transition:
-    opacity 240ms ease-out,
-    transform 240ms ease-out;
-  transition-delay: calc(var(--reveal-i, 0) * 40ms);
-}
-@media (prefers-reduced-motion: reduce) {
-  .reveal-ready [data-reveal],
-  .reveal-ready [data-reveal]:not(.is-revealed) {
-    opacity: 1;
-    transform: none;
-    transition: none;
-  }
-  .faq-toggle::before,
-  .faq-toggle::after {
-    transition: none;
-  }
-}
-
-/* Loan Solutions: AWS-style stacking cards. Each big pastel card sticks slightly lower than the
-   previous one, so scrolling slides the next card over it. Plain CSS; the gap gives scroll distance. */
-.stack-list {
-  display: grid;
-  gap: 3rem;
-  padding-bottom: 3rem;
-}
-.stack-card {
-  --tint: color-mix(in srgb, var(--accent) 13%, #ffffff);
-  position: sticky;
-  top: calc(5.5rem + var(--i, 0) * 1rem);
-  display: grid;
-  min-height: min(78vh, 34rem);
-  overflow: hidden;
-  border-radius: 1.75rem;
-  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
-  background:
-    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
-    var(--tint);
-  box-shadow: 0 -10px 30px -18px rgb(7 33 60 / 0.25), 0 20px 40px -24px rgb(7 33 60 / 0.3);
-}
-.dark .stack-card {
-  --tint: color-mix(in srgb, var(--accent) 14%, #0b1724);
-}
-@media (min-width: 768px) {
-  .stack-card { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-}
-@media (min-width: 1024px) {
-  .stack-list { gap: 8rem; padding-bottom: 8rem; }
-  .stack-card { top: calc(7rem + var(--i, 0) * 1.25rem); }
-}
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .stack-card {
-      animation: stack-recede linear both;
-      animation-timeline: view();
-      animation-range: exit-crossing 0% exit-crossing 100%;
-    }
-  }
-}
-@keyframes stack-recede {
-  to { transform: scale(0.94); filter: brightness(0.96); }
-}
-
-/* Loan card illustration (LoanArt). */
-.loan-art {
-  position: relative;
-  min-height: 15rem;
-  color: var(--color-brand-navy);
-}
-.dark .loan-art { color: var(--color-text); }
-.loan-art-blob {
-  position: absolute; inset: 12% 10%;
-  border-radius: 46% 54% 52% 48% / 55% 45% 55% 45%;
-  background: color-mix(in srgb, var(--accent) 30%, transparent);
-}
-.loan-art-ring {
-  position: absolute; inset: 22% 22%;
-  border-radius: 9999px;
-  border: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent);
-}
-.loan-art-tile {
-  position: absolute; left: 50%; top: 50%;
-  margin: -4.25rem 0 0 -4.25rem;
-  display: flex; height: 8.5rem; width: 8.5rem; align-items: center; justify-content: center;
-  border-radius: 2rem;
-  background: var(--color-surface);
-  color: var(--accent);
-  box-shadow: 0 18px 40px -18px rgb(7 33 60 / 0.45);
-}
-.loan-art-chip {
-  position: absolute; right: 12%; top: 18%;
-  border-radius: 9999px;
-  background: var(--color-brand-navy);
-  padding: 0.4rem 0.9rem;
-  font-size: 0.8rem; font-weight: 700;
-  color: var(--color-brand-mint);
-  white-space: nowrap;
-}
-.loan-art-coin {
-  position: absolute; height: 2.6rem; width: 2.6rem; border-radius: 9999px;
-  border: 3px solid currentColor;
-}
-.loan-art-coin-a { left: 16%; bottom: 20%; background: #f59565; }
-.loan-art-coin-b { left: 26%; bottom: 30%; height: 2rem; width: 2rem; background: #22d172; }
-.loan-art-spark {
-  position: absolute; height: 0.7rem; width: 0.7rem; border-radius: 2px; transform: rotate(45deg);
-  background: var(--accent);
-}
-.loan-art-spark-a { left: 18%; top: 22%; }
-.loan-art-spark-b { right: 18%; bottom: 22%; animation-delay: 0.8s; }
-.loan-art-spark-c { right: 30%; top: 12%; background: #f59565; animation-delay: 1.6s; }
-@media (min-width: 768px) { .loan-art { min-height: 100%; } }
-
-@keyframes lw-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
-@keyframes lw-twinkle { 0%, 100% { opacity: 0.25; scale: 0.8; } 50% { opacity: 1; scale: 1.1; } }
-@media (prefers-reduced-motion: no-preference) {
-  .anim-float { animation: lw-float 4s ease-in-out infinite; }
-  .anim-float-slow { animation: lw-float 5.5s ease-in-out infinite 0.8s; }
-  .anim-twinkle { animation: lw-twinkle 2.4s ease-in-out infinite; }
 }
 
 /* ==========================================================================
@@ -484,7 +127,9 @@ body {
   --fw-view-more-bg: #1a2e44;
   --fw-view-more-text: #f0f1f3;
   /* Soft green wash used behind Services and About in dark mode (and About in light mode). */
-  --fw-wash: linear-gradient(108.5deg, rgba(201, 228, 222, 0.6) 36.879%, rgba(206, 228, 224, 0.463) 21.994%, rgba(208, 228, 224, 0.414) 30.824%, rgba(223, 227, 231, 0) 102.68%);
+  /* Figma lists the first stop (36.9%) after the next two; browsers would turn that into a hard
+     edge, so the stops are put in order, which is how Figma renders it. */
+  --fw-wash: linear-gradient(113deg, rgba(201, 228, 222, 0.6) 0%, rgba(206, 228, 224, 0.463) 21.994%, rgba(208, 228, 224, 0.414) 36.879%, rgba(223, 227, 231, 0) 102.68%);
 }
 .dark {
   --fw-page: #0b1725;
@@ -610,4 +255,15 @@ body {
 .fw-font-footer footer > div > div:first-child > p:first-child {
   font-family: var(--nf-dm-sans), ui-sans-serif, system-ui, sans-serif;
   letter-spacing: 0.15px;
+}
+
+.fw-step-number::before {
+  content: attr(data-n);
+}
+
+/* Soft fade at the globe's lower edge: fully gone by the end of the hero (y 749 of the 1440 frame,
+   729 px into the 815 px globe). Applied to the wrapper so it stays put while the globe turns. */
+.fw-globe-wrap {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 70%, transparent 89.4%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 70%, transparent 89.4%);
 }

@@ -1,8 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, Inter, Poppins, Raleway } from "next/font/google";
 
-import { MobileCtaBar } from "@/components/MobileCtaBar";
-import { RegulatoryStrip } from "@/components/RegulatoryStrip";
+import { FigmaSiteFooter } from "@/components/figma/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { THEME_INIT_SCRIPT } from "@/components/ThemeToggle";
 import { BRAND } from "@/content/brand";
@@ -47,15 +46,14 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <a href="#main" className="skip-link">
           Skip to main content
         </a>
-        <div className="on-dark bg-brand-navy">
-          <RegulatoryStrip />
-        </div>
-        <SiteHeader />
-        <main id="main" tabIndex={-1} className="outline-none">
-          {children}
-        </main>
-        <div className="on-dark">
-          <MobileCtaBar />
+        <div className="fw-page">
+          <SiteHeader />
+          <main id="main" tabIndex={-1} className="outline-none">
+            {children}
+          </main>
+          <div className="fw-font-footer">
+            <FigmaSiteFooter />
+          </div>
         </div>
       </body>
     </html>

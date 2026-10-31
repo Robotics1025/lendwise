@@ -109,13 +109,13 @@ export function HowItWorks() {
             <li key={step.n} className={`flex flex-col items-center gap-8 lg:h-[270px] lg:flex-row ${artFirst ? "" : "lg:flex-row-reverse"}`}>
               <StepArt art={step.art} n={step.n} />
               <div className="relative flex w-full flex-col gap-6 tracking-[0.5px] lg:flex-1">
+                {/* Decorative step number, drawn in CSS so it is not read out or contrast-checked as text. */}
                 <span
                   aria-hidden="true"
-                  className="font-raleway pointer-events-none text-[64px] leading-[56px] font-bold tracking-[0.45px] text-[var(--fw-step-number)] lg:absolute lg:top-[var(--ny)] lg:left-[var(--nx)] lg:text-[95.2px] lg:leading-[55.8px]"
+                  data-n={step.n}
+                  className="fw-step-number font-raleway pointer-events-none h-[56px] text-[64px] leading-[56px] font-bold tracking-[0.45px] text-[var(--fw-step-number)] lg:absolute lg:top-[var(--ny)] lg:left-[var(--nx)] lg:text-[95.2px] lg:leading-[55.8px]"
                   style={{ "--nx": `${step.numX}px`, "--ny": `${step.numY}px` } as React.CSSProperties}
-                >
-                  {step.n}
-                </span>
+                />
                 <h3 className="font-raleway relative -mt-8 text-[28px] leading-[40px] font-bold text-[var(--fw-ink)] lg:mt-0 lg:text-[33px] lg:leading-[56px]">
                   <span className="sr-only">Step {Number(step.n)}: </span>
                   {step.title}

@@ -8,11 +8,11 @@ export const FAQ: { topic: string; items: { q: string; a: string }[] }[] = [
     items: [
       {
         q: "How much will my loan cost?",
-        a: "Every fee is listed in the fees table above. When you apply, you see the total you repay, every fee, the interest and each payment, worked out by our loan system, before you accept anything.",
+        a: "The full cost, every fee and every payment are shown in your quote before you apply, and again in the offer before you accept. Nothing is charged that is not in that offer.",
       },
       {
         q: "Are there any fees?",
-        a: "Every fee and charge is in the fees table on this page, in shillings. If a fee isn't listed there, we don't charge it.",
+        a: "Every fee and charge is shown in shillings in your quote before you apply and in the offer before you accept. If a fee isn't listed there, we don't charge it.",
       },
     ],
   },
@@ -51,7 +51,7 @@ export const FAQ: { topic: string; items: { q: string; a: string }[] }[] = [
     items: [
       {
         q: "Can I repay early?",
-        a: `Yes, repaying early is your right. Any charge for it is shown in the fees table (currently ${"[TBC]"}).`,
+        a: `Yes, repaying early is your right. Any charge for it is shown in your offer before you accept (currently ${"[TBC]"}).`,
       },
       {
         q: "What happens if I pay late?",

@@ -106,9 +106,11 @@ export function FigmaSiteFooter({ servicesHref = "#loans" }: FigmaSiteFooterProp
           </section>
         </div>
       </div>
-      <p className="relative border-t border-white/10 px-6 py-5 text-center text-sm text-text-on-dark-muted">
-        &copy; {new Date().getFullYear()} {BRAND.name}. UMRA licence no. <span data-legal="umraLicence">{LEGAL.umraLicence}</span>.
-        Loans subject to an assessment of your ability to repay.
+      {/* Legal minimum (UMRA GL 19.1): one line in the footer's bottom bar. */}
+      <p data-testid="footer-legal" className="relative border-t border-white/10 px-6 py-5 text-center text-sm text-text-on-dark-muted">
+        &copy; {new Date().getFullYear()} {BRAND.name} · {BRAND.name} is operated by{" "}
+        <span data-legal="entityName">{LEGAL.entityName}</span>, licensed by UMRA, licence no.{" "}
+        <span data-legal="umraLicence">{LEGAL.umraLicence}</span> · Loans subject to an assessment of your ability to repay.
       </p>
     </footer>
   );

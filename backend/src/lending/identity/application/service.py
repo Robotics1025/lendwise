@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 
 from lending.identity.application.errors import (
     INVALID_CODE_DETAIL,
+    INVALID_RESET_TOKEN_DETAIL,
     AccountDisabled,
     AccountRequired,
     EmailNotVerified,
@@ -37,14 +38,16 @@ from lending.identity.application.ports import (
     UnitOfWork,
 )
 from lending.identity.application.settings import IdentitySettings
-from lending.identity.application.views import MeView, SessionView
+from lending.identity.application.views import MeView, ResetCodeView, SessionView
 from lending.identity.domain.account import (
     EMAIL_CODE,
     Account,
     BorrowerProfile,
+    CodePurpose,
     InvalidAccount,
     PasswordAlreadySet,
     Session,
+    TokenPurpose,
     VerificationToken,
     check_password_policy,
     digest,
@@ -250,6 +253,106 @@ class IdentityService:
                 uow.accounts.update(account)
             session = start_session(uow, account, now)
             uow.commit()
+        return session
+
+    # --- Password recovery ---------------------------------------------------------------
+
+    def forgot_password(self, email: str) -> None:
+        """Always accepted. Emails a 6-digit recovery code to an active, verified account.
+
+        Borrowers and staff alike. Never reveals whether the account exists; a request within a
+        minute of the last code (of either purpose), or over the hourly email budget, is
+        silently dropped. The recovery code replaces any outstanding sign-up code.
+        """
+        try:
+            address = normalise_email(email)
+        except InvalidAccount:
+            return
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            account = uow.accounts.get_by_email(address)
+            if (
+                account is None
+                or not account.active
+                or not account.email_verified
+                or (account.email_code is not None and not account.email_code.may_resend(now))
+                or not self._may_email(uow, address, now)
+            ):
+                return
+            code = new_email_code()
+            account.issue_email_code(
+                email_code_digest(account.id, code), now, CodePurpose.RESET_PASSWORD
+            )
+            uow.accounts.update(account)
+            uow.email_log.add(account.email, now)
+            uow.commit()
+        body = (
+            f"Your LendWise password reset code is {code}\n\n"
+            "Enter it on the password reset page to choose a new password. "
+            "It expires in 15 minutes.\n\n"
+            "If you did not ask to reset your password, ignore this email: "
+            "your password stays the same."
+        )
+        self._sender(account.email, f"Your password reset code: {code}", body)()
+
+    def verify_reset_code(self, email: str, code: str) -> ResetCodeView:
+        """Trade a recovery code for a single-use reset token valid for 15 minutes."""
+        try:
+            address = normalise_email(email)
+        except InvalidAccount:
+            raise InvalidOrExpiredCode(INVALID_CODE_DETAIL) from None
+        if not isinstance(code, str) or not EMAIL_CODE.fullmatch(code):
+            raise InvalidOrExpiredCode(INVALID_CODE_DETAIL)
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            account = uow.accounts.get_by_email(address)
+            if account is None or account.email_code is None:
+                raise InvalidOrExpiredCode(INVALID_CODE_DETAIL)
+            matched = account.redeem_email_code(
+                email_code_digest(account.id, code), now, CodePurpose.RESET_PASSWORD
+            )
+            uow.accounts.update(account)
+            if not matched or not account.active:
+                uow.commit()  # the wrong guess counts even though the request fails
+                raise InvalidOrExpiredCode(INVALID_CODE_DETAIL)
+            secret = new_secret()
+            token = VerificationToken.issue(
+                digest(secret), account.id, now, TokenPurpose.RESET_PASSWORD
+            )
+            uow.tokens.revoke_unused(account.id, now)  # an earlier reset token stops working
+            uow.tokens.add(token)
+            uow.commit()
+        return ResetCodeView(reset_token=secret, expires_at=token.expires_at.isoformat())
+
+    def reset_password(self, reset_token: str, password: str) -> SessionView:
+        """Set a new password, sign out every device, and sign the caller in afresh."""
+        check_password_policy(password)
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            record = uow.tokens.get(digest(reset_token))
+            if record is None or not record.usable(now, TokenPurpose.RESET_PASSWORD):
+                raise InvalidOrExpiredToken(INVALID_RESET_TOKEN_DETAIL)
+            account = uow.accounts.get(record.account_id)
+            if account is None or not account.active:
+                raise InvalidOrExpiredToken(INVALID_RESET_TOKEN_DETAIL)
+            if not uow.tokens.mark_used(record.token_hash, now):
+                raise InvalidOrExpiredToken(INVALID_RESET_TOKEN_DETAIL)
+            account.reset_password(self._hasher.hash(password))
+            uow.accounts.update(account)
+            uow.tokens.revoke_unused(account.id, now)
+            uow.sessions.revoke_all(account.id, now)
+            if account.is_staff:
+                uow.audit.append(
+                    AuditEntry(now, str(account.id), "staff.password_reset", account.id)
+                )
+            session = start_session(uow, account, now)
+            uow.commit()
+        body = (
+            "The password for your LendWise account was just changed, and every device that "
+            "was signed in has been signed out.\n\n"
+            "If you did not do this, reset your password again right away and contact support."
+        )
+        self._sender(account.email, "Your password was changed", body)()
         return session
 
     # --- Google (Firebase Authentication) --------------------------------------------------

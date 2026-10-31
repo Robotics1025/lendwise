@@ -10,6 +10,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace, refresh: 
 const { SignupForm } = await import("./SignupForm");
 const { VerifyCodeForm } = await import("./VerifyCodeForm");
 const { SetPasswordForm } = await import("./SetPasswordForm");
+const { ForgotPasswordForm } = await import("./ForgotPasswordForm");
+const { ResetCodeForm } = await import("./ResetCodeForm");
+const { ResetPasswordForm } = await import("./ResetPasswordForm");
 const { SigninForm } = await import("./SigninForm");
 const { ResendEmail } = await import("./ResendEmail");
 
@@ -149,12 +152,9 @@ describe("SigninForm", () => {
     });
   });
 
-  it("explains that password reset is coming", () => {
+  it("links Forgot password to the recovery screens", () => {
     render(<SigninForm next="/" />);
-    const forgot = screen.getByRole("button", { name: "Forgot password?" });
-    fireEvent.click(forgot);
-    expect(forgot).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText(/Password reset is coming soon/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
   });
 
   it("signs in and goes to onboarding when it isn't finished", async () => {
@@ -202,5 +202,57 @@ describe("ResendEmail", () => {
       vi.advanceTimersByTime(60_000);
     });
     expect(screen.getByRole("button", { name: "Resend confirmation email" })).toBeEnabled();
+  });
+});
+
+describe("Password recovery", () => {
+  beforeEach(() => sessionStorage.clear());
+
+  it("sends the reset code and moves to the code screen", async () => {
+    const fetchMock = routeFetch({ "/api/auth/forgot-password": () => jsonResponse(202, { status: "reset_code_sent" }) });
+    render(<ForgotPasswordForm />);
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "jane" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send reset code" }));
+    expect(await screen.findByText("Enter a valid email address, like name@example.com.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "Jane@Example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send reset code" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/forgot-password/verify?email=jane%40example.com"));
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ email: "jane@example.com" });
+  });
+
+  it("a correct code keeps the reset token in this tab and moves on", async () => {
+    routeFetch({ "/api/auth/verify-reset-code": () => jsonResponse(200, { reset_token: "tok-1", expires_at: "2026-11-01T10:00:00Z" }) });
+    render(<ResetCodeForm email="jane@example.com" />);
+    fireEvent.change(screen.getByLabelText("Verification code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify code" }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/forgot-password/new"));
+    expect(sessionStorage.getItem("lw-reset-token")).toBe("tok-1");
+  });
+
+  it("a wrong code is explained and nothing is stored", async () => {
+    routeFetch({ "/api/auth/verify-reset-code": () => jsonResponse(422, { error: "invalid_or_expired_code", detail: "x" }) });
+    render(<ResetCodeForm email="jane@example.com" />);
+    fireEvent.change(screen.getByLabelText("Verification code"), { target: { value: "000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify code" }));
+    expect(await screen.findByText(/That code is wrong or has expired/)).toBeInTheDocument();
+    expect(sessionStorage.getItem("lw-reset-token")).toBeNull();
+  });
+
+  it("sets the new password with the token and signs in", async () => {
+    sessionStorage.setItem("lw-reset-token", "tok-1");
+    const fetchMock = routeFetch({ "/api/auth/reset-password": () => jsonResponse(200, { me: ME }) });
+    render(<ResetPasswordForm />);
+    fireEvent.change(await screen.findByLabelText("New password"), { target: { value: "correct-horse-2" } });
+    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "correct-horse-2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset password" }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ reset_token: "tok-1", password: "correct-horse-2" });
+    expect(sessionStorage.getItem("lw-reset-token")).toBeNull();
+  });
+
+  it("an expired or missing reset offers a new code", async () => {
+    render(<ResetPasswordForm />);
+    expect(await screen.findByText("This reset has expired")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Send a new code" })).toHaveAttribute("href", "/forgot-password");
   });
 });

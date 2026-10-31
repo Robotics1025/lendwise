@@ -88,3 +88,11 @@ class SessionView:
     token: str
     expires_at: str
     me: MeView
+
+
+@dataclass(frozen=True, slots=True)
+class ResetCodeView:
+    """Contract type `ResetCodeView`: a single-use token that lets the holder set a new password."""
+
+    reset_token: str
+    expires_at: str

@@ -11,6 +11,7 @@ import pytest
 from lending.identity.domain.account import (
     Account,
     BorrowerProfile,
+    CodePurpose,
     Consent,
     EmailCode,
     EmploymentStatus,
@@ -19,6 +20,7 @@ from lending.identity.domain.account import (
     Onboarding,
     PasswordAlreadySet,
     Session,
+    TokenPurpose,
     VerificationToken,
     check_password_policy,
     digest,
@@ -400,6 +402,89 @@ def test_the_first_password_is_set_only_once() -> None:
     with pytest.raises(PasswordAlreadySet):
         target.set_first_password("hash-2")
     assert target.password_hash == "hash-1"
+
+
+# --- Password recovery codes --------------------------------------------------------------
+
+RESET = CodePurpose.RESET_PASSWORD
+
+
+def reset_coded(code: str = "123456") -> Account:
+    target = account(password_hash="old-hash")
+    target.issue_email_code(email_code_digest(target.id, code), NOW, RESET)
+    return target
+
+
+def test_a_recovery_code_lasts_15_minutes_and_keeps_its_purpose() -> None:
+    code = EmailCode.issue("d" * 64, NOW, RESET)
+    assert (code.purpose, code.expires_at, code.attempts) == (RESET, NOW + timedelta(minutes=15), 0)
+    assert EmailCode.issue("d" * 64, NOW).purpose is CodePurpose.VERIFY_EMAIL
+
+
+def test_a_recovery_code_is_consumed_without_touching_the_password() -> None:
+    target = reset_coded()
+    assert target.redeem_email_code(email_code_digest(target.id, "123456"), NOW, RESET)
+    assert target.email_code is None and target.password_hash == "old-hash"
+    assert not target.redeem_email_code(email_code_digest(target.id, "123456"), NOW, RESET)
+
+
+def test_a_recovery_code_never_redeems_as_a_sign_up_code() -> None:
+    target = reset_coded()
+    target.email_verified = False
+    assert not target.redeem_email_code(email_code_digest(target.id, "123456"), NOW)
+    assert not target.email_verified
+    assert target.email_code is not None and target.email_code.attempts == 0
+    assert target.redeem_email_code(email_code_digest(target.id, "123456"), NOW, RESET)
+
+
+def test_a_sign_up_code_never_redeems_as_a_recovery_code() -> None:
+    target = coded()
+    assert not target.redeem_email_code(email_code_digest(target.id, "123456"), NOW, RESET)
+    assert target.email_code is not None and target.email_code.attempts == 0
+    assert target.redeem_email_code(email_code_digest(target.id, "123456"), NOW)
+
+
+def test_wrong_recovery_guesses_count_and_the_fifth_kills_the_code() -> None:
+    target = reset_coded()
+    for attempt in range(1, 6):
+        assert not target.redeem_email_code(email_code_digest(target.id, "000000"), NOW, RESET)
+        assert target.email_code is not None and target.email_code.attempts == attempt
+    assert not target.redeem_email_code(email_code_digest(target.id, "123456"), NOW, RESET)
+
+
+def test_an_expired_recovery_code_never_matches() -> None:
+    target = reset_coded()
+    later = NOW + timedelta(minutes=15)
+    assert not target.redeem_email_code(email_code_digest(target.id, "123456"), later, RESET)
+    assert target.email_code is not None and target.email_code.attempts == 0
+
+
+def test_a_recovery_code_replaces_a_sign_up_code() -> None:
+    target = coded("111111")
+    target.issue_email_code(email_code_digest(target.id, "222222"), NOW, RESET)
+    assert not target.redeem_email_code(email_code_digest(target.id, "111111"), NOW)
+
+
+def test_reset_password_replaces_the_hash_and_retires_any_code() -> None:
+    target = reset_coded()
+    target.reset_password("new-hash")
+    assert (target.password_hash, target.email_code) == ("new-hash", None)
+    with pytest.raises(InvalidAccount):
+        target.reset_password("")
+
+
+def test_an_email_code_needs_a_known_purpose() -> None:
+    with pytest.raises(InvalidAccount):
+        EmailCode("d" * 64, NOW, NOW + timedelta(minutes=15), 0, "reset")  # type: ignore[arg-type]
+
+
+def test_a_reset_token_lasts_15_minutes_and_only_resets() -> None:
+    token = VerificationToken.issue("h", uuid4(), NOW, TokenPurpose.RESET_PASSWORD)
+    assert token.expires_at == NOW + timedelta(minutes=15)
+    assert token.usable(NOW + timedelta(minutes=14), TokenPurpose.RESET_PASSWORD)
+    assert not token.usable(NOW + timedelta(minutes=15), TokenPurpose.RESET_PASSWORD)
+    assert not token.usable(NOW)  # never a verify-email link
+    assert not token.usable(NOW, TokenPurpose.SET_PASSWORD)
 
 
 # --- Tokens and sessions -------------------------------------------------------------------

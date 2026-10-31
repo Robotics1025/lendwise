@@ -66,6 +66,24 @@ token 32 random bytes, stored hashed, single use, 24 h expiry; verification emai
 `EmailSender` port (dev adapter logs the link; SMTP adapter configured by env — the client uses **Gmail SMTP**: `smtp.gmail.com`, port 587, STARTTLS, Gmail address + 16-character App Password);
 new borrower accounts get role `borrower` and `onboarding_completed: false` until `POST /v1/me/onboarding` succeeds; portals send signed-in borrowers to onboarding until then. `borrower_id` used across the API is the account id.
 
+### Password recovery (added 2026-11-01)
+
+For borrowers and staff alike. Three public steps, each answered without revealing whether an account exists.
+
+| Method + path | Body → Response |
+|---|---|
+| `POST /v1/auth/forgot-password` | `ForgotPasswordRequest {email}` → always `202 {status: "reset_code_sent"}` (unknown, unverified or deactivated accounts, malformed emails and throttled requests get the same answer and no email). An active account with a verified email is emailed a 6-digit recovery code, subject `Your password reset code: 123456`. At most one code a minute per account (shared with sign-up codes) and 3 emails an hour per address |
+| `POST /v1/auth/verify-reset-code` | `VerifyResetCodeRequest {email, code}` (`code` exactly `^[0-9]{6}$`, else FastAPI `422`) → `200 ResetCodeView {reset_token, expires_at}`; a wrong, expired, used, exhausted or unknown code (or one issued for sign-up) → `422 {error: "invalid_or_expired_code", detail: "That code is wrong or has expired."}`, the same every time |
+| `POST /v1/auth/reset-password` | `ResetPasswordRequest {reset_token, password}` → `200 Session` (a fresh session, as from login); password outside 10–128 chars → `422 {error: "domain_rule_violation", detail}` (the token is not spent); unknown, expired or used token → `422 {error: "invalid_or_expired_token", detail}`. On success every existing session of the account is revoked and a "Your password was changed" email is sent |
+
+Rules: the recovery code comes from the `secrets` CSPRNG, is stored only as a SHA-256 digest bound to the account,
+lasts 15 minutes and dies after 5 wrong guesses; a correct guess consumes it. An account holds one emailed code at a
+time, tagged with its purpose (`verify_email` or `reset_password`): a recovery code is never accepted by
+`/v1/auth/verify-email-code` and a sign-up code never by `/v1/auth/verify-reset-code`; requesting a recovery code replaces
+an outstanding sign-up code. `reset_token` is 32 random bytes (URL-safe base64), stored only as a SHA-256 digest
+(`email_verification_tokens`, purpose `reset_password`), single use, valid 15 minutes; issuing one retires the account's
+other unused emailed tokens. Portals should keep `reset_token` out of URLs and browser storage.
+
 ### Configuration (never commit real values; `.env` files are gitignored)
 
 Backend (`backend/.env`): `FIREBASE_PROJECT_ID`, `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_STARTTLS=true`,

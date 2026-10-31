@@ -153,13 +153,51 @@ test.describe("sign up, confirm email, onboarding", () => {
   });
 });
 
+test.describe("forgot password", () => {
+  for (const theme of ["light", "dark"] as const) {
+    test(`email, code, new password, signed in (${theme})`, async ({ page }, testInfo) => {
+      await setTheme(page, theme);
+      await page.goto("/signin");
+      await page.getByRole("link", { name: "Forgot password?" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Forgot password?" })).toBeVisible();
+      await expectNoHorizontalScroll(page);
+      await expectAxeClean(page);
+      await snap(page, testInfo, `forgot-password-${theme}`);
+      await page.getByLabel("Email address").fill("sarah@example.com");
+      await page.getByRole("button", { name: "Send reset code" }).click();
+
+      await expect(page.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
+      await page.getByLabel("Verification code").fill("000000");
+      await page.getByRole("button", { name: "Verify code" }).click();
+      await expect(page.getByText(/That code is wrong or has expired/)).toBeVisible();
+      await expectAxeClean(page);
+      await snap(page, testInfo, `reset-code-${theme}`);
+      await page.getByLabel("Verification code").fill("654321");
+      await page.getByRole("button", { name: "Verify code" }).click();
+
+      await expect(page.getByRole("heading", { level: 1, name: "Choose a new password" })).toBeVisible();
+      await expectNoHorizontalScroll(page);
+      await expectAxeClean(page);
+      await snap(page, testInfo, `reset-password-${theme}`);
+      await page.getByLabel("New password", { exact: true }).fill("correct-horse-2");
+      await page.getByLabel("Confirm password").fill("correct-horse-2");
+      await page.getByRole("button", { name: "Reset password" }).click();
+      await expect(page).toHaveURL(/\/$/);
+    });
+  }
+
+  test("opening the new-password screen without a code offers a new one", async ({ page }) => {
+    await page.goto("/forgot-password/new");
+    await expect(page.getByText("This reset has expired")).toBeVisible();
+  });
+});
+
 test.describe("log in", () => {
   test("log in page in dark mode, and the tabs switch pages", async ({ page }, testInfo) => {
     await setTheme(page, "dark");
     await page.goto("/signin");
     await expect(page.getByRole("checkbox", { name: "Remember me" })).not.toBeChecked();
-    await page.getByRole("button", { name: "Forgot password?" }).click();
-    await expect(page.getByText(/Password reset is coming soon/)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
     await expectAxeClean(page);
     await snap(page, testInfo, "signin-dark");
     await page.getByRole("link", { name: "Sign Up", exact: true }).click();

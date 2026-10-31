@@ -23,7 +23,6 @@ export function SigninForm({ next }: { next: string }) {
   const [emailProblem, setEmailProblem] = useState<string | null>(null);
   const [passwordProblem, setPasswordProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [forgotOpen, setForgotOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -98,26 +97,9 @@ export function SigninForm({ next }: { next: string }) {
             <input type="checkbox" className="af-check" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
             Remember me
           </label>
-          <button
-            type="button"
-            className="af-link"
-            aria-expanded={forgotOpen}
-            aria-controls="forgot-password-note"
-            onClick={() => setForgotOpen((open) => !open)}
-          >
+          <Link href="/forgot-password" className="af-link">
             Forgot password?
-          </button>
-        </div>
-        <div id="forgot-password-note" aria-live="polite">
-          {forgotOpen ? (
-            <p className="mt-3 rounded-[10px] border border-[var(--af-input-line)] px-3 py-2 text-[13px] text-[var(--af-label)]">
-              Password reset is coming soon. For now, sign in with Google if you used it, or{" "}
-              <Link href="/signup" className="font-medium text-[var(--af-link)] underline underline-offset-2">
-                create a new account
-              </Link>
-              .
-            </p>
-          ) : null}
+          </Link>
         </div>
         {problem ? (
           <div role="alert" className="mt-5 rounded-[10px] bg-danger-wash px-4 py-3 text-sm text-danger">

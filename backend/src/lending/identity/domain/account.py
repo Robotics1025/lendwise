@@ -36,6 +36,7 @@ EMAIL_CODE_MAX_ATTEMPTS = 5
 EMAIL_CODE_RESEND_AFTER = timedelta(seconds=60)
 EMAIL_CODE = re.compile(r"[0-9]{6}")
 INVITE_TTL = timedelta(hours=72)
+RESET_TOKEN_TTL = timedelta(minutes=15)
 SESSION_TTL = timedelta(days=30)
 # Staff sessions are absolute: they never slide past 12 hours from sign-in.
 STAFF_SESSION_TTL = timedelta(hours=12)
@@ -107,22 +108,31 @@ def email_code_digest(account_id: UUID, code: str) -> str:
     return hashlib.sha256(f"{account_id}:{code}".encode()).hexdigest()
 
 
+class CodePurpose(StrEnum):
+    """What an emailed 6-digit code proves; a code for one purpose never redeems for another."""
+
+    VERIFY_EMAIL = "verify_email"
+    RESET_PASSWORD = "reset_password"
+
+
 class PasswordAlreadySet(DomainError):
     """A first password was set on an account that already has one."""
 
 
 @dataclass(frozen=True, slots=True)
 class EmailCode:
-    """The 6-digit sign-up code most recently emailed to an account (only its digest).
+    """The 6-digit code most recently emailed to an account (only its digest).
 
-    Valid for 15 minutes and 5 wrong guesses; a correct guess consumes it. A new code
-    replaces the old one.
+    Either a sign-up code (`verify_email`) or a password recovery code (`reset_password`); an
+    account holds one at a time. Valid for 15 minutes and 5 wrong guesses; a correct guess
+    consumes it. A new code replaces the old one.
     """
 
     code_digest: str
     issued_at: datetime
     expires_at: datetime
     attempts: int = 0
+    purpose: CodePurpose = CodePurpose.VERIFY_EMAIL
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "issued_at", require_utc(self.issued_at, "issued_at"))
@@ -131,11 +141,15 @@ class EmailCode:
             raise InvalidAccount("an email code needs its digest")
         if not 0 <= self.attempts <= EMAIL_CODE_MAX_ATTEMPTS:
             raise InvalidAccount(f"attempts must be 0 to {EMAIL_CODE_MAX_ATTEMPTS}")
+        if not isinstance(self.purpose, CodePurpose):
+            raise InvalidAccount("an email code needs a known purpose")
 
     @classmethod
-    def issue(cls, code_digest: str, at: datetime) -> EmailCode:
+    def issue(
+        cls, code_digest: str, at: datetime, purpose: CodePurpose = CodePurpose.VERIFY_EMAIL
+    ) -> EmailCode:
         at = require_utc(at, "at")
-        return cls(code_digest, at, at + EMAIL_CODE_TTL)
+        return cls(code_digest, at, at + EMAIL_CODE_TTL, purpose=purpose)
 
     def usable(self, at: datetime) -> bool:
         return self.attempts < EMAIL_CODE_MAX_ATTEMPTS and at < self.expires_at
@@ -387,23 +401,39 @@ class Account:
         self.email_verified = True
         self.email_code = None
 
-    def issue_email_code(self, code_digest: str, at: datetime) -> None:
-        """Replace any earlier code with a fresh one."""
-        self.email_code = EmailCode.issue(code_digest, at)
+    def issue_email_code(
+        self, code_digest: str, at: datetime, purpose: CodePurpose = CodePurpose.VERIFY_EMAIL
+    ) -> None:
+        """Replace any earlier code (of either purpose) with a fresh one."""
+        self.email_code = EmailCode.issue(code_digest, at, purpose)
 
-    def redeem_email_code(self, code_digest: str, at: datetime) -> bool:
-        """Spend one guess. A match within expiry verifies the email and consumes the code.
+    def redeem_email_code(
+        self, code_digest: str, at: datetime, purpose: CodePurpose = CodePurpose.VERIFY_EMAIL
+    ) -> bool:
+        """Spend one guess. A match within expiry consumes the code.
 
-        A wrong guess counts towards the limit; an expired or exhausted code never matches.
+        A sign-up code also verifies the email; a recovery code only proves the guesser reads
+        the inbox (the caller then issues a reset token). A wrong guess counts towards the
+        limit; an expired or exhausted code, or one issued for another purpose, never matches.
         """
         code = self.email_code
-        if code is None or not code.usable(at):
+        if code is None or code.purpose is not purpose or not code.usable(at):
             return False
         if not code.matches(code_digest):
             self.email_code = replace(code, attempts=code.attempts + 1)
             return False
-        self.verify_email()
+        if purpose is CodePurpose.VERIFY_EMAIL:
+            self.verify_email()
+        else:
+            self.email_code = None
         return True
+
+    def reset_password(self, password_hash: str) -> None:
+        """Replace the password after a recovery code and reset token proved the inbox."""
+        if not password_hash:
+            raise InvalidAccount("password hash is required")
+        self.password_hash = password_hash
+        self.email_code = None
 
     def set_first_password(self, password_hash: str) -> None:
         """A borrower who signed up by email code, or with Google, chooses a password once."""
@@ -471,9 +501,14 @@ class TokenPurpose(StrEnum):
 
     VERIFY_EMAIL = "verify_email"
     SET_PASSWORD = "set_password"
+    RESET_PASSWORD = "reset_password"
 
 
-_TOKEN_TTL = {TokenPurpose.VERIFY_EMAIL: VERIFICATION_TTL, TokenPurpose.SET_PASSWORD: INVITE_TTL}
+_TOKEN_TTL = {
+    TokenPurpose.VERIFY_EMAIL: VERIFICATION_TTL,
+    TokenPurpose.SET_PASSWORD: INVITE_TTL,
+    TokenPurpose.RESET_PASSWORD: RESET_TOKEN_TTL,
+}
 
 
 @dataclass(frozen=True, slots=True)

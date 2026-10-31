@@ -28,6 +28,7 @@ class InvalidOrExpiredCode(CodedError):
 
 
 INVALID_CODE_DETAIL = "That code is wrong or has expired."
+INVALID_RESET_TOKEN_DETAIL = "This password reset has expired or was already used. Start again."
 
 
 class PasswordAlreadySetError(CodedError):

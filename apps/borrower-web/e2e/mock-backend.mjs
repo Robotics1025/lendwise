@@ -261,6 +261,17 @@ http
     if (route === "POST /v1/auth/verify-email-code") {
       return body.code === "123456" ? send(res, 200, session(freshToken())) : send(res, 422, { error: "invalid_or_expired_code", detail: "That code is wrong or has expired." });
     }
+    if (route === "POST /v1/auth/forgot-password") return send(res, 202, { status: "reset_code_sent" });
+    if (route === "POST /v1/auth/verify-reset-code") {
+      return body.code === "654321"
+        ? send(res, 200, { reset_token: "reset-token-1", expires_at: new Date(Date.now() + 900_000).toISOString() })
+        : send(res, 422, { error: "invalid_or_expired_code", detail: "That code is wrong or has expired." });
+    }
+    if (route === "POST /v1/auth/reset-password") {
+      if (body.reset_token !== "reset-token-1") return send(res, 422, { error: "invalid_or_expired_token", detail: "Expired." });
+      if (String(body.password ?? "").length < 10) return send(res, 422, { error: "validation_error", detail: "password must be 10 to 128 characters" });
+      return send(res, 200, session(TOKENS.ready));
+    }
     if (route === "POST /v1/me/password") {
       if (!signedIn) return unauthenticated();
       if (String(body.password ?? "").length < 10) return send(res, 422, { error: "validation_error", detail: "password must be 10 to 128 characters" });

@@ -1,4 +1,4 @@
-"""Migrations 0004 and 0010: the schema matches the adapter, guards its rows, and rolls back."""
+"""Migrations 0004, 0010, 0011, 0012: the schema matches the adapter, guards rows, rolls back."""
 
 from __future__ import annotations
 
@@ -16,6 +16,12 @@ from alembic.migration import MigrationContext
 from sqlalchemy import Engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
+from lending.identity.domain.account import (
+    CodePurpose,
+    EmailCode,
+    TokenPurpose,
+    VerificationToken,
+)
 from lending.identity.infrastructure.postgres import (
     PostgresIdentityStore,
     accounts,
@@ -269,13 +275,29 @@ def test_0004_downgrades_and_upgrades(engine: Engine, account_id: UUID) -> None:
             "email_code_issued_at": AT,
             "email_code_expires_at": AT,  # must expire after issue
             "email_code_attempts": 0,
+            "email_code_purpose": "verify_email",
         },
         {
             "email_code_digest": "0" * 64,
             "email_code_issued_at": AT,
             "email_code_expires_at": AT + timedelta(minutes=15),
             "email_code_attempts": 6,
+            "email_code_purpose": "verify_email",
         },
+        {  # a code needs a purpose (migration 0012)
+            "email_code_digest": "0" * 64,
+            "email_code_issued_at": AT,
+            "email_code_expires_at": AT + timedelta(minutes=15),
+            "email_code_attempts": 0,
+        },
+        {
+            "email_code_digest": "0" * 64,
+            "email_code_issued_at": AT,
+            "email_code_expires_at": AT + timedelta(minutes=15),
+            "email_code_attempts": 0,
+            "email_code_purpose": "reset_mfa",
+        },
+        {"email_code_purpose": "verify_email"},  # a purpose without a code
     ],
 )
 def test_email_code_columns_are_guarded(
@@ -297,3 +319,68 @@ def test_0011_downgrades_and_upgrades(engine: Engine, account_id: UUID) -> None:
         command.upgrade(config, "head")  # type: ignore[arg-type]
     columns = {c["name"] for c in inspect(engine).get_columns("accounts", "identity")}
     assert "email_code_attempts" in columns
+
+
+# --- Migration 0012: password reset -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("purpose", list(CodePurpose))
+def test_an_email_code_round_trips_with_its_purpose(
+    engine: Engine, account_id: UUID, purpose: CodePurpose
+) -> None:
+    store = PostgresIdentityStore(engine)
+    with store.unit_of_work() as uow:
+        account = uow.accounts.get(account_id)
+        assert account is not None
+        account.issue_email_code("e" * 64, AT, purpose)
+        account.redeem_email_code("f" * 64, AT, purpose)  # one wrong guess
+        uow.accounts.update(account)
+        uow.commit()
+    with store.unit_of_work() as uow:
+        loaded = uow.accounts.get(account_id)
+    assert loaded is not None
+    assert loaded.email_code == EmailCode("e" * 64, AT, AT + timedelta(minutes=15), 1, purpose)
+
+
+def test_a_reset_token_round_trips(engine: Engine, account_id: UUID) -> None:
+    store = PostgresIdentityStore(engine)
+    token = VerificationToken.issue("a" * 64, account_id, AT, TokenPurpose.RESET_PASSWORD)
+    with store.unit_of_work() as uow:
+        uow.tokens.add(token)
+        uow.commit()
+    with store.unit_of_work() as uow:
+        assert uow.tokens.get(token.token_hash) == token
+
+
+def test_0012_downgrades_and_upgrades(engine: Engine, account_id: UUID) -> None:
+    from alembic import command
+
+    store = PostgresIdentityStore(engine)
+    with store.unit_of_work() as uow:
+        account = uow.accounts.get(account_id)
+        assert account is not None
+        account.issue_email_code("e" * 64, AT, CodePurpose.RESET_PASSWORD)
+        uow.accounts.update(account)
+        uow.tokens.add(
+            VerificationToken.issue("a" * 64, account_id, AT, TokenPurpose.RESET_PASSWORD)
+        )
+        uow.commit()
+    config = alembic_config(engine.url.render_as_string(hide_password=False))
+    command.downgrade(config, "0011")  # type: ignore[arg-type]
+    try:
+        columns = {c["name"] for c in inspect(engine).get_columns("accounts", "identity")}
+        assert "email_code_purpose" not in columns
+        with engine.connect() as conn:
+            # Recovery codes and reset tokens cannot be told apart in 0011: they are dropped.
+            digest_ = conn.execute(
+                text("SELECT email_code_digest FROM identity.accounts WHERE id = :id"),
+                {"id": account_id},
+            ).scalar_one()
+            tokens = conn.execute(
+                text("SELECT count(*) FROM identity.email_verification_tokens")
+            ).scalar_one()
+        assert (digest_, tokens) == (None, 0)
+    finally:
+        command.upgrade(config, "head")  # type: ignore[arg-type]
+    columns = {c["name"] for c in inspect(engine).get_columns("accounts", "identity")}
+    assert "email_code_purpose" in columns

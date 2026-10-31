@@ -64,6 +64,15 @@ export interface VerifyEmailRequest { token: string }
 /** Returned by verify-email, login and google. `token` is forwarded by portals as a bearer token
  *  and stored only in an httpOnly cookie; never exposed to browser JavaScript. */
 export interface Session { token: string; expires_at: string; me: Me }
+// Password recovery (docs/api/mvp-contract.md, "Password recovery").
+/** POST /v1/auth/forgot-password body → always `202 {status: "reset_code_sent"}`. */
+export interface ForgotPasswordRequest { email: string }
+/** POST /v1/auth/verify-reset-code body; `code` is exactly 6 digits. */
+export interface VerifyResetCodeRequest { email: string; code: string }
+/** Returned by verify-reset-code: a single-use token valid for 15 minutes. */
+export interface ResetCodeView { reset_token: string; expires_at: string }
+/** POST /v1/auth/reset-password body → `200 Session`; every older session is revoked. */
+export interface ResetPasswordRequest { reset_token: string; password: string }
 export interface OnboardingConsents { privacy_notice: true; credit_reference_check: true;
   accurate_information: true; identity_verification: true; marketing: boolean }
 export type ConsentKind = keyof OnboardingConsents;

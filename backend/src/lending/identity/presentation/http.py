@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lending.identity.application.errors import InvalidSession
 from lending.identity.application.service import IdentityService
-from lending.identity.application.views import MeView, SessionView
+from lending.identity.application.views import MeView, ResetCodeView, SessionView
 from lending.shared.application.security import Actor
 from lending.shared.presentation.auth import bearer_token, current_actor
 
@@ -17,6 +17,7 @@ router = APIRouter(prefix="/v1", tags=["identity"])
 
 CurrentActor = Annotated[Actor, Depends(current_actor)]
 ACCEPTED = {"status": "verification_sent"}
+RESET_CODE_SENT = {"status": "reset_code_sent"}
 
 
 class _Strict(BaseModel):
@@ -39,6 +40,12 @@ class EmailCodeRequest(_Strict):
 
 
 class PasswordRequest(_Strict):
+    # Bound here only caps input size; the 10-128 rule is a domain rule (422 + detail).
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class ResetPasswordRequest(_Strict):
+    reset_token: str = Field(min_length=1, max_length=512)
     # Bound here only caps input size; the 10-128 rule is a domain rule (422 + detail).
     password: str = Field(min_length=1, max_length=1024)
 
@@ -106,6 +113,22 @@ def verify_email(body: TokenRequest, service: Service) -> SessionView:
 @router.post("/auth/verify-email-code", response_model=SessionView)
 def verify_email_code(body: EmailCodeRequest, service: Service) -> SessionView:
     return service.verify_email_code(body.email, body.code)
+
+
+@router.post("/auth/forgot-password", status_code=status.HTTP_202_ACCEPTED)
+def forgot_password(body: EmailRequest, service: Service) -> dict[str, str]:
+    service.forgot_password(body.email)
+    return RESET_CODE_SENT
+
+
+@router.post("/auth/verify-reset-code", response_model=ResetCodeView)
+def verify_reset_code(body: EmailCodeRequest, service: Service) -> ResetCodeView:
+    return service.verify_reset_code(body.email, body.code)
+
+
+@router.post("/auth/reset-password", response_model=SessionView)
+def reset_password(body: ResetPasswordRequest, service: Service) -> SessionView:
+    return service.reset_password(body.reset_token, body.password)
 
 
 @router.post("/auth/login", response_model=SessionView)

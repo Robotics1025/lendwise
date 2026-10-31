@@ -205,6 +205,7 @@ body {
   --af-step-line: #c8d5dc;
   /* Design #22d172; darker so the "Resend code" link passes WCAG AA on white. */
   --af-step-link: #1a7f4b;
+  --af-back-link: #177a4b;
   font-family: var(--font-inter), var(--font-plex), ui-sans-serif, system-ui, sans-serif;
   background: var(--af-page);
   color: var(--af-label);
@@ -229,6 +230,7 @@ body {
   --af-step-muted: #b9cbd2;
   --af-step-line: #365365;
   --af-step-link: #22d172;
+  --af-back-link: #7fe5a8;
 }
 
 @layer components {
@@ -280,6 +282,9 @@ body {
   }
   .af-step-button {
     @apply flex h-[50px] w-full cursor-pointer items-center justify-center rounded-[10px] bg-[#22d172] text-[15px] font-semibold text-[#143a2a] transition-colors duration-150 hover:bg-brand-mint-hover disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none;
+  }
+  .af-back-link {
+    @apply text-[14px] font-semibold text-[var(--af-back-link)] hover:underline;
   }
   .af-step-link {
     @apply cursor-pointer text-[13px] text-[var(--af-step-link)] hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-70;

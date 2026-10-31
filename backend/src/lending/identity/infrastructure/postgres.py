@@ -52,6 +52,7 @@ from lending.identity.domain.account import (
     STAFF_ROLES,
     Account,
     BorrowerProfile,
+    CodePurpose,
     Consent,
     EmailCode,
     EmploymentStatus,
@@ -83,10 +84,13 @@ metadata = MetaData(schema=SCHEMA)
 
 _EMAIL_CODE_TOGETHER = (
     "(email_code_digest IS NULL AND email_code_issued_at IS NULL"
-    " AND email_code_expires_at IS NULL AND email_code_attempts IS NULL)"
+    " AND email_code_expires_at IS NULL AND email_code_attempts IS NULL"
+    " AND email_code_purpose IS NULL)"
     " OR (email_code_digest IS NOT NULL AND email_code_issued_at IS NOT NULL"
     " AND email_code_expires_at > email_code_issued_at"
-    " AND email_code_attempts BETWEEN 0 AND 5)"
+    " AND email_code_attempts BETWEEN 0 AND 5"
+    " AND email_code_purpose IS NOT NULL"
+    " AND email_code_purpose IN ('verify_email', 'reset_password'))"
 )
 
 accounts = Table(
@@ -111,6 +115,8 @@ accounts = Table(
     Column("email_code_issued_at", DateTime(timezone=True), nullable=True),
     Column("email_code_expires_at", DateTime(timezone=True), nullable=True),
     Column("email_code_attempts", Integer, nullable=True),
+    # Sign-up or password recovery code (migration 0012).
+    Column("email_code_purpose", String(16), nullable=True),
     CheckConstraint(_EMAIL_CODE_TOGETHER, name="ck_accounts_email_code"),
     # A borrower or staff, never both (the domain enforces the same rule).
     CheckConstraint(
@@ -130,7 +136,7 @@ verification_tokens = Table(
     Column("purpose", String(16), nullable=False, server_default=text("'verify_email'")),
     Index("ix_email_verification_tokens_account", "account_id"),
     CheckConstraint(
-        "purpose IN ('verify_email', 'set_password')",
+        "purpose IN ('verify_email', 'set_password', 'reset_password')",
         name="ck_email_verification_tokens_purpose",
     ),
 )
@@ -358,6 +364,7 @@ def _account_from(row: Row[Any]) -> Account:
                 issued_at=_utc(m["email_code_issued_at"]),
                 expires_at=_utc(m["email_code_expires_at"]),
                 attempts=m["email_code_attempts"],
+                purpose=CodePurpose(m["email_code_purpose"]),
             )
         ),
     )
@@ -381,6 +388,7 @@ def _account_values(account: Account) -> dict[str, Any]:
         "email_code_issued_at": None if code is None else code.issued_at,
         "email_code_expires_at": None if code is None else code.expires_at,
         "email_code_attempts": None if code is None else code.attempts,
+        "email_code_purpose": None if code is None else code.purpose.value,
     }
 
 

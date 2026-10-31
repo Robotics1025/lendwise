@@ -126,10 +126,6 @@ body {
   --fw-outline: #111d2c;
   --fw-view-more-bg: #1a2e44;
   --fw-view-more-text: #f0f1f3;
-  /* Soft green wash used behind Services and About in dark mode (and About in light mode). */
-  /* Figma lists the first stop (36.9%) after the next two; browsers would turn that into a hard
-     edge, so the stops are put in order, which is how Figma renders it. */
-  --fw-wash: linear-gradient(113deg, rgba(201, 228, 222, 0.6) 0%, rgba(206, 228, 224, 0.463) 21.994%, rgba(208, 228, 224, 0.414) 36.879%, rgba(223, 227, 231, 0) 102.68%);
 }
 .dark {
   --fw-page: #0b1725;
@@ -229,8 +225,10 @@ body {
 .fw-services {
   background: var(--fw-services);
 }
+/* Dark mode: the design's wash (0.6 alpha) puts #EAF3F0 card text near 2.5:1; it is toned down to the
+   same strength as the About section (0.16) so the text keeps at least 4.5:1. */
 .dark .fw-services {
-  background: var(--fw-wash), var(--fw-services);
+  background: linear-gradient(113deg, rgba(201, 228, 222, 0.16) 21.99%, rgba(208, 228, 224, 0.08) 36.88%, rgba(223, 227, 231, 0) 102.68%), var(--fw-services);
 }
 .fw-service-card {
   background: var(--fw-card-bg);

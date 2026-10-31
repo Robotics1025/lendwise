@@ -1,10 +1,9 @@
 /** Navigation shared by the header, mobile menu and footer. Anchors are sections on the home page. */
 export const NAV_LINKS = [
   { href: "#top", label: "Home" },
-  { href: "#about", label: "About" },
-  { href: "#how-it-works", label: "How it works" },
-  { href: "#loans", label: "Loans" },
-  { href: "#contact", label: "Contact" },
+  { href: "#loans", label: "Services" },
+  { href: "#how-it-works", label: "How we work?" },
+  { href: "#about", label: "About Us" },
 ] as const;
 
 /** Honesty-first secondary call to action: every fee is published before anyone applies. */

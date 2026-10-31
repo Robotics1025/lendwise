@@ -5,8 +5,12 @@
 
 /* Fonts come from next/font (self-hosted at build) via CSS variables set on <html>. */
 @theme inline {
-  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-jakarta), var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--nf-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--nf-raleway), var(--nf-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-raleway: var(--nf-raleway), ui-sans-serif, system-ui, sans-serif;
+  --font-dm: var(--nf-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-inter: var(--nf-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-poppins: var(--nf-poppins), ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Website-only surfaces derived from the brand navy/mint (hero gradient, hairlines). */
@@ -35,7 +39,7 @@ html {
 }
 
 body {
-  background: var(--color-surface-raised);
+  background: var(--fw-page);
   color: var(--color-text);
   font-family: var(--font-sans);
   line-height: 1.5;
@@ -57,12 +61,14 @@ body {
   --focus: var(--color-brand-mint);
 }
 
-h1,
-h2,
-h3 {
-  font-family: var(--font-display);
-  letter-spacing: -0.02em;
-  text-wrap: balance;
+/* Layered so the design's per-element font and tracking utilities win. */
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
 }
 
 @layer components {
@@ -125,7 +131,7 @@ h3 {
 }
 
 .money {
-  font-family: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--nf-dm-sans), ui-sans-serif, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
@@ -444,4 +450,164 @@ h3 {
   .anim-float { animation: lw-float 4s ease-in-out infinite; }
   .anim-float-slow { animation: lw-float 5.5s ease-in-out infinite 0.8s; }
   .anim-twinkle { animation: lw-twinkle 2.4s ease-in-out infinite; }
+}
+
+/* ==========================================================================
+   Figma design layer (TrendWise template, file dQzcBz3EeNPk17xc2oDck4).
+   Light values from "Home page" 3:24, dark values from "TrendWise — Dark Mode" 236:6148.
+   Shared by every section built from the design (top and bottom halves).
+   ========================================================================== */
+:root {
+  --fw-page: #ffffff;
+  --fw-hero: #f6fcf8;            /* 224:6145 */
+  --fw-services: #f2faf5;        /* 38:23 */
+  --fw-steps: #ffffff;           /* 30:1092 */
+  --fw-faq: #f6fcf8;             /* 207:9 */
+  --fw-ink: #111d2c;             /* headings */
+  --fw-ink-2: #1a2e44;           /* buttons, card titles */
+  --fw-body: #4a4a4a;            /* paragraphs */
+  --fw-card-text: #6f6969;       /* service card copy */
+  --fw-step-number: rgba(0, 0, 0, 0.3);
+  --fw-green: #22d172;
+  --fw-green-text: #22a75e;
+  --fw-nav-bg: #ffffff;
+  --fw-nav-border: rgba(232, 242, 237, 0.75);
+  --fw-nav-link: #494e4f;
+  --fw-nav-active: #111d2c;
+  --fw-logo: #1b424c;
+  --fw-toggle-bg: #ebf7f0;
+  --fw-card-bg: rgba(240, 241, 243, 0.2);
+  --fw-card-ring: rgba(0, 0, 0, 0.05);
+  --fw-cta-border: #1a2e44;
+  --fw-cta-text: #1a2e44;
+  --fw-outline: #111d2c;
+  --fw-view-more-bg: #1a2e44;
+  --fw-view-more-text: #f0f1f3;
+  /* Soft green wash used behind Services and About in dark mode (and About in light mode). */
+  --fw-wash: linear-gradient(108.5deg, rgba(201, 228, 222, 0.6) 36.879%, rgba(206, 228, 224, 0.463) 21.994%, rgba(208, 228, 224, 0.414) 30.824%, rgba(223, 227, 231, 0) 102.68%);
+}
+.dark {
+  --fw-page: #0b1725;
+  --fw-hero: #0b1725;
+  --fw-services: #0b1725;
+  --fw-steps: #102235;
+  --fw-faq: #101f31;
+  --fw-ink: #eaf3f0;
+  --fw-ink-2: #eaf3f0;
+  --fw-body: #eaf3f0;
+  --fw-card-text: #eaf3f0;
+  /* The dark frame paints the step numbers at full #eaf3f0 over the headings; 30% keeps the
+     light-mode layering so the heading stays readable. */
+  --fw-step-number: rgba(234, 243, 240, 0.3);
+  --fw-green-text: #22d172;
+  --fw-nav-bg: #15283b;
+  --fw-nav-link: #eaf3f0;
+  --fw-nav-active: #eaf3f0;
+  --fw-logo: #eaf3f0;
+  --fw-toggle-bg: #294059;
+  --fw-cta-text: #eaf3f0;
+  --fw-view-more-text: #eaf3f0;
+}
+
+.font-dm-opsz {
+  font-variation-settings: "opsz" 14;
+}
+
+/* Navbar (3:37): floating pill that stays in view; the layout spacer (213:29) is the hero padding. */
+.fw-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: 0;
+  pointer-events: none;
+}
+.fw-navbar {
+  pointer-events: auto;
+  background: var(--fw-nav-bg);
+  border: 1px solid var(--fw-nav-border);
+  box-shadow: 0 10px 28px 0 rgba(20, 38, 36, 0.12);
+}
+.fw-nav-link {
+  color: var(--fw-nav-link);
+}
+.fw-nav-link[aria-current="page"] {
+  color: var(--fw-nav-active);
+}
+.fw-theme-toggle {
+  background: var(--fw-toggle-bg);
+  border: 1px solid var(--fw-green);
+}
+
+/* Hero globe (221:12279): slow spin, the "Original globe · rotation" Front → Turned states. */
+.fw-globe {
+  animation: fw-globe-spin 120s linear infinite;
+  transform-origin: 50% 50%;
+}
+@keyframes fw-globe-spin {
+  to { rotate: 360deg; }
+}
+
+/* Loan CTA animated 0/1/2 (225:6159/6168/6177): a green fill grows from the left on hover/focus. */
+.fw-cta {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  border: 1px solid var(--fw-cta-border);
+  color: var(--fw-cta-text);
+}
+.fw-cta::before {
+  content: "";
+  position: absolute;
+  inset: -1px auto -1px -1px;
+  width: 1px;
+  z-index: -1;
+  background: var(--fw-green);
+  opacity: 0.02;
+  transition: width 300ms ease-out, opacity 300ms ease-out;
+}
+.fw-cta:hover,
+.fw-cta:focus-visible {
+  border-color: var(--fw-green);
+  color: #1a2e44;
+}
+.fw-cta:hover::before,
+.fw-cta:focus-visible::before {
+  width: calc(100% + 2px);
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-globe { animation: none; }
+  .fw-cta::before { transition: none; }
+}
+
+.fw-services {
+  background: var(--fw-services);
+}
+.dark .fw-services {
+  background: var(--fw-wash), var(--fw-services);
+}
+.fw-service-card {
+  background: var(--fw-card-bg);
+  box-shadow: 0 0 0 2px var(--fw-card-ring);
+}
+
+/* Light/dark variants of the design's exported illustrations. */
+.fw-only-dark { display: none; }
+.dark .fw-only-dark { display: block; }
+.dark .fw-only-light { display: none; }
+
+/* The design sets the FAQ in Inter (207:9) and the footer columns in Raleway with DM Sans headings (96:189). */
+.fw-font-inter,
+.fw-font-inter :is(h1, h2, h3) {
+  font-family: var(--nf-inter), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: normal;
+}
+.fw-font-footer {
+  font-family: var(--nf-raleway), ui-sans-serif, system-ui, sans-serif;
+}
+.fw-font-footer :is(h2, h3),
+.fw-font-footer footer > div > div:first-child > p:first-child {
+  font-family: var(--nf-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.15px;
 }

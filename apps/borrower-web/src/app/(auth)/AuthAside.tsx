@@ -14,9 +14,9 @@ export function AuthAside({ title, body }: { title: string; body: string }) {
         height={315.787}
         className="mx-auto h-auto w-full max-w-[483.507px]"
       />
-      <div className="mt-[81px] px-2">
+      <div className="mt-[81px] px-2 text-center">
         <p className="text-[27px] leading-[40px] text-[var(--af-heading)]">{title}</p>
-        <p className="mt-[17px] max-w-[470px] text-[15px] text-[var(--af-panel-body)]">{body}</p>
+        <p className="mx-auto mt-[17px] max-w-[470px] text-[15px] text-[var(--af-panel-body)]">{body}</p>
       </div>
     </aside>
   );

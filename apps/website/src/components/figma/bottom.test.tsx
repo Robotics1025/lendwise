@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { BRAND } from "@/content/brand";
 import { FAQ } from "@/content/faq";
 import { LEGAL } from "@/content/legal";
 import { LOAN_TYPES } from "@/content/loan-types";
@@ -88,9 +89,9 @@ describe("AboutContact", () => {
     expect(buildContactMailto({ name: "A", phone: "1", email: "e" }, "x@y.ug")).toMatch(/^mailto:x@y\.ug\?/);
   });
 
-  it("uses LendWise and honest money-lender copy", () => {
+  it("uses the brand name and honest money-lender copy", () => {
     render(<AboutContact />);
-    expect(screen.getByText(/LendWise is a licensed Ugandan money lender, not a bank/)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`${BRAND.name} is a licensed Ugandan money lender, not a bank`))).toBeInTheDocument();
   });
 });
 
@@ -103,7 +104,7 @@ describe("FigmaSiteFooter", () => {
     expect(within(contact).getByText(LEGAL.address, { selector: "address" })).toBeInTheDocument();
     expect(contact.querySelector('[data-legal="phone"]')).toHaveTextContent(LEGAL.phone);
     expect(contact.querySelector('[data-legal="email"]')).toHaveTextContent(LEGAL.email);
-    expect(screen.getByText("LendWise")).toBeInTheDocument();
+    expect(screen.getByText(BRAND.name)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/TrendWise|\+91|gmail/);
   });
 });

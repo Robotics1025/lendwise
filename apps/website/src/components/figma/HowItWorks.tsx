@@ -110,7 +110,6 @@ export function HowItWorks() {
                 />
                 <h3
                   data-reveal="up"
-                  style={{ "--delay": "120ms" } as React.CSSProperties}
                   className="font-raleway text-[28px] leading-[40px] font-bold text-[var(--fw-ink)] lg:text-[33px] lg:leading-[44px]"
                 >
                   <span className="sr-only">Step {Number(step.n)}: </span>
@@ -118,7 +117,6 @@ export function HowItWorks() {
                 </h3>
                 <p
                   data-reveal="up"
-                  style={{ "--delay": "240ms" } as React.CSSProperties}
                   className="font-dm font-dm-opsz mt-3 text-[18px] leading-[normal] text-[var(--fw-body)]"
                 >
                   {step.text}

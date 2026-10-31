@@ -3,8 +3,9 @@
 import { useEffect } from "react";
 
 /**
- * Reveals elements marked `data-reveal` ("up", "left" or "right") as they scroll into view.
- * Content stays visible without JavaScript: elements are only hidden once this has run
+ * Reveals elements marked `data-reveal` ("up", "left" or "right") one by one as each reaches the
+ * lower part of the screen, and hides them again once they leave the screen, so the motion replays
+ * every time you scroll back to them. Content stays visible without JavaScript: elements are only hidden once this has run
  * (it adds `reveal-ready` to <html>), and reduced motion skips the movement in CSS.
  */
 export function ScrollReveal() {
@@ -16,13 +17,11 @@ export function ScrollReveal() {
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("is-revealed");
-            observer.unobserve(entry.target);
-          }
+          entry.target.classList.toggle("is-revealed", entry.isIntersecting);
         }
       },
-      { rootMargin: "0px 0px -12% 0px", threshold: 0.15 },
+      // Each element appears as it crosses ~78% of the screen height, so pieces come in one at a time.
+      { rootMargin: "0px 0px -22% 0px", threshold: 0 },
     );
     items.forEach((item) => observer.observe(item));
     return () => observer.disconnect();

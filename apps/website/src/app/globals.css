@@ -259,6 +259,32 @@ body {
   content: attr(data-n);
 }
 
+/* Scroll reveal (ScrollReveal.tsx). Hidden only after the script runs, so content never disappears
+   without JavaScript. Pictures slide in from their side, text fades up in sequence. */
+.reveal-ready [data-reveal] {
+  opacity: 0;
+  transition:
+    opacity 700ms ease,
+    transform 800ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: var(--delay, 0ms);
+}
+.reveal-ready [data-reveal="up"] { transform: translateY(28px); }
+.reveal-ready [data-reveal="left"] { transform: translateX(-56px) scale(0.96); }
+.reveal-ready [data-reveal="right"] { transform: translateX(56px) scale(0.96); }
+.reveal-ready [data-reveal].is-revealed { opacity: 1; transform: none; }
+
+/* Step pictures keep floating gently once they are on screen. */
+@keyframes fw-step-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -10px; }
+}
+.fw-step-art.is-revealed img { animation: fw-step-float 6s ease-in-out 900ms infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-ready [data-reveal] { opacity: 1; transform: none; transition: none; }
+  .fw-step-art.is-revealed img { animation: none; }
+}
+
 /* Soft fade at the globe's lower edge: fully gone by the end of the hero (y 749 of the 1440 frame,
    729 px into the 815 px globe). Applied to the wrapper so it stays put while the globe turns. */
 .fw-globe-wrap {

@@ -1,5 +1,7 @@
 import { BRAND } from "@/content/brand";
 
+import { ScrollReveal } from "./ScrollReveal";
+
 interface Art {
   light: string;
   dark: string;
@@ -15,9 +17,6 @@ interface Step {
   title: string;
   text: string;
   art: Art;
-  /** Number position relative to the text column (the design layers it behind the heading). */
-  numX: number;
-  numY: number;
 }
 
 /**
@@ -30,40 +29,32 @@ const STEPS: Step[] = [
     title: "Application",
     text: `You apply on your phone through the ${BRAND.name} portal. The application asks for your National ID number, your mobile money line, your income and what the loan is for. Checking what a loan costs needs no personal details at all.`,
     art: { light: "/images/figma/step-application", dark: "", width: 315.6, height: 274.4, x: 90.2, y: -10 },
-    numX: -72,
-    numY: -13.5,
   },
   {
     n: "02",
     title: "Documentation and Verification",
     text: "We check your National ID and confirm that the mobile money line is registered in your name. We may ask for proof of income, such as recent mobile money statements, to confirm the details you gave us.",
     art: { light: "/images/figma/step-documents.svg", dark: "/images/figma/step-documents-dark.svg", width: 270.253, height: 279.507, x: 138, y: -4.33 },
-    numX: -52,
-    numY: -13.5,
   },
   {
     n: "03",
     title: "Credit Assessment",
     text: "Before lending, we assess your ability to repay, as the law requires. This includes your income, what you already owe and a check with a licensed credit reference bureau. Your credit record is only checked if you choose to apply.",
     art: { light: "/images/figma/step-assessment.svg", dark: "/images/figma/step-assessment-dark.svg", width: 332.888, height: 347.016, x: 106.6, y: -38.56 },
-    numX: -52,
-    numY: -25,
   },
   {
     n: "04",
     title: "Loan Approval",
     text: "If we can offer you a loan, you see the amount, the interest, every fee, each payment and the total you repay before you accept. Nothing is sent until you say yes; the money then goes to your mobile money line.",
     art: { light: "/images/figma/step-approval.svg", dark: "/images/figma/step-approval-dark.svg", width: 348, height: 323, x: 99, y: -30 },
-    numX: -84,
-    numY: -24,
   },
 ];
 
-function StepArt({ art, n }: { art: Art; n: string }) {
+function StepArt({ art, n, from }: { art: Art; n: string; from: "left" | "right" }) {
   const style = { "--x": `${art.x}px`, "--y": `${art.y}px`, "--w": `${art.width}px` } as React.CSSProperties;
   const place = "mx-auto block h-auto w-full max-w-[var(--w)] lg:absolute lg:top-[var(--y)] lg:left-[var(--x)] lg:mx-0 lg:w-[var(--w)]";
   return (
-    <div className="relative w-full lg:h-[270px] lg:flex-1" style={style}>
+    <div data-reveal={from} className="fw-step-art relative w-full lg:h-[270px] lg:flex-1" style={style}>
       {n === "04" ? (
         // "Subtract" (30:1143): the shadowed card edge above the approval illustration.
         <img
@@ -107,25 +98,37 @@ export function HowItWorks() {
           const artFirst = i % 2 === 0;
           return (
             <li key={step.n} className={`flex flex-col items-center gap-8 lg:h-[270px] lg:flex-row ${artFirst ? "" : "lg:flex-row-reverse"}`}>
-              <StepArt art={step.art} n={step.n} />
-              <div className="relative flex w-full flex-col gap-6 tracking-[0.5px] lg:flex-1">
-                {/* Decorative step number, drawn in CSS so it is not read out or contrast-checked as text. */}
+              <StepArt art={step.art} n={step.n} from={artFirst ? "left" : "right"} />
+              <div className="relative flex w-full flex-col gap-3 tracking-[0.5px] lg:flex-1">
+                {/* Decorative step number on its own line above the title, so it never covers the words.
+                    Drawn in CSS so it is not read out or contrast-checked as text. */}
                 <span
                   aria-hidden="true"
                   data-n={step.n}
-                  className="fw-step-number font-raleway pointer-events-none h-[56px] text-[64px] leading-[56px] font-bold tracking-[0.45px] text-[var(--fw-step-number)] lg:absolute lg:top-[var(--ny)] lg:left-[var(--nx)] lg:text-[95.2px] lg:leading-[55.8px]"
-                  style={{ "--nx": `${step.numX}px`, "--ny": `${step.numY}px` } as React.CSSProperties}
+                  data-reveal="up"
+                  className="fw-step-number font-raleway pointer-events-none block text-[56px] leading-none font-bold tracking-[0.45px] text-[var(--fw-step-number)] lg:text-[72px]"
                 />
-                <h3 className="font-raleway relative -mt-8 text-[28px] leading-[40px] font-bold text-[var(--fw-ink)] lg:mt-0 lg:text-[33px] lg:leading-[56px]">
+                <h3
+                  data-reveal="up"
+                  style={{ "--delay": "120ms" } as React.CSSProperties}
+                  className="font-raleway text-[28px] leading-[40px] font-bold text-[var(--fw-ink)] lg:text-[33px] lg:leading-[44px]"
+                >
                   <span className="sr-only">Step {Number(step.n)}: </span>
                   {step.title}
                 </h3>
-                <p className="font-dm font-dm-opsz text-[18px] leading-[normal] text-[var(--fw-body)]">{step.text}</p>
+                <p
+                  data-reveal="up"
+                  style={{ "--delay": "240ms" } as React.CSSProperties}
+                  className="font-dm font-dm-opsz mt-3 text-[18px] leading-[normal] text-[var(--fw-body)]"
+                >
+                  {step.text}
+                </p>
               </div>
             </li>
           );
         })}
       </ol>
+      <ScrollReveal />
     </section>
   );
 }

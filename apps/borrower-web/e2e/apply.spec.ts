@@ -16,7 +16,7 @@ async function pick(page: Page, name: string | RegExp) {
 async function openOverlay(page: Page) {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /Welcome back/ })).toBeVisible();
-  await page.getByRole("link", { name: "Apply for a new loan" }).click();
+  await page.getByRole("link", { name: /Apply for Loan Explore borrowing options/ }).click();
   const dialog = page.getByRole("dialog", { name: "Apply for a loan" });
   await expect(dialog).toBeVisible();
   await expect(page).toHaveURL(/\/apply$/);
@@ -47,7 +47,7 @@ test("Apply opens as an overlay over the dashboard; Esc closes it and focus retu
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(/localhost:\d+\/$/);
-  await expect(page.getByRole("link", { name: "Apply for a new loan" })).toBeFocused();
+  await expect(page.getByRole("link", { name: /Apply for Loan Explore borrowing options/ })).toBeFocused();
 });
 
 test("closing after typing asks before discarding", async ({ page }) => {

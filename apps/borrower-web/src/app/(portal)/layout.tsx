@@ -7,7 +7,7 @@ import { PortalChrome } from "@/components/shell/PortalChrome";
 import { SideRail } from "@/components/shell/SideRail";
 import { BRAND } from "@/content/brand";
 import { LEGAL } from "@/content/legal";
-import { initialsOf } from "@/lib/mobile-money";
+import { firstName as firstNameOf, initialsOf } from "@/lib/mobile-money";
 import { getAccount } from "@/lib/server/session";
 
 // Session-dependent: always render per request.
@@ -24,10 +24,12 @@ export default async function PortalLayout({
   const account = await getAccount();
   let accountLabel: string;
   let initials = "";
+  let displayName = "";
   if (account.status === "signed-in") {
     if (!account.me.onboarding_completed) redirect("/onboarding");
     accountLabel = account.me.display_name ?? account.me.email ?? account.me.id;
     initials = initialsOf(account.me.display_name);
+    displayName = account.me.display_name ?? account.me.email ?? "";
   } else if (account.status === "unavailable") {
     return <ServiceUnavailable />;
   } else {
@@ -36,6 +38,8 @@ export default async function PortalLayout({
   return (
     <>
       <PortalChrome
+        name={displayName}
+        firstName={account.status === "signed-in" ? firstNameOf(account.me.display_name) : ""}
         rail={<SideRail />}
         top={<AppHeader accountLabel={accountLabel} initials={initials} />}
         tabs={<BottomTabs />}

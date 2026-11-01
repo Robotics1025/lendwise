@@ -19,10 +19,13 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/help", label: "Support", shortLabel: "Support", icon: "life-buoy", matches: [] },
 ];
 
-/** The side rail groups the same destinations: money first, then account. */
-export const NAV_GROUPS: { title: string | null; items: NavItem[] }[] = [
-  { title: null, items: NAV_ITEMS.slice(0, 3) },
-  { title: "Account", items: NAV_ITEMS.slice(3) },
+/** Desktop sidebar, as in the Figma dashboard: Overview, Apply for Loan, My Loans, Repayments, Profile. */
+export const RAIL_ITEMS: NavItem[] = [
+  { href: "/", label: "Overview", shortLabel: "Home", icon: "layout-dashboard", matches: ["/applications"] },
+  { href: "/apply", label: "Apply for Loan", shortLabel: "Apply", icon: "file-plus-2", matches: [] },
+  { href: "/loans", label: "My Loans", shortLabel: "Loans", icon: "briefcase-business", matches: [] },
+  { href: "/pay", label: "Repayments", shortLabel: "Repay", icon: "calendar-days", matches: [] },
+  { href: "/profile", label: "Profile", shortLabel: "Profile", icon: "user-round", matches: ["/verify-identity"] },
 ];
 
 export function isActive(item: NavItem, pathname: string): boolean {

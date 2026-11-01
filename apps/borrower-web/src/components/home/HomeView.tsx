@@ -30,7 +30,10 @@ export function HomeView({
   firstName = "",
   mobileMoneyNumber = null,
   identityStatus = null,
+  variant = "home",
 }: {
+  /** "loans": the My Loans page, without the welcome hero (the dashboard is DashboardView). */
+  variant?: "home" | "loans";
   now?: Date;
   firstName?: string;
   mobileMoneyNumber?: string | null;
@@ -72,28 +75,32 @@ export function HomeView({
 
   return (
     <div className="space-y-6">
+      {variant === "loans" ? (
+        <h1 className="page-title">My Loans</h1>
+      ) : (
       <section
-        aria-labelledby="welcome-heading"
-        className="relative overflow-hidden rounded-card border border-line bg-gradient-to-br from-mint-wash via-surface to-surface shadow-1"
-      >
-        <div className="flex items-center gap-4 p-5 sm:p-7">
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-brand-green-text">Your loan overview</p>
-            <h1 id="welcome-heading" className="page-title mt-1">
-              {firstName ? `Welcome back, ${firstName}!` : "Welcome back!"}
-            </h1>
-            <p className="mt-2 max-w-md text-text-muted">
-              See where your application stands, check what a new loan would cost, and know every fee
-              before you accept.
-            </p>
-            <Link href="/apply" className="btn-primary mt-5">
-              <Icon name="plus" size={20} />
-              Apply for a new loan
-            </Link>
+          aria-labelledby="welcome-heading"
+          className="relative overflow-hidden rounded-card border border-line bg-gradient-to-br from-mint-wash via-surface to-surface shadow-1"
+        >
+          <div className="flex items-center gap-4 p-5 sm:p-7">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-brand-green-text">Your loan overview</p>
+              <h1 id="welcome-heading" className="page-title mt-1">
+                {firstName ? `Welcome back, ${firstName}!` : "Welcome back!"}
+              </h1>
+              <p className="mt-2 max-w-md text-text-muted">
+                See where your application stands, check what a new loan would cost, and know every fee
+                before you accept.
+              </p>
+              <Link href="/apply" className="btn-primary mt-5">
+                <Icon name="plus" size={20} />
+                Apply for a new loan
+              </Link>
+            </div>
+            <WelcomeArt className="hidden w-56 shrink-0 text-brand-navy sm:block md:w-72 dark:text-text" />
           </div>
-          <WelcomeArt className="hidden w-56 shrink-0 text-brand-navy sm:block md:w-72 dark:text-text" />
-        </div>
-      </section>
+        </section>
+      )}
 
       <IdentityBanner status={identityStatus} />
 

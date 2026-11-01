@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
-import { EmptyLoanState } from "@/components/home/EmptyLoanState";
 
-export const metadata: Metadata = { title: "Loans" };
+import { HomeView } from "@/components/home/HomeView";
+import { getAccount } from "@/lib/server/session";
 
-export default function LoansPage() {
+export const metadata: Metadata = { title: "My Loans" };
+
+/** My Loans: the current application and offer, loan history, the borrowing limit and payout line. */
+export default async function LoansPage() {
+  const account = await getAccount();
+  const me = account.status === "signed-in" ? account.me : null;
   return (
-    <div className="space-y-6">
-      <h1 className="page-title">Loans</h1>
-      <EmptyLoanState title="No active loan yet" icon="wallet" />
-    </div>
+    <HomeView variant="loans" mobileMoneyNumber={me?.mobile_money_number ?? null} identityStatus={null} />
   );
 }

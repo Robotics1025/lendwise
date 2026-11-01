@@ -12,7 +12,7 @@ import { PortalSearch } from "./PortalSearch";
  */
 export function AppHeader({ accountLabel, initials }: { accountLabel: string; initials: string }) {
   return (
-    <header className="on-dark sticky top-0 z-30 bg-frame text-white lg:static">
+    <header className="on-dark sticky top-0 z-30 bg-frame text-white lg:hidden">
       <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:pl-2 lg:pr-6">
         <Link href="/" aria-label={`${BRAND.name} home`} className="shrink-0 rounded-button lg:hidden">
           <Logo className="text-white" />

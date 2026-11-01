@@ -396,3 +396,99 @@ body {
 .onb-input-wrap > select:focus-visible {
   outline: none;
 }
+
+/*
+ * Borrower dashboard and app frame, from the Figma "portal ui" page ("Lend System overview" and its
+ * dark mode). Text is set larger than the mock-up's 8-10px so it stays readable (WCAG 1.4.4).
+ */
+.dash {
+  --d-frame: #1a2e44;
+  --d-panel: #f6fcf8;
+  --d-card: #ffffff;
+  --d-card-line: #deebe3;
+  --d-heading: #1a2e44;
+  --d-value: #526577;
+  --d-label: #1a2e44;
+  --d-green: #148453;
+  --d-mint: #7fe5a8;
+  --d-icon: #dce9e3;
+  --d-track: #526577;
+  --d-soft: #e7f9ee;
+  --d-paid-bg: #e7f7ec;
+  --d-paid: #187348;
+  --d-due-bg: #fff0d6;
+  --d-due: #99610c;
+  --d-next-bg: #eaf0f6;
+  --d-next: #4b6279;
+  --d-sum-bg: #e8f7ee;
+  --d-sum: #1a2e44;
+  --d-btn-bg: #ddf6e8;
+  --d-btn: #176440;
+  --d-qa-card: #ffffff;
+  --d-qa-line: #deebe3;
+  --d-qa-item: #f8fcfa;
+  --d-qa-item-line: #e2ebe7;
+  --d-qa-title: #1a2e44;
+  --d-qa-sub: #64748b;
+  --d-amber: #a16309;
+  --d-act-sub: #64748b;
+  --d-theme-btn: #e7f9ee;
+  font-family: var(--font-arimo), var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+}
+.dark .dash {
+  --d-panel: #142637;
+  --d-card: #1a2e44;
+  --d-card-line: #22384d;
+  --d-heading: #e7f0ee;
+  --d-value: #ffffff;
+  --d-label: #e7f0ee;
+  --d-green: #7fe5a8;
+  --d-icon: #20364a;
+  --d-soft: #20364a;
+  --d-paid-bg: #204b3b;
+  --d-paid: #89e6ad;
+  --d-due-bg: #59401f;
+  --d-due: #ffd78c;
+  --d-next-bg: #2d4155;
+  --d-next: #c2d3e3;
+  --d-sum-bg: #294455;
+  --d-sum: #e6f8ed;
+  --d-btn-bg: #285344;
+  --d-btn: #a6f2c6;
+  --d-qa-card: #1c3041;
+  --d-qa-line: #365166;
+  --d-qa-item: #263e50;
+  --d-qa-item-line: #3b576a;
+  --d-qa-title: #f5fcf8;
+  --d-qa-sub: #b9ced7;
+  --d-amber: #f4c978;
+  --d-act-sub: #b9ced7;
+  --d-theme-btn: #20364a;
+}
+
+@layer components {
+  .d-card {
+    @apply rounded-[10px] border border-[var(--d-card-line)] bg-[var(--d-card)];
+  }
+  .d-metric {
+    @apply flex min-h-[132px] flex-col gap-2 rounded-[10px] border border-[var(--d-card-line)] bg-[var(--d-card)] p-4 shadow-[0px_6px_18px_0px_rgba(26,46,68,0.2)];
+  }
+  .d-label {
+    @apply text-[12px] font-bold text-[var(--d-label)];
+  }
+  .d-title {
+    @apply text-[15px] font-bold text-[var(--d-value)];
+  }
+  .d-badge {
+    @apply inline-flex rounded-[5px] px-[6px] py-[4px] text-[11px] leading-none whitespace-nowrap;
+  }
+  .d-track {
+    @apply h-[6px] overflow-hidden rounded-[8px] bg-[var(--d-track)];
+  }
+  .d-fill {
+    @apply h-full rounded-[8px] bg-[var(--d-mint)];
+  }
+  .d-soft-button {
+    @apply inline-flex min-h-[40px] items-center justify-center rounded-[6px] bg-[var(--d-btn-bg)] px-[18px] text-[13px] font-bold text-[var(--d-btn)] transition-colors duration-150 hover:brightness-95 motion-reduce:transition-none;
+  }
+}

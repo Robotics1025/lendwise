@@ -23,6 +23,8 @@ test.describe("borrowing limit (ADR 0007)", () => {
       await signInAsBorrower(context, baseURL);
       await setTheme(page, theme);
       await page.goto("/");
+      await expect(page.getByTestId("limit-metric")).toContainText("UGX 1,000,000");
+      await page.goto("/loans");
       const card = page.getByTestId("limit-card");
       await expect(card.getByRole("heading", { name: "Your borrowing limit" })).toBeVisible();
       await expect(card.getByTestId("limit-amount")).toHaveText("UGX 1,000,000");
@@ -82,6 +84,8 @@ test.describe("borrowing limit (ADR 0007)", () => {
   test("a frozen borrower sees a calm explanation on the dashboard and in apply", async ({ page, context, baseURL }) => {
     await signInAsFrozen(context, baseURL);
     await page.goto("/");
+    await expect(page.getByTestId("limit-metric")).toContainText("On hold for now");
+    await page.goto("/loans");
     const card = page.getByTestId("limit-card");
     await expect(card.getByText("New loans are paused for now")).toBeVisible();
     await expect(card.getByRole("link", { name: /Contact Support/ })).toHaveAttribute("href", "/help#contact");
@@ -94,7 +98,7 @@ test.describe("borrowing limit (ADR 0007)", () => {
   test("the limit card offers a retry when the limit cannot be loaded", async ({ page, context, baseURL }) => {
     await signInAsBorrower(context, baseURL);
     await mockJson(page, "**/api/me/borrowing-limit", { error: "backend_unavailable", detail: "down" }, 502);
-    await page.goto("/");
+    await page.goto("/loans");
     const card = page.getByTestId("limit-card");
     await expect(card.getByRole("alert")).toContainText("We couldn't load your borrowing limit");
     await page.unroute("**/api/me/borrowing-limit");

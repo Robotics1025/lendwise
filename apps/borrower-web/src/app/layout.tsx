@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans, Inter, Manrope } from "next/font/google";
+import { Arimo, IBM_Plex_Sans, Inter, Manrope } from "next/font/google";
 import { BRAND } from "@/content/brand";
 import { THEME_INIT_SCRIPT } from "@/components/ThemeToggle";
 import "./globals.css";
@@ -15,6 +15,8 @@ const plex = IBM_Plex_Sans({
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 // Manrope is the onboarding design's font.
 const manrope = Manrope({ subsets: ["latin"], variable: "--font-manrope", display: "swap" });
+// Arimo is the borrower dashboard design's font.
+const arimo = Arimo({ subsets: ["latin"], variable: "--font-arimo", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: BRAND.name, template: `%s · ${BRAND.name}` },
@@ -27,7 +29,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // suppressHydrationWarning: the theme script adds `dark` to <html> before React hydrates.
-    <html lang="en-UG" className={`${plex.variable} ${inter.variable} ${manrope.variable}`} suppressHydrationWarning>
+    <html lang="en-UG" className={`${plex.variable} ${inter.variable} ${manrope.variable} ${arimo.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>

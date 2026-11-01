@@ -4,6 +4,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { emailError, normaliseEmail } from "@/lib/auth/validation";
+import { toast } from "@/lib/toast";
+
+import { Spinner } from "../Spinner";
 
 import { OrDivider } from "./OrDivider";
 import { SocialButtons } from "./SocialButtons";
@@ -38,17 +41,20 @@ export function SignupForm() {
         body: JSON.stringify({ email: address }),
       });
       if (response.ok) {
+        toast.success("Verification code sent", `Check ${address} for your 6-digit code.`);
         router.push(`/signup/verify?email=${encodeURIComponent(address)}`);
         return;
       }
       const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
-      setFormError(
+      const message =
         response.status === 422 && typeof body.detail === "string"
           ? body.detail
-          : "We couldn't send the code just now. Please try again in a moment.",
-      );
+          : "We couldn't send the code just now. Please try again in a moment.";
+      setFormError(message);
+      toast.error("Couldn't send the code", message);
     } catch {
       setFormError("We couldn't send the code just now. Please try again in a moment.");
+      toast.error("Couldn't send the code", "Check your connection and try again.");
     } finally {
       setPending(false);
     }
@@ -85,7 +91,8 @@ export function SignupForm() {
             {formError}
           </p>
         ) : null}
-        <button type="submit" className="af-step-button mt-[75px]" disabled={pending}>
+        <button type="submit" className="af-step-button mt-[75px] gap-2" disabled={pending}>
+          {pending ? <Spinner /> : null}
           {pending ? "Sending…" : "Send verification email"}
         </button>
       </form>

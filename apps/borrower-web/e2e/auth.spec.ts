@@ -37,12 +37,12 @@ test.describe("sign up, confirm email, onboarding", () => {
 
       await expect(page).toHaveURL(/\/signup\/verify\?email=jane%40example\.com$/);
       await expect(page.getByRole("heading", { level: 1, name: "Verify your email" })).toBeVisible();
-      await expect(page.getByText("jane@example.com")).toBeVisible();
+      await expect(page.locator("main").getByText("jane@example.com")).toBeVisible();
       await page.getByRole("button", { name: "Didn’t receive it? Resend code" }).click();
       await expect(page.getByRole("status")).toHaveText("We sent a new code. Check your inbox and spam folder.");
       await page.getByLabel("6-digit code").fill("000000");
       await page.getByRole("button", { name: "Verify code" }).click();
-      await expect(page.getByText(/That code is wrong or has expired/)).toBeVisible();
+      await expect(page.locator("main").getByText(/That code is wrong or has expired/)).toBeVisible();
       await expectNoHorizontalScroll(page);
       await expectAxeClean(page);
       await snap(page, testInfo, `signup-code-${theme}`);
@@ -169,7 +169,7 @@ test.describe("forgot password", () => {
       await expect(page.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
       await page.getByLabel("Verification code").fill("000000");
       await page.getByRole("button", { name: "Verify code" }).click();
-      await expect(page.getByText(/That code is wrong or has expired/)).toBeVisible();
+      await expect(page.locator("main").getByText(/That code is wrong or has expired/)).toBeVisible();
       await expectAxeClean(page);
       await snap(page, testInfo, `reset-code-${theme}`);
       await page.getByLabel("Verification code").fill("654321");
@@ -218,6 +218,11 @@ test.describe("log in", () => {
     await page.getByLabel("Password", { exact: true }).fill("wrong-password");
     await page.getByRole("button", { name: "Login" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "don't match an account" })).toBeVisible();
+    const failed = page.getByTestId("toast").filter({ hasText: "Login failed" });
+    await expect(failed).toBeVisible();
+    await expectAxeClean(page);
+    await failed.getByRole("button", { name: "Dismiss notification" }).click();
+    await expect(failed).toBeHidden();
 
     await page.getByLabel("Email").fill("unverified@example.com");
     await page.getByLabel("Password", { exact: true }).fill("correct-horse-1");
@@ -232,5 +237,6 @@ test.describe("log in", () => {
     await page.getByLabel("Password", { exact: true }).fill("correct-horse-1");
     await page.getByRole("button", { name: "Login" }).click();
     await expect(page).toHaveURL(/localhost:\d+\/$/);
+    await expect(page.getByTestId("toast").filter({ hasText: "Login successful" })).toBeVisible();
   });
 });

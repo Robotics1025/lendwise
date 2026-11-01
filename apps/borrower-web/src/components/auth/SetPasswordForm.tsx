@@ -4,6 +4,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { confirmError, passwordError } from "@/lib/auth/validation";
+import { toast } from "@/lib/toast";
+
+import { Spinner } from "../Spinner";
 
 /** Sign-up step 3 from the design: a password for the account the code signed in. */
 export function SetPasswordForm() {
@@ -32,20 +35,23 @@ export function SetPasswordForm() {
       });
       // 409: a password is already set (this step was finished before); carry on to setup.
       if (response.ok || response.status === 409) {
+        toast.success("Account created", "Next, tell us a little about yourself.");
         router.replace("/onboarding");
         router.refresh();
         return;
       }
       const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
-      setFormError(
+      const message =
         response.status === 401
           ? "Your sign-up session has ended. Start again with your email."
           : response.status === 422 && typeof body.detail === "string"
             ? body.detail
-            : "We couldn't save your password just now. Please try again in a moment.",
-      );
+            : "We couldn't save your password just now. Please try again in a moment.";
+      setFormError(message);
+      toast.error("Couldn't create your account", message);
     } catch {
       setFormError("We couldn't save your password just now. Please try again in a moment.");
+      toast.error("Couldn't create your account", "Check your connection and try again.");
     } finally {
       setPending(false);
     }
@@ -98,7 +104,8 @@ export function SetPasswordForm() {
           {formError}
         </p>
       ) : null}
-      <button type="submit" className="af-step-button mt-[25px]" disabled={pending}>
+      <button type="submit" className="af-step-button mt-[25px] gap-2" disabled={pending}>
+        {pending ? <Spinner /> : null}
         {pending ? "Saving…" : "Create account"}
       </button>
     </form>

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Arimo, IBM_Plex_Sans, Inter, Manrope } from "next/font/google";
 import { BRAND } from "@/content/brand";
 import { THEME_INIT_SCRIPT } from "@/components/ThemeToggle";
+import { Toaster } from "@/components/Toaster";
 import "./globals.css";
 
 const plex = IBM_Plex_Sans({
@@ -38,6 +39,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           Skip to main content
         </a>
         {children}
+        <Toaster />
       </body>
     </html>
   );

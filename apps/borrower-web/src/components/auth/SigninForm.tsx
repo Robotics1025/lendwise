@@ -6,6 +6,9 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { emailError, normaliseEmail } from "@/lib/auth/validation";
+import { toast } from "@/lib/toast";
+
+import { Spinner } from "../Spinner";
 
 import { AuthField } from "./AuthField";
 import { OrDivider } from "./OrDivider";
@@ -47,16 +50,25 @@ export function SigninForm({ next }: { next: string }) {
       });
       if (response.ok) {
         const { me } = (await response.json()) as { me: Me };
+        toast.success("Login successful", me.onboarding_completed ? "Welcome back." : "Let's finish setting up your account.");
         router.replace(me.onboarding_completed ? next : "/onboarding");
         router.refresh();
         return;
       }
       const body = (await response.json().catch(() => ({}))) as { error?: string };
-      if (response.status === 403 && body.error === "email_not_verified") setProblem({ kind: "unverified" });
-      else if (response.status === 401) setProblem({ kind: "credentials" });
-      else setProblem({ kind: "unavailable" });
+      if (response.status === 403 && body.error === "email_not_verified") {
+        setProblem({ kind: "unverified" });
+        toast.info("Confirm your email first", "Use the code we sent you, or get a new one.");
+      } else if (response.status === 401) {
+        setProblem({ kind: "credentials" });
+        toast.error("Login failed", "That email and password don't match an account.");
+      } else {
+        setProblem({ kind: "unavailable" });
+        toast.error("Login failed", "We couldn't sign you in just now. Please try again.");
+      }
     } catch {
       setProblem({ kind: "unavailable" });
+      toast.error("Login failed", "Check your connection and try again.");
     } finally {
       setPending(false);
     }
@@ -110,7 +122,8 @@ export function SigninForm({ next }: { next: string }) {
                 : "We couldn't sign you in just now. Please try again in a moment."}
           </div>
         ) : null}
-        <button type="submit" className="af-primary mt-8" disabled={pending}>
+        <button type="submit" className="af-primary mt-8 gap-2" disabled={pending}>
+          {pending ? <Spinner /> : null}
           {pending ? "Logging in…" : "Login"}
         </button>
       </form>

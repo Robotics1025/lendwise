@@ -3,6 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { toast } from "@/lib/toast";
+
+import { Spinner } from "../Spinner";
+
 import { RESET_TOKEN_KEY } from "./reset-token";
 
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -46,16 +50,19 @@ export function ResetCodeForm({ email }: { email: string }) {
           setError("Your browser blocked this step. Allow site storage, then try again.");
           return;
         }
+        toast.success("Code verified", "Now choose a new password.");
         router.replace("/forgot-password/new");
         return;
       }
-      setError(
+      const message =
         response.status === 422
           ? "That code is wrong or has expired. Check the email, or send a new code."
-          : "We couldn't check the code just now. Please try again in a moment.",
-      );
+          : "We couldn't check the code just now. Please try again in a moment.";
+      setError(message);
+      toast.error("Verification failed", message);
     } catch {
       setError("We couldn't check the code just now. Please try again in a moment.");
+      toast.error("Verification failed", "Check your connection and try again.");
     } finally {
       setPending(false);
     }
@@ -71,10 +78,12 @@ export function ResetCodeForm({ email }: { email: string }) {
       });
       if (!response.ok) throw new Error(String(response.status));
       setResendStatus("We sent a new code. Check your inbox and spam folder.");
+      toast.success("New code sent", "Check your inbox and spam folder.");
       setSecondsLeft(RESEND_COOLDOWN_SECONDS);
       setCode("");
     } catch {
       setResendStatus("We couldn't send a new code just now. Please try again in a minute.");
+      toast.error("Couldn't send a new code", "Please try again in a minute.");
     }
   }
 
@@ -112,7 +121,8 @@ export function ResetCodeForm({ email }: { email: string }) {
           {resendStatus}
         </p>
       </div>
-      <button type="submit" className="af-step-button mt-[6px]" disabled={pending}>
+      <button type="submit" className="af-step-button mt-[6px] gap-2" disabled={pending}>
+        {pending ? <Spinner /> : null}
         {pending ? "Checking…" : "Verify code"}
       </button>
     </form>

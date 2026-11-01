@@ -8,6 +8,7 @@ import type { IdentityDocumentKind } from "@/lib/api-types";
 import { normaliseUgMobile } from "@/lib/auth/validation";
 import { getIdentity, saveIdentityDetails, submitIdentity } from "@/lib/client-api";
 import { createIdempotencyKeyStore } from "@/lib/idempotency";
+import { toast } from "@/lib/toast";
 import {
   cardNumberError,
   describeMissing,
@@ -39,6 +40,7 @@ import {
 } from "@/lib/onboarding";
 
 import { Icon } from "../Icon";
+import { Spinner } from "../Spinner";
 import { describedBy, DropZone, Field, ProfilePhoto } from "./fields";
 import { OnboardingShell, StepFooter, StepHeading } from "./OnboardingShell";
 
@@ -113,11 +115,12 @@ export function OnboardingFlow({ initialName, email }: { initialName: string; em
   }
 
   function onSaveDraft() {
+    const saved = saveDraft({ step, personal, income });
     setDraftNote(
-      saveDraft({ step, personal, income })
-        ? "Draft saved on this device. Photos you uploaded are already saved."
-        : "We couldn't save a draft in this browser.",
+      saved ? "Draft saved on this device. Photos you uploaded are already saved." : "We couldn't save a draft in this browser.",
     );
+    if (saved) toast.success("Draft saved", "You can pick up where you left off on this device.");
+    else toast.error("Couldn't save a draft", "This browser blocked saving. Your details are still on this page.");
   }
 
   const uploaded = (kind: IdentityDocumentKind) => identity?.documents.some((doc) => doc.kind === kind) ?? false;
@@ -181,10 +184,13 @@ export function OnboardingFlow({ initialName, email }: { initialName: string; em
       setIdentity(result.data);
       setNin("");
       setCard("");
+      toast.success("ID details saved");
       go(3);
       return;
     }
-    setIdErr({ form: result.status === 422 ? result.message : SAVE_ERROR });
+    const message = result.status === 422 ? result.message : SAVE_ERROR;
+    setIdErr({ form: message });
+    toast.error("Couldn't save your ID details", message);
   }
 
   // --- Step 3 ----------------------------------------------------------------------------------
@@ -261,6 +267,7 @@ export function OnboardingFlow({ initialName, email }: { initialName: string; em
         setIdentity(result.data);
       }
       clearDraft();
+      toast.success("Submitted for review", "We'll check your ID, usually within 1 working day.");
       // No router.refresh(): the setup layout would redirect a finished borrower before they see this.
       setDone(true);
     } catch {
@@ -269,6 +276,11 @@ export function OnboardingFlow({ initialName, email }: { initialName: string; em
       setPending(false);
     }
   }
+
+  // Every failed submit also shows as a toast; the alert above the button stays for reference.
+  useEffect(() => {
+    if (submitError) toast.error("Couldn't submit your details", submitError);
+  }, [submitError]);
 
   const firstName = personal.fullName.trim().split(/\s+/)[0] ?? "";
 
@@ -302,7 +314,7 @@ export function OnboardingFlow({ initialName, email }: { initialName: string; em
   const continueButton = (
     <button type="submit" className="onb-primary" disabled={pending}>
       {pending ? "Saving…" : "Continue"}
-      <Icon name="arrow-right" size={18} />
+      {pending ? <Spinner /> : <Icon name="arrow-right" size={18} />}
     </button>
   );
   const footer = (back: Step | null, primary: React.ReactNode) => (
@@ -797,7 +809,7 @@ export function OnboardingFlow({ initialName, email }: { initialName: string; em
               disabled={pending}
             >
               {pending ? "Submitting…" : "Submit for Review"}
-              <Icon name="send" size={18} />
+              {pending ? <Spinner /> : <Icon name="send" size={18} />}
             </button>,
           )}
         </form>

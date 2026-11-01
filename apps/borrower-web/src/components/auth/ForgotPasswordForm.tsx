@@ -4,6 +4,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { emailError, normaliseEmail } from "@/lib/auth/validation";
+import { toast } from "@/lib/toast";
+
+import { Spinner } from "../Spinner";
 
 /** Recovery step 1 from the design. The answer never says whether the email has an account. */
 export function ForgotPasswordForm() {
@@ -32,12 +35,15 @@ export function ForgotPasswordForm() {
         body: JSON.stringify({ email: address }),
       });
       if (response.ok) {
+        toast.success("Reset code sent", `If ${address} has an account, a 6-digit code is on its way.`);
         router.push(`/forgot-password/verify?email=${encodeURIComponent(address)}`);
         return;
       }
       setFormError("We couldn't send the code just now. Please try again in a moment.");
+      toast.error("Couldn't send the code", "Please try again in a moment.");
     } catch {
       setFormError("We couldn't send the code just now. Please try again in a moment.");
+      toast.error("Couldn't send the code", "Check your connection and try again.");
     } finally {
       setPending(false);
     }
@@ -72,7 +78,8 @@ export function ForgotPasswordForm() {
           {formError}
         </p>
       ) : null}
-      <button type="submit" className="af-step-button mt-[75px]" disabled={pending}>
+      <button type="submit" className="af-step-button mt-[75px] gap-2" disabled={pending}>
+        {pending ? <Spinner /> : null}
         {pending ? "Sending…" : "Send reset code"}
       </button>
     </form>

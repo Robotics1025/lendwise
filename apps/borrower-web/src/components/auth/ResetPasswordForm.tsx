@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { confirmError, passwordError } from "@/lib/auth/validation";
+import { toast } from "@/lib/toast";
+
+import { Spinner } from "../Spinner";
 
 import { RESET_TOKEN_KEY } from "./reset-token";
 
@@ -50,21 +53,25 @@ export function ResetPasswordForm() {
         } catch {
           // Nothing to clean up.
         }
+        toast.success("Password changed", "You're signed in. Other devices were signed out.");
         router.replace("/");
         router.refresh();
         return;
       }
       if (body.error === "invalid_or_expired_token") {
         setExpired(true);
+        toast.error("This reset has expired", "Ask for a new code to try again.");
         return;
       }
-      setFormError(
+      const message =
         response.status === 422 && typeof body.detail === "string"
           ? body.detail
-          : "We couldn't change your password just now. Please try again in a moment.",
-      );
+          : "We couldn't change your password just now. Please try again in a moment.";
+      setFormError(message);
+      toast.error("Couldn't change your password", message);
     } catch {
       setFormError("We couldn't change your password just now. Please try again in a moment.");
+      toast.error("Couldn't change your password", "Check your connection and try again.");
     } finally {
       setPending(false);
     }
@@ -128,7 +135,8 @@ export function ResetPasswordForm() {
           {formError}
         </p>
       ) : null}
-      <button type="submit" className="af-step-button mt-[33px]" disabled={pending || token === undefined}>
+      <button type="submit" className="af-step-button mt-[33px] gap-2" disabled={pending || token === undefined}>
+        {pending ? <Spinner /> : null}
         {pending ? "Saving…" : "Reset password"}
       </button>
     </form>

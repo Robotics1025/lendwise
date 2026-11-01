@@ -6,6 +6,9 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
 import { getGoogleIdToken, isGoogleConfigured } from "@/lib/firebase-client";
+import { toast } from "@/lib/toast";
+
+import { Spinner } from "../Spinner";
 
 /**
  * The design's Apple and Google buttons, side by side. Google signs in through Firebase. Apple
@@ -32,6 +35,7 @@ export function SocialButtons({ next }: { next: string }) {
         // Closing the popup is a choice, not an error.
         if (code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") {
           setError("Google sign-in didn't work. Please try again, or use your email.");
+          toast.error("Google sign-in failed", "Please try again, or use your email.");
         }
         return;
       }
@@ -42,11 +46,16 @@ export function SocialButtons({ next }: { next: string }) {
       });
       if (!response.ok) {
         setError("We couldn't sign you in with Google. Please try again, or use your email.");
+        toast.error("Google sign-in failed", "We couldn't sign you in. Please try again, or use your email.");
         return;
       }
       const { me } = (await response.json()) as { me: Me };
+      toast.success("Signed in with Google", me.onboarding_completed ? "Welcome back." : "Let's finish setting up your account.");
       router.replace(me.onboarding_completed ? next : "/onboarding");
       router.refresh();
+    } catch {
+      setError("We couldn't sign you in with Google. Please try again, or use your email.");
+      toast.error("Google sign-in failed", "Check your connection and try again.");
     } finally {
       setPending(false);
     }
@@ -76,8 +85,8 @@ export function SocialButtons({ next }: { next: string }) {
           title={configured ? undefined : "Google sign-in isn't set up yet"}
           className="af-social"
         >
-          <img src="/auth/google.svg" alt="" width={25} height={24} />
-          Google
+          {pending ? <Spinner size={22} /> : <img src="/auth/google.svg" alt="" width={25} height={24} />}
+          {pending ? "Connecting…" : "Google"}
         </button>
       </div>
       <div aria-live="polite">

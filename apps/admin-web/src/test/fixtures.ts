@@ -8,6 +8,7 @@ export function staffMe(roles: Role[] = ["loan_officer"], overrides: Partial<Me>
     id: "staff-ann",
     roles,
     email: "ann@lendwise.ug",
+    phone_number: null,
     email_verified: true,
     display_name: "Ann Mukasa",
     mobile_money_number: null,

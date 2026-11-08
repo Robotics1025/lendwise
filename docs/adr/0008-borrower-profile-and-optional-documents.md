@@ -41,3 +41,9 @@ always images re-encoded to JPEG (ADR 0006).
   open work before production.
 - Collecting employment and income data widens the personal data held; retention and the privacy
   notice wording need counsel review.
+
+## Note (2026-11-08): shorter mobile onboarding
+
+The mobile app collects gender during onboarding and asks for work and income on the loan
+application, so `employment_status`, `occupation`, `income_source` and `monthly_income` are optional
+on the profile. No credit rule reads them. Their absence must be decided before any rule does.

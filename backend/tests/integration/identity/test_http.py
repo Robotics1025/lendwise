@@ -434,7 +434,7 @@ def test_onboarding(client: TestClient, mailbox: InMemoryEmailSender) -> None:
     assert done.json()["mobile_money_number"] == "256772123456"
     assert again.json() == done.json()
     assert client.get("/v1/me", headers=headers).json() == done.json()
-    assert done.json()["profile"] == {**ONBOARDING_PROFILE}
+    assert done.json()["profile"] == {**ONBOARDING_PROFILE, "gender": None}
 
 
 def test_me_has_no_profile_until_onboarded(
@@ -556,3 +556,22 @@ def test_bearer_borrower_applies_and_borrower_id_is_the_account_id(
     assert [item["id"] for item in mine.json()["items"]] == [created.json()["id"]]
     assert client.get("/v1/loan-applications", headers=bearer(session)).status_code == 403
     assert client.get("/v1/reason-codes", headers=bearer(session)).status_code == 403
+
+
+def test_onboarding_accepts_gender_without_work_or_income(
+    client: TestClient, mailbox: InMemoryEmailSender
+) -> None:
+    headers = bearer(signed_in(client, mailbox))
+    profile = {
+        "nationality": "Ugandan",
+        "district": "KAMPALA",
+        "address": "Kololo",
+        "gender": "female",
+    }
+    response = client.post(
+        "/v1/me/onboarding", json={**ONBOARDING, "profile": profile}, headers=headers
+    )
+    assert response.status_code == 200, response.text
+    saved = client.get("/v1/me", headers=headers).json()["profile"]
+    assert saved["gender"] == "female"
+    assert saved["monthly_income"] is None

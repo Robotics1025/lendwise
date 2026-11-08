@@ -36,9 +36,9 @@ export type IncomeSource = "salary" | "business" | "farming" | "remittances" | "
 /** Self-declared at onboarding (ADR 0008). Text is whitespace-collapsed by the server. */
 export interface BorrowerProfile { nationality: string; district: string;
   /** Village, parish or area. */
-  address: string; employment_status: EmploymentStatus; occupation: string;
+  address: string; employment_status: EmploymentStatus | null; occupation: string | null; gender?: "male" | "female" | null;
   /** Blank is stored as null. */
-  employer: string | null; income_source: IncomeSource;
+  employer: string | null; income_source: IncomeSource | null;
   /** Decimal string of whole UGX, e.g. "1200000"; 0 to 1,000,000,000. */
   monthly_income: string }
 export type Role = "borrower" | "loan_officer" | "credit_manager" | "product_manager" | "product_approver" | "operations" | "auditor" | "admin";

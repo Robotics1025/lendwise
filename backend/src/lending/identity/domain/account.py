@@ -215,6 +215,11 @@ class EmploymentStatus(StrEnum):
     OTHER = "other"
 
 
+class Gender(StrEnum):
+    MALE = "male"
+    FEMALE = "female"
+
+
 class IncomeSource(StrEnum):
     SALARY = "salary"
     BUSINESS = "business"
@@ -252,28 +257,34 @@ class BorrowerProfile:
     """Where the borrower lives and how they earn, as they declared it during onboarding.
 
     Self-declared and unverified: an income proof upload (identity documents) supports it, and
-    no credit rule reads it yet.
+    no credit rule reads it yet. Work and income are optional here because the mobile app asks
+    for them on the loan application instead (ADR 0008).
     """
 
     nationality: str
     district: str
     address: str  # village, parish or area
-    employment_status: EmploymentStatus
-    occupation: str
+    employment_status: EmploymentStatus | None
+    occupation: str | None
     employer: str | None
-    income_source: IncomeSource
-    monthly_income: Money  # UGX, whole shillings
+    income_source: IncomeSource | None
+    monthly_income: Money | None  # UGX, whole shillings
+    gender: Gender | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "nationality", _text(self.nationality, "nationality", 2, 60))
         object.__setattr__(self, "district", _text(self.district, "district", 2, 60))
         object.__setattr__(self, "address", _text(self.address, "address", 2, 200))
-        object.__setattr__(
-            self,
-            "employment_status",
-            _choice(EmploymentStatus, self.employment_status, "employment_status"),
-        )
-        object.__setattr__(self, "occupation", _text(self.occupation, "occupation", 2, 100))
+        if self.employment_status is not None:
+            object.__setattr__(
+                self,
+                "employment_status",
+                _choice(EmploymentStatus, self.employment_status, "employment_status"),
+            )
+        if self.occupation is not None:
+            object.__setattr__(self, "occupation", _text(self.occupation, "occupation", 2, 100))
+        if self.gender is not None:
+            object.__setattr__(self, "gender", _choice(Gender, self.gender, "gender"))
         employer = self.employer
         if employer is not None:
             if not isinstance(employer, str):
@@ -282,10 +293,13 @@ class BorrowerProfile:
             if employer is not None and len(employer) > 150:
                 raise InvalidAccount("employer must be at most 150 characters")
         object.__setattr__(self, "employer", employer)
-        object.__setattr__(
-            self, "income_source", _choice(IncomeSource, self.income_source, "income_source")
-        )
+        if self.income_source is not None:
+            object.__setattr__(
+                self, "income_source", _choice(IncomeSource, self.income_source, "income_source")
+            )
         income = self.monthly_income
+        if income is None:
+            return
         if not isinstance(income, Money) or income.currency != PROFILE_CURRENCY:
             raise InvalidAccount(f"monthly_income must be an amount in {PROFILE_CURRENCY}")
         if not Decimal(0) <= income.amount <= MAX_MONTHLY_INCOME:
@@ -300,13 +314,32 @@ class BorrowerProfile:
             nationality=_text(fields.get("nationality"), "nationality", 2, 60),
             district=_text(fields.get("district"), "district", 2, 60),
             address=_text(fields.get("address"), "address", 2, 200),
-            employment_status=_choice(
-                EmploymentStatus, fields.get("employment_status"), "employment_status"
+            employment_status=(
+                None
+                if fields.get("employment_status") is None
+                else _choice(EmploymentStatus, fields.get("employment_status"), "employment_status")
             ),
-            occupation=_text(fields.get("occupation"), "occupation", 2, 100),
+            occupation=(
+                None
+                if fields.get("occupation") is None
+                else _text(fields.get("occupation"), "occupation", 2, 100)
+            ),
             employer=cast("str | None", fields.get("employer")),  # checked in __post_init__
-            income_source=_choice(IncomeSource, fields.get("income_source"), "income_source"),
-            monthly_income=parse_monthly_income(fields.get("monthly_income")),
+            income_source=(
+                None
+                if fields.get("income_source") is None
+                else _choice(IncomeSource, fields.get("income_source"), "income_source")
+            ),
+            monthly_income=(
+                None
+                if fields.get("monthly_income") is None
+                else parse_monthly_income(fields.get("monthly_income"))
+            ),
+            gender=(
+                None
+                if fields.get("gender") is None
+                else _choice(Gender, fields.get("gender"), "gender")
+            ),
         )
 
 

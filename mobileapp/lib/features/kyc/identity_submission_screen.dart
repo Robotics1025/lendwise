@@ -63,16 +63,13 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
   ({XFile photo, SelfieProblem problem})? _retry;
   final _uploaded = <String>{};
   final _text = <String, TextEditingController>{
-    for (final key in ['money', 'occupation', 'income'])
-      key: TextEditingController(),
+    for (final key in ['money']) key: TextEditingController(),
   };
-  String _employment = 'employed';
-  String _source = 'salary';
-  bool _terms = false;
-  bool _credit = false;
-  bool _accurate = false;
-  bool _identity = false;
-  late bool _marketing = widget.appState.marketingOptIn;
+  String? _gender;
+  bool _agreed = false;
+  bool _verifying = false;
+  XFile? _selfiePhoto;
+  bool _fixing = false;
   int _setup = 0;
   bool _busy = true;
   bool _loading = true;
@@ -227,16 +224,16 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     ).push<XFile>(MaterialPageRoute(builder: (_) => const FaceCaptureScreen()));
     if (photo == null) return;
     await _run(() async {
-      final problem = await compute(selfieProblem, await photo.readAsBytes());
-      if (problem != null) {
-        if (mounted) setState(() => _retry = (photo: photo, problem: problem));
-        return;
-      }
       await _upload('selfie', photo);
+      _selfiePhoto = photo;
     });
+    if (_fixing && mounted && _error == null) {
+      setState(() => _fixing = false);
+      await _submit();
+    }
   }
 
-  int get _total => widget.appState.onboardingCompleted ? 6 : 8;
+  int get _total => 6;
 
   Widget _page({
     required int index,
@@ -611,6 +608,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       _surname.text.trim().length >= 2 &&
       _given.text.trim().length >= 2 &&
       _age != null &&
+      _gender != null &&
       internationalPhone(_value('money')) != null;
 
   String get _addressLine => [
@@ -626,7 +624,8 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       _district != null &&
       _addressLine.length >= 2 &&
       _addressLine.length <= 200 &&
-      _road.text.trim().isNotEmpty;
+      _road.text.trim().isNotEmpty &&
+      _agreed;
 
   Future<void> _saveIdentity() => widget.appState.api.request(
     'PUT',
@@ -638,52 +637,54 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     },
   );
 
-  void _checkIncome() {
-    if (_value('occupation').length < 2 ||
-        !RegExp(r'^\d+$').hasMatch(_value('income'))) {
-      return setState(
-        () => _error = 'Enter your occupation and monthly income in whole UGX.',
-      );
-    }
-    _next(3);
+  Future<SelfieProblem?> _checkSelfie() async {
+    final photo = _selfiePhoto;
+    if (photo == null) return null;
+    final problem = await compute(selfieProblem, await photo.readAsBytes());
+    if (problem != null) return problem;
+    return await photoShowsOneFace(photo.path) ? null : SelfieProblem.noFace;
   }
 
-  Future<void> _finish() async {
-    if (!_terms || !_credit || !_accurate || !_identity) {
-      return setState(
-        () => _error = 'Please confirm the required declarations.',
-      );
-    }
+  /// After the home address: check the selfie, then send everything for staff to review.
+  Future<void> _submit() async {
+    setState(() => _verifying = true);
     await _run(() async {
+      final problem = await _checkSelfie();
+      if (problem != null) {
+        if (mounted) {
+          setState(() => _retry = (photo: _selfiePhoto!, problem: problem));
+        }
+        return;
+      }
       await _saveIdentity();
-      await widget.appState.api.request(
-        'POST',
-        '/v1/me/onboarding',
-        body: {
-          'full_name': _fullName,
-          'mobile_money_number': internationalPhone(_value('money'))!
-              .substring(1),
-          'consents': {
-            'privacy_notice': _terms,
-            'credit_reference_check': _credit,
-            'accurate_information': _accurate,
-            'identity_verification': _identity,
-            'marketing': _marketing,
+      if (!widget.appState.onboardingCompleted) {
+        await widget.appState.api.request(
+          'POST',
+          '/v1/me/onboarding',
+          body: {
+            'full_name': _fullName,
+            'mobile_money_number': internationalPhone(_value('money'))!
+                .substring(1),
+            'consents': {
+              'privacy_notice': _agreed,
+              'credit_reference_check': _agreed,
+              'accurate_information': _agreed,
+              'identity_verification': _agreed,
+              'marketing': widget.appState.marketingOptIn,
+            },
+            'profile': {
+              'nationality': 'Ugandan',
+              'district': _district,
+              'address': _addressLine,
+              'gender': _gender,
+            },
           },
-          'profile': {
-            'nationality': 'Ugandan',
-            'district': _district,
-            'address': _addressLine,
-            'employment_status': _employment,
-            'occupation': _value('occupation'),
-            'income_source': _source,
-            'monthly_income': _value('income'),
-          },
-        },
-      );
-      await widget.appState.refreshAccount();
+        );
+        await widget.appState.refreshAccount();
+      }
       await _send();
     });
+    if (mounted) setState(() => _verifying = false);
   }
 
   Future<void> _send() async {
@@ -694,46 +695,6 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     await widget.appState.refreshAccount();
     if (mounted) setState(() => _status = data['status'] as String);
   }
-
-  Widget _choice(
-    String label,
-    String value,
-    List<String> options,
-    ValueChanged<String> changed,
-  ) => DropdownButtonFormField<String>(
-    initialValue: value,
-    dropdownColor: context.lw.surfaceRaised,
-    style: TextStyle(color: context.lw.text, fontSize: 18),
-    decoration: InputDecoration(
-      labelText: label,
-      filled: false,
-      labelStyle: TextStyle(color: context.lw.textMuted),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(34),
-        borderSide: BorderSide(color: context.lw.textMuted),
-      ),
-    ),
-    items: [
-      for (final option in options)
-        DropdownMenuItem(
-          value: option,
-          child: Text(option.replaceAll('_', ' ')),
-        ),
-    ],
-    onChanged: (selected) => setState(() => changed(selected!)),
-  );
-
-  Widget _consent(String text, bool value, ValueChanged<bool> changed) =>
-      CheckboxListTile(
-        contentPadding: EdgeInsets.zero,
-        controlAffinity: ListTileControlAffinity.leading,
-        activeColor: context.lwPrimary,
-        checkColor: context.lwOnPrimary,
-        value: value,
-        title: Text(text, style: TextStyle(color: context.lw.text)),
-        onChanged: (selected) => setState(() => changed(selected!)),
-      );
 
   Widget _dropdown<T>(
     String label,
@@ -858,6 +819,41 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
             ),
           ),
         const SizedBox(height: 24),
+        Text('Gender', style: TextStyle(color: context.lw.text, fontSize: 17)),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            for (final (value, label, icon) in const [
+              ('male', 'Male', LucideIcons300.mars),
+              ('female', 'Female', LucideIcons300.venus),
+            ]) ...[
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(56),
+                    foregroundColor: _gender == value
+                        ? context.lw.brandGreenText
+                        : context.lw.text,
+                    side: BorderSide(
+                      color: _gender == value
+                          ? context.lw.brandMint
+                          : context.lw.textMuted,
+                      width: _gender == value ? 2 : 1,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () => setState(() => _gender = value),
+                  icon: Icon(icon),
+                  label: Text(label),
+                ),
+              ),
+              if (value == 'male') const SizedBox(width: 10),
+            ],
+          ],
+        ),
+        const SizedBox(height: 24),
         _boxField(
           _text['money']!,
           'Mobile Money number',
@@ -884,7 +880,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
   Widget _address() => _page(
     index: 6,
     action: 'Submit',
-    onPressed: _addressValid ? () => _next(2) : null,
+    onPressed: _addressValid ? _submit : null,
     children: [
       const SectionHeading(
         'Home address',
@@ -939,6 +935,18 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
         (_building, 'Building Name, Room # (optional)'),
       ])
         _plainBox(controller, label),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        activeColor: context.lwPrimary,
+        checkColor: context.lwOnPrimary,
+        value: _agreed,
+        title: Text(
+          'I agree to the privacy policy, credit reference checks and verification of my ID, and my details are accurate.',
+          style: TextStyle(color: context.lw.text, fontSize: 15),
+        ),
+        onChanged: (value) => setState(() => _agreed = value!),
+      ),
     ],
   );
 
@@ -1027,24 +1035,61 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              "We can't use this photo",
+              "We couldn't verify you",
               style: TextStyle(color: context.lw.danger, fontSize: 18),
             ),
             const SizedBox(height: 28),
-            Container(
-              width: 190,
-              height: 190,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: context.lw.danger, width: 3),
-                image: DecorationImage(
-                  fit: BoxFit.cover,
-                  image: FileImage(File(photo.path)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                Column(
+                  children: [
+                    Container(
+                      width: 150,
+                      height: 150,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: context.lw.danger, width: 3),
+                        image: DecorationImage(
+                          fit: BoxFit.cover,
+                          image: FileImage(File(photo.path)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Your photo',
+                      style: TextStyle(color: context.lw.danger),
+                    ),
+                  ],
                 ),
-              ),
+                Column(
+                  children: [
+                    Container(
+                      width: 150,
+                      height: 150,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: context.lw.brandMint,
+                          width: 3,
+                        ),
+                      ),
+                      child: Icon(
+                        LucideIcons300.scanFace,
+                        size: 84,
+                        color: context.lw.brandGreenText,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Good example',
+                      style: TextStyle(color: context.lw.brandGreenText),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            const SizedBox(height: 10),
-            Text('Your photo', style: TextStyle(color: context.lw.danger)),
             const Spacer(),
             Container(
               padding: const EdgeInsets.all(22),
@@ -1067,12 +1112,20 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
                       'Blurry',
                       'Hold steady until the photo is taken.',
                     ),
+                    SelfieProblem.noFace => _tipRow(
+                      LucideIcons300.scanFace,
+                      'Face not clear',
+                      'Keep one face in the oval, with nothing covering it.',
+                    ),
                   },
                   const SizedBox(height: 26),
                   PrimaryButton(
                     label: 'Fix now',
                     onPressed: () {
-                      setState(() => _retry = null);
+                      setState(() {
+                        _retry = null;
+                        _fixing = true;
+                      });
                       _takeSelfie();
                     },
                   ),
@@ -1083,77 +1136,6 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
         ),
       ),
     ),
-  );
-
-  Widget _income() => _page(
-    index: 7,
-    action: 'Continue',
-    onPressed: _checkIncome,
-    children: [
-      const SectionHeading('Your income'),
-      _choice('Employment', _employment, [
-        'employed',
-        'self_employed',
-        'student',
-        'unemployed',
-        'other',
-      ], (value) => _employment = value),
-      _gap(),
-      PillField(controller: _text['occupation']!, hint: 'Occupation'),
-      _gap(),
-      _choice('Main income source', _source, [
-        'salary',
-        'business',
-        'farming',
-        'remittances',
-        'pension',
-        'other',
-      ], (value) => _source = value),
-      _gap(),
-      PillField(
-        controller: _text['income']!,
-        hint: 'Monthly income (UGX)',
-        keyboardType: TextInputType.number,
-      ),
-    ],
-  );
-
-  Widget _consents() => _page(
-    index: 8,
-    action: 'Send for verification',
-    onPressed: _finish,
-    children: [
-      const SectionHeading('Consents'),
-      _consent(
-        'I have read and I understand the loan terms and the privacy policy. *',
-        _terms,
-        (value) => _terms = value,
-      ),
-      _consent(
-        'I consent to credit reference checks for my application. *',
-        _credit,
-        (value) => _credit = value,
-      ),
-      _consent(
-        'I consent to verification of my identity documents. *',
-        _identity,
-        (value) => _identity = value,
-      ),
-      _consent(
-        'The information I gave is accurate. *',
-        _accurate,
-        (value) => _accurate = value,
-      ),
-      _consent(
-        'I agree to receive marketing information.',
-        _marketing,
-        (value) => _marketing = value,
-      ),
-      Text(
-        'Fields marked with * are required',
-        style: TextStyle(color: context.lw.brandGreenText),
-      ),
-    ],
   );
 
   @override
@@ -1180,31 +1162,17 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     if (!_uploaded.contains('id_front')) return _photo('id_front', 1);
     if (!_uploaded.contains('id_back')) return _photo('id_back', 2);
     if (!_detailsDone) return _details();
+    if (_verifying && _retry == null) {
+      return const WaitingPage(
+        title: 'Verifying your details…',
+        body: 'This only takes a moment.',
+      );
+    }
     final retry = _retry;
     if (retry != null) return _selfieRetry(retry.photo, retry.problem);
     if (!_uploaded.contains('selfie')) return _selfie();
     if (_setup == 0) return _personal();
-    if (widget.appState.onboardingCompleted) {
-      return _page(
-        index: 6,
-        action: 'Send for verification',
-        onPressed: () => _run(() async {
-          await _saveIdentity();
-          await _send();
-        }),
-        children: const [
-          SectionHeading(
-            'Ready to send',
-            body: 'Staff will check your details and photos.',
-          ),
-        ],
-      );
-    }
-    return switch (_setup) {
-      1 => _address(),
-      2 => _income(),
-      _ => _consents(),
-    };
+    return _address();
   }
 }
 

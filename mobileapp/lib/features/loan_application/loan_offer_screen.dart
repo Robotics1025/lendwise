@@ -26,7 +26,9 @@ class LoanOfferScreen extends StatefulWidget {
 }
 
 class _LoanOfferScreenState extends State<LoanOfferScreen> {
+  final _income = TextEditingController();
   final _existing = TextEditingController(text: '0');
+  String _source = 'salaried';
   final _weekly = TextEditingController();
   final _purpose = TextEditingController();
   bool _busy = false;
@@ -35,21 +37,17 @@ class _LoanOfferScreenState extends State<LoanOfferScreen> {
 
   @override
   void dispose() {
+    _income.dispose();
     _existing.dispose();
     _weekly.dispose();
     _purpose.dispose();
     super.dispose();
   }
 
-  static const _sources = {
-    'salary': 'salaried',
-    'business': 'business',
-    'farming': 'farming',
-  };
-
   Future<void> _submit() async {
     final whole = RegExp(r'^\d+$');
-    if (!whole.hasMatch(_existing.text.trim()) ||
+    if (!whole.hasMatch(_income.text.trim()) ||
+        !whole.hasMatch(_existing.text.trim()) ||
         !whole.hasMatch(_weekly.text.trim()) ||
         _purpose.text.trim().isEmpty) {
       setState(() => _error = 'Please answer the questions above.');
@@ -61,8 +59,6 @@ class _LoanOfferScreenState extends State<LoanOfferScreen> {
     });
     try {
       final state = widget.appState;
-      final me = await state.api.request('GET', '/v1/me');
-      final profile = me['profile'] as Map<String, dynamic>;
       await state.api.request(
         'POST',
         '/v1/loan-applications',
@@ -71,8 +67,8 @@ class _LoanOfferScreenState extends State<LoanOfferScreen> {
           ...widget.request.terms,
           'currency': widget.request.product['currency'],
           'applicant': {
-            'income_source': _sources[profile['income_source']] ?? 'other',
-            'monthly_income': profile['monthly_income'],
+            'income_source': _source,
+            'monthly_income': _income.text.trim(),
             'existing_loans': _existing.text.trim(),
             'purpose': _purpose.text.trim(),
             'weekly_affordable_repayment': _weekly.text.trim(),
@@ -193,6 +189,42 @@ class _LoanOfferScreenState extends State<LoanOfferScreen> {
         ],
         const SizedBox(height: 12),
         const SectionHeading('A few questions'),
+        DropdownButtonFormField<String>(
+          initialValue: _source,
+          dropdownColor: context.lw.surfaceRaised,
+          style: TextStyle(color: context.lw.text, fontSize: 18),
+          decoration: InputDecoration(
+            labelText: 'Main income source',
+            filled: false,
+            labelStyle: TextStyle(color: context.lw.textMuted),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 22,
+              vertical: 20,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(34),
+              borderSide: BorderSide(color: context.lw.textMuted),
+            ),
+          ),
+          items: [
+            for (final option in const [
+              'salaried',
+              'business',
+              'farming',
+              'casual',
+              'other',
+            ])
+              DropdownMenuItem(value: option, child: Text(option)),
+          ],
+          onChanged: (value) => setState(() => _source = value!),
+        ),
+        const SizedBox(height: 20),
+        PillField(
+          controller: _income,
+          hint: 'Monthly income (UGX)',
+          keyboardType: TextInputType.number,
+        ),
+        const SizedBox(height: 20),
         PillField(
           controller: _existing,
           hint: 'Other loans you owe now (UGX)',

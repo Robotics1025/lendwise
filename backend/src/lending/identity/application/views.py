@@ -28,11 +28,12 @@ class ProfileView:
     nationality: str
     district: str
     address: str
-    employment_status: str
-    occupation: str
+    employment_status: str | None
+    occupation: str | None
     employer: str | None
-    income_source: str
-    monthly_income: str
+    income_source: str | None
+    monthly_income: str | None
+    gender: str | None
 
     @classmethod
     def of(cls, profile: BorrowerProfile) -> ProfileView:
@@ -40,11 +41,16 @@ class ProfileView:
             nationality=profile.nationality,
             district=profile.district,
             address=profile.address,
-            employment_status=profile.employment_status.value,
+            employment_status=(
+                None if profile.employment_status is None else profile.employment_status.value
+            ),
             occupation=profile.occupation,
             employer=profile.employer,
-            income_source=profile.income_source.value,
-            monthly_income=str(profile.monthly_income.amount),
+            income_source=None if profile.income_source is None else profile.income_source.value,
+            monthly_income=(
+                None if profile.monthly_income is None else str(profile.monthly_income.amount)
+            ),
+            gender=None if profile.gender is None else profile.gender.value,
         )
 
 

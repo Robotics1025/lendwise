@@ -102,11 +102,17 @@ class ProfileRequest(_Strict):
     nationality: str = Field(max_length=200)
     district: str = Field(max_length=200)
     address: str = Field(max_length=400)
-    employment_status: Literal["employed", "self_employed", "student", "unemployed", "other"]
-    occupation: str = Field(max_length=300)
+    employment_status: (
+        Literal["employed", "self_employed", "student", "unemployed", "other"] | None
+    ) = None
+    occupation: str | None = Field(default=None, max_length=300)
     employer: str | None = Field(default=None, max_length=300)
-    income_source: Literal["salary", "business", "farming", "remittances", "pension", "other"]
-    monthly_income: str = Field(max_length=32)  # decimal string of whole UGX, e.g. "1200000"
+    income_source: (
+        Literal["salary", "business", "farming", "remittances", "pension", "other"] | None
+    ) = None
+    # decimal string of whole UGX, e.g. "1200000"
+    monthly_income: str | None = Field(default=None, max_length=32)
+    gender: Literal["male", "female"] | None = None
 
 
 class OnboardingRequest(_Strict):

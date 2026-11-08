@@ -57,6 +57,7 @@ from lending.identity.domain.account import (
     Consent,
     EmailCode,
     EmploymentStatus,
+    Gender,
     IncomeSource,
     Onboarding,
     Session,
@@ -282,14 +283,21 @@ def _profile_json(profile: BorrowerProfile | None) -> dict[str, Any] | None:
         "nationality": profile.nationality,
         "district": profile.district,
         "address": profile.address,
-        "employment_status": profile.employment_status.value,
+        "employment_status": (
+            None if profile.employment_status is None else profile.employment_status.value
+        ),
         "occupation": profile.occupation,
         "employer": profile.employer,
-        "income_source": profile.income_source.value,
-        "monthly_income": {
-            "amount": str(profile.monthly_income.amount),
-            "currency": profile.monthly_income.currency,
-        },
+        "income_source": None if profile.income_source is None else profile.income_source.value,
+        "monthly_income": (
+            None
+            if profile.monthly_income is None
+            else {
+                "amount": str(profile.monthly_income.amount),
+                "currency": profile.monthly_income.currency,
+            }
+        ),
+        "gender": None if profile.gender is None else profile.gender.value,
     }
 
 
@@ -301,11 +309,20 @@ def _profile_from(data: Mapping[str, Any] | None) -> BorrowerProfile | None:
         nationality=data["nationality"],
         district=data["district"],
         address=data["address"],
-        employment_status=EmploymentStatus(data["employment_status"]),
+        employment_status=(
+            None
+            if data["employment_status"] is None
+            else EmploymentStatus(data["employment_status"])
+        ),
         occupation=data["occupation"],
         employer=data["employer"],
-        income_source=IncomeSource(data["income_source"]),
-        monthly_income=Money(Decimal(income["amount"]), income["currency"]),
+        income_source=None
+        if data["income_source"] is None
+        else IncomeSource(data["income_source"]),
+        monthly_income=None
+        if income is None
+        else Money(Decimal(income["amount"]), income["currency"]),
+        gender=None if data.get("gender") is None else Gender(data["gender"]),
     )
 
 

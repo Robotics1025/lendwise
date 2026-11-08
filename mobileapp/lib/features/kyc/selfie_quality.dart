@@ -1,8 +1,9 @@
 import 'dart:typed_data';
 
+import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:image/image.dart' as img;
 
-enum SelfieProblem { tooDark, blurry }
+enum SelfieProblem { tooDark, blurry, noFace }
 
 const _darkBelow = 45.0;
 const _blurryBelow = 6.0;
@@ -40,4 +41,18 @@ SelfieProblem? selfieProblem(Uint8List bytes) {
       edges.map((e) => (e - mean) * (e - mean)).reduce((a, b) => a + b) /
       edges.length;
   return variance < _blurryBelow ? SelfieProblem.blurry : null;
+}
+
+/// Whether exactly one face can be found in a saved photo. True if the check itself fails,
+/// so a detector problem never blocks a borrower.
+Future<bool> photoShowsOneFace(String path) async {
+  final detector = FaceDetector(options: FaceDetectorOptions());
+  try {
+    final faces = await detector.processImage(InputImage.fromFilePath(path));
+    return faces.length == 1;
+  } catch (_) {
+    return true;
+  } finally {
+    await detector.close();
+  }
 }

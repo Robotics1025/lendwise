@@ -1,24 +1,24 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
-import 'onboarding_art.dart';
 
-typedef _Art = CustomPainter Function(double t);
-
-const _slides = <(_Art, String, String)>[
+const _slides = <(String, String, String)>[
   (
-    WheelbarrowScene.new,
+    'hero-bank',
     'Money when you need it',
     'Apply for a loan from your phone in a few simple steps.',
   ),
   (
-    WalletScene.new,
+    'step-assessment',
     'Straight to your Mobile Money',
     'Approved loans go to your MTN or Airtel number.',
   ),
   (
-    PhoneScene.new,
+    'step-approval',
     'See every shilling first',
     "Know exactly what you'll repay before you apply.",
   ),
@@ -36,7 +36,7 @@ class _GetStartedScreenState extends State<GetStartedScreen>
   final _pages = PageController();
   late final _loop = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 2600),
+    duration: const Duration(milliseconds: 3800),
   );
   int _page = 0;
 
@@ -84,7 +84,12 @@ class _GetStartedScreenState extends State<GetStartedScreen>
   Widget build(BuildContext context) {
     final (_, title, body) = _slides[_page];
     return Scaffold(
-      backgroundColor: context.lw.brandMint,
+      backgroundColor: context.isDark
+          ? context.lw.surfaceRaised
+          : Color.alphaBlend(
+              context.lw.brandMint.withValues(alpha: 0.16),
+              context.lw.surface,
+            ),
       body: Column(
         children: [
           Expanded(
@@ -101,9 +106,22 @@ class _GetStartedScreenState extends State<GetStartedScreen>
                       child: ExcludeSemantics(
                         child: AnimatedBuilder(
                           animation: _loop,
-                          builder: (_, _) => CustomPaint(
-                            painter: _slides[index].$1(_loop.value),
-                            child: const SizedBox.expand(),
+                          builder: (_, art) {
+                            final wave = math.sin(_loop.value * 2 * math.pi);
+                            return Transform.translate(
+                              offset: Offset(0, wave * 9),
+                              child: Transform.scale(
+                                scale: 1 + wave * 0.012,
+                                child: art,
+                              ),
+                            );
+                          },
+                          child: Appear(
+                            key: ValueKey('art$index'),
+                            child: SvgPicture.asset(
+                              'assets/images/onboarding/${_slides[index].$1}${context.isDark ? '-dark' : ''}.svg',
+                              fit: BoxFit.contain,
+                            ),
                           ),
                         ),
                       ),

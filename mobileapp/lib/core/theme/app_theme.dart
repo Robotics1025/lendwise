@@ -20,7 +20,7 @@ class AppTheme {
         error: c.danger,
       ),
       scaffoldBackgroundColor: c.surface,
-      fontFamily: GoogleFonts.roboto().fontFamily,
+      fontFamily: GoogleFonts.dmSans().fontFamily,
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -41,7 +41,7 @@ class AppTheme {
         onSurface: AppColors.darkText,
       ),
       scaffoldBackgroundColor: Colors.white,
-      fontFamily: GoogleFonts.roboto().fontFamily,
+      fontFamily: GoogleFonts.dmSans().fontFamily,
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
         elevation: 0,

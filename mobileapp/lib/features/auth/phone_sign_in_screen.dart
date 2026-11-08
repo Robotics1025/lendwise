@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/credit_api.dart';
@@ -120,12 +121,12 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     }
   }
 
-  BoxDecoration _box({bool active = false}) => BoxDecoration(
+  BoxDecoration _box({bool active = false, double radius = 8}) => BoxDecoration(
     border: Border.all(
       color: active ? context.lwPrimary : context.lw.textMuted,
       width: active ? 2 : 1,
     ),
-    borderRadius: BorderRadius.circular(8),
+    borderRadius: BorderRadius.circular(radius),
   );
 
   Widget _heading(String title, String body) => Column(
@@ -133,10 +134,10 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
       Text(
         title,
         textAlign: TextAlign.center,
-        style: TextStyle(
+        style: GoogleFonts.poppins(
           color: context.lw.text,
-          fontSize: 28,
-          fontWeight: FontWeight.w700,
+          fontSize: 26,
+          fontWeight: FontWeight.w600,
         ),
       ),
       const SizedBox(height: 12),
@@ -243,6 +244,51 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     );
   }
 
+  Widget _marketingConsent() {
+    void toggle() => setState(
+      () => widget.appState.marketingOptIn = !widget.appState.marketingOptIn,
+    );
+    return InkWell(
+      onTap: toggle,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox.square(
+              dimension: 26,
+              child: Checkbox(
+                value: widget.appState.marketingOptIn,
+                onChanged: (_) => toggle(),
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                side: BorderSide(color: context.lw.brandMint, width: 1.5),
+                fillColor: WidgetStateProperty.all(
+                  context.lw.brandMint.withValues(alpha: 0.14),
+                ),
+                checkColor: context.lw.brandMint,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'I agree to receive personalized marketing and promotional communications from LendWise.',
+                style: TextStyle(
+                  color: context.lw.text,
+                  fontSize: 15,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _numberStep() => Column(
     children: [
       Expanded(
@@ -258,7 +304,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
                   height: 62,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   alignment: Alignment.center,
-                  decoration: _box(),
+                  decoration: _box(radius: 34),
                   child: Text(
                     '🇺🇬  +256',
                     style: TextStyle(color: context.lw.text, fontSize: 18),
@@ -286,11 +332,11 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
                         vertical: 20,
                       ),
                       enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(34),
                         borderSide: BorderSide(color: context.lw.textMuted),
                       ),
                       focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(34),
                         borderSide: BorderSide(
                           color: context.lwPrimary,
                           width: 2,
@@ -307,19 +353,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
           ],
         ),
       ),
-      CheckboxListTile(
-        contentPadding: EdgeInsets.zero,
-        controlAffinity: ListTileControlAffinity.leading,
-        activeColor: context.lwPrimary,
-        checkColor: context.lwOnPrimary,
-        value: widget.appState.marketingOptIn,
-        title: Text(
-          'I agree to receive personalized marketing and promotional communications from LendWise.',
-          style: TextStyle(color: context.lw.text, fontSize: 15),
-        ),
-        onChanged: (value) =>
-            setState(() => widget.appState.marketingOptIn = value!),
-      ),
+      _marketingConsent(),
       const SizedBox(height: 10),
       PrimaryButton(
         label: 'Continue',
@@ -327,10 +361,24 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
         onPressed: _number == null ? null : _send,
       ),
       const SizedBox(height: 12),
-      Text(
-        "You'll confirm our Terms of Service and Privacy Policy during account setup.",
+      Text.rich(
+        TextSpan(
+          style: TextStyle(color: context.lw.text, fontSize: 15, height: 1.4),
+          children: const [
+            TextSpan(text: "By registering you agree to LendWise's "),
+            TextSpan(
+              text: 'Terms of Service',
+              style: TextStyle(decoration: TextDecoration.underline),
+            ),
+            TextSpan(text: ' and '),
+            TextSpan(
+              text: 'Privacy Policy',
+              style: TextStyle(decoration: TextDecoration.underline),
+            ),
+            TextSpan(text: '.'),
+          ],
+        ),
         textAlign: TextAlign.center,
-        style: TextStyle(color: context.lw.textMuted, fontSize: 14),
       ),
     ],
   );

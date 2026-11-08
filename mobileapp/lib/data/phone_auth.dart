@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 
 const _apiKey = String.fromEnvironment('FIREBASE_API_KEY');
 
@@ -12,6 +13,35 @@ abstract interface class PhoneAuthentication {
     required void Function(Object) failed,
   });
 }
+
+/// True only in a debug build made with --dart-define=FAKE_SMS=true.
+const fakeSmsEnabled = kDebugMode && bool.fromEnvironment('FAKE_SMS');
+const fakeSmsCode = '123456';
+
+/// Sends nothing. Any number works with [fakeSmsCode]; the dev API must run LENDING_FAKE_SMS=1.
+class FakePhoneAuthentication implements PhoneAuthentication {
+  String _number = '';
+
+  @override
+  Future<void> send({
+    required String number,
+    required void Function(String) codeSent,
+    required void Function(String) completed,
+    required void Function(Object) failed,
+  }) async {
+    _number = number;
+    codeSent('fake-verification');
+  }
+
+  @override
+  Future<String> confirm(String verificationId, String code) async {
+    if (code != fakeSmsCode) throw StateError('Wrong code');
+    return 'dev-sms:$_number';
+  }
+}
+
+PhoneAuthentication defaultPhoneAuthentication() =>
+    fakeSmsEnabled ? FakePhoneAuthentication() : FirebasePhoneAuthentication();
 
 class FirebasePhoneAuthentication implements PhoneAuthentication {
   @override

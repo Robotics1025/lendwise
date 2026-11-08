@@ -25,7 +25,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   final _phone = TextEditingController();
   final _code = TextEditingController();
   late final SmsCode _sms = SmsCode(
-    phone: widget.phoneAuthentication ?? FirebasePhoneAuthentication(),
+    phone: widget.phoneAuthentication ?? defaultPhoneAuthentication(),
     onSent: () {
       if (mounted) {
         setState(() {
@@ -91,7 +91,9 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
         SectionHeading(
           'Enter the code',
           centered: true,
-          body: 'We sent it by SMS to +256 ${_phone.text}.',
+          body: fakeSmsEnabled
+              ? 'Test mode: no SMS was sent. Use $fakeSmsCode.'
+              : 'We sent it by SMS to +256 ${_phone.text}.',
         ),
         PillField(
           controller: _code,

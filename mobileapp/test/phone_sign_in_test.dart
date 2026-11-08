@@ -17,7 +17,7 @@ import 'package:lendwise_mobile/providers/app_state.dart';
 
 import 'widget_test.dart' show session;
 
-class FakePhone implements PhoneAuthentication {
+class RecordingPhone implements PhoneAuthentication {
   String? number;
 
   @override
@@ -56,6 +56,27 @@ void main() {
     expect(internationalPhone('0412123456'), isNull);
   });
 
+  test('fake SMS needs the right code and proves the number', () async {
+    final fake = FakePhoneAuthentication();
+    var verification = '';
+    await fake.send(
+      number: '+256772123456',
+      codeSent: (id) => verification = id,
+      completed: (_) {},
+      failed: (_) {},
+    );
+    await expectLater(fake.confirm(verification, '000000'), throwsStateError);
+    expect(
+      await fake.confirm(verification, fakeSmsCode),
+      'dev-sms:+256772123456',
+    );
+  });
+
+  test('fake SMS is off unless the build asks for it', () {
+    expect(fakeSmsEnabled, false);
+    expect(defaultPhoneAuthentication(), isA<FirebasePhoneAuthentication>());
+  });
+
   for (final (name, theme) in [
     ('light', AppTheme.lightTheme),
     ('dark', AppTheme.darkTheme),
@@ -69,7 +90,7 @@ void main() {
         bodies.add(jsonDecode(request.body));
         return http.Response(jsonEncode(session()), 200);
       });
-      final phone = FakePhone();
+      final phone = RecordingPhone();
       await tester.pumpWidget(
         MaterialApp(
           theme: theme,

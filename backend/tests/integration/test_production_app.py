@@ -80,6 +80,7 @@ def test_missing_settings_are_all_named_and_startup_fails(
         ("KYC_STORAGE", "s3", "KYC_STORAGE must be one of"),
         ("KYC_STORAGE", "filesystem", "KYC_STORAGE=filesystem needs KYC_STORAGE_DIR"),
         ("LENDING_ENV", "development", "LENDING_ENV=development is for create_dev_app only"),
+        ("LENDING_FAKE_SMS", "1", "LENDING_FAKE_SMS is for create_dev_app only"),
         ("INTEREST_CAP_MONTHLY", "lots", "INTEREST_CAP_MONTHLY is not a decimal"),
         ("DATABASE_POOL_SIZE", "-3", "DATABASE_POOL_SIZE must be a whole number"),
     ],
@@ -222,3 +223,19 @@ def test_demo_seed_stores_encrypted_images_in_postgres(
     for key in keys:
         image = documents.get(key)
         assert image is not None and image.startswith(b"\xff\xd8\xff")
+
+
+def test_fake_sms_works_only_when_the_dev_app_is_told_to(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LENDING_ENV", "development")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("FIREBASE_PROJECT_ID", raising=False)
+    token = {"id_token": "dev-sms:+256772123456"}
+    with TestClient(create_dev_app()) as client:
+        assert client.post("/v1/auth/phone", json=token).status_code == 503
+    monkeypatch.setenv("LENDING_FAKE_SMS", "1")
+    with TestClient(create_dev_app()) as client:
+        response = client.post("/v1/auth/phone", json=token)
+        assert response.status_code == 200, response.text
+        assert response.json()["me"]["phone_number"] == "+256772123456"
+        forged = client.post("/v1/auth/phone", json={"id_token": "+256772123456"})
+        assert forged.status_code == 422

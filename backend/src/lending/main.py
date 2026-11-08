@@ -54,6 +54,7 @@ from lending.identity.infrastructure.documents import (
     PostgresDocumentStore,
     generate_key,
 )
+from lending.identity.infrastructure.fake_sms import InMemoryPhoneTokenVerifier
 from lending.identity.infrastructure.firebase import (
     FirebasePhoneTokenVerifier,
     FirebaseTokenVerifier,
@@ -861,6 +862,7 @@ def _compose(
     seed_fixtures: bool,
     seed_demo: bool,
     kyc_default: str,
+    fake_sms: bool = False,
 ) -> FastAPI:
     """Wire every context to its adapters. Shared by the development and production apps."""
     clock: Clock = SystemClock()
@@ -884,7 +886,9 @@ def _compose(
         settings=identity_settings(),
         google=google_verifier_from_env(),
         phone=(
-            FirebasePhoneTokenVerifier(os.environ["FIREBASE_PROJECT_ID"].strip())
+            InMemoryPhoneTokenVerifier()
+            if fake_sms
+            else FirebasePhoneTokenVerifier(os.environ["FIREBASE_PROJECT_ID"].strip())
             if os.environ.get("FIREBASE_PROJECT_ID", "").strip()
             else None
         ),
@@ -970,6 +974,7 @@ def create_dev_app() -> FastAPI:
         seed_fixtures=True,
         seed_demo=os.environ.get("LENDING_SEED_DEMO") == "1",
         kyc_default="filesystem",
+        fake_sms=os.environ.get("LENDING_FAKE_SMS") == "1",
     )
 
 
@@ -1006,6 +1011,8 @@ def check_production_settings() -> None:
     ]
     if env.get("LENDING_ENV", "").strip() == "development":
         problems.append("LENDING_ENV=development is for create_dev_app only")
+    if env.get("LENDING_FAKE_SMS", "").strip():
+        problems.append("LENDING_FAKE_SMS is for create_dev_app only")
     database_url = env.get("DATABASE_URL", "").strip()
     if database_url and not database_url.startswith(("postgresql://", "postgresql+psycopg://")):
         problems.append("DATABASE_URL must be a postgresql:// or postgresql+psycopg:// URL")

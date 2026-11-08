@@ -25,6 +25,7 @@ from lending.shared.domain.model import DomainError, require_utc
 from lending.shared.domain.money import Money
 
 PASSWORD_LENGTH = (10, 128)
+LOGIN_PHONE = re.compile(r"\+2567[0-9]{8}")
 EMAIL_MAX_LENGTH = 254
 # Deliberately simple: one @, a dot in the domain, no spaces. Delivery proves the rest.
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
@@ -78,6 +79,18 @@ def check_password_policy(password: str) -> None:
     low, high = PASSWORD_LENGTH
     if not isinstance(password, str) or not low <= len(password) <= high:
         raise InvalidAccount(f"password must be {low} to {high} characters")
+
+
+def normalise_login_phone(raw: str) -> str:
+    """A Uganda mobile number in the forms people type, as +2567XXXXXXXX."""
+    digits = re.sub(r"[\s-]", "", raw) if isinstance(raw, str) else ""
+    if digits.startswith("07"):
+        digits = f"+256{digits[1:]}"
+    elif digits.startswith("256"):
+        digits = f"+{digits}"
+    if not LOGIN_PHONE.fullmatch(digits):
+        raise InvalidAccount("phone number must be a Uganda mobile number like 0772123456")
+    return digits
 
 
 def check_staff_roles(roles: Iterable[str]) -> frozenset[str]:
@@ -316,7 +329,7 @@ class Account:
     """A person who can sign in: a borrower (role `borrower`) or staff (staff roles only)."""
 
     id: UUID
-    email: str
+    email: str | None  # None only for a borrower who registered with a phone number
     email_verified: bool
     roles: frozenset[str]
     created_at: datetime
@@ -330,14 +343,31 @@ class Account:
     activated_at: datetime | None = None  # staff: when the password was first set
     last_sign_in_at: datetime | None = None
     email_code: EmailCode | None = None
+    phone_verified_number: str | None = None
+    phone_verified_at: datetime | None = None
+    login_phone: str | None = None  # the SMS-proven number a borrower signs in with
 
     def __post_init__(self) -> None:
-        self.email = normalise_email(self.email)
+        if self.email is not None:
+            self.email = normalise_email(self.email)
+        elif self.login_phone is None:
+            raise InvalidAccount("an account needs an email or a login phone")
+        if self.login_phone is not None:
+            self.login_phone = normalise_login_phone(self.login_phone)
+            if self.roles != frozenset({BORROWER_ROLE}):
+                raise InvalidAccount("only borrowers sign in with a phone number")
         self.created_at = require_utc(self.created_at, "created_at")
         self.roles = frozenset(self.roles)
         if BORROWER_ROLE in self.roles and len(self.roles) > 1:
             raise InvalidAccount("an account is a borrower or staff, never both")
-        for name in ("invited_at", "activated_at", "last_sign_in_at"):
+        if (self.phone_verified_number is None) != (self.phone_verified_at is None):
+            raise InvalidAccount("phone verification needs both a number and timestamp")
+        if self.phone_verified_number is not None and (
+            self.onboarding is None
+            or self.phone_verified_number != f"+{self.onboarding.mobile_money_number}"
+        ):
+            raise InvalidAccount("phone verification must match onboarding")
+        for name in ("invited_at", "activated_at", "last_sign_in_at", "phone_verified_at"):
             value = getattr(self, name)
             if value is not None:
                 setattr(self, name, require_utc(value, name))
@@ -461,6 +491,36 @@ class Account:
         if self.display_name is None and display_name:
             self.display_name = display_name.strip()[:100] or None
 
+    @property
+    def email_address(self) -> str:
+        """The email of an account reached through email: staff, or an email sign-up."""
+        if self.email is None:
+            raise InvalidAccount("this account has no email address")
+        return self.email
+
+    @classmethod
+    def register_with_phone(cls, *, id: UUID, phone: str, at: datetime) -> Account:
+        """A borrower whose number was just proven by SMS, with no email or password."""
+        return cls(
+            id=id,
+            email=None,
+            email_verified=False,
+            roles=frozenset({BORROWER_ROLE}),
+            created_at=at,
+            login_phone=phone,
+        )
+
+    def verify_phone(self, number: str, *, at: datetime) -> None:
+        at = require_utc(at, "phone_verified_at")
+        if self.roles != frozenset({BORROWER_ROLE}) or not self.active:
+            raise InvalidAccount("only active borrowers can verify a phone")
+        if self.onboarding is None or f"+{self.onboarding.mobile_money_number}" != number:
+            raise InvalidAccount("verified phone must match your onboarding number")
+        if re.fullmatch(r"\+[1-9][0-9]{7,14}", number) is None:
+            raise InvalidAccount("phone must use international format")
+        self.phone_verified_number = number
+        self.phone_verified_at = at
+
     def complete_onboarding(
         self,
         *,
@@ -494,6 +554,9 @@ class Account:
             profile=profile,
         )
         self.display_name = self.onboarding.full_name
+        if self.phone_verified_number != f"+{self.onboarding.mobile_money_number}":
+            self.phone_verified_number = None
+            self.phone_verified_at = None
 
 
 class TokenPurpose(StrEnum):

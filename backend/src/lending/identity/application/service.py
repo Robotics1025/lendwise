@@ -26,8 +26,10 @@ from lending.identity.application.errors import (
     InvalidGoogleToken,
     InvalidOrExpiredCode,
     InvalidOrExpiredToken,
+    InvalidPhoneToken,
     InvalidSession,
     PasswordAlreadySetError,
+    PhoneNotConfigured,
     StaffGoogleSignIn,
 )
 from lending.identity.application.ports import (
@@ -35,10 +37,16 @@ from lending.identity.application.ports import (
     EmailSender,
     GoogleTokenVerifier,
     PasswordHasher,
+    PhoneTokenVerifier,
     UnitOfWork,
 )
 from lending.identity.application.settings import IdentitySettings
-from lending.identity.application.views import MeView, ResetCodeView, SessionView
+from lending.identity.application.views import (
+    MeView,
+    PhoneVerificationView,
+    ResetCodeView,
+    SessionView,
+)
 from lending.identity.domain.account import (
     EMAIL_CODE,
     Account,
@@ -53,6 +61,7 @@ from lending.identity.domain.account import (
     digest,
     email_code_digest,
     normalise_email,
+    normalise_login_phone,
 )
 from lending.identity.domain.verification import IdentityStatus
 from lending.shared.application.errors import Conflict
@@ -90,6 +99,7 @@ class IdentityService:
         email: EmailSender,
         settings: IdentitySettings,
         google: GoogleTokenVerifier | None,
+        phone: PhoneTokenVerifier | None = None,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._uow_factory = uow_factory
@@ -98,6 +108,7 @@ class IdentityService:
         self._email = email
         self._settings = settings
         self._google = google
+        self._phone = phone
         self._new_id = new_id
         # Verified against when the email is unknown, so timing does not reveal accounts.
         self._dummy_hash = hasher.hash(new_secret())
@@ -255,6 +266,34 @@ class IdentityService:
             uow.commit()
         return session
 
+    # --- Phone number -----------------------------------------------------------------------
+
+    def phone_sign_in(self, id_token: str) -> SessionView:
+        """A fresh SMS proof signs in the holder of the number, creating the account if new."""
+        if self._phone is None:
+            raise PhoneNotConfigured("SMS verification is not configured on this server")
+        try:
+            phone = normalise_login_phone(self._phone.verify(id_token).phone_number)
+        except InvalidAccount:
+            raise InvalidPhoneToken("use a Uganda mobile number") from None
+        now = self._clock.now()
+        try:
+            return self._open_phone_session(phone, now)
+        except Conflict:  # a concurrent first sign-in for this number won; it exists now
+            return self._open_phone_session(phone, now)
+
+    def _open_phone_session(self, phone: str, now: datetime) -> SessionView:
+        with self._uow_factory() as uow:
+            account = uow.accounts.get_by_login_phone(phone)
+            if account is None:
+                account = Account.register_with_phone(id=self._new_id(), phone=phone, at=now)
+                uow.accounts.add(account)
+            elif not account.active:
+                raise AccountDisabled("this account has been deactivated")
+            session = start_session(uow, account, now)
+            uow.commit()
+        return session
+
     # --- Password recovery ---------------------------------------------------------------
 
     def forgot_password(self, email: str) -> None:
@@ -284,7 +323,7 @@ class IdentityService:
                 email_code_digest(account.id, code), now, CodePurpose.RESET_PASSWORD
             )
             uow.accounts.update(account)
-            uow.email_log.add(account.email, now)
+            uow.email_log.add(account.email_address, now)
             uow.commit()
         body = (
             f"Your LendWise password reset code is {code}\n\n"
@@ -293,7 +332,7 @@ class IdentityService:
             "If you did not ask to reset your password, ignore this email: "
             "your password stays the same."
         )
-        self._sender(account.email, f"Your password reset code: {code}", body)()
+        self._sender(account.email_address, f"Your password reset code: {code}", body)()
 
     def verify_reset_code(self, email: str, code: str) -> ResetCodeView:
         """Trade a recovery code for a single-use reset token valid for 15 minutes."""
@@ -352,7 +391,7 @@ class IdentityService:
             "was signed in has been signed out.\n\n"
             "If you did not do this, reset your password again right away and contact support."
         )
-        self._sender(account.email, "Your password was changed", body)()
+        self._sender(account.email_address, "Your password was changed", body)()
         return session
 
     # --- Google (Firebase Authentication) --------------------------------------------------
@@ -472,6 +511,35 @@ class IdentityService:
             uow.commit()
         return MeView.of_account(account, status)
 
+    def phone_verification(self, actor: Actor) -> PhoneVerificationView:
+        if not actor.has(Role.BORROWER):
+            raise AccountRequired("phone verification is for borrower accounts")
+        with self._uow_factory() as uow:
+            account = self._load_account(uow, actor)
+            return PhoneVerificationView(account.phone_verified_number, account.phone_verified_at)
+
+    def verify_phone(self, actor: Actor, id_token: str) -> PhoneVerificationView:
+        if not actor.has(Role.BORROWER):
+            raise AccountRequired("phone verification is for borrower accounts")
+        if self._phone is None:
+            raise PhoneNotConfigured("SMS verification is not configured on this server")
+        identity = self._phone.verify(id_token)
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            account = self._load_account(uow, actor)
+            account.verify_phone(identity.phone_number, at=now)
+            uow.accounts.update(account)
+            uow.audit.append(
+                AuditEntry(
+                    occurred_at=now,
+                    actor_id=actor.id,
+                    action="phone_verified",
+                    account_id=account.id,
+                )
+            )
+            uow.commit()
+        return PhoneVerificationView(account.phone_verified_number, now)
+
     # --- Internals -------------------------------------------------------------------------
 
     @staticmethod
@@ -499,7 +567,7 @@ class IdentityService:
 
         uow.tokens.revoke_unused(account.id, now)
         uow.tokens.add(VerificationToken.issue(digest(secret), account.id, now))
-        uow.email_log.add(account.email, now)
+        uow.email_log.add(account.email_address, now)
         body = (
             f"Your LendWise verification code is {code}\n\n"
             "Enter it on the sign-up page to confirm your email address. "
@@ -508,7 +576,7 @@ class IdentityService:
             "The link works once and expires in 24 hours. "
             "If you did not create an account, ignore this email and no account will be activated."
         )
-        return self._sender(account.email, f"Your verification code: {code}", body)
+        return self._sender(account.email_address, f"Your verification code: {code}", body)
 
     def _stage_notice(self, uow: UnitOfWork, address: str, now: datetime) -> Callable[[], None]:
         uow.email_log.add(address, now)

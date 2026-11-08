@@ -1,7 +1,7 @@
 /**
- * Google sign-in through Firebase Authentication (docs/api/mvp-contract.md, POST /v1/auth/google).
+ * Phone sign-in through Firebase Authentication (docs/api/mvp-contract.md, POST /v1/auth/phone).
  * The Firebase web config is public by design; access is limited by Firebase's authorised domains.
- * The SDK is imported only when someone clicks "Continue with Google", so it never weighs on other pages.
+ * The SDK is imported only when someone asks for a code, so it never weighs on other pages.
  */
 const config = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY ?? "",
@@ -10,19 +10,29 @@ const config = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID ?? "",
 };
 
-export function isGoogleConfigured(): boolean {
+export function isPhoneSignInConfigured(): boolean {
   return Boolean(config.apiKey && config.authDomain && config.projectId && config.appId);
 }
 
-/** Opens Google's sign-in popup and returns a Firebase ID token for the backend to verify. */
-export async function getGoogleIdToken(): Promise<string> {
-  const [{ initializeApp, getApps }, { getAuth, GoogleAuthProvider, signInWithPopup }] = await Promise.all([
+export type ConfirmCode = (code: string) => Promise<string>;
+
+/** Sends the SMS. The returned function trades the code for a Firebase ID token for the backend. */
+export async function sendSmsCode(phoneNumber: string, recaptchaContainer: HTMLElement): Promise<ConfirmCode> {
+  const [{ initializeApp, getApps }, { getAuth, RecaptchaVerifier, signInWithPhoneNumber, signOut }] = await Promise.all([
     import("firebase/app"),
     import("firebase/auth"),
   ]);
-  const app = getApps()[0] ?? initializeApp(config);
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
-  const result = await signInWithPopup(getAuth(app), provider);
-  return result.user.getIdToken();
+  const auth = getAuth(getApps()[0] ?? initializeApp(config));
+  const verifier = new RecaptchaVerifier(auth, recaptchaContainer, { size: "invisible" });
+  try {
+    const confirmation = await signInWithPhoneNumber(auth, phoneNumber, verifier);
+    return async (code) => {
+      const { user } = await confirmation.confirm(code);
+      const token = await user.getIdToken();
+      await signOut(auth); // the portal session is the backend's cookie, not Firebase's
+      return token;
+    };
+  } finally {
+    verifier.clear();
+  }
 }

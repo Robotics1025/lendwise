@@ -25,7 +25,7 @@ class StaffMemberView:
     def of(cls, account: Account) -> StaffMemberView:
         return cls(
             id=str(account.id),
-            email=account.email,
+            email=account.email_address,
             full_name=account.display_name or "",
             roles=tuple(sorted(account.roles)),
             active=account.active,

@@ -1,0 +1,6 @@
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: assets/images/cool_credit_logo_header.png
+  remove_alpha_ios: true
+  background_color_ios: "#FFFFFF"

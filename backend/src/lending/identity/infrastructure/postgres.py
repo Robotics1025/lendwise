@@ -97,11 +97,13 @@ accounts = Table(
     "accounts",
     metadata,
     Column("id", PG_UUID(as_uuid=True), primary_key=True),
-    Column("email", Text, nullable=False, unique=True),
+    Column("email", Text, nullable=True, unique=True),
     Column("email_verified", Boolean, nullable=False),
     Column("roles", ARRAY(Text), nullable=False),
     Column("password_hash", Text, nullable=True),
     Column("google_subject", Text, nullable=True, unique=True),
+    Column("phone_verified_number", Text, nullable=True),
+    Column("phone_verified_at", DateTime(timezone=True), nullable=True),
     Column("display_name", Text, nullable=True),
     Column("onboarding", JSONB(none_as_null=True), nullable=True),
     Column("created_at", DateTime(timezone=True), nullable=False),
@@ -117,6 +119,9 @@ accounts = Table(
     Column("email_code_attempts", Integer, nullable=True),
     # Sign-up or password recovery code (migration 0012).
     Column("email_code_purpose", String(16), nullable=True),
+    # Phone sign-in (migration 0014).
+    Column("login_phone", Text, nullable=True, unique=True),
+    CheckConstraint("email IS NOT NULL OR login_phone IS NOT NULL", name="ck_accounts_sign_in"),
     CheckConstraint(_EMAIL_CODE_TOGETHER, name="ck_accounts_email_code"),
     # A borrower or staff, never both (the domain enforces the same rule).
     CheckConstraint(
@@ -349,6 +354,8 @@ def _account_from(row: Row[Any]) -> Account:
         created_at=_utc(m["created_at"]),
         password_hash=m["password_hash"],
         google_subject=m["google_subject"],
+        phone_verified_number=m["phone_verified_number"],
+        phone_verified_at=_utc_or_none(m["phone_verified_at"]),
         display_name=m["display_name"],
         onboarding=_onboarding_from(m["onboarding"]),
         version=m["version"],
@@ -356,6 +363,7 @@ def _account_from(row: Row[Any]) -> Account:
         invited_at=_utc_or_none(m["invited_at"]),
         activated_at=_utc_or_none(m["activated_at"]),
         last_sign_in_at=_utc_or_none(m["last_sign_in_at"]),
+        login_phone=m["login_phone"],
         email_code=(
             None
             if m["email_code_digest"] is None
@@ -378,12 +386,15 @@ def _account_values(account: Account) -> dict[str, Any]:
         "roles": sorted(account.roles),
         "password_hash": account.password_hash,
         "google_subject": account.google_subject,
+        "phone_verified_number": account.phone_verified_number,
+        "phone_verified_at": account.phone_verified_at,
         "display_name": account.display_name,
         "onboarding": _onboarding_json(account.onboarding),
         "active": account.active,
         "invited_at": account.invited_at,
         "activated_at": account.activated_at,
         "last_sign_in_at": account.last_sign_in_at,
+        "login_phone": account.login_phone,
         "email_code_digest": None if code is None else code.code_digest,
         "email_code_issued_at": None if code is None else code.issued_at,
         "email_code_expires_at": None if code is None else code.expires_at,
@@ -426,6 +437,9 @@ class _Accounts(_Repo):
 
     def get_by_google_subject(self, subject: str) -> Account | None:
         return self._one(accounts.c.google_subject == subject)
+
+    def get_by_login_phone(self, phone: str) -> Account | None:
+        return self._one(accounts.c.login_phone == phone)
 
     def add(self, account: Account) -> None:
         self._run(

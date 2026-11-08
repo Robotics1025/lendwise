@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from lending.identity.application.ports import UnitOfWork
+from lending.identity.application.ports import PhoneIdentity, PhoneTokenVerifier, UnitOfWork
 from lending.identity.application.service import IdentityService
 from lending.identity.infrastructure.mail import InMemoryEmailSender
 from lending.main import AccountIdentityDirectory, create_app
@@ -44,6 +44,7 @@ ME_FIELDS = {
     "email_verified",
     "display_name",
     "mobile_money_number",
+    "phone_number",
     "onboarding_completed",
     "identity_status",
     "profile",
@@ -64,6 +65,7 @@ def build_client(
     mailbox: InMemoryEmailSender,
     personal_loan_v1: ProductTerms,
     google: Any,
+    phone: PhoneTokenVerifier | None = None,
 ) -> TestClient:
     identity = IdentityService(
         uow_factory=uow,
@@ -72,6 +74,7 @@ def build_client(
         email=mailbox,
         settings=settings(),
         google=google,
+        phone=phone,
     )
     verification = make_verification_service(uow, clock)
     origination = make_origination_service(
@@ -126,6 +129,64 @@ def bearer(session: dict[str, Any]) -> dict[str, str]:
     return {"Authorization": f"Bearer {session['token']}"}
 
 
+def test_phone_verification_permissions_and_configuration(
+    client: TestClient, mailbox: InMemoryEmailSender
+) -> None:
+    for method in (client.get, client.post):
+        kwargs: dict[str, Any] = {"json": {"id_token": "test"}} if method == client.post else {}
+        assert method("/v1/me/phone-verification", **kwargs).status_code == 401
+        assert method("/v1/me/phone-verification", headers=OFFICER, **kwargs).status_code == 403
+    headers = bearer(signed_in(client, mailbox))
+    assert client.get("/v1/me/phone-verification", headers=headers).json() == {
+        "phone_number": None,
+        "verified_at": None,
+    }
+    assert (
+        client.post(
+            "/v1/me/phone-verification", headers=headers, json={"id_token": "test"}
+        ).status_code
+        == 503
+    )
+
+
+def test_phone_verification_persists_and_is_invalidated_by_profile_change(
+    identity_uow: Callable[[], UnitOfWork],
+    clock: FixedClock,
+    mailbox: InMemoryEmailSender,
+    personal_loan_v1: ProductTerms,
+    google: Any,
+) -> None:
+    class Phone:
+        def verify(self, id_token: str) -> PhoneIdentity:
+            assert id_token == "verified-phone-token"
+            return PhoneIdentity(subject="phone-user", phone_number="+256772123456")
+
+    with build_client(identity_uow, clock, mailbox, personal_loan_v1, google, Phone()) as client:
+        headers = bearer(signed_in(client, mailbox))
+        body = {"id_token": "verified-phone-token"}
+        assert (
+            client.post("/v1/me/phone-verification", json=body, headers=headers).status_code == 422
+        )
+        assert client.post("/v1/me/onboarding", json=ONBOARDING, headers=headers).status_code == 200
+        response = client.post("/v1/me/phone-verification", json=body, headers=headers)
+        assert response.status_code == 200, response.text
+        assert response.json()["phone_number"] == "+256772123456"
+        assert client.get("/v1/me/phone-verification", headers=headers).json() == response.json()
+        other_headers = bearer(signed_in(client, mailbox, "other@example.com"))
+        assert (
+            client.get("/v1/me/phone-verification", headers=other_headers).json()["verified_at"]
+            is None
+        )
+        changed = {**ONBOARDING, "mobile_money_number": "256772123457"}
+        assert client.post("/v1/me/onboarding", json=changed, headers=headers).status_code == 200
+        assert (
+            client.get("/v1/me/phone-verification", headers=headers).json()["verified_at"] is None
+        )
+        assert (
+            client.post("/v1/me/phone-verification", json=body, headers=headers).status_code == 422
+        )
+
+
 def test_session_shape_and_me(client: TestClient, mailbox: InMemoryEmailSender) -> None:
     session = signed_in(client, mailbox)
 
@@ -141,6 +202,7 @@ def test_session_shape_and_me(client: TestClient, mailbox: InMemoryEmailSender) 
         "email_verified": True,
         "display_name": None,
         "mobile_money_number": None,
+        "phone_number": None,
         "onboarding_completed": False,
         "identity_status": "not_started",
         "profile": None,

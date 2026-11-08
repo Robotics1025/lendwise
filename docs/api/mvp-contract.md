@@ -155,3 +155,33 @@ Day products: interest = principal × monthly_interest_rate × term / 30 (flat, 
 Draft seed policy (placeholder, needs client approval): levels UGX 100,000 · 200,000 · 400,000 · 700,000 · 1,000,000 · 2,000,000;
 start level 1; promote one level per on-time full repayment; `default_after_days` 30. Seed products (placeholders): "Quick loan"
 (day, allowed_terms [7, 14, 30], single, 2.5%/month, UGX 50,000–2,000,000) and the existing "Personal loan" (month, [1..12], monthly_instalments).
+
+## Borrower phone sign-in (ADR 0009)
+
+`POST /v1/auth/phone` takes `{id_token: string}` (1–8192 chars), a Firebase ID token from an SMS sign-in at most five
+minutes old, and returns `200 Session`. The first proof for a number creates a borrower account with no email.
+Errors: `422 invalid_phone_token` (bad proof or a number outside Uganda mobile), `403 account_disabled`,
+`503 phone_not_configured`. `Me` gains `phone_number: string | null`, the number the borrower signs in with.
+
+## Borrower phone ownership verification
+
+`PhoneVerification = {phone_number: string | null, verified_at: string | null}`.
+The number is E.164 with a leading `+`; timestamp is UTC ISO 8601. Both are null before
+verification. This is phone ownership only, not KYC, MFA, phone-only login, mobile-money
+ownership or a lending eligibility rule.
+
+| Endpoint | Contract |
+|---|---|
+| `GET /v1/me/phone-verification` | Authenticated borrower; returns own `PhoneVerification`. |
+| `POST /v1/me/phone-verification` | Authenticated borrower; `{id_token: string}` (1–8192 chars); returns `PhoneVerification`. |
+
+The server verifies the Firebase ID token signature, configured project audience/issuer,
+expiry, phone provider and authentication age (at most five minutes). The proven phone must
+match the borrower's existing onboarding number. Client flags or unverified numbers are never
+accepted as proof. Account state and audit entry commit together. Changing the onboarding
+number clears verification; repeating verification has no financial effect.
+
+Errors: `401 authentication_required` for no valid lending session, `403 account_required`
+for staff, `503 phone_not_configured` when Firebase is disabled, `422 invalid_phone_token`
+for an invalid/stale Firebase proof, and domain validation `422` for absent onboarding or a
+mismatched phone. No Firebase token is retained in the account record.

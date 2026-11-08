@@ -9,7 +9,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lending.identity.application.errors import InvalidSession
 from lending.identity.application.service import IdentityService
-from lending.identity.application.views import MeView, ResetCodeView, SessionView
+from lending.identity.application.views import (
+    MeView,
+    PhoneVerificationView,
+    ResetCodeView,
+    SessionView,
+)
 from lending.shared.application.security import Actor
 from lending.shared.presentation.auth import bearer_token, current_actor
 
@@ -141,6 +146,11 @@ def google_sign_in(body: GoogleRequest, service: Service) -> SessionView:
     return service.google_sign_in(body.id_token)
 
 
+@router.post("/auth/phone", response_model=SessionView)
+def phone_sign_in(body: GoogleRequest, service: Service) -> SessionView:
+    return service.phone_sign_in(body.id_token)
+
+
 @router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(request: Request, service: Service) -> Response:
     token = bearer_token(request)
@@ -169,3 +179,15 @@ def complete_onboarding(body: OnboardingRequest, actor: CurrentActor, service: S
         consents=body.consents.model_dump(),
         profile=body.profile.model_dump(),
     )
+
+
+@router.get("/me/phone-verification", response_model=PhoneVerificationView)
+def phone_verification(actor: CurrentActor, service: Service) -> PhoneVerificationView:
+    return service.phone_verification(actor)
+
+
+@router.post("/me/phone-verification", response_model=PhoneVerificationView)
+def verify_phone(
+    body: GoogleRequest, actor: CurrentActor, service: Service
+) -> PhoneVerificationView:
+    return service.verify_phone(actor, body.id_token)

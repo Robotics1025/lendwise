@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { AuthTabs } from "@/components/auth/AuthTabs";
-import { SigninForm } from "@/components/auth/SigninForm";
+import { PhoneForm } from "@/components/auth/PhoneForm";
 import { safeNext } from "@/lib/auth/validation";
 import { getAccount } from "@/lib/server/session";
 
@@ -23,18 +21,12 @@ export default async function SigninPage({ searchParams }: { searchParams: Searc
     <>
       <AuthColumn labelledBy="signin-title">
         <h1 id="signin-title" className="text-center text-[30px] font-medium text-[var(--af-heading)]">
-          Welcome back
+          Enter your phone number
         </h1>
-        <div className="mt-[26px] mb-[27px]">
-          <AuthTabs active="signin" />
-        </div>
-        <SigninForm next={next} />
-        <p className="mt-[41px] flex flex-wrap items-center justify-center gap-x-[19px] text-[14px]">
-          <span className="text-[var(--af-muted)]">Don&rsquo;t have an account?</span>
-          <Link href="/signup" className="font-medium text-[var(--af-heading)] hover:underline dark:text-[var(--af-link)]">
-            Sign Up here
-          </Link>
+        <p className="mt-3 mb-8 text-center text-[14px] text-[var(--af-muted)]">
+          We will send you a code by SMS to sign in or create your account.
         </p>
+        <PhoneForm next={next} />
       </AuthColumn>
       <AuthAside
         title="Borrow with confidence."

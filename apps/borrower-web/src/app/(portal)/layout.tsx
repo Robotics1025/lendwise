@@ -26,10 +26,9 @@ export default async function PortalLayout({
   let initials = "";
   let displayName = "";
   if (account.status === "signed-in") {
-    if (!account.me.onboarding_completed) redirect("/onboarding");
-    accountLabel = account.me.display_name ?? account.me.email ?? account.me.id;
+    accountLabel = account.me.display_name ?? account.me.phone_number ?? account.me.email ?? account.me.id;
     initials = initialsOf(account.me.display_name);
-    displayName = account.me.display_name ?? account.me.email ?? "";
+    displayName = account.me.display_name ?? account.me.phone_number ?? account.me.email ?? "";
   } else if (account.status === "unavailable") {
     return <ServiceUnavailable />;
   } else {

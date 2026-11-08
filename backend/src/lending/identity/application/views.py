@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 
 from lending.identity.domain.account import Account, BorrowerProfile
 from lending.identity.domain.verification import IdentityStatus
 from lending.shared.application.security import Actor
+
+
+@dataclass(frozen=True, slots=True)
+class PhoneVerificationView:
+    phone_number: str | None
+    verified_at: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +51,7 @@ class MeView:
     email_verified: bool
     display_name: str | None
     mobile_money_number: str | None
+    phone_number: str | None  # the number a borrower signs in with
     onboarding_completed: bool
     identity_status: str
     # None until onboarded, and for onboardings recorded before profiles existed (re-onboard).
@@ -58,6 +66,7 @@ class MeView:
             email_verified=account.email_verified,
             display_name=account.display_name,
             mobile_money_number=account.mobile_money_number,
+            phone_number=account.login_phone,
             onboarding_completed=account.onboarding_completed,
             identity_status=identity_status.value,
             profile=(
@@ -77,6 +86,7 @@ class MeView:
             email_verified=actor.email_verified,
             display_name=actor.display_name,
             mobile_money_number=None,
+            phone_number=None,
             onboarding_completed=False,
             identity_status=IdentityStatus.NOT_STARTED.value,
             profile=None,

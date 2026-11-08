@@ -46,6 +46,16 @@ class InvalidGoogleToken(CodedError):
     error_code = "invalid_google_token"
 
 
+class PhoneNotConfigured(CodedError):
+    status_code = 503
+    error_code = "phone_not_configured"
+
+
+class InvalidPhoneToken(CodedError):
+    status_code = 422
+    error_code = "invalid_phone_token"
+
+
 class InvalidSession(CodedError):
     status_code = 401
     error_code = "authentication_required"

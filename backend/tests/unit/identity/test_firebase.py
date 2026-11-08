@@ -8,8 +8,11 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from lending.identity.application.errors import InvalidGoogleToken
-from lending.identity.infrastructure.firebase import FirebaseTokenVerifier
+from lending.identity.application.errors import InvalidGoogleToken, InvalidPhoneToken
+from lending.identity.infrastructure.firebase import (
+    FirebasePhoneTokenVerifier,
+    FirebaseTokenVerifier,
+)
 
 PROJECT = "lendwise-test"
 NOW = 1_800_000_000
@@ -93,3 +96,36 @@ def test_non_rs256_or_garbage_tokens_are_rejected() -> None:
 def test_project_id_is_required() -> None:
     with pytest.raises(ValueError):
         FirebaseTokenVerifier("")
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"aud": "another-project"},
+        {"auth_time": NOW - 301},
+        {"auth_time": NOW + 1},
+        {"phone_number": "256772123456"},
+        {"phone_number": None},
+        {"firebase": {"sign_in_provider": "google.com"}},
+        {"exp": NOW - 3600},
+        {"sub": ""},
+    ],
+)
+def test_phone_rejects_invalid_or_stale_claims(overrides: dict[str, Any]) -> None:
+    payload = claims(phone_number="+256772123456", firebase={"sign_in_provider": "phone"})
+    payload.update(overrides)
+    phone = FirebasePhoneTokenVerifier(
+        PROJECT, signing_key=lambda _: KEY.public_key(), now=lambda: NOW
+    )
+    with pytest.raises(InvalidPhoneToken):
+        phone.verify(token(payload))
+
+
+def test_phone_token_requires_real_signature_and_returns_number() -> None:
+    phone = FirebasePhoneTokenVerifier(
+        PROJECT, signing_key=lambda _: KEY.public_key(), now=lambda: NOW
+    )
+    payload = claims(phone_number="+256772123456", firebase={"sign_in_provider": "phone"})
+    assert phone.verify(token(payload)).phone_number == "+256772123456"
+    with pytest.raises(InvalidPhoneToken):
+        phone.verify(token(payload, key=OTHER_KEY))

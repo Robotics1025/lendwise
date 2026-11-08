@@ -220,6 +220,7 @@ def test_me_echoes_id_and_roles(client: TestClient) -> None:
         "email_verified": False,
         "display_name": None,
         "mobile_money_number": None,
+        "phone_number": None,
         "onboarding_completed": False,
         "identity_status": "not_started",
         "profile": None,

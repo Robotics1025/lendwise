@@ -112,6 +112,29 @@ def test_digest_is_sha256_hex() -> None:
 # --- Google linking ------------------------------------------------------------------------
 
 
+def test_phone_verification_matches_onboarding_and_changes_invalidate_it() -> None:
+    target = account()
+    with pytest.raises(InvalidAccount):
+        target.verify_phone("+256772123456", at=NOW)
+    onboard(target)
+    with pytest.raises(InvalidAccount):
+        target.verify_phone("+256772123457", at=NOW)
+    target.verify_phone("+256772123456", at=NOW)
+    onboard(target)
+    assert target.phone_verified_at == NOW
+    assert target.phone_verified_number == "+256772123456"
+    onboard(target, mobile_money_number="256772123457")
+    assert target.phone_verified_number is None
+    assert target.phone_verified_at is None
+
+
+def test_inactive_account_cannot_verify_phone() -> None:
+    target = account(active=False)
+    onboard(target)
+    with pytest.raises(InvalidAccount):
+        target.verify_phone("+256772123456", at=NOW)
+
+
 def test_linking_google_to_a_verified_account_keeps_the_password() -> None:
     target = account()
     target.link_google("google-sub-1", display_name="Amina")

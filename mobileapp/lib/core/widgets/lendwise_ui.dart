@@ -1,0 +1,318 @@
+import 'package:flutter/material.dart';
+
+import '../theme/lendwise_tokens.dart';
+
+extension LendwiseContext on BuildContext {
+  bool get isDark => Theme.of(this).brightness == Brightness.dark;
+  LendwiseColors get lw => isDark ? LendwiseColors.dark : LendwiseColors.light;
+
+  /// Navy on light surfaces, mint on dark ones, where navy would disappear.
+  Color get lwPrimary => isDark ? lw.brandMint : lw.brandNavy;
+  Color get lwOnPrimary => isDark ? lw.brandNavy : Colors.white;
+}
+
+class LendwiseLogo extends StatelessWidget {
+  final double size;
+  const LendwiseLogo({super.key, this.size = 44});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'LendWise',
+    excludeSemantics: true,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: context.lw.brandMint,
+            borderRadius: BorderRadius.circular(size / 4),
+          ),
+          child: Text(
+            'L',
+            style: TextStyle(
+              color: context.lw.brandNavy,
+              fontSize: size * 0.6,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'LENDWISE',
+          style: TextStyle(
+            color: context.lw.text,
+            fontSize: size * 0.36,
+            letterSpacing: size * 0.09,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class PrimaryButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  final bool accent;
+  final bool busy;
+  const PrimaryButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.accent = false,
+    this.busy = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final background = accent ? context.lw.brandMint : context.lwPrimary;
+    final foreground = accent ? context.lw.brandNavy : context.lwOnPrimary;
+    return SizedBox(
+      width: double.infinity,
+      height: 58,
+      child: FilledButton(
+        style: FilledButton.styleFrom(
+          backgroundColor: background,
+          foregroundColor: foreground,
+          disabledBackgroundColor: context.lw.surfaceRaised,
+          disabledForegroundColor: context.lw.textMuted,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(accent ? 29 : 14),
+          ),
+          textStyle: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.6,
+          ),
+        ),
+        onPressed: busy ? null : onPressed,
+        child: busy
+            ? SizedBox.square(
+                dimension: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: context.lw.textMuted,
+                ),
+              )
+            : Text(label),
+      ),
+    );
+  }
+}
+
+class PillField extends StatelessWidget {
+  final TextEditingController controller;
+  final String hint;
+  final TextInputType? keyboardType;
+  final bool obscure;
+  final int? maxLength;
+  final ValueChanged<String>? onChanged;
+  const PillField({
+    super.key,
+    required this.controller,
+    required this.hint,
+    this.keyboardType,
+    this.obscure = false,
+    this.maxLength,
+    this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(34),
+      borderSide: BorderSide(color: color, width: width),
+    );
+    return TextField(
+      controller: controller,
+      keyboardType: keyboardType,
+      obscureText: obscure,
+      maxLength: maxLength,
+      onChanged: onChanged,
+      style: TextStyle(color: context.lw.text, fontSize: 18),
+      decoration: InputDecoration(
+        labelText: hint,
+        counterText: '',
+        filled: false,
+        floatingLabelStyle: TextStyle(color: context.lw.text),
+        labelStyle: TextStyle(color: context.lw.textMuted, fontSize: 18),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 22,
+          vertical: 20,
+        ),
+        enabledBorder: border(context.lw.textMuted, 1),
+        focusedBorder: border(context.lwPrimary, 2),
+      ),
+    );
+  }
+}
+
+class ErrorLine extends StatelessWidget {
+  final String? message;
+  const ErrorLine(this.message, {super.key});
+
+  @override
+  Widget build(BuildContext context) => message == null
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              message!,
+              style: TextStyle(color: context.lw.danger, fontSize: 15),
+            ),
+          ),
+        );
+}
+
+/// Top bar, centred logo, optional step title and a scrolling form.
+class FormPage extends StatelessWidget {
+  final String? stepTitle;
+  final VoidCallback? onBack;
+  final List<Widget> children;
+  const FormPage({
+    super.key,
+    this.stepTitle,
+    this.onBack,
+    required this.children,
+  });
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: context.lw.surface,
+    appBar: AppBar(
+      backgroundColor: context.lw.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: Border(bottom: BorderSide(color: context.lw.surfaceRaised)),
+      automaticallyImplyLeading: false,
+      leading: onBack == null
+          ? null
+          : IconButton(
+              tooltip: 'Back',
+              icon: Icon(Icons.arrow_back, color: context.lw.text),
+              onPressed: onBack,
+            ),
+    ),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
+        children: [
+          const Center(child: LendwiseLogo()),
+          if (stepTitle != null) ...[
+            const SizedBox(height: 32),
+            Center(
+              child: Text(
+                stepTitle!,
+                style: TextStyle(
+                  color: context.lw.text,
+                  fontSize: 23,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 32),
+          ...children,
+        ],
+      ),
+    ),
+  );
+}
+
+class SectionHeading extends StatelessWidget {
+  final String title;
+  final String? body;
+  const SectionHeading(this.title, {super.key, this.body});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 24),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            color: context.lw.text,
+            fontSize: 25,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        if (body != null) ...[
+          const SizedBox(height: 16),
+          Text(
+            body!,
+            style: TextStyle(
+              color: context.lw.text,
+              fontSize: 17,
+              height: 1.45,
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// The logo above a bold message, for a moment the borrower has to wait.
+class WaitingPage extends StatelessWidget {
+  final String title;
+  final String body;
+  final Widget? action;
+  const WaitingPage({
+    super.key,
+    required this.title,
+    required this.body,
+    this.action,
+  });
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: context.lw.surface,
+    body: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const LendwiseLogo(size: 56),
+            const SizedBox(height: 40),
+            Text(
+              title,
+              style: TextStyle(
+                color: context.lw.text,
+                fontSize: 29,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              body,
+              style: TextStyle(
+                color: context.lw.text,
+                fontSize: 17,
+                height: 1.45,
+              ),
+            ),
+            if (action != null) ...[const SizedBox(height: 32), action!],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Uganda shillings with thousands separators, from the API's decimal string.
+String shillings(Object? amount) {
+  final whole = '$amount'.split('.').first;
+  final grouped = whole.replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
+  return 'UGX $grouped';
+}

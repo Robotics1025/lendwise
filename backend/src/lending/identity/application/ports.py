@@ -41,6 +41,16 @@ class GoogleIdentity:
     name: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class PhoneIdentity:
+    subject: str
+    phone_number: str
+
+
+class PhoneTokenVerifier(Protocol):
+    def verify(self, id_token: str) -> PhoneIdentity: ...
+
+
 class GoogleTokenVerifier(Protocol):
     def verify(self, id_token: str) -> GoogleIdentity:
         """Raise `InvalidGoogleToken` unless the token is genuine, current and for this app."""
@@ -61,6 +71,8 @@ class Accounts(Protocol):
     def get_by_email(self, email: str) -> Account | None: ...
 
     def get_by_google_subject(self, subject: str) -> Account | None: ...
+
+    def get_by_login_phone(self, phone: str) -> Account | None: ...
 
     def add(self, account: Account) -> None: ...
 

@@ -54,7 +54,10 @@ from lending.identity.infrastructure.documents import (
     PostgresDocumentStore,
     generate_key,
 )
-from lending.identity.infrastructure.firebase import FirebaseTokenVerifier
+from lending.identity.infrastructure.firebase import (
+    FirebasePhoneTokenVerifier,
+    FirebaseTokenVerifier,
+)
 from lending.identity.infrastructure.images import PillowImageSanitizer
 from lending.identity.infrastructure.in_memory import InMemoryIdentityStore
 from lending.identity.infrastructure.mail import (
@@ -880,6 +883,11 @@ def _compose(
         email=email,
         settings=identity_settings(),
         google=google_verifier_from_env(),
+        phone=(
+            FirebasePhoneTokenVerifier(os.environ["FIREBASE_PROJECT_ID"].strip())
+            if os.environ.get("FIREBASE_PROJECT_ID", "").strip()
+            else None
+        ),
     )
     documents = kyc_document_store(engine, default=kyc_default)
     verification = identity_verification_service(identity_uow, clock, documents)

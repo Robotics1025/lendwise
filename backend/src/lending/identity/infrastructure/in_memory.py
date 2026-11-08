@@ -56,9 +56,17 @@ class _Accounts:
         accounts = self._uow.work.accounts.values()
         return next((a for a in accounts if a.google_subject == subject), None)
 
+    def get_by_login_phone(self, phone: str) -> Account | None:
+        accounts = self._uow.work.accounts.values()
+        return next((a for a in accounts if a.login_phone == phone), None)
+
     def add(self, account: Account) -> None:
-        if account.id in self._uow.work.accounts or self.get_by_email(account.email) is not None:
+        if account.id in self._uow.work.accounts or (
+            account.email is not None and self.get_by_email(account.email) is not None
+        ):
             raise Conflict("account already exists")
+        if account.login_phone and self.get_by_login_phone(account.login_phone):
+            raise Conflict("phone number already registered")
         if account.google_subject and self.get_by_google_subject(account.google_subject):
             raise Conflict("google account already linked")
         self._uow.work.accounts[account.id] = account

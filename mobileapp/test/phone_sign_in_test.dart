@@ -408,9 +408,29 @@ CF90012345678A 012345678
     await tester.tap(find.text('Next'));
     await settle();
     expect(find.text('See every shilling first'), findsOneWidget);
-    await tester.tap(find.text('Start'));
+    await tester.tap(find.text('Get Started'));
     await settle();
     expect(find.text('phone'), findsOneWidget);
+  });
+
+  testWidgets('slides move on by themselves and stop at the last', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: GetStartedScreen()));
+    Future<void> wait() async {
+      await tester.pump(const Duration(milliseconds: 4700));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await wait();
+    expect(find.text('Straight to your Mobile Money'), findsOneWidget);
+    await wait();
+    expect(find.text('See every shilling first'), findsOneWidget);
+    await wait();
+    expect(find.text('Get Started'), findsOneWidget);
+    expect(find.text('See every shilling first'), findsOneWidget);
   });
 
   testWidgets('a denied location still reaches home, once', (tester) async {

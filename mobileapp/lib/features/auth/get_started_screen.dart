@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -24,6 +25,70 @@ const _slides = <(String, String, String)>[
   ),
 ];
 
+String _art(String name, BuildContext context) =>
+    'assets/images/onboarding/$name${context.isDark ? '-dark' : ''}.svg';
+
+/// The bank stays still while the man walks his wheelbarrow across it, legs swinging.
+class _WalkingArt extends StatelessWidget {
+  final Animation<double> loop;
+  const _WalkingArt({required this.loop});
+
+  static const _width = 645.0;
+  static const _height = 421.0;
+  static const _hip = Offset(447, 308);
+
+  Widget _layer(BuildContext context, String name) =>
+      SvgPicture.asset(_art('hero-bank-$name', context), fit: BoxFit.contain);
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final scale = math.min(box.maxWidth / _width, box.maxHeight / _height);
+      final origin = (_hip - const Offset(_width / 2, _height / 2)) * scale;
+      final pack = _layer(context, 'pack');
+      final back = _layer(context, 'leg-back');
+      final front = _layer(context, 'leg-front');
+      final top = _layer(context, 'top');
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          _layer(context, 'bg'),
+          AnimatedBuilder(
+            animation: loop,
+            builder: (_, _) {
+              final t = loop.value;
+              final swing = math.sin(t * 2 * math.pi * 5) * 0.13;
+              return Opacity(
+                opacity: (math.min(t, 1 - t) / 0.08).clamp(0.0, 1.0),
+                child: Transform.translate(
+                  offset: Offset((t * 95 - 70) * scale, 0),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      pack,
+                      Transform.rotate(
+                        angle: swing,
+                        origin: origin,
+                        child: back,
+                      ),
+                      Transform.rotate(
+                        angle: -swing,
+                        origin: origin,
+                        child: front,
+                      ),
+                      top,
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      );
+    },
+  );
+}
+
 class GetStartedScreen extends StatefulWidget {
   const GetStartedScreen({super.key});
 
@@ -36,9 +101,29 @@ class _GetStartedScreenState extends State<GetStartedScreen>
   final _pages = PageController();
   late final _loop = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 3800),
+    duration: const Duration(milliseconds: 4600),
   );
+  Timer? _auto;
   int _page = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleNext();
+  }
+
+  /// Moves on by itself until the last slide; swiping restarts the wait.
+  void _scheduleNext() {
+    _auto?.cancel();
+    if (_page >= _slides.length - 1) return;
+    _auto = Timer(const Duration(milliseconds: 4600), () {
+      if (!mounted || !_pages.hasClients) return;
+      _pages.nextPage(
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeInOutCubic,
+      );
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -46,7 +131,7 @@ class _GetStartedScreenState extends State<GetStartedScreen>
     if (MediaQuery.disableAnimationsOf(context)) {
       _loop
         ..stop()
-        ..value = 0.8;
+        ..value = 0.6;
     } else if (!_loop.isAnimating) {
       _loop.repeat();
     }
@@ -54,6 +139,7 @@ class _GetStartedScreenState extends State<GetStartedScreen>
 
   @override
   void dispose() {
+    _auto?.cancel();
     _loop.dispose();
     _pages.dispose();
     super.dispose();
@@ -100,30 +186,19 @@ class _GetStartedScreenState extends State<GetStartedScreen>
                   PageView.builder(
                     controller: _pages,
                     itemCount: _slides.length,
-                    onPageChanged: (page) => setState(() => _page = page),
+                    onPageChanged: (page) {
+                      setState(() => _page = page);
+                      _scheduleNext();
+                    },
                     itemBuilder: (_, index) => Padding(
                       padding: const EdgeInsets.fromLTRB(28, 44, 28, 16),
                       child: ExcludeSemantics(
-                        child: AnimatedBuilder(
-                          animation: _loop,
-                          builder: (_, art) {
-                            final wave = math.sin(_loop.value * 2 * math.pi);
-                            return Transform.translate(
-                              offset: Offset(0, wave * 9),
-                              child: Transform.scale(
-                                scale: 1 + wave * 0.012,
-                                child: art,
+                        child: index == 0
+                            ? _WalkingArt(loop: _loop)
+                            : SvgPicture.asset(
+                                _art(_slides[index].$1, context),
+                                fit: BoxFit.contain,
                               ),
-                            );
-                          },
-                          child: Appear(
-                            key: ValueKey('art$index'),
-                            child: SvgPicture.asset(
-                              'assets/images/onboarding/${_slides[index].$1}${context.isDark ? '-dark' : ''}.svg',
-                              fit: BoxFit.contain,
-                            ),
-                          ),
-                        ),
                       ),
                     ),
                   ),
@@ -207,7 +282,9 @@ class _GetStartedScreenState extends State<GetStartedScreen>
                             ),
                             onPressed: _next,
                             child: Text(
-                              _page == _slides.length - 1 ? 'Start' : 'Next',
+                              _page == _slides.length - 1
+                                  ? 'Get Started'
+                                  : 'Next',
                             ),
                           ),
                         ),

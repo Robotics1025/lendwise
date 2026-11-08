@@ -45,7 +45,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
   bool _credit = false;
   bool _accurate = false;
   bool _identity = false;
-  bool _marketing = false;
+  late bool _marketing = widget.appState.marketingOptIn;
   int _setup = 0;
   bool _busy = true;
   bool _loading = true;

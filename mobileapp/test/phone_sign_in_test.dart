@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:lendwise_mobile/core/theme/app_theme.dart';
 import 'package:lendwise_mobile/data/credit_api.dart';
 import 'package:lendwise_mobile/data/phone_auth.dart';
+import 'package:lendwise_mobile/features/auth/get_started_screen.dart';
 import 'package:lendwise_mobile/features/auth/phone_sign_in_screen.dart';
 import 'package:lendwise_mobile/features/auth/sms_code.dart';
 import 'package:lendwise_mobile/features/auth/welcome_screen.dart';
@@ -52,7 +53,7 @@ void main() {
   test('phone numbers normalise to Uganda international format', () {
     expect(internationalPhone('0772 123456'), '+256772123456');
     expect(internationalPhone('256772123456'), '+256772123456');
-    expect(internationalPhone('772-123-456'), '+256772123456');
+    expect(internationalPhone('077-212-3456'), '+256772123456');
     expect(internationalPhone('0412123456'), isNull);
   });
 
@@ -97,20 +98,38 @@ void main() {
           home: PhoneSignInScreen(appState: state, phoneAuthentication: phone),
         ),
       );
-      expect(find.text('+256 (0)  '), findsOneWidget);
+      final button = find.widgetWithText(FilledButton, 'Continue');
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
       await tester.enterText(find.byType(TextField), '0772123456');
       await tester.pump();
-      expect(find.text('772-123-456'), findsWidgets);
-      await tester.tap(find.text('NEXT'));
+      expect(find.text('077-212-3456'), findsWidgets);
+      expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+      await tester.tap(button);
       await tester.pump();
       expect(phone.number, '+256772123456');
+      expect(find.text('Confirm your phone'), findsOneWidget);
+      expect(find.textContaining('Resend (00:'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '123456');
-      await tester.tap(find.text('Continue'));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
       expect(bodies.single, {'id_token': 'firebase-phone-token'});
       expect(state.signedIn, true);
     });
   }
+
+  testWidgets('get started leads to the phone number', (tester) async {
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const GetStartedScreen()),
+        GoRoute(path: '/auth/login', builder: (_, _) => const Text('phone')),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.tap(find.text('REGISTER NOW'));
+    await tester.pumpAndSettle();
+    expect(find.text('phone'), findsOneWidget);
+  });
 
   testWidgets('a denied location still reaches home, once', (tester) async {
     final state = stateWith((request) async => http.Response('[]', 200));

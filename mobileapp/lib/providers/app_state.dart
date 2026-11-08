@@ -11,6 +11,7 @@ class AppState extends ChangeNotifier {
   final CreditApi api;
   final FlutterSecureStorage storage;
   String? borrowingLimit;
+  bool marketingOptIn = false;
   String _signedInPhone = '';
   String get phoneNumber => _signedInPhone;
   String? dashboardError;

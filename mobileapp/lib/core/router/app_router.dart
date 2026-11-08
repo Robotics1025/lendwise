@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../providers/app_state.dart';
 import '../../features/splash/splash_screen.dart';
+import '../../features/auth/get_started_screen.dart';
 import '../../features/auth/phone_sign_in_screen.dart';
 import '../../features/auth/welcome_screen.dart';
 import '../../features/dashboard/applications_screen.dart';
@@ -32,6 +33,10 @@ class AppRouter {
         GoRoute(
           path: '/',
           builder: (context, state) => SplashScreen(appState: appState),
+        ),
+        GoRoute(
+          path: '/auth/start',
+          builder: (context, state) => const GetStartedScreen(),
         ),
         GoRoute(
           path: '/auth/login',

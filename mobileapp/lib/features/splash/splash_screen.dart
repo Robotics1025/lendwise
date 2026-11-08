@@ -27,7 +27,7 @@ class _SplashScreenState extends State<SplashScreen>
     try {
       await widget.appState.restoreSession();
       if (!mounted) return;
-      context.go(widget.appState.signedIn ? '/dashboard/home' : '/auth/login');
+      context.go(widget.appState.signedIn ? '/dashboard/home' : '/auth/start');
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     }

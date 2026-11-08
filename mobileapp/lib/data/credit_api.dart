@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -11,6 +13,9 @@ class ApiException implements Exception {
   @override
   String toString() => message;
 }
+
+/// Shorter than a server's keep-alive, so a connection it has closed is never reused.
+const _idleTimeout = Duration(seconds: 3);
 
 class CreditApi {
   final http.Client client;
@@ -21,7 +26,7 @@ class CreditApi {
   Future<void> Function(String, String?)? savePendingKey;
 
   CreditApi({http.Client? client, String? baseUrl})
-    : client = client ?? http.Client(),
+    : client = client ?? IOClient(HttpClient()..idleTimeout = _idleTimeout),
       baseUrl = baseUrl ?? const String.fromEnvironment('API_BASE_URL');
 
   Uri uri(String path) {

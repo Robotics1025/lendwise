@@ -12,6 +12,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../auth/sms_code.dart';
 import 'face_capture_screen.dart';
+import 'id_reader.dart';
 import 'selfie_quality.dart';
 import '../../data/credit_api.dart';
 import '../../data/uganda_districts.dart';
@@ -145,8 +146,36 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       imageQuality: 85,
       maxWidth: 2400,
     );
-    if (photo != null) await _upload(kind, photo);
+    if (photo == null) return;
+    await _upload(kind, photo);
+    if (kind == 'id_front') await _prefillFrom(photo);
   });
+
+  /// Fills in only what the borrower hasn't typed. They still check it on each step.
+  Future<void> _prefillFrom(XFile photo) async {
+    final reading = await readIdPhoto(photo.path);
+    if (reading == null || !mounted) return;
+    void fill(TextEditingController field, String? value) {
+      if (field.text.isEmpty && value != null) field.text = value;
+    }
+
+    setState(() {
+      fill(_nin, reading.nin);
+      fill(_card, reading.cardNumber);
+      fill(_surname, reading.surname);
+      fill(_given, reading.givenName);
+      final birth = reading.birthDate;
+      if (birth != null && _birthYear == null) {
+        final oldest = DateTime.now().year - 75;
+        final youngest = DateTime.now().year - 18;
+        if (birth.year >= oldest && birth.year <= youngest) {
+          _birthYear = birth.year;
+          _birthMonth = birth.month;
+          _birthDay = birth.day;
+        }
+      }
+    });
+  }
 
   Future<void> _upload(String kind, XFile photo) async {
     final bytes = await photo.readAsBytes();

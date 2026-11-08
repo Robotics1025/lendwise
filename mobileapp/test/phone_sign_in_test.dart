@@ -16,6 +16,8 @@ import 'package:lendwise_mobile/features/auth/phone_sign_in_screen.dart';
 import 'package:lendwise_mobile/features/auth/sms_code.dart';
 import 'package:lendwise_mobile/features/auth/welcome_screen.dart';
 import 'package:lendwise_mobile/features/dashboard/home_screen.dart';
+import 'package:lendwise_mobile/features/kyc/face_capture_screen.dart';
+import 'package:lendwise_mobile/features/kyc/id_reader.dart';
 import 'package:lendwise_mobile/features/kyc/identity_submission_screen.dart';
 import 'package:lendwise_mobile/features/kyc/selfie_quality.dart';
 import 'package:lendwise_mobile/providers/app_state.dart';
@@ -215,6 +217,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Take a selfie'), findsOneWidget);
     expect(find.text('Open front camera'), findsOneWidget);
+  });
+
+  group('reading an ID', () {
+    const sample = '''REPUBLIC OF UGANDA
+SURNAME
+NAKATO
+GIVEN NAME
+AMINA
+NATIONALITY SEX
+UGA F
+DATE OF BIRTH
+17.05.1990
+NIN CARD NO.
+CF90012345678A 012345678
+''';
+
+    test('finds every field on the card', () {
+      final reading = parseIdText(sample);
+      expect(reading.nin, 'CF90012345678A');
+      expect(reading.cardNumber, '012345678');
+      expect(reading.surname, 'NAKATO');
+      expect(reading.givenName, 'AMINA');
+      expect(reading.birthDate, DateTime(1990, 5, 17));
+    });
+
+    test('leaves out what it cannot read', () {
+      final reading = parseIdText('BLURRY TEXT');
+      expect(reading.nin, isNull);
+      expect(reading.birthDate, isNull);
+    });
+  });
+
+  group('face position', () {
+    const side = 1000.0;
+    String? check(List<Rect> faces, {double? turn}) =>
+        faceProblem(faces, width: side, height: side, turn: turn);
+    final good = Rect.fromCenter(
+      center: const Offset(500, 500),
+      width: 500,
+      height: 600,
+    );
+
+    test('a centred face looking ahead passes', () {
+      expect(check([good], turn: 2), isNull);
+    });
+
+    test('no face, two faces, small, off-centre and turned are refused', () {
+      expect(check([]), isNotNull);
+      expect(check([good, good]), isNotNull);
+      expect(
+        check([
+          Rect.fromCenter(
+            center: const Offset(500, 500),
+            width: 100,
+            height: 120,
+          ),
+        ]),
+        'Move closer',
+      );
+      expect(check([good.shift(const Offset(400, 0))]), isNotNull);
+      expect(check([good], turn: 40), 'Look straight ahead');
+    });
   });
 
   group('selfie check', () {

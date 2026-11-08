@@ -242,13 +242,30 @@ class ErrorLine extends StatelessWidget {
 class FormPage extends StatelessWidget {
   final String? stepTitle;
   final VoidCallback? onBack;
+  final bool centered;
   final List<Widget> children;
   const FormPage({
     super.key,
     this.stepTitle,
     this.onBack,
+    this.centered = false,
     required this.children,
   });
+
+  Widget _centered(Widget logo) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: constraints.maxHeight - 48),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [logo, const SizedBox(height: 36), ...children],
+          ),
+        ),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -256,7 +273,9 @@ class FormPage extends StatelessWidget {
     appBar: AppBar(
       backgroundColor: context.lw.surface,
       surfaceTintColor: Colors.transparent,
-      shape: Border(bottom: BorderSide(color: context.lw.surfaceRaised)),
+      shape: centered
+          ? null
+          : Border(bottom: BorderSide(color: context.lw.surfaceRaised)),
       automaticallyImplyLeading: false,
       leading: onBack == null
           ? null
@@ -267,27 +286,29 @@ class FormPage extends StatelessWidget {
             ),
     ),
     body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
-        children: [
-          const Center(child: LendwiseLogo()),
-          if (stepTitle != null) ...[
-            const SizedBox(height: 32),
-            Center(
-              child: Text(
-                stepTitle!,
-                style: TextStyle(
-                  color: context.lw.text,
-                  fontSize: 23,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+      child: centered
+          ? _centered(const LendwiseLogo(size: 56))
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
+              children: [
+                const Center(child: LendwiseLogo()),
+                if (stepTitle != null) ...[
+                  const SizedBox(height: 32),
+                  Center(
+                    child: Text(
+                      stepTitle!,
+                      style: TextStyle(
+                        color: context.lw.text,
+                        fontSize: 23,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 32),
+                ...children,
+              ],
             ),
-          ],
-          const SizedBox(height: 32),
-          ...children,
-        ],
-      ),
     ),
   );
 }
@@ -295,16 +316,25 @@ class FormPage extends StatelessWidget {
 class SectionHeading extends StatelessWidget {
   final String title;
   final String? body;
-  const SectionHeading(this.title, {super.key, this.body});
+  final bool centered;
+  const SectionHeading(
+    this.title, {
+    super.key,
+    this.body,
+    this.centered = false,
+  });
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 24),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: centered
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
       children: [
         Text(
           title,
+          textAlign: centered ? TextAlign.center : TextAlign.start,
           style: TextStyle(
             color: context.lw.text,
             fontSize: 25,
@@ -315,6 +345,7 @@ class SectionHeading extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             body!,
+            textAlign: centered ? TextAlign.center : TextAlign.start,
             style: TextStyle(
               color: context.lw.text,
               fontSize: 17,

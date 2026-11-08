@@ -84,11 +84,13 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
 
   @override
   Widget build(BuildContext context) => FormPage(
+    centered: true,
     onBack: _codeSent ? () => setState(() => _codeSent = false) : null,
     children: [
       if (_codeSent) ...[
         SectionHeading(
           'Enter the code',
+          centered: true,
           body: 'We sent it by SMS to +256 ${_phone.text}.',
         ),
         PillField(
@@ -100,6 +102,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
       ] else ...[
         const SectionHeading(
           'Enter your phone number',
+          centered: true,
           body: 'We will send you a code by SMS to sign in or create your account.',
         ),
         UgandaPhoneField(controller: _phone),

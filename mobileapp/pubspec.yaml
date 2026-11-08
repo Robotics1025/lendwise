@@ -49,6 +49,7 @@ dependencies:
   local_auth: ^3.0.2
   package_info_plus: ^10.2.2
   path_provider: ^2.1.6
+  camera: ^0.12.2
 
 dev_dependencies:
   flutter_test:

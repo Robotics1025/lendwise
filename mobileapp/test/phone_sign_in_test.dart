@@ -14,6 +14,7 @@ import 'package:lendwise_mobile/features/auth/phone_sign_in_screen.dart';
 import 'package:lendwise_mobile/features/auth/sms_code.dart';
 import 'package:lendwise_mobile/features/auth/welcome_screen.dart';
 import 'package:lendwise_mobile/features/dashboard/home_screen.dart';
+import 'package:lendwise_mobile/features/kyc/identity_submission_screen.dart';
 import 'package:lendwise_mobile/providers/app_state.dart';
 
 import 'widget_test.dart' show session;
@@ -173,6 +174,46 @@ void main() {
     await tester.tap(find.text('Forgot PIN?'));
     await tester.pump();
     expect(find.text('Reset your PIN'), findsOneWidget);
+  });
+
+  testWidgets('ID details unlock only when valid, then ask for a selfie', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    final state = stateWith((request) async {
+      calls.add('${request.method} ${request.url.path}');
+      if (request.method == 'GET') {
+        return http.Response(
+          jsonEncode({
+            'status': 'in_progress',
+            'documents': [
+              {'kind': 'id_front'},
+              {'kind': 'id_back'},
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 200);
+    });
+    await tester.pumpWidget(
+      MaterialApp(home: IdentitySubmissionScreen(appState: state)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('ID card details'), findsOneWidget);
+    final confirm = find.widgetWithText(FilledButton, 'Confirm');
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'CF90012345678A');
+    await tester.enterText(fields.at(1), '012345678');
+    await tester.enterText(fields.at(2), '1990-05-17');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(calls, contains('PUT /v1/me/identity'));
+    expect(find.text('Take a selfie'), findsOneWidget);
+    expect(find.text('Open front camera'), findsOneWidget);
   });
 
   testWidgets('get started leads to the phone number', (tester) async {

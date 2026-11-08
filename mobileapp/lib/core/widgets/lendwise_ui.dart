@@ -16,14 +16,19 @@ extension LendwiseContext on BuildContext {
   Color get lwOnPrimary => isDark ? lw.brandNavy : Colors.white;
 }
 
-/// The soft lift used on primary cards; none on dark surfaces, where shadows don't read.
+/// The design tokens' `shadow-3`, for primary cards; none on dark surfaces.
 List<BoxShadow> softShadow(BuildContext context) => context.isDark
     ? const []
-    : [
+    : const [
         BoxShadow(
-          color: context.lw.brandNavy.withValues(alpha: 0.10),
-          blurRadius: 28,
-          offset: const Offset(0, 10),
+          color: Color(0x1F07213C),
+          blurRadius: 24,
+          offset: Offset(0, 12),
+        ),
+        BoxShadow(
+          color: Color(0x1407213C),
+          blurRadius: 8,
+          offset: Offset(0, 4),
         ),
       ];
 

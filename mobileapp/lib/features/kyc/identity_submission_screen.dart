@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
 import '../auth/sms_code.dart';
+import 'face_capture_screen.dart';
 import '../../data/credit_api.dart';
 import '../../providers/app_state.dart';
 
@@ -137,7 +138,10 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       imageQuality: 85,
       maxWidth: 2400,
     );
-    if (photo == null) return;
+    if (photo != null) await _upload(kind, photo);
+  });
+
+  Future<void> _upload(String kind, XFile photo) async {
     final bytes = await photo.readAsBytes();
     if (bytes.length > _maxPhotoBytes) {
       throw const ApiException('Choose a photo smaller than 5 MB.');
@@ -164,15 +168,22 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       );
     }
     if (mounted) setState(() => _uploaded.add(kind));
-  });
+  }
 
-  int get _total => widget.appState.onboardingCompleted ? 3 : 6;
+  Future<void> _takeSelfie() async {
+    final photo = await Navigator.of(
+      context,
+    ).push<XFile>(MaterialPageRoute(builder: (_) => const FaceCaptureScreen()));
+    if (photo != null) await _run(() => _upload('selfie', photo));
+  }
+
+  int get _total => widget.appState.onboardingCompleted ? 4 : 7;
 
   Widget _page({
     required int index,
     required List<Widget> children,
     required String action,
-    required VoidCallback onPressed,
+    required VoidCallback? onPressed,
   }) => Scaffold(
     backgroundColor: context.lw.surface,
     appBar: AppBar(
@@ -299,34 +310,213 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
 
   Widget _gap() => const SizedBox(height: 18);
 
+  bool get _detailsValid =>
+      RegExp(r'^C[MF][A-Z0-9]{12}$').hasMatch(_nin.text.trim().toUpperCase()) &&
+      RegExp(r'^\d{9}$').hasMatch(_card.text.trim()) &&
+      RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(_dob.text.trim());
+
+  Widget _boxField(
+    TextEditingController controller,
+    String label,
+    String helper, {
+    TextInputType? keyboardType,
+    int? maxLength,
+    bool upperCase = false,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 24),
+    child: TextField(
+      controller: controller,
+      keyboardType: keyboardType,
+      maxLength: maxLength,
+      textCapitalization: upperCase
+          ? TextCapitalization.characters
+          : TextCapitalization.none,
+      onChanged: (_) => setState(() => _error = null),
+      style: TextStyle(color: context.lw.text, fontSize: 17),
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: helper,
+        helperMaxLines: 2,
+        helperStyle: TextStyle(color: context.lw.textMuted, fontSize: 14),
+        counterText: '',
+        filled: false,
+        labelStyle: TextStyle(color: context.lw.textMuted),
+        floatingLabelStyle: TextStyle(color: context.lw.textMuted),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 16,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: context.lw.textMuted),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: context.lwPrimary, width: 1.5),
+        ),
+      ),
+    ),
+  );
+
   Widget _details() => _page(
     index: 3,
-    action: 'Continue',
-    onPressed: _saveDetails,
+    action: 'Confirm',
+    onPressed: _detailsValid ? _saveDetails : null,
     children: [
       if (_status == 'rejected') ...[
-        ErrorLine('We could not verify your details. Please check them.'),
+        const ErrorLine('We could not verify your details. Please check them.'),
         _gap(),
       ],
       const SectionHeading(
-        'Your National ID',
-        body: 'Enter the details exactly as they appear on your card.',
+        'ID card details',
+        body: 'Ensure these details are as stated on the National ID.',
       ),
-      PillField(controller: _nin, hint: 'National ID number (NIN)'),
-      _gap(),
-      PillField(
-        controller: _card,
-        hint: 'Card number',
+      _boxField(
+        _nin,
+        'NIN',
+        'National ID Number (left side of the card)',
+        maxLength: 14,
+        upperCase: true,
+      ),
+      _boxField(
+        _card,
+        'Card Number',
+        'Card Number (bottom right of the card - numbers only)',
         keyboardType: TextInputType.number,
         maxLength: 9,
       ),
-      _gap(),
-      PillField(
-        controller: _dob,
-        hint: 'Date of birth (YYYY-MM-DD)',
+      _boxField(
+        _dob,
+        'Date of birth',
+        'As on the card, written YYYY-MM-DD',
         keyboardType: TextInputType.datetime,
+        maxLength: 10,
       ),
     ],
+  );
+
+  Widget _selfieTip(IconData icon, String label, {bool bad = false}) =>
+      SizedBox(
+        width: 96,
+        child: Column(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: bad
+                    ? context.lw.danger.withValues(alpha: 0.14)
+                    : context.lw.brandMint.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                icon,
+                color: bad ? context.lw.danger : context.lw.brandGreenText,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: bad ? context.lw.danger : context.lw.text,
+                fontSize: 15,
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _selfie() => Scaffold(
+    backgroundColor: context.lw.surface,
+    appBar: AppBar(
+      backgroundColor: context.lw.surface,
+      surfaceTintColor: Colors.transparent,
+      automaticallyImplyLeading: false,
+      actions: [
+        IconButton(
+          tooltip: 'Close',
+          icon: Icon(LucideIcons300.x, color: context.lw.text),
+          onPressed: () => context.go('/dashboard/home'),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 0, 22, 20),
+        child: Column(
+          children: [
+            Expanded(
+              child: Appear(
+                child: ListView(
+                  children: [
+                    Text(
+                      'Take a selfie',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: context.lw.text,
+                        fontSize: 28,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    Icon(
+                      LucideIcons300.scanFace,
+                      size: 130,
+                      color: context.lw.brandGreenText,
+                    ),
+                    const SizedBox(height: 22),
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: context.isDark
+                            ? context.lw.surfaceRaised
+                            : context.lw.surface,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: softShadow(context),
+                      ),
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        runSpacing: 18,
+                        children: [
+                          _selfieTip(LucideIcons300.sun, 'Good lighting'),
+                          _selfieTip(
+                            LucideIcons300.userRound,
+                            'Clean background',
+                          ),
+                          _selfieTip(
+                            LucideIcons300.smartphone,
+                            'Phone at eye level',
+                          ),
+                          _selfieTip(
+                            LucideIcons300.move,
+                            "Don't move face",
+                            bad: true,
+                          ),
+                          _selfieTip(
+                            LucideIcons300.hardHat,
+                            "Don't cover face",
+                            bad: true,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            ErrorLine(_error),
+            const SizedBox(height: 14),
+            PrimaryButton(
+              label: 'Open front camera',
+              busy: _busy,
+              onPressed: _takeSelfie,
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 
   String _value(String key) => _text[key]!.text.trim();
@@ -450,7 +640,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       );
 
   Widget _aboutYou() => _page(
-    index: 4,
+    index: 5,
     action: 'Continue',
     onPressed: _checkAboutYou,
     children: [
@@ -472,7 +662,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
   );
 
   Widget _income() => _page(
-    index: 5,
+    index: 6,
     action: 'Continue',
     onPressed: _checkIncome,
     children: [
@@ -505,7 +695,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
   );
 
   Widget _consents() => _page(
-    index: 6,
+    index: 7,
     action: 'Send for verification',
     onPressed: _finish,
     children: [
@@ -566,9 +756,10 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     if (!_uploaded.contains('id_front')) return _photo('id_front', 1);
     if (!_uploaded.contains('id_back')) return _photo('id_back', 2);
     if (!_detailsDone) return _details();
+    if (!_uploaded.contains('selfie')) return _selfie();
     if (widget.appState.onboardingCompleted) {
       return _page(
-        index: 3,
+        index: 4,
         action: 'Send for verification',
         onPressed: () => _run(_send),
         children: const [

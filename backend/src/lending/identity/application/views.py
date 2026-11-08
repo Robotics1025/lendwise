@@ -11,6 +11,11 @@ from lending.shared.application.security import Actor
 
 
 @dataclass(frozen=True, slots=True)
+class PhoneStatusView:
+    pin_set: bool
+
+
+@dataclass(frozen=True, slots=True)
 class PhoneVerificationView:
     phone_number: str | None
     verified_at: datetime | None

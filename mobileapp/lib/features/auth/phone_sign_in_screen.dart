@@ -12,6 +12,9 @@ import 'sms_code.dart';
 
 const _codeLength = 6;
 const _resendSeconds = 60;
+const _pinLength = 4;
+
+enum _PinMode { enter, create, confirm, reset }
 
 /// Sign-up and sign-in are the same: a phone number, then the code sent to it by SMS.
 class PhoneSignInScreen extends StatefulWidget {
@@ -30,6 +33,8 @@ class PhoneSignInScreen extends StatefulWidget {
 class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   final _phone = TextEditingController();
   final _code = TextEditingController();
+  final _pin = TextEditingController();
+  final _nin = TextEditingController();
   late final SmsCode _sms = SmsCode(
     phone: widget.phoneAuthentication ?? defaultPhoneAuthentication(),
     onSent: _codeArrived,
@@ -39,6 +44,9 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   Timer? _timer;
   int _wait = 0;
   bool _codeSent = false;
+  _PinMode? _pinMode;
+  String? _idToken;
+  String _firstPin = '';
   bool _busy = false;
   String? _error;
 
@@ -47,6 +55,8 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     _timer?.cancel();
     _phone.dispose();
     _code.dispose();
+    _pin.dispose();
+    _nin.dispose();
     super.dispose();
   }
 
@@ -73,6 +83,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
       _busy = false;
       _error = message;
       _code.clear();
+      _pin.clear();
     });
   }
 
@@ -96,7 +107,53 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
 
   Future<void> _finish(String idToken) async {
     try {
-      await widget.appState.signInWithPhone(idToken);
+      final pinSet = await widget.appState.phonePinSet(idToken);
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _idToken = idToken;
+        _pinMode = pinSet ? _PinMode.enter : _PinMode.create;
+        _pin.clear();
+      });
+    } on ApiException catch (error) {
+      _fail(error.message);
+    } catch (_) {
+      _fail('Check your connection and try again.');
+    }
+  }
+
+  void _pinChanged(String pin) {
+    setState(() => _error = null);
+    if (pin.length != _pinLength || _busy) return;
+    final state = widget.appState;
+    switch (_pinMode!) {
+      case _PinMode.enter:
+        _signIn(() => state.signInWithPhone(_idToken!, pin));
+      case _PinMode.create:
+        final problem = pinProblem(pin);
+        if (problem != null) return _fail(problem);
+        setState(() {
+          _firstPin = pin;
+          _pinMode = _PinMode.confirm;
+          _pin.clear();
+        });
+      case _PinMode.confirm:
+        if (pin != _firstPin) {
+          setState(() => _pinMode = _PinMode.create);
+          return _fail("Those PINs didn't match. Try again.");
+        }
+        _signIn(() => state.signInWithPhone(_idToken!, pin));
+      case _PinMode.reset:
+        final problem = pinProblem(pin);
+        if (problem != null) return _fail(problem);
+        _signIn(() => state.resetPin(_idToken!, pin, _nin.text));
+    }
+  }
+
+  Future<void> _signIn(Future<void> Function() action) async {
+    setState(() => _busy = true);
+    try {
+      await action();
       final seen = await widget.appState.welcomeSeen;
       if (mounted) context.go(seen ? '/dashboard/home' : '/auth/welcome');
     } on ApiException catch (error) {
@@ -107,7 +164,22 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   }
 
   void _back() {
-    if (_codeSent) {
+    if (_pinMode == _PinMode.reset) {
+      setState(() {
+        _pinMode = _PinMode.enter;
+        _error = null;
+        _pin.clear();
+      });
+    } else if (_pinMode != null) {
+      setState(() {
+        _pinMode = null;
+        _idToken = null;
+        _codeSent = false;
+        _error = null;
+        _code.clear();
+        _pin.clear();
+      });
+    } else if (_codeSent) {
       _timer?.cancel();
       setState(() {
         _codeSent = false;
@@ -383,21 +455,137 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     ],
   );
 
-  Widget _digit(int index) {
-    final code = _code.text;
-    return Container(
-      width: 46,
-      height: 62,
-      alignment: Alignment.center,
-      decoration: _box(active: index == code.length),
-      child: Text(
-        index < code.length ? code[index] : '',
-        style: TextStyle(
-          color: context.lw.text,
-          fontSize: 24,
-          fontWeight: FontWeight.w600,
+  Widget _digit(int index, String entered, bool hidden) => Container(
+    width: 46,
+    height: 62,
+    alignment: Alignment.center,
+    decoration: _box(active: index == entered.length),
+    child: Text(
+      index >= entered.length
+          ? ''
+          : hidden
+          ? '•'
+          : entered[index],
+      style: TextStyle(
+        color: context.lw.text,
+        fontSize: 24,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+
+  /// Visible boxes over an invisible field, which keeps the keyboard and SMS autofill.
+  Widget _boxes({
+    required TextEditingController controller,
+    required int length,
+    required ValueChanged<String> onChanged,
+    required Key key,
+    bool hidden = false,
+    bool autofocus = true,
+  }) => Stack(
+    alignment: Alignment.center,
+    children: [
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var index = 0; index < length; index++) ...[
+              if (index == 3 && length == _codeLength)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(
+                    '-',
+                    style: TextStyle(color: context.lw.textMuted, fontSize: 24),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: _digit(index, controller.text, hidden),
+              ),
+            ],
+          ],
         ),
       ),
+      Positioned.fill(
+        child: Opacity(
+          opacity: 0,
+          child: TextField(
+            key: key,
+            controller: controller,
+            autofocus: autofocus,
+            enabled: !_busy,
+            keyboardType: TextInputType.number,
+            autofillHints: hidden ? null : const [AutofillHints.oneTimeCode],
+            obscureText: hidden,
+            maxLength: length,
+            showCursor: false,
+            onChanged: onChanged,
+            decoration: const InputDecoration(counterText: ''),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _pinStep() {
+    final mode = _pinMode!;
+    final (title, body) = switch (mode) {
+      _PinMode.enter => ('Enter your PIN', 'Your 4-digit LendWise PIN.'),
+      _PinMode.create => (
+        'Create your PIN',
+        "You'll use this 4-digit PIN to log in.",
+      ),
+      _PinMode.confirm => ('Confirm your PIN', 'Enter the same PIN again.'),
+      _PinMode.reset => (
+        'Reset your PIN',
+        'If you have added your National ID, enter its number first.',
+      ),
+    };
+    return ListView(
+      children: [
+        _heading(title, body),
+        if (mode == _PinMode.reset) ...[
+          PillField(controller: _nin, hint: 'National ID number'),
+          const SizedBox(height: 24),
+          Center(
+            child: Text(
+              'New 4-digit PIN',
+              style: TextStyle(color: context.lw.text, fontSize: 16),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        _boxes(
+          key: ValueKey(mode),
+          controller: _pin,
+          length: _pinLength,
+          hidden: true,
+          autofocus: mode != _PinMode.reset,
+          onChanged: _pinChanged,
+        ),
+        ErrorLine(_error),
+        const SizedBox(height: 22),
+        if (_busy)
+          const Center(child: CircularProgressIndicator())
+        else if (mode == _PinMode.enter)
+          Center(
+            child: GestureDetector(
+              onTap: () => setState(() {
+                _pinMode = _PinMode.reset;
+                _error = null;
+                _pin.clear();
+              }),
+              child: Text(
+                'Forgot PIN?',
+                style: TextStyle(
+                  color: context.lw.text,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -409,51 +597,11 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
             ? 'Test mode: no SMS was sent. Use $fakeSmsCode.'
             : 'Enter the code sent to ${_phone.text}',
       ),
-      Stack(
-        alignment: Alignment.center,
-        children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var index = 0; index < _codeLength; index++) ...[
-                  if (index == 3)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Text(
-                        '-',
-                        style: TextStyle(
-                          color: context.lw.textMuted,
-                          fontSize: 24,
-                        ),
-                      ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: _digit(index),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          Positioned.fill(
-            child: Opacity(
-              opacity: 0,
-              child: TextField(
-                controller: _code,
-                autofocus: true,
-                enabled: !_busy,
-                keyboardType: TextInputType.number,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                maxLength: _codeLength,
-                showCursor: false,
-                onChanged: _codeChanged,
-                decoration: const InputDecoration(counterText: ''),
-              ),
-            ),
-          ),
-        ],
+      _boxes(
+        key: const ValueKey('code'),
+        controller: _code,
+        length: _codeLength,
+        onChanged: _codeChanged,
       ),
       ErrorLine(_error),
       const SizedBox(height: 22),
@@ -500,7 +648,11 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     body: SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(22, 8, 22, 16),
-        child: _codeSent ? _codeStep() : _numberStep(),
+        child: _pinMode != null
+            ? _pinStep()
+            : _codeSent
+            ? _codeStep()
+            : _numberStep(),
       ),
     ),
   );

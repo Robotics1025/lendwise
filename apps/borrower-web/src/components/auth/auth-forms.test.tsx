@@ -48,27 +48,51 @@ describe("PhoneForm", () => {
     expect(firebase.send).not.toHaveBeenCalled();
   });
 
-  it("sends the code, signs in, and shows the welcome step the first time", async () => {
+  async function reachPinStep(pinSet: boolean) {
     firebase.send.mockResolvedValue(async (code: string) => `token-for-${code}`);
-    const fetchMock = routeFetch({ "/api/auth/phone": () => jsonResponse(200, { me: {} }) });
-    render(<PhoneForm next="/" />);
-    await enterNumber("0772123456");
-    await userEvent.type(await screen.findByLabelText("SMS code"), "123456");
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/welcome"));
-    expect(firebase.send.mock.calls[0][0]).toBe("+256772123456");
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ id_token: "token-for-123456" });
-  });
-
-  it("skips the welcome step once this browser has seen it", async () => {
-    window.localStorage.setItem("lw_welcome_seen", "true");
-    firebase.send.mockResolvedValue(async () => "token");
-    routeFetch({ "/api/auth/phone": () => jsonResponse(200, { me: {} }) });
+    const fetchMock = routeFetch({
+      "/api/auth/phone/status": () => jsonResponse(200, { pin_set: pinSet }),
+      "/api/auth/phone": () => jsonResponse(200, { me: {} }),
+    });
     render(<PhoneForm next="/loans" />);
     await enterNumber("0772123456");
     await userEvent.type(await screen.findByLabelText("SMS code"), "123456");
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    return fetchMock;
+  }
+
+  it("a new number creates a PIN, then sees the welcome step", async () => {
+    const fetchMock = await reachPinStep(false);
+    await userEvent.type(await screen.findByLabelText("Choose a 4-digit PIN"), "4071");
+    await userEvent.type(screen.getByLabelText("Enter the PIN again"), "4071");
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/welcome"));
+    expect(firebase.send.mock.calls[0][0]).toBe("+256772123456");
+    expect(JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body))).toEqual({ id_token: "token-for-123456", pin: "4071" });
+  });
+
+  it("refuses a weak new PIN and mismatched PINs before calling the server", async () => {
+    const fetchMock = await reachPinStep(false);
+    await userEvent.type(await screen.findByLabelText("Choose a 4-digit PIN"), "1234");
+    await userEvent.type(screen.getByLabelText("Enter the PIN again"), "1234");
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("too easy");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("a known number enters its PIN and skips the welcome step once seen", async () => {
+    window.localStorage.setItem("lw_welcome_seen", "true");
+    await reachPinStep(true);
+    await userEvent.type(await screen.findByLabelText("Your 4-digit PIN"), "4071");
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/loans"));
+  });
+
+  it("Forgot PIN asks for a new PIN and the National ID", async () => {
+    await reachPinStep(true);
+    await userEvent.click(await screen.findByRole("button", { name: "Forgot PIN?" }));
+    expect(screen.getByLabelText(/National ID number/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Choose a 4-digit PIN")).toBeInTheDocument();
   });
 
   it("says when the code is wrong and stays on the form", async () => {

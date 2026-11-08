@@ -122,6 +122,9 @@ accounts = Table(
     # Phone sign-in (migration 0014).
     Column("login_phone", Text, nullable=True, unique=True),
     Column("referral_code", Text, nullable=True),
+    Column("pin_hash", Text, nullable=True),
+    Column("pin_failed_attempts", Integer, nullable=False, server_default=text("0")),
+    Column("pin_locked_until", DateTime(timezone=True), nullable=True),
     CheckConstraint("email IS NOT NULL OR login_phone IS NOT NULL", name="ck_accounts_sign_in"),
     CheckConstraint(_EMAIL_CODE_TOGETHER, name="ck_accounts_email_code"),
     # A borrower or staff, never both (the domain enforces the same rule).
@@ -366,6 +369,9 @@ def _account_from(row: Row[Any]) -> Account:
         last_sign_in_at=_utc_or_none(m["last_sign_in_at"]),
         login_phone=m["login_phone"],
         referral_code=m["referral_code"],
+        pin_hash=m["pin_hash"],
+        pin_failed_attempts=m["pin_failed_attempts"],
+        pin_locked_until=_utc_or_none(m["pin_locked_until"]),
         email_code=(
             None
             if m["email_code_digest"] is None
@@ -398,6 +404,9 @@ def _account_values(account: Account) -> dict[str, Any]:
         "last_sign_in_at": account.last_sign_in_at,
         "login_phone": account.login_phone,
         "referral_code": account.referral_code,
+        "pin_hash": account.pin_hash,
+        "pin_failed_attempts": account.pin_failed_attempts,
+        "pin_locked_until": account.pin_locked_until,
         "email_code_digest": None if code is None else code.code_digest,
         "email_code_issued_at": None if code is None else code.issued_at,
         "email_code_expires_at": None if code is None else code.expires_at,
@@ -442,7 +451,10 @@ class _Accounts(_Repo):
         return self._one(accounts.c.google_subject == subject)
 
     def get_by_login_phone(self, phone: str) -> Account | None:
-        return self._one(accounts.c.login_phone == phone)
+        row = self._run(
+            select(accounts).where(accounts.c.login_phone == phone).with_for_update()
+        ).one_or_none()
+        return None if row is None else _account_from(row)
 
     def add(self, account: Account) -> None:
         self._run(

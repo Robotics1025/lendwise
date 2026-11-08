@@ -56,6 +56,32 @@ class InvalidPhoneToken(CodedError):
     error_code = "invalid_phone_token"
 
 
+class InvalidPin(CodedError):
+    """Said only to the holder of a fresh SMS proof for this number."""
+
+    status_code = 401
+    error_code = "invalid_pin"
+
+
+class PinLocked(CodedError):
+    status_code = 429
+    error_code = "pin_locked"
+
+
+class PhoneNotRegistered(CodedError):
+    """Said only to the holder of a fresh SMS proof for this number."""
+
+    status_code = 404
+    error_code = "phone_not_registered"
+
+
+class IdentityMismatch(CodedError):
+    """A PIN reset named a National ID number other than the one on the account."""
+
+    status_code = 422
+    error_code = "identity_mismatch"
+
+
 class InvalidSession(CodedError):
     status_code = 401
     error_code = "authentication_required"

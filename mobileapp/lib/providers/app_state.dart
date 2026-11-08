@@ -110,16 +110,40 @@ class AppState extends ChangeNotifier {
     await storage.write(key: 'credit_session', value: api.token);
   }
 
-  Future<void> signInWithPhone(String idToken) async => _storeSession(
-    await api.request(
+  Future<bool> phonePinSet(String idToken) async {
+    final status = await api.request(
       'POST',
-      '/v1/auth/phone',
-      body: {
-        'id_token': idToken,
-        if (referralCode.isNotEmpty) 'referral_code': referralCode,
-      },
-    ),
-  );
+      '/v1/auth/phone/status',
+      body: {'id_token': idToken},
+    );
+    return status['pin_set'] as bool;
+  }
+
+  Future<void> signInWithPhone(String idToken, String pin) async =>
+      _storeSession(
+        await api.request(
+          'POST',
+          '/v1/auth/phone',
+          body: {
+            'id_token': idToken,
+            'pin': pin,
+            if (referralCode.isNotEmpty) 'referral_code': referralCode,
+          },
+        ),
+      );
+
+  Future<void> resetPin(String idToken, String pin, String nationalId) async =>
+      _storeSession(
+        await api.request(
+          'POST',
+          '/v1/auth/phone/reset-pin',
+          body: {
+            'id_token': idToken,
+            'pin': pin,
+            if (nationalId.trim().isNotEmpty) 'national_id': nationalId.trim(),
+          },
+        ),
+      );
 
   Future<bool> get welcomeSeen async =>
       await storage.read(key: 'welcome_seen') != null;

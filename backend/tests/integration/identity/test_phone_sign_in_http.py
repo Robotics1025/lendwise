@@ -1,8 +1,9 @@
-"""Phone number sign-in over HTTP (docs/api/mvp-contract.md, ADR 0009)."""
+"""Phone number and PIN sign-in over HTTP (docs/api/mvp-contract.md, ADR 0009)."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -13,10 +14,12 @@ from lending.identity.application.ports import PhoneIdentity, UnitOfWork
 from lending.identity.infrastructure.mail import InMemoryEmailSender
 from lending.origination.domain.loan_application import ProductTerms
 from tests.support import FixedClock
+from tests.support_kyc import DETAILS, submit_identity
 
 from .test_http import bearer, build_client
 
 PHONE = "+256772123456"
+PIN = "4071"
 
 
 class Phones:
@@ -41,36 +44,98 @@ def client(
         yield test_client
 
 
-def sign_in(client: TestClient, token: str = PHONE) -> Any:
-    return client.post("/v1/auth/phone", json={"id_token": token})
+def sign_in(client: TestClient, token: str = PHONE, pin: str = PIN) -> Any:
+    return client.post("/v1/auth/phone", json={"id_token": token, "pin": pin})
 
 
-def test_first_sign_in_creates_a_borrower_without_email_or_onboarding(client: TestClient) -> None:
+def pin_set(client: TestClient, token: str = PHONE) -> bool:
+    response = client.post("/v1/auth/phone/status", json={"id_token": token})
+    assert response.status_code == 200, response.text
+    result: bool = response.json()["pin_set"]
+    return result
+
+
+def test_a_new_number_creates_its_pin_and_account(client: TestClient) -> None:
+    assert pin_set(client) is False
     response = sign_in(client)
     assert response.status_code == 200, response.text
     me = client.get("/v1/me", headers=bearer(response.json())).json()
-    assert me["email"] is None
-    assert me["roles"] == ["borrower"]
+    assert me["email"] is None and me["roles"] == ["borrower"]
     assert me["onboarding_completed"] is False
+    assert pin_set(client) is True
 
 
-def test_later_sign_in_reaches_the_same_account(client: TestClient) -> None:
+def test_a_returning_number_needs_its_pin(client: TestClient) -> None:
     first = sign_in(client).json()["me"]["id"]
     assert sign_in(client).json()["me"]["id"] == first
-    assert sign_in(client, "+256701000000").json()["me"]["id"] != first
+    wrong = sign_in(client, pin="9402")
+    assert wrong.status_code == 401
+    assert wrong.json()["error"] == "invalid_pin"
 
 
-def test_a_forged_proof_and_a_foreign_number_are_refused(client: TestClient) -> None:
-    for token in ("forged", "+254712345678"):
-        response = sign_in(client, token)
-        assert response.status_code == 422
-        assert response.json()["error"] == "invalid_phone_token"
+def test_a_weak_pin_creates_nothing(client: TestClient) -> None:
+    assert sign_in(client, pin="1234").status_code == 422
+    assert pin_set(client) is False
+
+
+def test_fifth_wrong_pin_locks_even_the_right_pin(client: TestClient, clock: FixedClock) -> None:
+    sign_in(client)
+    for attempt in range(5):
+        expected = 429 if attempt == 4 else 401
+        assert sign_in(client, pin="9402").status_code == expected
+    locked = sign_in(client)
+    assert locked.status_code == 429
+    assert locked.json()["error"] == "pin_locked"
+    clock.current += timedelta(minutes=15)
+    assert sign_in(client).status_code == 200
+
+
+def test_a_correct_pin_resets_the_wrong_count(client: TestClient) -> None:
+    sign_in(client)
+    for _ in range(4):
+        sign_in(client, pin="9402")
+    assert sign_in(client).status_code == 200
+    for _ in range(4):
+        sign_in(client, pin="9402")
+    assert sign_in(client).status_code == 200
+
+
+def test_reset_pin_replaces_it_and_signs_out_other_devices(client: TestClient) -> None:
+    old = bearer(sign_in(client).json())
+    reset = client.post("/v1/auth/phone/reset-pin", json={"id_token": PHONE, "pin": "5820"})
+    assert reset.status_code == 200, reset.text
+    assert client.get("/v1/me", headers=old).status_code == 401
+    assert sign_in(client).status_code == 401
+    assert sign_in(client, pin="5820").status_code == 200
+
+
+def test_reset_pin_for_an_unknown_number(client: TestClient) -> None:
+    reset = client.post("/v1/auth/phone/reset-pin", json={"id_token": PHONE, "pin": "5820"})
+    assert reset.status_code == 404
+    assert reset.json()["error"] == "phone_not_registered"
+
+
+def test_reset_pin_needs_the_national_id_once_on_file(client: TestClient) -> None:
+    submit_identity(client, bearer(sign_in(client).json()))
+    for national_id in (None, "CM00000000000X"):
+        refused = client.post(
+            "/v1/auth/phone/reset-pin",
+            json={"id_token": PHONE, "pin": "5820", "national_id": national_id},
+        )
+        assert refused.status_code == 422
+        assert refused.json()["error"] == "identity_mismatch"
+    assert sign_in(client).status_code == 200  # the old PIN still works
+    allowed = client.post(
+        "/v1/auth/phone/reset-pin",
+        json={"id_token": PHONE, "pin": "5820", "national_id": DETAILS["nin"].lower()},
+    )
+    assert allowed.status_code == 200, allowed.text
 
 
 def test_a_referral_code_is_kept_only_on_a_new_account(
     client: TestClient, identity_uow: Callable[[], UnitOfWork]
 ) -> None:
-    body = {"id_token": PHONE, "referral_code": " ab-123 "}
+    body = {"id_token": PHONE, "pin": PIN, "referral_code": " ab-123 "}
     assert client.post("/v1/auth/phone", json=body).status_code == 200
     body["referral_code"] = "OTHER"
     assert client.post("/v1/auth/phone", json=body).status_code == 200
@@ -80,8 +145,15 @@ def test_a_referral_code_is_kept_only_on_a_new_account(
 
 
 def test_a_malformed_referral_code_is_refused(client: TestClient) -> None:
-    body = {"id_token": PHONE, "referral_code": "no spaces!"}
+    body = {"id_token": PHONE, "pin": PIN, "referral_code": "no spaces!"}
     assert client.post("/v1/auth/phone", json=body).status_code == 422
+
+
+def test_forged_proofs_and_foreign_numbers_are_refused(client: TestClient) -> None:
+    for token in ("forged", "+254712345678"):
+        response = sign_in(client, token)
+        assert response.status_code == 422
+        assert response.json()["error"] == "invalid_phone_token"
 
 
 def test_a_deactivated_account_cannot_sign_in(

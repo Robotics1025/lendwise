@@ -22,14 +22,18 @@ from lending.identity.application.errors import (
     AccountRequired,
     EmailNotVerified,
     GoogleNotConfigured,
+    IdentityMismatch,
     InvalidCredentials,
     InvalidGoogleToken,
     InvalidOrExpiredCode,
     InvalidOrExpiredToken,
     InvalidPhoneToken,
+    InvalidPin,
     InvalidSession,
     PasswordAlreadySetError,
     PhoneNotConfigured,
+    PhoneNotRegistered,
+    PinLocked,
     StaffGoogleSignIn,
 )
 from lending.identity.application.ports import (
@@ -43,6 +47,7 @@ from lending.identity.application.ports import (
 from lending.identity.application.settings import IdentitySettings
 from lending.identity.application.views import (
     MeView,
+    PhoneStatusView,
     PhoneVerificationView,
     ResetCodeView,
     SessionView,
@@ -58,6 +63,7 @@ from lending.identity.domain.account import (
     TokenPurpose,
     VerificationToken,
     check_password_policy,
+    check_pin_policy,
     digest,
     email_code_digest,
     normalise_email,
@@ -70,6 +76,8 @@ from lending.shared.application.ports import Clock
 from lending.shared.application.security import Actor, Role
 
 logger = logging.getLogger(__name__)
+
+PIN_LOCKED_DETAIL = "Too many wrong PINs. Try again in 15 minutes, or reset your PIN."
 
 BORROWER_ROLES = frozenset({Role.BORROWER.value})
 _RATE_WINDOW = timedelta(hours=1)
@@ -267,38 +275,108 @@ class IdentityService:
             uow.commit()
         return session
 
-    # --- Phone number -----------------------------------------------------------------------
+    # --- Phone number and PIN -------------------------------------------------------------
 
-    def phone_sign_in(self, id_token: str, referral_code: str | None = None) -> SessionView:
-        """A fresh SMS proof signs in the holder of the number, creating the account if new.
-
-        A referral code is kept only on a new account.
-        """
-        code = None if referral_code is None else normalise_referral_code(referral_code)
+    def _proven_phone(self, id_token: str) -> str:
         if self._phone is None:
             raise PhoneNotConfigured("SMS verification is not configured on this server")
         try:
-            phone = normalise_login_phone(self._phone.verify(id_token).phone_number)
+            return normalise_login_phone(self._phone.verify(id_token).phone_number)
         except InvalidAccount:
             raise InvalidPhoneToken("use a Uganda mobile number") from None
+
+    def phone_status(self, id_token: str) -> PhoneStatusView:
+        """Whether the holder of this SMS proof enters a PIN or creates one."""
+        phone = self._proven_phone(id_token)
+        with self._uow_factory() as uow:
+            account = uow.accounts.get_by_login_phone(phone)
+            return PhoneStatusView(pin_set=account is not None and account.pin_hash is not None)
+
+    def phone_sign_in(
+        self, id_token: str, pin: str, referral_code: str | None = None
+    ) -> SessionView:
+        """SMS proof plus PIN signs in. A new number chooses its PIN here and gets an account.
+
+        A referral code is kept only on a new account.
+        """
+        phone = self._proven_phone(id_token)
+        code = None if referral_code is None else normalise_referral_code(referral_code)
         now = self._clock.now()
         try:
-            return self._open_phone_session(phone, now, code)
+            return self._open_phone_session(phone, pin, code, now)
         except Conflict:  # a concurrent first sign-in for this number won; it exists now
-            return self._open_phone_session(phone, now, code)
+            return self._open_phone_session(phone, pin, code, now)
 
     def _open_phone_session(
-        self, phone: str, now: datetime, referral_code: str | None
+        self, phone: str, pin: str, referral_code: str | None, now: datetime
     ) -> SessionView:
         with self._uow_factory() as uow:
             account = uow.accounts.get_by_login_phone(phone)
             if account is None:
+                check_pin_policy(pin)
                 account = Account.register_with_phone(
-                    id=self._new_id(), phone=phone, at=now, referral_code=referral_code
+                    id=self._new_id(),
+                    phone=phone,
+                    pin_hash=self._hasher.hash(pin),
+                    at=now,
+                    referral_code=referral_code,
                 )
                 uow.accounts.add(account)
-            elif not account.active:
+            else:
+                self._check_pin(uow, account, pin, now)
+            session = start_session(uow, account, now)
+            uow.commit()
+        return session
+
+    def _check_pin(self, uow: UnitOfWork, account: Account, pin: str, now: datetime) -> None:
+        """Pass, or raise; a wrong PIN is committed so that it counts."""
+        if account.pin_locked(now):
+            raise PinLocked(PIN_LOCKED_DETAIL)
+        if account.pin_hash is None:
+            check_pin_policy(pin)
+            account.change_pin(self._hasher.hash(pin))
+        elif not self._hasher.verify(account.pin_hash, pin):
+            account.record_pin_failure(now)
+            uow.accounts.update(account)
+            uow.commit()
+            if account.pin_locked(now):
+                raise PinLocked(PIN_LOCKED_DETAIL)
+            raise InvalidPin("That PIN is incorrect.")
+        else:
+            account.record_pin_success()
+            if self._hasher.needs_rehash(account.pin_hash):
+                account.pin_hash = self._hasher.hash(pin)
+        if not account.active:
+            raise AccountDisabled("this account has been deactivated")
+        uow.accounts.update(account)
+
+    def reset_pin(self, id_token: str, pin: str, nin: str | None) -> SessionView:
+        """SMS proof, plus the National ID number once one is on file, sets a new PIN.
+
+        The ID number guards against a recycled SIM: the new holder of a number gets the SMS
+        code but does not know the previous holder's ID. Signs out every device.
+        """
+        phone = self._proven_phone(id_token)
+        check_pin_policy(pin)
+        pin_hash = self._hasher.hash(pin)
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            account = uow.accounts.get_by_login_phone(phone)
+            if account is None:
+                raise PhoneNotRegistered("this number has no account yet")
+            if not account.active:
                 raise AccountDisabled("this account has been deactivated")
+            verification = uow.verifications.get(account.id)
+            if (
+                verification is not None
+                and verification.details is not None
+                and (nin is None or nin.strip().upper() != verification.details.nin)
+            ):
+                raise IdentityMismatch("that National ID number does not match this account")
+            account.change_pin(pin_hash)
+            uow.accounts.update(account)
+            uow.sessions.revoke_all(account.id, now)
+            uow.audit.append(AuditEntry(now, str(account.id), "pin_reset", account.id))
             session = start_session(uow, account, now)
             uow.commit()
         return session

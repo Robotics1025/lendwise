@@ -229,7 +229,7 @@ def test_fake_sms_works_only_when_the_dev_app_is_told_to(monkeypatch: pytest.Mon
     monkeypatch.setenv("LENDING_ENV", "development")
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("FIREBASE_PROJECT_ID", raising=False)
-    token = {"id_token": "dev-sms:+256772123456"}
+    token = {"id_token": "dev-sms:+256772123456", "pin": "4071"}
     with TestClient(create_dev_app()) as client:
         assert client.post("/v1/auth/phone", json=token).status_code == 503
     monkeypatch.setenv("LENDING_FAKE_SMS", "1")
@@ -237,5 +237,5 @@ def test_fake_sms_works_only_when_the_dev_app_is_told_to(monkeypatch: pytest.Mon
         response = client.post("/v1/auth/phone", json=token)
         assert response.status_code == 200, response.text
         assert response.json()["me"]["phone_number"] == "+256772123456"
-        forged = client.post("/v1/auth/phone", json={"id_token": "+256772123456"})
+        forged = client.post("/v1/auth/phone", json={"id_token": "+256772123456", "pin": "4071"})
         assert forged.status_code == 422

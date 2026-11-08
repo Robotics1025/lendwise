@@ -72,7 +72,7 @@ void main() {
     );
     final state = AppState(api: api);
     await expectLater(
-      state.signInWithPhone('bad-token'),
+      state.signInWithPhone('bad-token', '9402'),
       throwsA(isA<ApiException>()),
     );
     expect(state.signedIn, false);
@@ -88,12 +88,13 @@ void main() {
           expect(request.url.path, '/v1/auth/phone');
           expect(jsonDecode(request.body), {
             'id_token': 'firebase-phone-token',
+            'pin': '4071',
           });
           return http.Response(jsonEncode(session()), 200);
         }),
       );
       final state = AppState(api: api);
-      await state.signInWithPhone('firebase-phone-token');
+      await state.signInWithPhone('firebase-phone-token', '4071');
       expect(state.signedIn, true);
       expect(state.currentUser.fullName, 'Test Borrower');
       expect(state.currentUser.kycStatus.name, 'pending');
@@ -115,7 +116,7 @@ void main() {
       ),
     );
     await expectLater(
-      state.signInWithPhone('firebase-phone-token'),
+      state.signInWithPhone('firebase-phone-token', '4071'),
       throwsA(isA<ApiException>()),
     );
     expect(state.signedIn, false);

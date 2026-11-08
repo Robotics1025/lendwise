@@ -25,6 +25,10 @@ from lending.shared.domain.model import DomainError, require_utc
 from lending.shared.domain.money import Money
 
 PASSWORD_LENGTH = (10, 128)
+PIN = re.compile(r"[0-9]{4}")
+_DIGITS = "0123456789"
+PIN_MAX_ATTEMPTS = 5
+PIN_LOCK = timedelta(minutes=15)
 LOGIN_PHONE = re.compile(r"\+2567[0-9]{8}")
 REFERRAL_CODE = re.compile(r"[A-Z0-9-]{3,32}")
 EMAIL_MAX_LENGTH = 254
@@ -80,6 +84,14 @@ def check_password_policy(password: str) -> None:
     low, high = PASSWORD_LENGTH
     if not isinstance(password, str) or not low <= len(password) <= high:
         raise InvalidAccount(f"password must be {low} to {high} characters")
+
+
+def check_pin_policy(pin: str) -> None:
+    """Four digits, and not one of the guesses tried first (1111, 1234, 4321)."""
+    if not isinstance(pin, str) or not PIN.fullmatch(pin):
+        raise InvalidAccount("PIN must be exactly 4 digits")
+    if len(set(pin)) == 1 or pin in _DIGITS or pin in _DIGITS[::-1]:
+        raise InvalidAccount("choose a PIN that is harder to guess")
 
 
 def normalise_referral_code(raw: str) -> str:
@@ -355,6 +367,9 @@ class Account:
     phone_verified_at: datetime | None = None
     login_phone: str | None = None  # the SMS-proven number a borrower signs in with
     referral_code: str | None = None  # as entered at sign-up; nothing rewards it yet
+    pin_hash: str | None = None
+    pin_failed_attempts: int = 0
+    pin_locked_until: datetime | None = None
 
     def __post_init__(self) -> None:
         if self.email is not None:
@@ -376,7 +391,13 @@ class Account:
             or self.phone_verified_number != f"+{self.onboarding.mobile_money_number}"
         ):
             raise InvalidAccount("phone verification must match onboarding")
-        for name in ("invited_at", "activated_at", "last_sign_in_at", "phone_verified_at"):
+        for name in (
+            "invited_at",
+            "activated_at",
+            "last_sign_in_at",
+            "phone_verified_at",
+            "pin_locked_until",
+        ):
             value = getattr(self, name)
             if value is not None:
                 setattr(self, name, require_utc(value, name))
@@ -509,7 +530,13 @@ class Account:
 
     @classmethod
     def register_with_phone(
-        cls, *, id: UUID, phone: str, at: datetime, referral_code: str | None = None
+        cls,
+        *,
+        id: UUID,
+        phone: str,
+        pin_hash: str,
+        at: datetime,
+        referral_code: str | None = None,
     ) -> Account:
         """A borrower whose number was just proven by SMS, with no email or password."""
         return cls(
@@ -520,7 +547,28 @@ class Account:
             created_at=at,
             login_phone=phone,
             referral_code=referral_code,
+            pin_hash=pin_hash,
         )
+
+    def pin_locked(self, at: datetime) -> bool:
+        return self.pin_locked_until is not None and at < self.pin_locked_until
+
+    def record_pin_failure(self, at: datetime) -> None:
+        """Count a wrong PIN; the fifth in a row locks PIN entry for 15 minutes."""
+        at = require_utc(at, "at")
+        self.pin_failed_attempts += 1
+        if self.pin_failed_attempts >= PIN_MAX_ATTEMPTS:
+            self.pin_failed_attempts = 0
+            self.pin_locked_until = at + PIN_LOCK
+
+    def record_pin_success(self) -> None:
+        self.pin_failed_attempts = 0
+        self.pin_locked_until = None
+
+    def change_pin(self, pin_hash: str) -> None:
+        """Set a new PIN; any lock ends with it."""
+        self.pin_hash = pin_hash
+        self.record_pin_success()
 
     def verify_phone(self, number: str, *, at: datetime) -> None:
         at = require_utc(at, "phone_verified_at")

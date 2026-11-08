@@ -55,3 +55,16 @@ String? internationalPhone(String raw) {
   if (RegExp(r'^7\d{8}$').hasMatch(digits)) digits = '+256$digits';
   return RegExp(r'^\+2567\d{8}$').hasMatch(digits) ? digits : null;
 }
+
+/// Why a PIN would be refused, matching the backend's rule; null when it is acceptable.
+String? pinProblem(String pin) {
+  if (!RegExp(r'^\d{4}$').hasMatch(pin)) return 'Enter exactly 4 digits.';
+  const digits = '0123456789';
+  final reversed = digits.split('').reversed.join();
+  if (pin.split('').toSet().length == 1 ||
+      digits.contains(pin) ||
+      reversed.contains(pin)) {
+    return 'That PIN is too easy to guess. Choose another.';
+  }
+  return null;
+}

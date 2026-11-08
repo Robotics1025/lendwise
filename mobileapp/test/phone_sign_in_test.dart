@@ -86,9 +86,10 @@ void main() {
       tester,
     ) async {
       final bodies = <Object?>[];
-      final paths = <String>[];
       final state = stateWith((request) async {
-        paths.add(request.url.path);
+        if (request.url.path == '/v1/auth/phone/status') {
+          return http.Response('{"pin_set":false}', 200);
+        }
         bodies.add(jsonDecode(request.body));
         return http.Response(jsonEncode(session()), 200);
       });
@@ -114,14 +115,65 @@ void main() {
       await tester.enterText(find.byType(TextField), '123456');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(paths.single, '/v1/auth/phone');
+      expect(find.text('Create your PIN'), findsOneWidget);
+      expect(bodies, isEmpty);
+      await tester.enterText(find.byType(TextField), '1234');
+      await tester.pump();
+      expect(find.textContaining('too easy'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '4071');
+      await tester.pump();
+      expect(find.text('Confirm your PIN'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '4071');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
       expect(bodies.single, {
         'id_token': 'firebase-phone-token',
+        'pin': '4071',
         'referral_code': 'AB-123',
       });
       expect(state.signedIn, true);
     });
   }
+
+  testWidgets('a known number enters its PIN once, and can reset it', (
+    tester,
+  ) async {
+    final bodies = <Object?>[];
+    final state = stateWith((request) async {
+      if (request.url.path == '/v1/auth/phone/status') {
+        return http.Response('{"pin_set":true}', 200);
+      }
+      bodies.add([request.url.path, jsonDecode(request.body)]);
+      return http.Response('{"detail":"That PIN is incorrect."}', 401);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PhoneSignInScreen(
+          appState: state,
+          phoneAuthentication: RecordingPhone(),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), '0772123456');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Enter your PIN'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '9402');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('That PIN is incorrect.'), findsOneWidget);
+    expect(bodies.single, [
+      '/v1/auth/phone',
+      {'id_token': 'firebase-phone-token', 'pin': '9402'},
+    ]);
+    await tester.tap(find.text('Forgot PIN?'));
+    await tester.pump();
+    expect(find.text('Reset your PIN'), findsOneWidget);
+  });
 
   testWidgets('get started leads to the phone number', (tester) async {
     final router = GoRouter(

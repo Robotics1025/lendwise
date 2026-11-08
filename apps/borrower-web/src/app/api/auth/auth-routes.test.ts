@@ -37,7 +37,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("auth proxy routes", () => {
   it("phone sign-in sets an httpOnly session cookie and never returns the raw token", async () => {
     const fetchMock = routeFetch({ "http://localhost:8000/v1/auth/phone": () => jsonResponse(200, SESSION) });
-    const res = await phone(post({ id_token: "firebase-token" }));
+    const res = await phone(post({ id_token: "firebase-token", pin: "4071" }));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toEqual({ me: ME });
@@ -46,7 +46,7 @@ describe("auth proxy routes", () => {
     expect(cookie).toContain("lw_session=raw-secret-token");
     expect(cookie.toLowerCase()).toContain("httponly");
     expect(cookie.toLowerCase()).toContain("samesite=lax");
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ id_token: "firebase-token" });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ id_token: "firebase-token", pin: "4071" });
   });
 
   it("rejects a cross-site phone sign-in", async () => {

@@ -11,6 +11,7 @@ from lending.identity.application.errors import InvalidSession
 from lending.identity.application.service import IdentityService
 from lending.identity.application.views import (
     MeView,
+    PhoneStatusView,
     PhoneVerificationView,
     ResetCodeView,
     SessionView,
@@ -65,8 +66,16 @@ class GoogleRequest(_Strict):
 
 class PhoneSignInRequest(_Strict):
     id_token: str = Field(min_length=1, max_length=8192)
+    # Bound here only caps input size; the 4-digit rule is a domain rule (422 + detail).
+    pin: str = Field(min_length=1, max_length=64)
     # Bound here only caps input size; the format is a domain rule (422 + detail).
     referral_code: str | None = Field(default=None, max_length=64)
+
+
+class ResetPinRequest(_Strict):
+    id_token: str = Field(min_length=1, max_length=8192)
+    pin: str = Field(min_length=1, max_length=64)
+    national_id: str | None = Field(default=None, max_length=32)
 
 
 class Consents(_Strict):
@@ -154,7 +163,17 @@ def google_sign_in(body: GoogleRequest, service: Service) -> SessionView:
 
 @router.post("/auth/phone", response_model=SessionView)
 def phone_sign_in(body: PhoneSignInRequest, service: Service) -> SessionView:
-    return service.phone_sign_in(body.id_token, body.referral_code)
+    return service.phone_sign_in(body.id_token, body.pin, body.referral_code)
+
+
+@router.post("/auth/phone/status", response_model=PhoneStatusView)
+def phone_status(body: GoogleRequest, service: Service) -> PhoneStatusView:
+    return service.phone_status(body.id_token)
+
+
+@router.post("/auth/phone/reset-pin", response_model=SessionView)
+def reset_pin(body: ResetPinRequest, service: Service) -> SessionView:
+    return service.reset_pin(body.id_token, body.pin, body.national_id)
 
 
 @router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)

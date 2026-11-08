@@ -178,7 +178,12 @@ class UgandaNumberFormatter extends TextInputFormatter {
 /// A mobile number after a fixed Uganda country code.
 class UgandaPhoneField extends StatelessWidget {
   final TextEditingController controller;
-  const UgandaPhoneField({super.key, required this.controller});
+  final VoidCallback onDone;
+  const UgandaPhoneField({
+    super.key,
+    required this.controller,
+    required this.onDone,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -188,8 +193,9 @@ class UgandaPhoneField extends StatelessWidget {
     );
     return TextField(
       controller: controller,
-      autofocus: true,
       keyboardType: TextInputType.phone,
+      textInputAction: TextInputAction.done,
+      onSubmitted: (_) => onDone(),
       autofillHints: const [AutofillHints.telephoneNumberNational],
       inputFormatters: [UgandaNumberFormatter()],
       style: TextStyle(color: context.lw.text, fontSize: 18),

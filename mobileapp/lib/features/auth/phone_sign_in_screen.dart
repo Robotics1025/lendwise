@@ -105,7 +105,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
           centered: true,
           body: 'We will send you a code by SMS to sign in or create your account.',
         ),
-        UgandaPhoneField(controller: _phone),
+        UgandaPhoneField(controller: _phone, onDone: _send),
       ],
       ErrorLine(_error),
       const SizedBox(height: 24),

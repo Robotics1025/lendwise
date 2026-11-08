@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
+import 'package:image/image.dart' as img;
 import 'package:http/testing.dart';
 import 'package:lendwise_mobile/core/theme/app_theme.dart';
 import 'package:lendwise_mobile/data/credit_api.dart';
@@ -15,6 +17,7 @@ import 'package:lendwise_mobile/features/auth/sms_code.dart';
 import 'package:lendwise_mobile/features/auth/welcome_screen.dart';
 import 'package:lendwise_mobile/features/dashboard/home_screen.dart';
 import 'package:lendwise_mobile/features/kyc/identity_submission_screen.dart';
+import 'package:lendwise_mobile/features/kyc/selfie_quality.dart';
 import 'package:lendwise_mobile/providers/app_state.dart';
 
 import 'widget_test.dart' show session;
@@ -206,14 +209,42 @@ void main() {
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'CF90012345678A');
     await tester.enterText(fields.at(1), '012345678');
-    await tester.enterText(fields.at(2), '1990-05-17');
     await tester.pump();
     expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
     await tester.tap(confirm);
     await tester.pumpAndSettle();
-    expect(calls, contains('PUT /v1/me/identity'));
     expect(find.text('Take a selfie'), findsOneWidget);
     expect(find.text('Open front camera'), findsOneWidget);
+  });
+
+  group('selfie check', () {
+    Uint8List jpeg(img.Image photo) => img.encodeJpg(photo, quality: 95);
+    img.Image filled(int shade) =>
+        img.Image(width: 300, height: 300)
+          ..clear(img.ColorRgb8(shade, shade, shade));
+
+    test('a very dark photo is refused', () {
+      expect(selfieProblem(jpeg(filled(15))), SelfieProblem.tooDark);
+    });
+
+    test('a bright photo with no detail is blurry', () {
+      expect(selfieProblem(jpeg(filled(180))), SelfieProblem.blurry);
+    });
+
+    test('a bright detailed photo passes', () {
+      final photo = filled(170);
+      for (var x = 0; x < 300; x += 6) {
+        img.drawLine(
+          photo,
+          x1: x,
+          y1: 0,
+          x2: x,
+          y2: 299,
+          color: img.ColorRgb8(40, 40, 40),
+        );
+      }
+      expect(selfieProblem(jpeg(photo)), isNull);
+    });
   });
 
   testWidgets('get started leads to the phone number', (tester) async {

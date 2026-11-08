@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:go_router/go_router.dart';
@@ -10,7 +12,9 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../auth/sms_code.dart';
 import 'face_capture_screen.dart';
+import 'selfie_quality.dart';
 import '../../data/credit_api.dart';
+import '../../data/uganda_districts.dart';
 import '../../providers/app_state.dart';
 
 const _maxPhotoBytes = 5 * 1024 * 1024;
@@ -27,18 +31,23 @@ class IdentitySubmissionScreen extends StatefulWidget {
 class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
   final _nin = TextEditingController();
   final _card = TextEditingController();
-  final _dob = TextEditingController();
+  final _surname = TextEditingController();
+  final _given = TextEditingController();
+  final _other = TextEditingController();
+  final _county = TextEditingController();
+  final _subCounty = TextEditingController();
+  final _parish = TextEditingController();
+  final _village = TextEditingController();
+  final _road = TextEditingController();
+  final _building = TextEditingController();
+  String? _district;
+  int? _birthMonth;
+  int? _birthDay;
+  int? _birthYear;
+  ({XFile photo, SelfieProblem problem})? _retry;
   final _uploaded = <String>{};
   final _text = <String, TextEditingController>{
-    for (final key in [
-      'name',
-      'money',
-      'nationality',
-      'district',
-      'address',
-      'occupation',
-      'income',
-    ])
+    for (final key in ['money', 'occupation', 'income'])
       key: TextEditingController(),
   };
   String _employment = 'employed';
@@ -59,7 +68,6 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
   @override
   void initState() {
     super.initState();
-    _text['nationality']!.text = 'Ugandan';
     _text['money']!.text = widget.appState.phoneNumber;
     _run(_load).whenComplete(() {
       if (mounted) setState(() => _loading = false);
@@ -74,7 +82,19 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     _poll?.cancel();
     _nin.dispose();
     _card.dispose();
-    _dob.dispose();
+    for (final controller in [
+      _surname,
+      _given,
+      _other,
+      _county,
+      _subCounty,
+      _parish,
+      _village,
+      _road,
+      _building,
+    ]) {
+      controller.dispose();
+    }
     for (final controller in _text.values) {
       controller.dispose();
     }
@@ -119,19 +139,6 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     }
   }
 
-  Future<void> _saveDetails() => _run(() async {
-    await widget.appState.api.request(
-      'PUT',
-      '/v1/me/identity',
-      body: {
-        'nin': _nin.text.trim().toUpperCase(),
-        'card_number': _card.text.trim(),
-        'date_of_birth': _dob.text.trim(),
-      },
-    );
-    if (mounted) setState(() => _detailsDone = true);
-  });
-
   Future<void> _pick(String kind, ImageSource source) => _run(() async {
     final photo = await ImagePicker().pickImage(
       source: source,
@@ -174,10 +181,18 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     final photo = await Navigator.of(
       context,
     ).push<XFile>(MaterialPageRoute(builder: (_) => const FaceCaptureScreen()));
-    if (photo != null) await _run(() => _upload('selfie', photo));
+    if (photo == null) return;
+    await _run(() async {
+      final problem = await compute(selfieProblem, await photo.readAsBytes());
+      if (problem != null) {
+        if (mounted) setState(() => _retry = (photo: photo, problem: problem));
+        return;
+      }
+      await _upload('selfie', photo);
+    });
   }
 
-  int get _total => widget.appState.onboardingCompleted ? 4 : 7;
+  int get _total => widget.appState.onboardingCompleted ? 6 : 8;
 
   Widget _page({
     required int index,
@@ -312,8 +327,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
 
   bool get _detailsValid =>
       RegExp(r'^C[MF][A-Z0-9]{12}$').hasMatch(_nin.text.trim().toUpperCase()) &&
-      RegExp(r'^\d{9}$').hasMatch(_card.text.trim()) &&
-      RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(_dob.text.trim());
+      RegExp(r'^\d{9}$').hasMatch(_card.text.trim());
 
   Widget _boxField(
     TextEditingController controller,
@@ -361,7 +375,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
   Widget _details() => _page(
     index: 3,
     action: 'Confirm',
-    onPressed: _detailsValid ? _saveDetails : null,
+    onPressed: _detailsValid ? () => setState(() => _detailsDone = true) : null,
     children: [
       if (_status == 'rejected') ...[
         const ErrorLine('We could not verify your details. Please check them.'),
@@ -384,13 +398,6 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
         'Card Number (bottom right of the card - numbers only)',
         keyboardType: TextInputType.number,
         maxLength: 9,
-      ),
-      _boxField(
-        _dob,
-        'Date of birth',
-        'As on the card, written YYYY-MM-DD',
-        keyboardType: TextInputType.datetime,
-        maxLength: 10,
       ),
     ],
   );
@@ -526,22 +533,58 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     _setup = step;
   });
 
-  void _checkAboutYou() {
-    if ([
-      'name',
-      'nationality',
-      'district',
-      'address',
-    ].any((key) => _value(key).length < 2)) {
-      return setState(() => _error = 'Please fill in every field.');
-    }
-    if (internationalPhone(_value('money')) == null) {
-      return setState(
-        () => _error = 'Enter your Mobile Money number, like 0772123456.',
-      );
-    }
-    _next(1);
+  String get _birthDate {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '$_birthYear-${two(_birthMonth!)}-${two(_birthDay!)}';
   }
+
+  int? get _age {
+    if (_birthYear == null || _birthMonth == null || _birthDay == null) {
+      return null;
+    }
+    final now = DateTime.now();
+    final passed =
+        now.month > _birthMonth! ||
+        (now.month == _birthMonth! && now.day >= _birthDay!);
+    return now.year - _birthYear! - (passed ? 0 : 1);
+  }
+
+  String get _fullName => [
+    _given.text.trim(),
+    _other.text.trim(),
+    _surname.text.trim(),
+  ].where((part) => part.isNotEmpty).join(' ');
+
+  bool get _personalValid =>
+      _surname.text.trim().length >= 2 &&
+      _given.text.trim().length >= 2 &&
+      _age != null &&
+      internationalPhone(_value('money')) != null;
+
+  String get _addressLine => [
+    _road.text.trim(),
+    _building.text.trim(),
+    _village.text.trim(),
+    _parish.text.trim(),
+    _subCounty.text.trim(),
+    _county.text.trim(),
+  ].where((part) => part.isNotEmpty).join(', ');
+
+  bool get _addressValid =>
+      _district != null &&
+      _addressLine.length >= 2 &&
+      _addressLine.length <= 200 &&
+      _road.text.trim().isNotEmpty;
+
+  Future<void> _saveIdentity() => widget.appState.api.request(
+    'PUT',
+    '/v1/me/identity',
+    body: {
+      'nin': _nin.text.trim().toUpperCase(),
+      'card_number': _card.text.trim(),
+      'date_of_birth': _birthDate,
+    },
+  );
 
   void _checkIncome() {
     if (_value('occupation').length < 2 ||
@@ -550,7 +593,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
         () => _error = 'Enter your occupation and monthly income in whole UGX.',
       );
     }
-    _next(2);
+    _next(3);
   }
 
   Future<void> _finish() async {
@@ -560,11 +603,12 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       );
     }
     await _run(() async {
+      await _saveIdentity();
       await widget.appState.api.request(
         'POST',
         '/v1/me/onboarding',
         body: {
-          'full_name': _value('name'),
+          'full_name': _fullName,
           'mobile_money_number': internationalPhone(_value('money'))!
               .substring(1),
           'consents': {
@@ -575,9 +619,9 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
             'marketing': _marketing,
           },
           'profile': {
-            'nationality': _value('nationality'),
-            'district': _value('district'),
-            'address': _value('address'),
+            'nationality': 'Ugandan',
+            'district': _district,
+            'address': _addressLine,
             'employment_status': _employment,
             'occupation': _value('occupation'),
             'income_source': _source,
@@ -639,30 +683,358 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
         onChanged: (selected) => setState(() => changed(selected!)),
       );
 
-  Widget _aboutYou() => _page(
-    index: 5,
-    action: 'Continue',
-    onPressed: _checkAboutYou,
-    children: [
-      const SectionHeading('About you'),
-      PillField(controller: _text['name']!, hint: 'Full name, as on your ID'),
-      _gap(),
-      PillField(
-        controller: _text['money']!,
-        hint: 'Mobile Money number',
-        keyboardType: TextInputType.phone,
+  Widget _dropdown<T>(
+    String label,
+    T? value,
+    List<T> options,
+    String Function(T) text,
+    ValueChanged<T> changed,
+  ) => DropdownButtonFormField<T>(
+    initialValue: value,
+    isExpanded: true,
+    dropdownColor: context.lw.surfaceRaised,
+    style: TextStyle(color: context.lw.text, fontSize: 16),
+    icon: Icon(LucideIcons300.chevronDown, color: context.lw.text, size: 20),
+    decoration: InputDecoration(
+      labelText: label,
+      filled: false,
+      labelStyle: TextStyle(color: context.lw.textMuted),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: context.lw.textMuted),
       ),
-      _gap(),
-      PillField(controller: _text['nationality']!, hint: 'Nationality'),
-      _gap(),
-      PillField(controller: _text['district']!, hint: 'District'),
-      _gap(),
-      PillField(controller: _text['address']!, hint: 'Village, parish or area'),
+    ),
+    items: [
+      for (final option in options)
+        DropdownMenuItem(value: option, child: Text(text(option))),
+    ],
+    onChanged: (selected) => setState(() => changed(selected as T)),
+  );
+
+  Widget _personal() {
+    final year = DateTime.now().year;
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    final age = _age;
+    return _page(
+      index: 5,
+      action: 'Continue',
+      onPressed: _personalValid ? () => _next(1) : null,
+      children: [
+        const SectionHeading(
+          'Personal details',
+          body: 'Enter your information exactly as stated on your ID.',
+        ),
+        _boxField(
+          _surname,
+          'Surname',
+          'Surname as it appears on the card',
+          upperCase: true,
+        ),
+        _boxField(
+          _given,
+          'Given Name',
+          'Given name as it appears on the card',
+          upperCase: true,
+        ),
+        _boxField(
+          _other,
+          'Other name (optional)',
+          'Other given names',
+          upperCase: true,
+        ),
+        Text(
+          'Date of birth',
+          style: TextStyle(color: context.lw.text, fontSize: 17),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              flex: 5,
+              child: _dropdown<int>(
+                'Month',
+                _birthMonth,
+                [for (var m = 1; m <= 12; m++) m],
+                (m) => months[m - 1],
+                (m) => _birthMonth = m,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 3,
+              child: _dropdown<int>(
+                'Day',
+                _birthDay,
+                [for (var d = 1; d <= 31; d++) d],
+                (d) => '$d',
+                (d) => _birthDay = d,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 4,
+              child: _dropdown<int>(
+                'Year',
+                _birthYear,
+                [for (var y = year - 18; y >= year - 75; y--) y],
+                (y) => '$y',
+                (y) => _birthYear = y,
+              ),
+            ),
+          ],
+        ),
+        if (age != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'That makes you $age years old',
+              style: TextStyle(color: context.lw.textMuted, fontSize: 14),
+            ),
+          ),
+        const SizedBox(height: 24),
+        _boxField(
+          _text['money']!,
+          'Mobile Money number',
+          'Where your loan will be sent',
+          keyboardType: TextInputType.phone,
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickDistrict() async {
+    final picked = await showBlurSheet<String>(
+      context,
+      builder: (_) => _SearchSheet(
+        title: 'District',
+        hint: 'Search for District',
+        options: ugandaDistricts,
+        selected: _district,
+      ),
+    );
+    if (picked != null) setState(() => _district = picked);
+  }
+
+  Widget _address() => _page(
+    index: 6,
+    action: 'Submit',
+    onPressed: _addressValid ? () => _next(2) : null,
+    children: [
+      const SectionHeading(
+        'Home address',
+        body: 'Enter your current home address',
+      ),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: _pickDistrict,
+          child: InputDecorator(
+            decoration: InputDecoration(
+              filled: false,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 18,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide(color: context.lw.textMuted),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _district ?? 'District',
+                    style: TextStyle(
+                      color: _district == null
+                          ? context.lw.textMuted
+                          : context.lw.text,
+                      fontSize: 17,
+                    ),
+                  ),
+                ),
+                Icon(
+                  LucideIcons300.chevronDown,
+                  color: context.lw.text,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      for (final (controller, label) in [
+        (_county, 'County / Division'),
+        (_subCounty, 'Sub county'),
+        (_parish, 'Parish'),
+        (_village, 'Village'),
+        (_road, 'Road / Landmark'),
+        (_building, 'Building Name, Room # (optional)'),
+      ])
+        _plainBox(controller, label),
     ],
   );
 
+  Widget _plainBox(TextEditingController controller, String label) => Padding(
+    padding: const EdgeInsets.only(bottom: 18),
+    child: TextField(
+      controller: controller,
+      onChanged: (_) => setState(() => _error = null),
+      style: TextStyle(color: context.lw.text, fontSize: 17),
+      decoration: InputDecoration(
+        labelText: label,
+        filled: false,
+        labelStyle: TextStyle(color: context.lw.textMuted),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 16,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: context.lw.textMuted),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: context.lwPrimary, width: 1.5),
+        ),
+      ),
+    ),
+  );
+
+  Widget _tipRow(IconData icon, String title, String body) => Row(
+    children: [
+      Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: context.lw.danger.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icon, color: context.lw.danger),
+      ),
+      const SizedBox(width: 14),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                color: context.lw.text,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(body, style: TextStyle(color: context.lw.text, fontSize: 15)),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  Widget _selfieRetry(XFile photo, SelfieProblem problem) => Scaffold(
+    backgroundColor: context.lw.surface,
+    body: SafeArea(
+      child: Appear(
+        child: Column(
+          children: [
+            const SizedBox(height: 24),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  LucideIcons300.circleX,
+                  color: context.lw.danger,
+                  size: 30,
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  'Try again',
+                  style: TextStyle(
+                    color: context.lw.danger,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              "We can't use this photo",
+              style: TextStyle(color: context.lw.danger, fontSize: 18),
+            ),
+            const SizedBox(height: 28),
+            Container(
+              width: 190,
+              height: 190,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: context.lw.danger, width: 3),
+                image: DecorationImage(
+                  fit: BoxFit.cover,
+                  image: FileImage(File(photo.path)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text('Your photo', style: TextStyle(color: context.lw.danger)),
+            const Spacer(),
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: context.lw.surfaceRaised,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
+              ),
+              child: Column(
+                children: [
+                  switch (problem) {
+                    SelfieProblem.tooDark => _tipRow(
+                      LucideIcons300.sun,
+                      'Too dark',
+                      'Make sure your face is well lit.',
+                    ),
+                    SelfieProblem.blurry => _tipRow(
+                      LucideIcons300.focus,
+                      'Blurry',
+                      'Hold steady until the photo is taken.',
+                    ),
+                  },
+                  const SizedBox(height: 26),
+                  PrimaryButton(
+                    label: 'Fix now',
+                    onPressed: () {
+                      setState(() => _retry = null);
+                      _takeSelfie();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   Widget _income() => _page(
-    index: 6,
+    index: 7,
     action: 'Continue',
     onPressed: _checkIncome,
     children: [
@@ -695,7 +1067,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
   );
 
   Widget _consents() => _page(
-    index: 7,
+    index: 8,
     action: 'Send for verification',
     onPressed: _finish,
     children: [
@@ -756,12 +1128,18 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     if (!_uploaded.contains('id_front')) return _photo('id_front', 1);
     if (!_uploaded.contains('id_back')) return _photo('id_back', 2);
     if (!_detailsDone) return _details();
+    final retry = _retry;
+    if (retry != null) return _selfieRetry(retry.photo, retry.problem);
     if (!_uploaded.contains('selfie')) return _selfie();
+    if (_setup == 0) return _personal();
     if (widget.appState.onboardingCompleted) {
       return _page(
-        index: 4,
+        index: 6,
         action: 'Send for verification',
-        onPressed: () => _run(_send),
+        onPressed: () => _run(() async {
+          await _saveIdentity();
+          await _send();
+        }),
         children: const [
           SectionHeading(
             'Ready to send',
@@ -771,10 +1149,111 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       );
     }
     return switch (_setup) {
-      0 => _aboutYou(),
-      1 => _income(),
+      1 => _address(),
+      2 => _income(),
       _ => _consents(),
     };
+  }
+}
+
+class _SearchSheet extends StatefulWidget {
+  final String title;
+  final String hint;
+  final List<String> options;
+  final String? selected;
+  const _SearchSheet({
+    required this.title,
+    required this.hint,
+    required this.options,
+    required this.selected,
+  });
+
+  @override
+  State<_SearchSheet> createState() => _SearchSheetState();
+}
+
+class _SearchSheetState extends State<_SearchSheet> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final matches = widget.options
+        .where((option) => option.contains(_query.trim().toUpperCase()))
+        .toList();
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.76,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.title,
+                    style: TextStyle(
+                      color: context.lw.text,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Close',
+                  icon: Icon(LucideIcons300.x, color: context.lw.text),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              onChanged: (value) => setState(() => _query = value),
+              style: TextStyle(color: context.lw.text, fontSize: 17),
+              decoration: InputDecoration(
+                hintText: widget.hint,
+                hintStyle: TextStyle(color: context.lw.textMuted),
+                prefixIcon: Icon(LucideIcons300.search, color: context.lw.text),
+                filled: true,
+                fillColor: context.lw.surfaceRaised,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: ListView.separated(
+                itemCount: matches.length,
+                separatorBuilder: (_, _) =>
+                    Divider(height: 1, color: context.lw.surfaceRaised),
+                itemBuilder: (_, index) {
+                  final option = matches[index];
+                  final chosen = option == widget.selected;
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      option,
+                      style: TextStyle(
+                        color: chosen
+                            ? context.lw.brandGreenText
+                            : context.lw.text,
+                      ),
+                    ),
+                    trailing: chosen
+                        ? Icon(
+                            LucideIcons300.check,
+                            color: context.lw.brandGreenText,
+                          )
+                        : null,
+                    onTap: () => Navigator.of(context).pop(option),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

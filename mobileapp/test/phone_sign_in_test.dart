@@ -383,7 +383,9 @@ CF90012345678A 012345678
     );
   });
 
-  testWidgets('get started leads to the phone number', (tester) async {
+  testWidgets('get started moves through three slides to the phone number', (
+    tester,
+  ) async {
     final router = GoRouter(
       routes: [
         GoRoute(path: '/', builder: (_, _) => const GetStartedScreen()),
@@ -392,8 +394,22 @@ CF90012345678A 012345678
     );
     addTearDown(router.dispose);
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    await tester.tap(find.text('REGISTER NOW'));
-    await tester.pumpAndSettle();
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+    }
+
+    await settle();
+    expect(find.text('Money when you need it'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await settle();
+    expect(find.text('Straight to your Mobile Money'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await settle();
+    expect(find.text('See every shilling first'), findsOneWidget);
+    await tester.tap(find.text('Start'));
+    await settle();
     expect(find.text('phone'), findsOneWidget);
   });
 

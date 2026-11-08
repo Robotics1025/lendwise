@@ -62,6 +62,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
   bool _busy = true;
   bool _loading = true;
   bool _detailsDone = false;
+  bool _readFromId = false;
   String? _error;
   String _status = 'not_started';
   Timer? _poll;
@@ -148,15 +149,19 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     );
     if (photo == null) return;
     await _upload(kind, photo);
-    if (kind == 'id_front') await _prefillFrom(photo);
+    if (kind == 'id_front' || kind == 'id_back') await _prefillFrom(photo);
   });
 
-  /// Fills in only what the borrower hasn't typed. They still check it on each step.
+  /// Fills the details from the ID. Numbers confirmed by a check digit replace earlier guesses;
+  /// otherwise only empty fields are filled. The borrower checks them on each step.
   Future<void> _prefillFrom(XFile photo) async {
     final reading = await readIdPhoto(photo.path);
     if (reading == null || !mounted) return;
     void fill(TextEditingController field, String? value) {
-      if (field.text.isEmpty && value != null) field.text = value;
+      if (value != null && (field.text.isEmpty || reading.machineRead)) {
+        field.text = value;
+        _readFromId = true;
+      }
     }
 
     setState(() {
@@ -165,14 +170,14 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       fill(_surname, reading.surname);
       fill(_given, reading.givenName);
       final birth = reading.birthDate;
-      if (birth != null && _birthYear == null) {
-        final oldest = DateTime.now().year - 75;
-        final youngest = DateTime.now().year - 18;
-        if (birth.year >= oldest && birth.year <= youngest) {
-          _birthYear = birth.year;
-          _birthMonth = birth.month;
-          _birthDay = birth.day;
-        }
+      final year = DateTime.now().year;
+      if (birth != null &&
+          (_birthYear == null || reading.machineRead) &&
+          birth.year >= year - 75 &&
+          birth.year <= year - 18) {
+        _birthYear = birth.year;
+        _birthMonth = birth.month;
+        _birthDay = birth.day;
       }
     });
   }
@@ -414,6 +419,14 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
         'ID card details',
         body: 'Ensure these details are as stated on the National ID.',
       ),
+      if (_readFromId)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Text(
+            'We filled in what we could read from your ID. Please check it.',
+            style: TextStyle(color: context.lw.brandGreenText, fontSize: 15),
+          ),
+        ),
       _boxField(
         _nin,
         'NIN',

@@ -242,6 +242,46 @@ CF90012345678A 012345678
       expect(reading.birthDate, DateTime(1990, 5, 17));
     });
 
+    String mrzBack({String card = '012345678', String birth = '900517'}) {
+      final top = 'IDUGA$card${mrzCheckDigit(card)}CF90012345678A<'.padRight(
+        30,
+        '<',
+      );
+      final middle = '$birth${mrzCheckDigit(birth)}F3001012UGA'.padRight(
+        30,
+        '<',
+      );
+      return '$top\n$middle\nNAKATO<<AMINA<GRACE'.padRight(30, '<');
+    }
+
+    test('reads the machine lines and trusts their check digits', () {
+      final reading = parseIdText(mrzBack());
+      expect(reading.machineRead, true);
+      expect(reading.cardNumber, '012345678');
+      expect(reading.nin, 'CF90012345678A');
+      expect(reading.birthDate, DateTime(1990, 5, 17));
+      expect(reading.surname, 'NAKATO');
+      expect(reading.givenName, 'AMINA GRACE');
+    });
+
+    test('repairs a letter misread as a digit', () {
+      final clean = mrzBack();
+      final misread = clean.replaceFirst('IDUGA012', 'IDUGAO12');
+      expect(parseIdText(misread).cardNumber, '012345678');
+    });
+
+    test('rejects a number whose check digit is wrong', () {
+      final lines = mrzBack().split('\n');
+      final broken = lines.first.replaceRange(6, 7, '9');
+      final reading = parseMrz([broken, lines[1], lines[2]]);
+      expect(reading?.cardNumber, isNull);
+    });
+
+    test('the check digit matches the published ICAO example', () {
+      expect(mrzCheckDigit('L898902C3'), 6);
+      expect(mrzCheckDigit('740812'), 2);
+    });
+
     test('leaves out what it cannot read', () {
       final reading = parseIdText('BLURRY TEXT');
       expect(reading.nin, isNull);

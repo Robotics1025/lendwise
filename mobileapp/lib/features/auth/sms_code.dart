@@ -68,3 +68,9 @@ String? pinProblem(String pin) {
   }
   return null;
 }
+
+/// A number from the phone's contacts as the app shows it (0772123456), or null if unusable.
+String? localFromContact(String raw) {
+  final number = internationalPhone(raw.replaceAll(RegExp(r'[()]'), ''));
+  return number == null ? null : '0${number.substring(4)}';
+}

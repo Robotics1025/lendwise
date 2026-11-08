@@ -57,6 +57,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
+  test('a picked contact becomes a local number', () {
+    expect(localFromContact('+256 (772) 123-456'), '0772123456');
+    expect(localFromContact('0772 123456'), '0772123456');
+    expect(localFromContact('+254712345678'), isNull);
+  });
+
   test('phone numbers normalise to Uganda international format', () {
     expect(internationalPhone('0772 123456'), '+256772123456');
     expect(internationalPhone('256772123456'), '+256772123456');

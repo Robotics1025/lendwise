@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 
@@ -401,6 +402,31 @@ class _CreditQuestionsScreenState extends State<CreditQuestionsScreen> {
     if (picked != null) setState(() => _answers[question.key] = picked);
   }
 
+  /// Opens the phone's own picker: the app sees only the one contact chosen, not the list.
+  Future<void> _pickContact() async {
+    try {
+      final contact = await FlutterNativeContactPicker().selectPhoneNumber();
+      if (contact == null || !mounted) return;
+      final number = localFromContact(contact.selectedPhoneNumber ?? '');
+      setState(() {
+        _error = number == null
+            ? 'That contact has no Uganda mobile number. Choose another.'
+            : null;
+        if (number != null) {
+          _phone.text = number;
+          _field.text = contact.fullName ?? '';
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () =>
+              _error = 'Could not open your contacts. Type the number instead.',
+        );
+      }
+    }
+  }
+
   Widget _heading(_Question question) => Padding(
     padding: const EdgeInsets.only(bottom: 18),
     child: Column(
@@ -528,6 +554,24 @@ class _CreditQuestionsScreenState extends State<CreditQuestionsScreen> {
           ),
           _Kind.contact => Column(
             children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: PressScale(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(54),
+                      foregroundColor: context.lw.brandGreenText,
+                      side: BorderSide(color: context.lw.brandMint),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    onPressed: _pickContact,
+                    icon: const Icon(LucideIcons300.contact),
+                    label: const Text('Select from contacts'),
+                  ),
+                ),
+              ),
               _box(_phone, 'Phone number', type: TextInputType.phone),
               _box(_field, "Contact's full name"),
             ],

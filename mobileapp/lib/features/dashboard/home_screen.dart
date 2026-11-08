@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:go_router/go_router.dart';
@@ -6,12 +8,89 @@ import '../../core/widgets/lendwise_ui.dart';
 import '../../data/models/user_model.dart';
 import '../../providers/app_state.dart';
 
-/// Where the next step of borrowing starts: account setup, or a loan once verified.
-void startBorrowing(BuildContext context, AppState state) => context.push(
-  state.currentUser.kycStatus == KycStatus.verified
-      ? '/loan/choose-amount'
-      : '/kyc/documents',
-);
+/// Where borrowing starts: account setup, or the credit-usage check once verified.
+Future<void> startBorrowing(BuildContext context, AppState state) async {
+  final router = GoRouter.of(context);
+  if (state.currentUser.kycStatus != KycStatus.verified) {
+    router.push('/kyc/documents');
+    return;
+  }
+  final confirmed = await showBlurSheet<bool>(
+    context,
+    builder: (_) => const _CreditUsageSheet(),
+  );
+  if (confirmed == true) router.push('/loan/choose-amount');
+}
+
+class _CreditUsageSheet extends StatefulWidget {
+  const _CreditUsageSheet();
+
+  @override
+  State<_CreditUsageSheet> createState() => _CreditUsageSheetState();
+}
+
+class _CreditUsageSheetState extends State<_CreditUsageSheet> {
+  bool _confirmed = false;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(22),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Credit Usage',
+                style: TextStyle(
+                  color: context.lw.text,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Close',
+              icon: Icon(LucideIcons300.x, color: context.lw.text),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Confirm your loans will not be used for any illegal activity.',
+          style: TextStyle(
+            color: context.lw.text,
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 14),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          textColor: context.lw.text,
+          leading: Icon(
+            LucideIcons300.circleCheck,
+            color: context.lw.brandGreenText,
+          ),
+          title: const Text('Yes, I confirm'),
+          trailing: Icon(
+            _confirmed ? LucideIcons300.circleDot : LucideIcons300.circle,
+            color: context.lw.text,
+          ),
+          onTap: () => setState(() => _confirmed = true),
+        ),
+        const SizedBox(height: 14),
+        PrimaryButton(
+          label: 'Next',
+          onPressed: _confirmed ? () => Navigator.of(context).pop(true) : null,
+        ),
+      ],
+    ),
+  );
+}
 
 class HomeScreen extends StatefulWidget {
   final AppState appState;
@@ -23,12 +102,88 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   String? _max;
+  String? _limit;
 
   @override
   void initState() {
     super.initState();
     _loadMax();
+    _loadLimit();
   }
+
+  Future<void> _loadLimit() async {
+    final state = widget.appState;
+    if (state.currentUser.kycStatus != KycStatus.verified) return;
+    await state.refreshDashboard();
+    final limit = double.tryParse(state.borrowingLimit ?? '');
+    if (limit == null || limit <= 0 || !mounted) return;
+    final amount = shillings(limit.round());
+    setState(() => _limit = amount);
+    if (await state.firstOfferSeen || !mounted) return;
+    await state.markFirstOfferSeen();
+    if (mounted) unawaited(_showFirstOffer(amount));
+  }
+
+  Future<void> _showFirstOffer(String amount) => showBlurSheet<void>(
+    context,
+    builder: (sheet) => Padding(
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Align(
+            alignment: Alignment.centerRight,
+            child: IconButton(
+              tooltip: 'Close',
+              icon: Icon(LucideIcons300.x, color: context.lw.text),
+              onPressed: () => Navigator.of(sheet).pop(),
+            ),
+          ),
+          const LendwiseMark(size: 64),
+          const SizedBox(height: 20),
+          Text(
+            'Your first offer is',
+            style: TextStyle(color: context.lw.text, fontSize: 19),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            amount,
+            style: TextStyle(
+              color: context.lw.text,
+              fontSize: 36,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 22),
+          PrimaryButton(
+            label: 'GET IT NOW',
+            accent: true,
+            onPressed: () {
+              Navigator.of(sheet).pop();
+              startBorrowing(context, widget.appState);
+            },
+          ),
+          const SizedBox(height: 18),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: context.lw.surfaceRaised,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Text(
+              'Smart repaying tip: pay on time to help raise your limit. You can repay early at any time.',
+              style: TextStyle(
+                color: context.lw.text,
+                fontSize: 15,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   /// The headline is only a nicety, so it is left out if the products can't be read.
   Future<void> _loadMax() async {
@@ -146,7 +301,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Borrow money fast!',
+                    verified ? 'Draw your credit line' : 'Borrow money fast!',
                     style: TextStyle(
                       color: context.lw.text,
                       fontSize: 28,
@@ -156,7 +311,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 6),
                   Text(
                     verified
-                        ? '${amount}subject to your limit.'
+                        ? (_limit == null
+                              ? 'Choose how much you need.'
+                              : 'Up to $_limit. Choose how much you need.')
                         : '${amount}after you complete your account setup!',
                     style: TextStyle(color: context.lw.textMuted, fontSize: 17),
                   ),
@@ -179,7 +336,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         onPressed: () =>
                             startBorrowing(context, widget.appState),
-                        child: const Text('Start now'),
+                        child: Text(verified ? 'Draw now' : 'Start now'),
                       ),
                     ),
                   ),

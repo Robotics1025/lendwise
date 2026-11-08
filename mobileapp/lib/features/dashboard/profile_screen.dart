@@ -148,6 +148,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 18),
           _avatarButton(),
           const SizedBox(height: 14),
+          if (widget.appState.currentUser.fullName != 'Welcome') ...[
+            Center(
+              child: Text(
+                widget.appState.currentUser.fullName.toUpperCase(),
+                style: TextStyle(
+                  color: context.lw.text,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+          ],
           Center(
             child: Text(
               localPhone(widget.appState.phoneNumber),

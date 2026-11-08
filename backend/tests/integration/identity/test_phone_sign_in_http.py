@@ -218,3 +218,51 @@ def test_marketing_needs_a_borrower_session(client: TestClient) -> None:
     assert client.post("/v1/me/marketing", json=body).status_code == 401
     staff = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
     assert client.post("/v1/me/marketing", json=body, headers=staff).status_code == 403
+
+
+CREDIT_PROFILE = {
+    "residence_years": "2_4",
+    "home_owner": "family",
+    "relationship_status": "single",
+    "dependants": "3",
+    "in_school": "no",
+    "education": "tertiary",
+    "employment": "full_time",
+    "job_role": "Teacher",
+    "industry": "Education",
+    "job_years": "under_2",
+    "pay_frequency": "monthly",
+    "income_band": "350k_700k",
+    "borrowed_last_year": "never",
+    "family_phone": "0701000001",
+    "family_name": "Sarah Nakato",
+    "family_relationship": "parent",
+    "reference_phone": "0701000002",
+    "reference_name": "Peter Okello",
+    "reference_relationship": "friend",
+    "heard_from": "friend_family",
+}
+
+
+def test_credit_profile_is_saved_and_marked_complete(client: TestClient) -> None:
+    headers = bearer(sign_in(client).json())
+    saved = client.put("/v1/me/credit-profile", json=CREDIT_PROFILE, headers=headers)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["credit_profile_completed"] is True
+
+
+def test_credit_profile_refuses_unknown_answers_and_own_number(client: TestClient) -> None:
+    headers = bearer(sign_in(client).json())
+    wrong = {**CREDIT_PROFILE, "income_band": "millions"}
+    assert client.put("/v1/me/credit-profile", json=wrong, headers=headers).status_code == 422
+    own = {**CREDIT_PROFILE, "family_phone": "0772123456"}
+    assert client.put("/v1/me/credit-profile", json=own, headers=headers).status_code == 422
+    same = {**CREDIT_PROFILE, "reference_phone": CREDIT_PROFILE["family_phone"]}
+    assert client.put("/v1/me/credit-profile", json=same, headers=headers).status_code == 422
+
+
+def test_credit_profile_needs_a_borrower_session(client: TestClient) -> None:
+    assert client.put("/v1/me/credit-profile", json=CREDIT_PROFILE).status_code == 401
+    staff = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
+    response = client.put("/v1/me/credit-profile", json=CREDIT_PROFILE, headers=staff)
+    assert response.status_code == 403

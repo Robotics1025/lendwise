@@ -94,6 +94,78 @@ def check_pin_policy(pin: str) -> None:
         raise InvalidAccount("choose a PIN that is harder to guess")
 
 
+CREDIT_PROFILE_CHOICES: dict[str, frozenset[str]] = {
+    "residence_years": frozenset({"under_2", "2_4", "4_6", "6_8", "8_10", "over_10"}),
+    "home_owner": frozenset({"self", "family", "landlord", "other"}),
+    "relationship_status": frozenset({"single", "married", "divorced", "widowed"}),
+    "dependants": frozenset({"0", "1", "2", "3", "4", "5_plus"}),
+    "in_school": frozenset({"full_time", "part_time", "no"}),
+    "education": frozenset(
+        {"none", "primary", "secondary", "vocational", "tertiary", "postgraduate"}
+    ),
+    "employment": frozenset(
+        {
+            "full_time",
+            "part_time",
+            "self_employed",
+            "national_service",
+            "unemployed",
+            "civil_servant",
+            "student",
+            "retired",
+        }
+    ),
+    "job_years": frozenset({"under_2", "2_4", "4_6", "6_8", "8_10", "over_10"}),
+    "pay_frequency": frozenset({"daily", "weekly", "twice_monthly", "monthly"}),
+    "income_band": frozenset({"under_350k", "350k_700k", "700k_1m", "1m_2m", "over_2m"}),
+    "borrowed_last_year": frozenset({"no_but_before", "paid_off", "still_owe", "never"}),
+    "family_relationship": frozenset({"parent", "spouse", "child", "sibling"}),
+    "reference_relationship": frozenset(
+        {"friend", "coworker", "mentor", "spouse", "family", "other"}
+    ),
+    "heard_from": frozenset(
+        {"friend_family", "x", "instagram", "tiktok", "youtube", "facebook", "ads", "other"}
+    ),
+}
+_CREDIT_PROFILE_TEXT = {
+    "job_role": (2, 100),
+    "industry": (2, 60),
+    "family_name": (2, 100),
+    "reference_name": (2, 100),
+}
+
+
+def parse_credit_profile(fields: Mapping[str, object], own_phone: str | None) -> dict[str, str]:
+    """A borrower's self-declared answers. Staff read them; no credit rule uses them yet."""
+    answers: dict[str, str] = {}
+    for name, allowed in CREDIT_PROFILE_CHOICES.items():
+        value = fields.get(name)
+        if not isinstance(value, str) or value not in allowed:
+            raise InvalidAccount(f"{name} is not one of the offered answers")
+        answers[name] = value
+    for name, (low, high) in _CREDIT_PROFILE_TEXT.items():
+        answers[name] = _text(fields.get(name), name, low, high)
+    numbers: set[str] = set()
+    for name in ("family_phone", "reference_phone"):
+        value = fields.get(name)
+        number = normalise_login_phone(value if isinstance(value, str) else "")
+        if number == own_phone:
+            raise InvalidAccount("a contact must be someone else's number")
+        if number in numbers:
+            raise InvalidAccount("the two contacts must have different numbers")
+        numbers.add(number)
+        answers[name] = number
+    other = fields.get("other_income")
+    if other is not None and not isinstance(other, str):
+        raise InvalidAccount("other_income must be text")
+    if isinstance(other, str) and other.strip():
+        answers["other_income"] = _text(other, "other_income", 2, 300)
+    contact_email = fields.get("email")
+    if isinstance(contact_email, str) and contact_email.strip():
+        answers["email"] = normalise_email(contact_email)
+    return answers
+
+
 def normalise_referral_code(raw: str) -> str:
     code = raw.strip().upper() if isinstance(raw, str) else ""
     if not REFERRAL_CODE.fullmatch(code):
@@ -404,6 +476,7 @@ class Account:
     pin_failed_attempts: int = 0
     pin_locked_until: datetime | None = None
     marketing_opt_in: bool = False
+    credit_profile: dict[str, str] | None = None
 
     def __post_init__(self) -> None:
         if self.email is not None:

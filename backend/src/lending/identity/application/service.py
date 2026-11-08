@@ -69,6 +69,7 @@ from lending.identity.domain.account import (
     normalise_email,
     normalise_login_phone,
     normalise_referral_code,
+    parse_credit_profile,
 )
 from lending.identity.domain.verification import IdentityStatus
 from lending.shared.application.errors import Conflict
@@ -359,6 +360,20 @@ class IdentityService:
         if not account.active:
             raise AccountDisabled("this account has been deactivated")
         uow.accounts.update(account)
+
+    def save_credit_profile(self, actor: Actor, answers: Mapping[str, object]) -> MeView:
+        """Store the borrower's questionnaire answers for staff to read."""
+        if not actor.has(Role.BORROWER):
+            raise AccountRequired("the credit profile is for borrower accounts")
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            account = self._load_account(uow, actor)
+            account.credit_profile = parse_credit_profile(answers, account.login_phone)
+            uow.accounts.update(account)
+            uow.audit.append(AuditEntry(now, actor.id, "credit_profile_saved", account.id))
+            status = identity_status(uow, account.id)
+            uow.commit()
+        return MeView.of_account(account, status)
 
     def set_marketing(self, actor: Actor, subscribed: bool) -> MeView:
         """A borrower subscribes to or leaves marketing messages."""

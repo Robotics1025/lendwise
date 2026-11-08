@@ -16,6 +16,7 @@ import 'package:lendwise_mobile/features/auth/phone_sign_in_screen.dart';
 import 'package:lendwise_mobile/features/auth/sms_code.dart';
 import 'package:lendwise_mobile/features/auth/welcome_screen.dart';
 import 'package:lendwise_mobile/features/dashboard/home_screen.dart';
+import 'package:lendwise_mobile/features/kyc/credit_questions_screen.dart';
 import 'package:lendwise_mobile/features/kyc/face_capture_screen.dart';
 import 'package:lendwise_mobile/features/kyc/id_reader.dart';
 import 'package:lendwise_mobile/features/kyc/identity_submission_screen.dart';
@@ -361,6 +362,25 @@ CF90012345678A 012345678
       }
       expect(selfieProblem(jpeg(photo)), isNull);
     });
+  });
+
+  testWidgets('choosing an answer moves to the next question', (tester) async {
+    final state = stateWith((request) async => http.Response('{}', 200));
+    await tester.pumpWidget(
+      MaterialApp(home: CreditQuestionsScreen(appState: state)),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      find.text('How long have you lived at your current residence?'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('2 - 4 years'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      find.text('Who owns the house or building where you live?'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('get started leads to the phone number', (tester) async {

@@ -79,6 +79,32 @@ class ResetPinRequest(_Strict):
     national_id: str | None = Field(default=None, max_length=32)
 
 
+class CreditProfileRequest(_Strict):
+    # Bounds cap input size; the offered answers are a domain rule (422 + detail).
+    residence_years: str = Field(max_length=32)
+    home_owner: str = Field(max_length=32)
+    relationship_status: str = Field(max_length=32)
+    dependants: str = Field(max_length=32)
+    in_school: str = Field(max_length=32)
+    education: str = Field(max_length=32)
+    employment: str = Field(max_length=32)
+    job_role: str = Field(max_length=200)
+    industry: str = Field(max_length=120)
+    job_years: str = Field(max_length=32)
+    pay_frequency: str = Field(max_length=32)
+    income_band: str = Field(max_length=32)
+    other_income: str | None = Field(default=None, max_length=600)
+    borrowed_last_year: str = Field(max_length=32)
+    family_phone: str = Field(max_length=32)
+    family_name: str = Field(max_length=200)
+    family_relationship: str = Field(max_length=32)
+    reference_phone: str = Field(max_length=32)
+    reference_name: str = Field(max_length=200)
+    reference_relationship: str = Field(max_length=32)
+    email: str | None = Field(default=None, max_length=320)
+    heard_from: str = Field(max_length=32)
+
+
 class MarketingRequest(_Strict):
     subscribed: bool
 
@@ -209,6 +235,13 @@ def me(actor: CurrentActor, service: Service) -> MeView:
 @router.post("/me/password", response_model=MeView)
 def set_password(body: PasswordRequest, actor: CurrentActor, service: Service) -> MeView:
     return service.set_first_password(actor, body.password)
+
+
+@router.put("/me/credit-profile", response_model=MeView)
+def save_credit_profile(
+    body: CreditProfileRequest, actor: CurrentActor, service: Service
+) -> MeView:
+    return service.save_credit_profile(actor, body.model_dump())
 
 
 @router.post("/me/marketing", response_model=MeView)

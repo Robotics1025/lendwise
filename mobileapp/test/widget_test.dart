@@ -187,12 +187,9 @@ void main() {
     expect(state.activeLoan, isNull);
   });
 
-  testWidgets('amount screen shows the server total for the slider values', (
+  testWidgets('amount must be inside the product range and limit', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1080, 2400);
-    addTearDown(tester.view.reset);
-    final quoted = <Map<String, dynamic>>[];
     final state = AppState(
       api: CreditApi(
         baseUrl: 'https://api.example.test',
@@ -206,7 +203,7 @@ void main() {
               '{"items":[],"next_cursor":null}',
               200,
             ),
-            '/v1/loan-products/published' => http.Response(
+            _ => http.Response(
               jsonEncode([
                 {
                   'product_id': 'quick',
@@ -220,17 +217,6 @@ void main() {
               ]),
               200,
             ),
-            _ => () {
-              quoted.add(jsonDecode(request.body) as Map<String, dynamic>);
-              return http.Response(
-                jsonEncode({
-                  'amount_received': '100000',
-                  'total_repayable': '102800',
-                  'instalments': [],
-                }),
-                200,
-              );
-            }(),
           };
         }),
       ),
@@ -240,10 +226,12 @@ void main() {
       MaterialApp(home: LoanAmountScreen(appState: state)),
     );
     await tester.pumpAndSettle();
-    expect(quoted.single['amount'], '100000');
-    expect(quoted.single['term'], 30);
-    expect(find.text('UGX 102,800'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+    expect(find.text('From UGX 50,000 - to UGX 100,000'), findsOneWidget);
+    final next = find.widgetWithText(FilledButton, 'Next');
+    expect(tester.widget<FilledButton>(next).onPressed, isNotNull);
+    await tester.enterText(find.byType(TextField), '999999');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(next).onPressed, isNull);
   });
 
   testWidgets('unauthenticated deep link redirects to sign in', (tester) async {

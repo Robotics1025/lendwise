@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/models/user_model.dart';
 import '../../providers/app_state.dart';
+import 'home_screen.dart';
 
 class MenuScreen extends StatelessWidget {
   final AppState appState;
@@ -36,17 +37,96 @@ class MenuScreen extends StatelessWidget {
     ),
   );
 
-  Widget _list(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(22),
+  Widget _heading(BuildContext context, String text) => Padding(
+    padding: const EdgeInsets.only(top: 22, bottom: 12),
+    child: Text(
+      text,
+      style: TextStyle(color: context.lw.textMuted, fontSize: 17),
+    ),
+  );
+
+  Widget _tile(
+    BuildContext context,
+    IconData icon,
+    String label,
+    VoidCallback onTap,
+  ) => SizedBox(
+    width: 96,
+    child: PressScale(
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          children: [
+            Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: context.isDark
+                    ? context.lw.surfaceRaised
+                    : context.lw.surface,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: softShadow(context),
+              ),
+              child: Icon(icon, color: context.lw.brandGreenText),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: context.lw.text, fontSize: 14),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _verified(BuildContext context) => ListView(
+    padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
     children: [
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        textColor: context.lw.text,
-        iconColor: context.lw.text,
-        leading: const Icon(LucideIcons300.receiptText),
-        title: const Text('My applications'),
-        trailing: const Icon(LucideIcons300.chevronRight),
-        onTap: () => context.go('/dashboard/menu/applications'),
+      _heading(context, 'Shortcuts'),
+      Wrap(
+        spacing: 8,
+        children: [
+          _tile(
+            context,
+            LucideIcons300.coins,
+            'Credit',
+            () => startBorrowing(context, appState),
+          ),
+          _tile(
+            context,
+            LucideIcons300.receiptText,
+            'My applications',
+            () => context.go('/dashboard/menu/applications'),
+          ),
+        ],
+      ),
+      Divider(height: 36, color: context.lw.surfaceRaised),
+      _heading(context, 'Get higher amounts'),
+      Wrap(
+        spacing: 8,
+        children: [
+          _tile(
+            context,
+            LucideIcons300.fileText,
+            'My Documents',
+            () => context.push('/kyc/documents'),
+          ),
+        ],
+      ),
+      Divider(height: 36, color: context.lw.surfaceRaised),
+      _heading(context, 'LendWise & You'),
+      Wrap(
+        spacing: 8,
+        children: [
+          _tile(
+            context,
+            LucideIcons300.messageCircleQuestion,
+            'Help',
+            () => context.push('/profile/help'),
+          ),
+        ],
       ),
     ],
   );
@@ -56,9 +136,9 @@ class MenuScreen extends StatelessWidget {
     listenable: appState,
     builder: (context, _) => Column(
       children: [
-        SafeArea(
+        const SafeArea(
           bottom: false,
-          child: const Padding(
+          child: Padding(
             padding: EdgeInsets.fromLTRB(22, 14, 22, 14),
             child: Align(
               alignment: Alignment.centerLeft,
@@ -68,7 +148,7 @@ class MenuScreen extends StatelessWidget {
         ),
         Expanded(
           child: appState.currentUser.kycStatus == KycStatus.verified
-              ? _list(context)
+              ? _verified(context)
               : _setUp(context),
         ),
       ],

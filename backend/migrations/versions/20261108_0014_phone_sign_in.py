@@ -11,6 +11,7 @@ A borrower can sign up with an SMS-proven number alone, so `email` becomes optio
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy.dialects import postgresql
 
 revision = "0014"
 down_revision = "0013"
@@ -36,6 +37,7 @@ def upgrade() -> None:
         sa.Column("marketing_opt_in", sa.Boolean(), nullable=False, server_default=sa.false()),
         schema="identity",
     )
+    op.add_column("accounts", sa.Column("credit_profile", postgresql.JSONB()), schema="identity")
     op.execute(
         "UPDATE identity.accounts SET marketing_opt_in = true WHERE onboarding IS NOT NULL "
         "AND EXISTS (SELECT 1 FROM jsonb_array_elements(onboarding->'consents') AS c "
@@ -56,6 +58,7 @@ def downgrade() -> None:
     # Fails while phone-only accounts exist: they have no email to satisfy NOT NULL.
     op.drop_constraint("ck_accounts_sign_in", "accounts", schema="identity")
     op.drop_constraint("accounts_login_phone_key", "accounts", schema="identity")
+    op.drop_column("accounts", "credit_profile", schema="identity")
     op.drop_column("accounts", "marketing_opt_in", schema="identity")
     op.drop_column("accounts", "pin_locked_until", schema="identity")
     op.drop_column("accounts", "pin_failed_attempts", schema="identity")

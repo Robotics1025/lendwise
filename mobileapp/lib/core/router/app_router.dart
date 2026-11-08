@@ -15,6 +15,7 @@ import '../../features/dashboard/help_screen.dart';
 import '../../features/dashboard/legal_screen.dart';
 import '../../features/dashboard/security_screen.dart';
 import '../../features/dashboard/settings_screen.dart';
+import '../../features/kyc/credit_questions_screen.dart';
 import '../../features/kyc/identity_submission_screen.dart';
 import '../../features/loan_application/loan_amount_screen.dart';
 import '../../features/loan_application/loan_offer_screen.dart';
@@ -131,6 +132,11 @@ class AppRouter {
             appState: appState,
             request: state.extra! as LoanOfferRequest,
           ),
+        ),
+        GoRoute(
+          path: '/kyc/questions',
+          builder: (context, state) =>
+              CreditQuestionsScreen(appState: appState),
         ),
         GoRoute(
           path: '/kyc/documents',

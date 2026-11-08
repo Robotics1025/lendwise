@@ -14,6 +14,7 @@ class AppState extends ChangeNotifier {
   bool marketingOptIn = false;
   String referralCode = '';
   bool marketingSubscribed = false;
+  bool creditProfileCompleted = false;
   String _signedInPhone = '';
   String get phoneNumber => _signedInPhone;
   String? dashboardError;
@@ -154,8 +155,15 @@ class AppState extends ChangeNotifier {
       body: {'subscribed': subscribed},
     );
     marketingSubscribed = me['marketing_opt_in'] == true;
+    creditProfileCompleted = me['credit_profile_completed'] == true;
     notifyListeners();
   }
+
+  Future<bool> get firstOfferSeen async =>
+      await storage.read(key: 'first_offer_seen') != null;
+
+  Future<void> markFirstOfferSeen() =>
+      storage.write(key: 'first_offer_seen', value: 'true');
 
   Future<bool> get biometricEnabled async =>
       await storage.read(key: 'biometric_enabled') == 'true';

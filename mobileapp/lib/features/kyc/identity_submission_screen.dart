@@ -74,6 +74,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
   bool _busy = true;
   bool _loading = true;
   bool _detailsDone = false;
+  bool _rejectionSeen = false;
   bool _readFromId = false;
   String? _error;
   String _status = 'not_started';
@@ -683,6 +684,10 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
         await widget.appState.refreshAccount();
       }
       await _send();
+      await widget.appState.refreshAccount();
+      if (mounted && !widget.appState.creditProfileCompleted) {
+        context.go('/kyc/questions');
+      }
     });
     if (mounted) setState(() => _verifying = false);
   }
@@ -1157,6 +1162,37 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       return Scaffold(
         backgroundColor: context.lw.surface,
         body: const LoadingView(),
+      );
+    }
+    if (_status == 'rejected' && !_rejectionSeen) {
+      return Scaffold(
+        backgroundColor: context.lw.surface,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              children: [
+                const Spacer(),
+                Icon(LucideIcons300.userX, size: 110, color: context.lw.danger),
+                const SizedBox(height: 22),
+                Text(
+                  "Sorry, we couldn't verify you",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: context.lw.text,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const Spacer(flex: 2),
+                PrimaryButton(
+                  label: 'Fix details',
+                  onPressed: () => setState(() => _rejectionSeen = true),
+                ),
+              ],
+            ),
+          ),
+        ),
       );
     }
     if (!_uploaded.contains('id_front')) return _photo('id_front', 1);

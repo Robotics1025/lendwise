@@ -219,6 +219,18 @@ void main() {
     expect(find.text('Open front camera'), findsOneWidget);
   });
 
+  test('a refused photo is explained in plain words', () {
+    expect(
+      uploadErrorMessage({
+        'error': 'image_too_small',
+        'detail': 'the short side of the image must be at least 600 px',
+      }),
+      contains('too small to read'),
+    );
+    expect(uploadErrorMessage({'detail': 'Other'}), 'Other');
+    expect(uploadErrorMessage(null), 'Upload failed. Please try again.');
+  });
+
   group('reading an ID', () {
     const sample = '''REPUBLIC OF UGANDA
 SURNAME

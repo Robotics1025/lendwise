@@ -20,6 +20,21 @@ import '../../providers/app_state.dart';
 
 const _maxPhotoBytes = 5 * 1024 * 1024;
 
+/// Plain words for why the server refused a photo.
+String uploadErrorMessage(Object? body) {
+  final data = body is Map ? body : const {};
+  return switch (data['error']) {
+    'image_too_small' => 'This photo is too small to read. Take a new one close to the card, using the camera.',
+    'unsupported_image' =>
+      'That file is not a photo we can use. Try a JPEG or PNG.',
+    'file_too_large' => 'Choose a photo smaller than 5 MB.',
+    _ =>
+      data['detail'] is String
+          ? data['detail'] as String
+          : 'Upload failed. Please try again.',
+  };
+}
+
 /// Account setup: both sides of the ID, its details, the borrower's profile and consents.
 class IdentitySubmissionScreen extends StatefulWidget {
   final AppState appState;
@@ -201,12 +216,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
         .timeout(const Duration(seconds: 30));
     if (response.statusCode >= 400) {
       final body = jsonDecode(response.body);
-      throw ApiException(
-        body['detail'] is String
-            ? body['detail'] as String
-            : 'Upload failed. Please try again.',
-        response.statusCode,
-      );
+      throw ApiException(uploadErrorMessage(body), response.statusCode);
     }
     if (mounted) setState(() => _uploaded.add(kind));
   }

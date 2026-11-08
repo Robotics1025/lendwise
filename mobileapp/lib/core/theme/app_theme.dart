@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -19,6 +20,12 @@ class AppTheme {
         onSurface: c.text,
         error: c.danger,
       ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        },
+      ),
       scaffoldBackgroundColor: c.surface,
       fontFamily: GoogleFonts.dmSans().fontFamily,
       appBarTheme: AppBarTheme(
@@ -39,6 +46,12 @@ class AppTheme {
         onPrimary: Colors.white,
         surface: AppColors.surface,
         onSurface: AppColors.darkText,
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        },
       ),
       scaffoldBackgroundColor: Colors.white,
       fontFamily: GoogleFonts.dmSans().fontFamily,

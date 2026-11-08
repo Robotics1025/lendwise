@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
@@ -44,10 +45,74 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   static const _reasons = [
-    ('Every shilling shown', 'See the total to repay before you apply'),
-    ('Mobile Money', 'Your loan goes to your MTN or Airtel number'),
-    ('Safe and private', 'Your ID photos are stored encrypted'),
+    (
+      LucideIcons300.receiptText,
+      'Every shilling shown',
+      'See the total to repay before you apply',
+    ),
+    (
+      LucideIcons300.smartphone,
+      'Mobile Money',
+      'Your loan goes to your MTN or Airtel number',
+    ),
+    (
+      LucideIcons300.lockKeyhole,
+      'Safe and private',
+      'Your ID photos are stored encrypted',
+    ),
   ];
+
+  Widget _reason(int index) {
+    final (icon, title, body) = _reasons[index];
+    return Container(
+      width: 290,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: context.isDark
+            ? context.lw.surfaceRaised
+            : context.lw.brandMint.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            top: -8,
+            right: -8,
+            child: CircleAvatar(
+              radius: 32,
+              backgroundColor: context.lw.brandMint,
+              child: Icon(icon, color: context.lw.brandNavy, size: 26),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 24, 56, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: context.lw.text,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  body,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: context.lw.textMuted, fontSize: 15),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,101 +121,98 @@ class _HomeScreenState extends State<HomeScreen> {
     final amount = _max == null ? '' : 'Up to $_max ';
     return SafeArea(
       child: ListView(
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.symmetric(vertical: 22),
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: const LendwiseLogo(size: 30),
-          ),
-          const SizedBox(height: 24),
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: context.lw.surfaceRaised,
-              borderRadius: BorderRadius.circular(20),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 22),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: LendwiseMark(),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Borrow money fast!',
-                  style: TextStyle(
-                    color: context.lw.text,
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
+          ),
+          const SizedBox(height: 26),
+          Appear(
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 18),
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: context.isDark
+                    ? context.lw.surfaceRaised
+                    : context.lw.surface,
+                borderRadius: BorderRadius.circular(22),
+                boxShadow: softShadow(context),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Borrow money fast!',
+                    style: TextStyle(
+                      color: context.lw.text,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  verified
-                      ? '${amount}subject to your limit.'
-                      : '${amount}after you complete your account setup!',
-                  style: TextStyle(color: context.lw.textMuted, fontSize: 17),
-                ),
-                const SizedBox(height: 24),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: context.lwPrimary,
-                      foregroundColor: context.lwOnPrimary,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 34,
-                        vertical: 16,
+                  const SizedBox(height: 6),
+                  Text(
+                    verified
+                        ? '${amount}subject to your limit.'
+                        : '${amount}after you complete your account setup!',
+                    style: TextStyle(color: context.lw.textMuted, fontSize: 17),
+                  ),
+                  const SizedBox(height: 24),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: PressScale(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: context.lwPrimary,
+                          foregroundColor: context.lwOnPrimary,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 34,
+                            vertical: 16,
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        onPressed: () =>
+                            startBorrowing(context, widget.appState),
+                        child: const Text('Start now'),
                       ),
                     ),
-                    onPressed: () => startBorrowing(context, widget.appState),
-                    child: const Text('Start now'),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 36),
-          Text(
-            'WHY CHOOSE LENDWISE?',
-            style: TextStyle(
-              color: context.lw.textMuted,
-              fontWeight: FontWeight.w700,
+          const SizedBox(height: 40),
+          Appear(
+            delay: 120,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 22),
+              child: Text(
+                'WHY CHOOSE LENDWISE?',
+                style: TextStyle(
+                  color: context.lw.textMuted,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 160,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _reasons.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 14),
-              itemBuilder: (context, index) => Container(
-                width: 280,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: context.lw.surfaceRaised,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      _reasons[index].$1,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: context.lw.text,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _reasons[index].$2,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: context.lw.textMuted),
-                    ),
-                  ],
-                ),
+          Appear(
+            delay: 200,
+            child: SizedBox(
+              height: 150,
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                itemCount: _reasons.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 14),
+                itemBuilder: (_, index) => _reason(index),
               ),
             ),
           ),

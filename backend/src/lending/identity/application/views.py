@@ -57,6 +57,7 @@ class MeView:
     display_name: str | None
     mobile_money_number: str | None
     phone_number: str | None  # the number a borrower signs in with
+    marketing_opt_in: bool
     onboarding_completed: bool
     identity_status: str
     # None until onboarded, and for onboardings recorded before profiles existed (re-onboard).
@@ -72,6 +73,7 @@ class MeView:
             display_name=account.display_name,
             mobile_money_number=account.mobile_money_number,
             phone_number=account.login_phone,
+            marketing_opt_in=account.marketing_opt_in,
             onboarding_completed=account.onboarding_completed,
             identity_status=identity_status.value,
             profile=(
@@ -92,6 +94,7 @@ class MeView:
             display_name=actor.display_name,
             mobile_money_number=None,
             phone_number=None,
+            marketing_opt_in=False,
             onboarding_completed=False,
             identity_status=IdentityStatus.NOT_STARTED.value,
             profile=None,

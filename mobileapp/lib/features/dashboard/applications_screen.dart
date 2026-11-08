@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 
 import '../../providers/app_state.dart';
 
@@ -105,7 +106,7 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
         actions: [
           IconButton(
             onPressed: _busy ? null : widget.appState.refreshDashboard,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(LucideIcons300.refreshCw),
             tooltip: 'Refresh',
           ),
         ],

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 
@@ -51,15 +52,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   Future<void> _askLocation() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: context.lw.surface,
-      isDismissible: false,
-      isScrollControlled: true,
-      enableDrag: false,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+    await showBlurSheet<void>(
+      context,
+      dismissible: false,
       builder: (_) => _LocationSheet(locate: widget.locate),
     );
     await _finish();
@@ -77,7 +72,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.verified, color: context.lw.brandGreenText),
+                Icon(
+                  LucideIcons300.badgeCheck,
+                  color: context.lw.brandGreenText,
+                ),
                 const SizedBox(width: 10),
                 Text(
                   'Phone registered',
@@ -139,7 +137,7 @@ class _LocationSheetState extends State<_LocationSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.location_on_outlined, size: 72, color: context.lwPrimary),
+          Icon(LucideIcons300.mapPin, size: 72, color: context.lwPrimary),
           const SizedBox(height: 16),
           Text(
             _outside ? 'You seem to be outside Uganda' : 'Location permission',
@@ -167,7 +165,7 @@ class _LocationSheetState extends State<_LocationSheet> {
             ),
             child: Row(
               children: [
-                Icon(Icons.shield_outlined, color: context.lw.text),
+                Icon(LucideIcons300.shield, color: context.lw.text),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(

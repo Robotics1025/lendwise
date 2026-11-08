@@ -181,3 +181,40 @@ def test_phone_sign_in_needs_sms_configured(
         response = sign_in(unconfigured)
     assert response.status_code == 503
     assert response.json()["error"] == "phone_not_configured"
+
+
+def test_change_pin_needs_the_current_one(client: TestClient) -> None:
+    headers = bearer(sign_in(client).json())
+    body = {"current_pin": "9402", "new_pin": "5820"}
+    wrong = client.post("/v1/me/pin", json=body, headers=headers)
+    assert wrong.status_code == 401
+    assert wrong.json()["error"] == "invalid_pin"
+    weak = client.post("/v1/me/pin", json={"current_pin": PIN, "new_pin": "1234"}, headers=headers)
+    assert weak.status_code == 422
+    body["current_pin"] = PIN
+    assert client.post("/v1/me/pin", json=body, headers=headers).status_code == 204
+    assert sign_in(client).status_code == 401
+    assert sign_in(client, pin="5820").status_code == 200
+
+
+def test_change_pin_needs_a_session(client: TestClient) -> None:
+    body = {"current_pin": PIN, "new_pin": "5820"}
+    assert client.post("/v1/me/pin", json=body).status_code == 401
+
+
+def test_marketing_choice_starts_at_sign_up_and_can_change(client: TestClient) -> None:
+    body = {"id_token": PHONE, "pin": PIN, "marketing_opt_in": True}
+    session = client.post("/v1/auth/phone", json=body).json()
+    assert session["me"]["marketing_opt_in"] is True
+    headers = bearer(session)
+    changed = client.post("/v1/me/marketing", json={"subscribed": False}, headers=headers)
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["marketing_opt_in"] is False
+    assert sign_in(client).json()["me"]["marketing_opt_in"] is False
+
+
+def test_marketing_needs_a_borrower_session(client: TestClient) -> None:
+    body = {"subscribed": True}
+    assert client.post("/v1/me/marketing", json=body).status_code == 401
+    staff = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
+    assert client.post("/v1/me/marketing", json=body, headers=staff).status_code == 403

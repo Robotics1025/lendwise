@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
 import '../../providers/app_state.dart';
@@ -8,62 +9,144 @@ class CreditScreen extends StatelessWidget {
   final AppState appState;
   const CreditScreen({super.key, required this.appState});
 
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: ListView(
-      children: [
-        Container(
-          color: context.lw.brandNavy,
-          padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
-          child: const Column(
-            children: [
-              Text(
-                'Apply for credit',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 32,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              SizedBox(height: 10),
-              Text(
-                'Our team reviews every application',
-                style: TextStyle(color: Colors.white, fontSize: 17),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Choose how much you need and for how long. You will see the full amount to repay before you apply, and the money goes to your Mobile Money number once it is approved.',
-                style: TextStyle(
-                  color: context.lw.text,
-                  fontSize: 17,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                'Repay on or before the due date to help raise your limit.',
-                style: TextStyle(
-                  color: context.lw.text,
-                  fontSize: 17,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 32),
-              PrimaryButton(
-                label: 'Draw now',
-                onPressed: () => startBorrowing(context, appState),
-              ),
-            ],
-          ),
-        ),
-      ],
+  Widget _coin(BuildContext context, double size) => Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: context.lw.brandNavy2,
+      border: Border.all(color: Colors.white, width: 3),
     ),
+    child: Text(
+      'L',
+      style: TextStyle(
+        color: Colors.white,
+        fontSize: size * 0.52,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
+  );
+
+  Widget _body(BuildContext context, String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 18),
+    child: Text(
+      text,
+      style: TextStyle(color: context.lw.text, fontSize: 17, height: 1.5),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: ColoredBox(
+          color: context.lw.brandNavy2,
+          child: SafeArea(
+            bottom: false,
+            child: SizedBox(
+              height: 56,
+              child: Stack(
+                alignment: Alignment.center,
+                children: const [
+                  Positioned(left: 22, child: LendwiseMark(size: 30)),
+                  Text(
+                    'Credit',
+                    style: TextStyle(color: Colors.white, fontSize: 18),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+      Expanded(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            Container(
+              height: 190,
+              color: context.lw.brandNavy,
+              child: Stack(
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  Positioned(
+                    left: -26,
+                    top: 66,
+                    child: Appear(child: _coin(context, 76)),
+                  ),
+                  Positioned(
+                    left: 62,
+                    bottom: 12,
+                    child: Appear(delay: 90, child: _coin(context, 38)),
+                  ),
+                  Positioned(
+                    right: -22,
+                    top: 44,
+                    child: Appear(delay: 160, child: _coin(context, 66)),
+                  ),
+                  Positioned(
+                    right: 34,
+                    bottom: -22,
+                    child: Appear(delay: 230, child: _coin(context, 70)),
+                  ),
+                  const Align(
+                    alignment: Alignment(0, -0.45),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Apply for credit',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 30,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(height: 8),
+                        Text(
+                          'Our team reviews every application',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Appear(
+              delay: 120,
+              child: Padding(
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _body(
+                      context,
+                      'Choose how much you need and for how long. You will see the full amount to repay before you apply, and the money goes to your Mobile Money number once it is approved.',
+                    ),
+                    _body(
+                      context,
+                      'Repay on or before the due date to help raise your limit.',
+                    ),
+                    const SizedBox(height: 14),
+                    PrimaryButton(
+                      label: 'Draw now',
+                      onPressed: () => startBorrowing(context, appState),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
   );
 }

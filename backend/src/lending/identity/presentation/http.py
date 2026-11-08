@@ -70,12 +70,22 @@ class PhoneSignInRequest(_Strict):
     pin: str = Field(min_length=1, max_length=64)
     # Bound here only caps input size; the format is a domain rule (422 + detail).
     referral_code: str | None = Field(default=None, max_length=64)
+    marketing_opt_in: bool = False
 
 
 class ResetPinRequest(_Strict):
     id_token: str = Field(min_length=1, max_length=8192)
     pin: str = Field(min_length=1, max_length=64)
     national_id: str | None = Field(default=None, max_length=32)
+
+
+class MarketingRequest(_Strict):
+    subscribed: bool
+
+
+class ChangePinRequest(_Strict):
+    current_pin: str = Field(min_length=1, max_length=64)
+    new_pin: str = Field(min_length=1, max_length=64)
 
 
 class Consents(_Strict):
@@ -163,7 +173,7 @@ def google_sign_in(body: GoogleRequest, service: Service) -> SessionView:
 
 @router.post("/auth/phone", response_model=SessionView)
 def phone_sign_in(body: PhoneSignInRequest, service: Service) -> SessionView:
-    return service.phone_sign_in(body.id_token, body.pin, body.referral_code)
+    return service.phone_sign_in(body.id_token, body.pin, body.referral_code, body.marketing_opt_in)
 
 
 @router.post("/auth/phone/status", response_model=PhoneStatusView)
@@ -193,6 +203,17 @@ def me(actor: CurrentActor, service: Service) -> MeView:
 @router.post("/me/password", response_model=MeView)
 def set_password(body: PasswordRequest, actor: CurrentActor, service: Service) -> MeView:
     return service.set_first_password(actor, body.password)
+
+
+@router.post("/me/marketing", response_model=MeView)
+def set_marketing(body: MarketingRequest, actor: CurrentActor, service: Service) -> MeView:
+    return service.set_marketing(actor, body.subscribed)
+
+
+@router.post("/me/pin", status_code=status.HTTP_204_NO_CONTENT)
+def change_pin(body: ChangePinRequest, actor: CurrentActor, service: Service) -> Response:
+    service.change_pin(actor, body.current_pin, body.new_pin)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/me/onboarding", response_model=MeView)

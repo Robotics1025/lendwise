@@ -1,0 +1,123 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+
+import '../../core/widgets/lendwise_ui.dart';
+
+const _faq = [
+  (
+    'How long does a decision take?',
+    'We aim to decide within one working day of starting the review. Your application\'s progress is always shown on your dashboard.',
+  ),
+  (
+    'What will my loan cost?',
+    'Before you apply you see an estimate of the total you would repay. If we approve you, your offer shows the exact total, every fee and every payment date. Nothing is final until you accept it.',
+  ),
+  (
+    'Can I repay early?',
+    'Yes. You can repay part or all of your loan early at any time. Early repayment is your legal right.',
+  ),
+  (
+    'What happens if I pay late?',
+    'Talk to us as early as you can. Late charges are simple interest only, never compounded, and capped. We never shame you or contact your family or friends.',
+  ),
+];
+
+class HelpScreen extends StatelessWidget {
+  const HelpScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: context.lw.surface,
+    appBar: AppBar(
+      backgroundColor: context.lw.surface,
+      surfaceTintColor: Colors.transparent,
+      automaticallyImplyLeading: false,
+      actions: [
+        IconButton(
+          tooltip: 'Close',
+          icon: Icon(LucideIcons300.x, color: context.lw.text),
+          onPressed: () => context.pop(),
+        ),
+      ],
+    ),
+    body: ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      children: [
+        Text(
+          "We're here to help",
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: context.lw.text,
+            fontSize: 30,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 22),
+        for (final (index, (question, answer)) in _faq.indexed) ...[
+          Appear(
+            delay: 60 * index,
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: context.isDark
+                    ? context.lw.surfaceRaised
+                    : context.lw.surface,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: softShadow(context),
+              ),
+              child: Theme(
+                data: Theme.of(context)
+                    .copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  iconColor: context.lw.text,
+                  collapsedIconColor: context.lw.text,
+                  title: Text(
+                    question,
+                    style: TextStyle(
+                      color: context.lw.text,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+                  children: [
+                    Text(
+                      answer,
+                      style: TextStyle(
+                        color: context.lw.textMuted,
+                        fontSize: 16,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: context.lw.surfaceRaised,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            children: [
+              Icon(LucideIcons300.phone, color: context.lw.textMuted),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  'Our phone and WhatsApp numbers will appear here.',
+                  style: TextStyle(color: context.lw.textMuted, fontSize: 16),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}

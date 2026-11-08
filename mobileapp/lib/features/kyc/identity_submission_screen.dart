@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -180,22 +181,14 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       automaticallyImplyLeading: false,
       leading: IconButton(
         tooltip: 'Back',
-        icon: Icon(Icons.arrow_back, color: context.lw.text),
+        icon: Icon(LucideIcons300.arrowLeft, color: context.lw.text),
         onPressed: () => context.go('/dashboard/home'),
       ),
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(8),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 22),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              minHeight: 6,
-              value: index / _total,
-              color: context.lwPrimary,
-              backgroundColor: context.lw.surfaceRaised,
-            ),
-          ),
+          child: GlowProgress(value: index / _total),
         ),
       ),
     ),
@@ -204,7 +197,12 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
         padding: const EdgeInsets.all(22),
         child: Column(
           children: [
-            Expanded(child: ListView(children: children)),
+            Expanded(
+              child: Appear(
+                key: ValueKey('$index$action'),
+                child: ListView(children: children),
+              ),
+            ),
             ErrorLine(_error),
             const SizedBox(height: 14),
             PrimaryButton(label: action, busy: _busy, onPressed: onPressed),
@@ -215,12 +213,8 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
   );
 
   Future<void> _chooseSource(String kind) async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      backgroundColor: context.lw.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+    final source = await showBlurSheet<ImageSource>(
+      context,
       builder: (sheet) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(22),
@@ -238,8 +232,8 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
               ),
               const SizedBox(height: 16),
               for (final (icon, label, value) in const [
-                (Icons.photo_camera_outlined, 'Camera', ImageSource.camera),
-                (Icons.image_outlined, 'Photos', ImageSource.gallery),
+                (LucideIcons300.camera, 'Camera', ImageSource.camera),
+                (LucideIcons300.image, 'Photos', ImageSource.gallery),
               ]) ...[
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
@@ -269,11 +263,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       onPressed: () => _chooseSource(kind),
       children: [
         const SizedBox(height: 24),
-        Icon(
-          front ? Icons.badge_outlined : Icons.fingerprint,
-          size: 120,
-          color: context.lwPrimary,
-        ),
+        _IdFrame(front: front),
         const SizedBox(height: 28),
         Text(
           front ? 'Front of National ID' : 'Back of National ID',
@@ -570,7 +560,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     if (_loading) {
       return Scaffold(
         backgroundColor: context.lw.surface,
-        body: const Center(child: CircularProgressIndicator()),
+        body: const LoadingView(),
       );
     }
     if (!_uploaded.contains('id_front')) return _photo('id_front', 1);
@@ -595,4 +585,109 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       _ => _consents(),
     };
   }
+}
+
+/// A drawn ID card inside scanning brackets.
+class _IdFrame extends StatelessWidget {
+  final bool front;
+  const _IdFrame({required this.front});
+
+  Widget _line(BuildContext context, double width) => Container(
+    width: width,
+    height: 7,
+    margin: const EdgeInsets.only(bottom: 7),
+    decoration: BoxDecoration(
+      color: context.lw.brandMint.withValues(alpha: 0.6),
+      borderRadius: BorderRadius.circular(4),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: CustomPaint(
+      painter: _BracketsPainter(context.lw.brandMint),
+      child: Padding(
+        padding: const EdgeInsets.all(9),
+        child: Container(
+          width: 200,
+          height: 126,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: context.lw.surfaceRaised,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                front ? LucideIcons300.scanFace : LucideIcons300.fingerprint,
+                size: 64,
+                color: context.lw.text,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _line(context, 92),
+                    _line(context, 70),
+                    _line(context, 84),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _BracketsPainter extends CustomPainter {
+  final Color color;
+  const _BracketsPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const arm = 26.0;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    final (w, h) = (size.width, size.height);
+    canvas
+      ..drawPath(
+        Path()
+          ..moveTo(0, arm)
+          ..lineTo(0, 0)
+          ..lineTo(arm, 0),
+        paint,
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(w - arm, 0)
+          ..lineTo(w, 0)
+          ..lineTo(w, arm),
+        paint,
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(0, h - arm)
+          ..lineTo(0, h)
+          ..lineTo(arm, h),
+        paint,
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(w - arm, h)
+          ..lineTo(w, h)
+          ..lineTo(w, h - arm),
+        paint,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_BracketsPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

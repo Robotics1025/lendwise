@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
+import '../../data/biometric.dart';
 import '../../providers/app_state.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -27,7 +28,17 @@ class _SplashScreenState extends State<SplashScreen>
     try {
       await widget.appState.restoreSession();
       if (!mounted) return;
-      context.go(widget.appState.signedIn ? '/dashboard/home' : '/auth/start');
+      final state = widget.appState;
+      if (state.signedIn &&
+          await state.biometricEnabled &&
+          !await confirmBiometric('Open LendWise')) {
+        if (mounted) {
+          setState(() => _error = "We couldn't confirm it's you. Try again.");
+        }
+        return;
+      }
+      if (!mounted) return;
+      context.go(state.signedIn ? '/dashboard/home' : '/auth/start');
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     }

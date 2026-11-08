@@ -34,6 +34,7 @@ from sqlalchemy import (
     Table,
     Text,
     delete,
+    false,
     func,
     insert,
     select,
@@ -125,6 +126,7 @@ accounts = Table(
     Column("pin_hash", Text, nullable=True),
     Column("pin_failed_attempts", Integer, nullable=False, server_default=text("0")),
     Column("pin_locked_until", DateTime(timezone=True), nullable=True),
+    Column("marketing_opt_in", Boolean, nullable=False, server_default=false()),
     CheckConstraint("email IS NOT NULL OR login_phone IS NOT NULL", name="ck_accounts_sign_in"),
     CheckConstraint(_EMAIL_CODE_TOGETHER, name="ck_accounts_email_code"),
     # A borrower or staff, never both (the domain enforces the same rule).
@@ -372,6 +374,7 @@ def _account_from(row: Row[Any]) -> Account:
         pin_hash=m["pin_hash"],
         pin_failed_attempts=m["pin_failed_attempts"],
         pin_locked_until=_utc_or_none(m["pin_locked_until"]),
+        marketing_opt_in=m["marketing_opt_in"],
         email_code=(
             None
             if m["email_code_digest"] is None
@@ -407,6 +410,7 @@ def _account_values(account: Account) -> dict[str, Any]:
         "pin_hash": account.pin_hash,
         "pin_failed_attempts": account.pin_failed_attempts,
         "pin_locked_until": account.pin_locked_until,
+        "marketing_opt_in": account.marketing_opt_in,
         "email_code_digest": None if code is None else code.code_digest,
         "email_code_issued_at": None if code is None else code.issued_at,
         "email_code_expires_at": None if code is None else code.expires_at,

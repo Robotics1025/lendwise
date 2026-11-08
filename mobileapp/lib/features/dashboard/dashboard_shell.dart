@@ -1,38 +1,100 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
 
-class DashboardShell extends StatelessWidget {
+class DashboardShell extends StatefulWidget {
   final StatefulNavigationShell navigationShell;
   const DashboardShell({super.key, required this.navigationShell});
 
+  @override
+  State<DashboardShell> createState() => _DashboardShellState();
+}
+
+class _DashboardShellState extends State<DashboardShell>
+    with SingleTickerProviderStateMixin {
   static const _tabs = [
-    (Icons.home_outlined, 'Home'),
-    (Icons.account_balance_wallet_outlined, 'Credit'),
-    (Icons.grid_view, 'Menu'),
-    (Icons.account_circle_outlined, 'Profile'),
+    (LucideIcons300.house, 'Home'),
+    (LucideIcons300.coins, 'Credit'),
+    (LucideIcons300.layoutGrid, 'Menu'),
+    (LucideIcons300.squareUser, 'Profile'),
   ];
+
+  late final _fade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1,
+  );
+
+  @override
+  void didUpdateWidget(DashboardShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.navigationShell.currentIndex !=
+            oldWidget.navigationShell.currentIndex &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _fade.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  Widget _tab(int index) {
+    final shell = widget.navigationShell;
+    final selected = index == shell.currentIndex;
+    final color = selected ? context.lw.brandGreenText : context.lw.text;
+    final (icon, label) = _tabs[index];
+    return Expanded(
+      child: Semantics(
+        selected: selected,
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: InkResponse(
+          onTap: () => shell.goBranch(index, initialLocation: selected),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedScale(
+                  scale: selected ? 1.12 : 1,
+                  duration: const Duration(milliseconds: 180),
+                  child: Icon(icon, color: color, size: 27),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 14,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: context.lw.surface,
-    body: navigationShell,
-    bottomNavigationBar: NavigationBar(
-      backgroundColor: context.lw.surface,
-      indicatorColor: context.lw.brandMint.withValues(alpha: 0.25),
-      selectedIndex: navigationShell.currentIndex,
-      onDestinationSelected: (index) => navigationShell.goBranch(
-        index,
-        initialLocation: index == navigationShell.currentIndex,
+    body: FadeTransition(opacity: _fade, child: widget.navigationShell),
+    bottomNavigationBar: DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.lw.surface,
+        border: Border(top: BorderSide(color: context.lw.surfaceRaised)),
       ),
-      destinations: [
-        for (final (icon, label) in _tabs)
-          NavigationDestination(
-            icon: Icon(icon, color: context.lw.text),
-            label: label,
-          ),
-      ],
+      child: SafeArea(
+        child: Row(children: [for (var i = 0; i < _tabs.length; i++) _tab(i)]),
+      ),
     ),
   );
 }

@@ -293,22 +293,31 @@ class IdentityService:
             return PhoneStatusView(pin_set=account is not None and account.pin_hash is not None)
 
     def phone_sign_in(
-        self, id_token: str, pin: str, referral_code: str | None = None
+        self,
+        id_token: str,
+        pin: str,
+        referral_code: str | None = None,
+        marketing_opt_in: bool = False,
     ) -> SessionView:
         """SMS proof plus PIN signs in. A new number chooses its PIN here and gets an account.
 
-        A referral code is kept only on a new account.
+        A referral code and marketing choice are kept only on a new account.
         """
         phone = self._proven_phone(id_token)
         code = None if referral_code is None else normalise_referral_code(referral_code)
         now = self._clock.now()
         try:
-            return self._open_phone_session(phone, pin, code, now)
+            return self._open_phone_session(phone, pin, code, marketing_opt_in, now)
         except Conflict:  # a concurrent first sign-in for this number won; it exists now
-            return self._open_phone_session(phone, pin, code, now)
+            return self._open_phone_session(phone, pin, code, marketing_opt_in, now)
 
     def _open_phone_session(
-        self, phone: str, pin: str, referral_code: str | None, now: datetime
+        self,
+        phone: str,
+        pin: str,
+        referral_code: str | None,
+        marketing_opt_in: bool,
+        now: datetime,
     ) -> SessionView:
         with self._uow_factory() as uow:
             account = uow.accounts.get_by_login_phone(phone)
@@ -320,6 +329,7 @@ class IdentityService:
                     pin_hash=self._hasher.hash(pin),
                     at=now,
                     referral_code=referral_code,
+                    marketing_opt_in=marketing_opt_in,
                 )
                 uow.accounts.add(account)
             else:
@@ -349,6 +359,35 @@ class IdentityService:
         if not account.active:
             raise AccountDisabled("this account has been deactivated")
         uow.accounts.update(account)
+
+    def set_marketing(self, actor: Actor, subscribed: bool) -> MeView:
+        """A borrower subscribes to or leaves marketing messages."""
+        if not actor.has(Role.BORROWER):
+            raise AccountRequired("marketing preferences are for borrower accounts")
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            account = self._load_account(uow, actor)
+            account.marketing_opt_in = subscribed
+            uow.accounts.update(account)
+            action = "marketing_subscribed" if subscribed else "marketing_unsubscribed"
+            uow.audit.append(AuditEntry(now, actor.id, action, account.id))
+            status = identity_status(uow, account.id)
+            uow.commit()
+        return MeView.of_account(account, status)
+
+    def change_pin(self, actor: Actor, current_pin: str, new_pin: str) -> None:
+        """A signed-in borrower replaces their PIN by giving the current one."""
+        check_pin_policy(new_pin)
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            account = self._load_account(uow, actor)
+            if account.login_phone is None or account.pin_hash is None:
+                raise AccountRequired("this account signs in without a PIN")
+            self._check_pin(uow, account, current_pin, now)
+            account.change_pin(self._hasher.hash(new_pin))
+            uow.accounts.update(account)
+            uow.audit.append(AuditEntry(now, actor.id, "pin_changed", account.id))
+            uow.commit()
 
     def reset_pin(self, id_token: str, pin: str, nin: str | None) -> SessionView:
         """SMS proof, plus the National ID number once one is on file, sets a new PIN.

@@ -11,6 +11,10 @@ import '../../features/dashboard/dashboard_shell.dart';
 import '../../features/dashboard/home_screen.dart';
 import '../../features/dashboard/menu_screen.dart';
 import '../../features/dashboard/profile_screen.dart';
+import '../../features/dashboard/help_screen.dart';
+import '../../features/dashboard/legal_screen.dart';
+import '../../features/dashboard/security_screen.dart';
+import '../../features/dashboard/settings_screen.dart';
 import '../../features/kyc/identity_submission_screen.dart';
 import '../../features/loan_application/loan_amount_screen.dart';
 import '../../features/loan_application/loan_offer_screen.dart';
@@ -25,6 +29,7 @@ class AppRouter {
             path.startsWith('/dashboard') ||
             path.startsWith('/loan') ||
             path.startsWith('/kyc') ||
+            path.startsWith('/profile') ||
             path == '/auth/welcome';
         if (!appState.signedIn && protected) return '/auth/login';
         return null;
@@ -70,7 +75,7 @@ class AppRouter {
               routes: [
                 GoRoute(
                   path: '/dashboard/menu',
-                  builder: (context, state) => const MenuScreen(),
+                  builder: (context, state) => MenuScreen(appState: appState),
                   routes: [
                     GoRoute(
                       path: 'applications',
@@ -91,6 +96,28 @@ class AppRouter {
               ],
             ),
           ],
+        ),
+        GoRoute(
+          path: '/profile/settings',
+          builder: (context, state) => SettingsScreen(appState: appState),
+        ),
+        GoRoute(
+          path: '/profile/help',
+          builder: (context, state) => const HelpScreen(),
+        ),
+        GoRoute(
+          path: '/profile/privacy',
+          builder: (context, state) =>
+              const LegalScreen(title: 'Privacy policy'),
+        ),
+        GoRoute(
+          path: '/profile/terms',
+          builder: (context, state) =>
+              const LegalScreen(title: 'Terms & conditions'),
+        ),
+        GoRoute(
+          path: '/profile/security',
+          builder: (context, state) => SecurityScreen(appState: appState),
         ),
         GoRoute(
           path: '/loan/choose-amount',

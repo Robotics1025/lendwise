@@ -39,10 +39,22 @@ class GetStartedScreen extends StatelessWidget {
             right: 0,
             height: MediaQuery.sizeOf(context).height * 0.42,
             child: ExcludeSemantics(
-              child: CustomPaint(
-                painter: _DiamondsPainter(
-                  context.lw.brandMint.withValues(
-                    alpha: context.isDark ? 0.14 : 0.35,
+              child: ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (bounds) => const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.white, Colors.white, Colors.transparent],
+                  stops: [0, 0.55, 1],
+                ).createShader(bounds),
+                child: Appear(
+                  child: CustomPaint(
+                    painter: _DiamondsPainter(
+                      context.lw.brandMint.withValues(
+                        alpha: context.isDark ? 0.14 : 0.35,
+                      ),
+                    ),
+                    child: const SizedBox.expand(),
                   ),
                 ),
               ),
@@ -71,9 +83,18 @@ class GetStartedScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 14),
-                          _word('BORROW', context.lw.text),
-                          _word('MONEY', context.lw.text),
-                          _word('FAST', context.lw.brandGreenText),
+                          Appear(
+                            delay: 80,
+                            child: _word('BORROW', context.lw.text),
+                          ),
+                          Appear(
+                            delay: 180,
+                            child: _word('MONEY', context.lw.text),
+                          ),
+                          Appear(
+                            delay: 280,
+                            child: _word('FAST', context.lw.brandGreenText),
+                          ),
                           const SizedBox(height: 20),
                           Text(
                             'See every shilling before you apply.',

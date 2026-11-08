@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -48,6 +49,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   String? _idToken;
   String _firstPin = '';
   bool _busy = false;
+  int _shake = 0;
   String? _error;
 
   @override
@@ -82,6 +84,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     setState(() {
       _busy = false;
       _error = message;
+      _shake++;
       _code.clear();
       _pin.clear();
     });
@@ -224,20 +227,10 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
 
   Future<void> _askReferral() async {
     final field = TextEditingController(text: widget.appState.referralCode);
-    final code = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.lw.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+    final code = await showBlurSheet<String>(
+      context,
       builder: (sheet) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          22,
-          24,
-          22,
-          22 + MediaQuery.viewInsetsOf(sheet).bottom,
-        ),
+        padding: EdgeInsets.fromLTRB(22, 24, 22, 22),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -284,10 +277,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
             children: [
               CircleAvatar(
                 backgroundColor: context.lw.surfaceRaised,
-                child: Icon(
-                  Icons.card_giftcard_outlined,
-                  color: context.lw.text,
-                ),
+                child: Icon(LucideIcons300.gift, color: context.lw.text),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -308,7 +298,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, color: context.lw.text),
+              Icon(LucideIcons300.chevronRight, color: context.lw.text),
             ],
           ),
         ),
@@ -482,50 +472,56 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     required Key key,
     bool hidden = false,
     bool autofocus = true,
-  }) => Stack(
-    alignment: Alignment.center,
-    children: [
-      FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var index = 0; index < length; index++) ...[
-              if (index == 3 && length == _codeLength)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Text(
-                    '-',
-                    style: TextStyle(color: context.lw.textMuted, fontSize: 24),
+  }) => Shake(
+    trigger: _shake,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var index = 0; index < length; index++) ...[
+                if (index == 3 && length == _codeLength)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text(
+                      '-',
+                      style: TextStyle(
+                        color: context.lw.textMuted,
+                        fontSize: 24,
+                      ),
+                    ),
                   ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: _digit(index, controller.text, hidden),
                 ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: _digit(index, controller.text, hidden),
-              ),
+              ],
             ],
-          ],
-        ),
-      ),
-      Positioned.fill(
-        child: Opacity(
-          opacity: 0,
-          child: TextField(
-            key: key,
-            controller: controller,
-            autofocus: autofocus,
-            enabled: !_busy,
-            keyboardType: TextInputType.number,
-            autofillHints: hidden ? null : const [AutofillHints.oneTimeCode],
-            obscureText: hidden,
-            maxLength: length,
-            showCursor: false,
-            onChanged: onChanged,
-            decoration: const InputDecoration(counterText: ''),
           ),
         ),
-      ),
-    ],
+        Positioned.fill(
+          child: Opacity(
+            opacity: 0,
+            child: TextField(
+              key: key,
+              controller: controller,
+              autofocus: autofocus,
+              enabled: !_busy,
+              keyboardType: TextInputType.number,
+              autofillHints: hidden ? null : const [AutofillHints.oneTimeCode],
+              obscureText: hidden,
+              maxLength: length,
+              showCursor: false,
+              onChanged: onChanged,
+              decoration: const InputDecoration(counterText: ''),
+            ),
+          ),
+        ),
+      ],
+    ),
   );
 
   Widget _pinStep() {
@@ -641,18 +637,21 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
       automaticallyImplyLeading: false,
       leading: IconButton(
         tooltip: 'Back',
-        icon: Icon(Icons.arrow_back, color: context.lw.text),
+        icon: Icon(LucideIcons300.arrowLeft, color: context.lw.text),
         onPressed: _back,
       ),
     ),
     body: SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(22, 8, 22, 16),
-        child: _pinMode != null
-            ? _pinStep()
-            : _codeSent
-            ? _codeStep()
-            : _numberStep(),
+        child: Appear(
+          key: ValueKey('$_codeSent$_pinMode'),
+          child: _pinMode != null
+              ? _pinStep()
+              : _codeSent
+              ? _codeStep()
+              : _numberStep(),
+        ),
       ),
     ),
   );

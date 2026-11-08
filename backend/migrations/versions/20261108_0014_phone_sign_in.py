@@ -31,6 +31,16 @@ def upgrade() -> None:
     op.add_column(
         "accounts", sa.Column("pin_locked_until", sa.DateTime(timezone=True)), schema="identity"
     )
+    op.add_column(
+        "accounts",
+        sa.Column("marketing_opt_in", sa.Boolean(), nullable=False, server_default=sa.false()),
+        schema="identity",
+    )
+    op.execute(
+        "UPDATE identity.accounts SET marketing_opt_in = true WHERE onboarding IS NOT NULL "
+        "AND EXISTS (SELECT 1 FROM jsonb_array_elements(onboarding->'consents') AS c "
+        "WHERE c->>'kind' = 'marketing' AND (c->>'granted')::boolean)"
+    )
     op.create_unique_constraint(
         "accounts_login_phone_key", "accounts", ["login_phone"], schema="identity"
     )
@@ -46,6 +56,7 @@ def downgrade() -> None:
     # Fails while phone-only accounts exist: they have no email to satisfy NOT NULL.
     op.drop_constraint("ck_accounts_sign_in", "accounts", schema="identity")
     op.drop_constraint("accounts_login_phone_key", "accounts", schema="identity")
+    op.drop_column("accounts", "marketing_opt_in", schema="identity")
     op.drop_column("accounts", "pin_locked_until", schema="identity")
     op.drop_column("accounts", "pin_failed_attempts", schema="identity")
     op.drop_column("accounts", "pin_hash", schema="identity")

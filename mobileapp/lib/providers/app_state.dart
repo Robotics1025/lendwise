@@ -13,6 +13,7 @@ class AppState extends ChangeNotifier {
   String? borrowingLimit;
   bool marketingOptIn = false;
   String referralCode = '';
+  bool marketingSubscribed = false;
   String _signedInPhone = '';
   String get phoneNumber => _signedInPhone;
   String? dashboardError;
@@ -128,6 +129,7 @@ class AppState extends ChangeNotifier {
             'id_token': idToken,
             'pin': pin,
             if (referralCode.isNotEmpty) 'referral_code': referralCode,
+            if (marketingOptIn) 'marketing_opt_in': true,
           },
         ),
       );
@@ -144,6 +146,35 @@ class AppState extends ChangeNotifier {
           },
         ),
       );
+
+  Future<void> setMarketing(bool subscribed) async {
+    final me = await api.request(
+      'POST',
+      '/v1/me/marketing',
+      body: {'subscribed': subscribed},
+    );
+    marketingSubscribed = me['marketing_opt_in'] == true;
+    notifyListeners();
+  }
+
+  Future<bool> get biometricEnabled async =>
+      await storage.read(key: 'biometric_enabled') == 'true';
+
+  Future<void> setBiometricEnabled(bool enabled) =>
+      storage.write(key: 'biometric_enabled', value: '$enabled');
+
+  Future<String?> get avatarPath => storage.read(key: 'avatar_path');
+
+  Future<void> setAvatarPath(String path) async {
+    await storage.write(key: 'avatar_path', value: path);
+    notifyListeners();
+  }
+
+  Future<void> changePin(String currentPin, String newPin) => api.request(
+    'POST',
+    '/v1/me/pin',
+    body: {'current_pin': currentPin, 'new_pin': newPin},
+  );
 
   Future<bool> get welcomeSeen async =>
       await storage.read(key: 'welcome_seen') != null;
@@ -162,6 +193,7 @@ class AppState extends ChangeNotifier {
     }
     api.token = session['token'] as String;
     _signedInPhone = me['phone_number'] as String? ?? '';
+    marketingSubscribed = me['marketing_opt_in'] == true;
     onboardingCompleted =
         me['onboarding_completed'] == true && me['profile'] != null;
     _currentUser = UserModel(

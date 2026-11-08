@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/lendwise_tokens.dart';
@@ -10,6 +14,256 @@ extension LendwiseContext on BuildContext {
   /// Navy on light surfaces, mint on dark ones, where navy would disappear.
   Color get lwPrimary => isDark ? lw.brandMint : lw.brandNavy;
   Color get lwOnPrimary => isDark ? lw.brandNavy : Colors.white;
+}
+
+/// The soft lift used on primary cards; none on dark surfaces, where shadows don't read.
+List<BoxShadow> softShadow(BuildContext context) => context.isDark
+    ? const []
+    : [
+        BoxShadow(
+          color: context.lw.brandNavy.withValues(alpha: 0.10),
+          blurRadius: 28,
+          offset: const Offset(0, 10),
+        ),
+      ];
+
+/// A bottom sheet that slides up while the page behind it blurs.
+Future<T?> showBlurSheet<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  bool dismissible = true,
+}) => showGeneralDialog<T>(
+  context: context,
+  barrierDismissible: dismissible,
+  barrierLabel: 'Close',
+  barrierColor: Colors.transparent,
+  transitionDuration: const Duration(milliseconds: 280),
+  pageBuilder: (sheet, _, _) => Align(
+    alignment: Alignment.bottomCenter,
+    child: Material(
+      color: sheet.lw.surface,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+        child: SafeArea(top: false, child: builder(sheet)),
+      ),
+    ),
+  ),
+  transitionBuilder: (_, animation, _, child) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+    );
+    return AnimatedBuilder(
+      animation: curved,
+      builder: (_, sheet) => BackdropFilter(
+        filter: ui.ImageFilter.blur(
+          sigmaX: 8 * curved.value,
+          sigmaY: 8 * curved.value,
+        ),
+        child: ColoredBox(
+          color: Colors.black.withValues(alpha: 0.28 * curved.value),
+          child: sheet,
+        ),
+      ),
+      child: SlideTransition(
+        position: Tween(
+          begin: const Offset(0, 1),
+          end: Offset.zero,
+        ).animate(curved),
+        child: child,
+      ),
+    );
+  },
+);
+
+/// Fades and lifts its child into place once, after [delay].
+class Appear extends StatelessWidget {
+  final Widget child;
+  final int delay;
+  const Appear({super.key, required this.child, this.delay = 0});
+
+  @override
+  Widget build(BuildContext context) {
+    const motion = 360;
+    final total = delay + motion;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(
+        milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : total,
+      ),
+      curve: Interval(delay / total, 1, curve: Curves.easeOutCubic),
+      builder: (_, value, child) => Opacity(
+        opacity: value,
+        child: Transform.translate(
+          offset: Offset(0, 14 * (1 - value)),
+          child: child,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Shrinks its child slightly while it is pressed.
+class PressScale extends StatefulWidget {
+  final Widget child;
+  const PressScale({super.key, required this.child});
+
+  @override
+  State<PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<PressScale> {
+  bool _down = false;
+
+  void _set(bool down) => setState(() => _down = down);
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => _set(true),
+    onPointerUp: (_) => _set(false),
+    onPointerCancel: (_) => _set(false),
+    child: AnimatedScale(
+      scale: _down ? 0.97 : 1,
+      duration: const Duration(milliseconds: 110),
+      child: widget.child,
+    ),
+  );
+}
+
+/// Shakes its child sideways whenever [trigger] increases.
+class Shake extends StatefulWidget {
+  final int trigger;
+  final Widget child;
+  const Shake({super.key, required this.trigger, required this.child});
+
+  @override
+  State<Shake> createState() => _ShakeState();
+}
+
+class _ShakeState extends State<Shake> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 380),
+  );
+
+  @override
+  void didUpdateWidget(Shake oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.trigger > oldWidget.trigger &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    builder: (_, child) => Transform.translate(
+      offset: Offset(
+        math.sin(_controller.value * math.pi * 6) * 9 * (1 - _controller.value),
+        0,
+      ),
+      child: child,
+    ),
+    child: widget.child,
+  );
+}
+
+class LoadingView extends StatelessWidget {
+  const LoadingView({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Loading…',
+          style: TextStyle(color: context.lw.text, fontSize: 16),
+        ),
+        const SizedBox(height: 16),
+        CircularProgressIndicator(color: context.lwPrimary),
+      ],
+    ),
+  );
+}
+
+/// A progress line that eases to [value] with a soft glow under its filled part.
+class GlowProgress extends StatelessWidget {
+  final double value;
+  const GlowProgress({super.key, required this.value});
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: value),
+    duration: const Duration(milliseconds: 420),
+    curve: Curves.easeOutCubic,
+    builder: (context, current, _) => Stack(
+      children: [
+        Container(
+          height: 6,
+          decoration: BoxDecoration(
+            color: context.lw.brandMint.withValues(alpha: 0.18),
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+        FractionallySizedBox(
+          widthFactor: current.clamp(0, 1),
+          child: Container(
+            height: 6,
+            decoration: BoxDecoration(
+              color: context.lw.brandMint,
+              borderRadius: BorderRadius.circular(3),
+              boxShadow: [
+                BoxShadow(
+                  color: context.lw.brandMint.withValues(alpha: 0.55),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The square mark on its own, for page corners.
+class LendwiseMark extends StatelessWidget {
+  final double size;
+  const LendwiseMark({super.key, this.size = 36});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'LendWise',
+    excludeSemantics: true,
+    child: Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: context.lw.brandMint,
+        borderRadius: BorderRadius.circular(size / 4),
+      ),
+      child: Text(
+        'L',
+        style: TextStyle(
+          color: context.lw.brandNavy,
+          fontSize: size * 0.6,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    ),
+  );
 }
 
 class LendwiseLogo extends StatelessWidget {
@@ -71,34 +325,36 @@ class PrimaryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final background = accent ? context.lw.brandMint : context.lwPrimary;
     final foreground = accent ? context.lw.brandNavy : context.lwOnPrimary;
-    return SizedBox(
-      width: double.infinity,
-      height: 58,
-      child: FilledButton(
-        style: FilledButton.styleFrom(
-          backgroundColor: background,
-          foregroundColor: foreground,
-          disabledBackgroundColor: context.lw.surfaceRaised,
-          disabledForegroundColor: context.lw.textMuted,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(29),
+    return PressScale(
+      child: SizedBox(
+        width: double.infinity,
+        height: 58,
+        child: FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: background,
+            foregroundColor: foreground,
+            disabledBackgroundColor: context.lw.surfaceRaised,
+            disabledForegroundColor: context.lw.textMuted,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(29),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.6,
+            ),
           ),
-          textStyle: const TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.6,
-          ),
+          onPressed: busy ? null : onPressed,
+          child: busy
+              ? SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: context.lw.textMuted,
+                  ),
+                )
+              : Text(label),
         ),
-        onPressed: busy ? null : onPressed,
-        child: busy
-            ? SizedBox.square(
-                dimension: 22,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  color: context.lw.textMuted,
-                ),
-              )
-            : Text(label),
       ),
     );
   }
@@ -237,7 +493,7 @@ class FormPage extends StatelessWidget {
           ? null
           : IconButton(
               tooltip: 'Back',
-              icon: Icon(Icons.arrow_back, color: context.lw.text),
+              icon: Icon(LucideIcons300.arrowLeft, color: context.lw.text),
               onPressed: onBack,
             ),
     ),

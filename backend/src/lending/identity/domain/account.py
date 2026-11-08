@@ -370,6 +370,7 @@ class Account:
     pin_hash: str | None = None
     pin_failed_attempts: int = 0
     pin_locked_until: datetime | None = None
+    marketing_opt_in: bool = False
 
     def __post_init__(self) -> None:
         if self.email is not None:
@@ -537,6 +538,7 @@ class Account:
         pin_hash: str,
         at: datetime,
         referral_code: str | None = None,
+        marketing_opt_in: bool = False,
     ) -> Account:
         """A borrower whose number was just proven by SMS, with no email or password."""
         return cls(
@@ -548,6 +550,7 @@ class Account:
             login_phone=phone,
             referral_code=referral_code,
             pin_hash=pin_hash,
+            marketing_opt_in=marketing_opt_in,
         )
 
     def pin_locked(self, at: datetime) -> bool:
@@ -614,6 +617,7 @@ class Account:
             profile=profile,
         )
         self.display_name = self.onboarding.full_name
+        self.marketing_opt_in = consents["marketing"]
         if self.phone_verified_number != f"+{self.onboarding.mobile_money_number}":
             self.phone_verified_number = None
             self.phone_verified_at = None

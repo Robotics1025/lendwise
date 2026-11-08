@@ -343,8 +343,6 @@ class _LoanAmountScreenState extends State<LoanAmountScreen> {
       surfaceTintColor: Colors.transparent,
       iconTheme: IconThemeData(color: context.lw.text),
     ),
-    body: _loading
-        ? const Center(child: CircularProgressIndicator())
-        : SafeArea(child: _content()),
+    body: _loading ? const LoadingView() : SafeArea(child: _content()),
   );
 }

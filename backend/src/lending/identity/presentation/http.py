@@ -63,6 +63,12 @@ class GoogleRequest(_Strict):
     id_token: str = Field(min_length=1, max_length=8192)
 
 
+class PhoneSignInRequest(_Strict):
+    id_token: str = Field(min_length=1, max_length=8192)
+    # Bound here only caps input size; the format is a domain rule (422 + detail).
+    referral_code: str | None = Field(default=None, max_length=64)
+
+
 class Consents(_Strict):
     privacy_notice: bool
     credit_reference_check: bool
@@ -147,8 +153,8 @@ def google_sign_in(body: GoogleRequest, service: Service) -> SessionView:
 
 
 @router.post("/auth/phone", response_model=SessionView)
-def phone_sign_in(body: GoogleRequest, service: Service) -> SessionView:
-    return service.phone_sign_in(body.id_token)
+def phone_sign_in(body: PhoneSignInRequest, service: Service) -> SessionView:
+    return service.phone_sign_in(body.id_token, body.referral_code)
 
 
 @router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)

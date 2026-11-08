@@ -62,6 +62,7 @@ from lending.identity.domain.account import (
     email_code_digest,
     normalise_email,
     normalise_login_phone,
+    normalise_referral_code,
 )
 from lending.identity.domain.verification import IdentityStatus
 from lending.shared.application.errors import Conflict
@@ -268,8 +269,12 @@ class IdentityService:
 
     # --- Phone number -----------------------------------------------------------------------
 
-    def phone_sign_in(self, id_token: str) -> SessionView:
-        """A fresh SMS proof signs in the holder of the number, creating the account if new."""
+    def phone_sign_in(self, id_token: str, referral_code: str | None = None) -> SessionView:
+        """A fresh SMS proof signs in the holder of the number, creating the account if new.
+
+        A referral code is kept only on a new account.
+        """
+        code = None if referral_code is None else normalise_referral_code(referral_code)
         if self._phone is None:
             raise PhoneNotConfigured("SMS verification is not configured on this server")
         try:
@@ -278,15 +283,19 @@ class IdentityService:
             raise InvalidPhoneToken("use a Uganda mobile number") from None
         now = self._clock.now()
         try:
-            return self._open_phone_session(phone, now)
+            return self._open_phone_session(phone, now, code)
         except Conflict:  # a concurrent first sign-in for this number won; it exists now
-            return self._open_phone_session(phone, now)
+            return self._open_phone_session(phone, now, code)
 
-    def _open_phone_session(self, phone: str, now: datetime) -> SessionView:
+    def _open_phone_session(
+        self, phone: str, now: datetime, referral_code: str | None
+    ) -> SessionView:
         with self._uow_factory() as uow:
             account = uow.accounts.get_by_login_phone(phone)
             if account is None:
-                account = Account.register_with_phone(id=self._new_id(), phone=phone, at=now)
+                account = Account.register_with_phone(
+                    id=self._new_id(), phone=phone, at=now, referral_code=referral_code
+                )
                 uow.accounts.add(account)
             elif not account.active:
                 raise AccountDisabled("this account has been deactivated")

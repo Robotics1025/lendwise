@@ -67,6 +67,23 @@ def test_a_forged_proof_and_a_foreign_number_are_refused(client: TestClient) -> 
         assert response.json()["error"] == "invalid_phone_token"
 
 
+def test_a_referral_code_is_kept_only_on_a_new_account(
+    client: TestClient, identity_uow: Callable[[], UnitOfWork]
+) -> None:
+    body = {"id_token": PHONE, "referral_code": " ab-123 "}
+    assert client.post("/v1/auth/phone", json=body).status_code == 200
+    body["referral_code"] = "OTHER"
+    assert client.post("/v1/auth/phone", json=body).status_code == 200
+    with identity_uow() as uow:
+        account = uow.accounts.get_by_login_phone(PHONE)
+    assert account is not None and account.referral_code == "AB-123"
+
+
+def test_a_malformed_referral_code_is_refused(client: TestClient) -> None:
+    body = {"id_token": PHONE, "referral_code": "no spaces!"}
+    assert client.post("/v1/auth/phone", json=body).status_code == 422
+
+
 def test_a_deactivated_account_cannot_sign_in(
     client: TestClient, identity_uow: Callable[[], UnitOfWork]
 ) -> None:

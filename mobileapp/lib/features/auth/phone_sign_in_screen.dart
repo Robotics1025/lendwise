@@ -149,6 +149,100 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     ],
   );
 
+  Future<void> _askReferral() async {
+    final field = TextEditingController(text: widget.appState.referralCode);
+    final code = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.lw.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheet) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          22,
+          24,
+          22,
+          22 + MediaQuery.viewInsetsOf(sheet).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Add your referral code',
+              style: TextStyle(
+                color: context.lw.text,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 18),
+            PillField(controller: field, hint: 'Referral code', maxLength: 32),
+            const SizedBox(height: 18),
+            PrimaryButton(
+              label: 'Save',
+              onPressed: () => Navigator.of(sheet).pop(field.text.trim()),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (code == null) return;
+    if (code.isNotEmpty && !RegExp(r'^[A-Za-z0-9-]{3,32}$').hasMatch(code)) {
+      return _fail('A referral code has 3 to 32 letters, digits or hyphens.');
+    }
+    setState(() {
+      _error = null;
+      widget.appState.referralCode = code.toUpperCase();
+    });
+  }
+
+  Widget _referralCard() {
+    final code = widget.appState.referralCode;
+    return CustomPaint(
+      painter: _DashedBorderPainter(context.lw.textMuted),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: _askReferral,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: context.lw.surfaceRaised,
+                child: Icon(
+                  Icons.card_giftcard_outlined,
+                  color: context.lw.text,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Have a referral code?',
+                      style: TextStyle(color: context.lw.text, fontSize: 17),
+                    ),
+                    Text(
+                      code.isEmpty ? 'Add it here' : code,
+                      style: TextStyle(
+                        color: context.lw.textMuted,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: context.lw.text),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _numberStep() => Column(
     children: [
       Expanded(
@@ -207,6 +301,8 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 14),
+            _referralCard(),
             ErrorLine(_error),
           ],
         ),
@@ -360,4 +456,29 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
       ),
     ),
   );
+}
+
+class _DashedBorderPainter extends CustomPainter {
+  final Color color;
+  const _DashedBorderPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke;
+    final outline = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(12)),
+      );
+    for (final metric in outline.computeMetrics()) {
+      for (double start = 0; start < metric.length; start += 11) {
+        canvas.drawPath(metric.extractPath(start, start + 6), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorderPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

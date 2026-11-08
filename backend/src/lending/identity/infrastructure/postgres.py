@@ -121,6 +121,7 @@ accounts = Table(
     Column("email_code_purpose", String(16), nullable=True),
     # Phone sign-in (migration 0014).
     Column("login_phone", Text, nullable=True, unique=True),
+    Column("referral_code", Text, nullable=True),
     CheckConstraint("email IS NOT NULL OR login_phone IS NOT NULL", name="ck_accounts_sign_in"),
     CheckConstraint(_EMAIL_CODE_TOGETHER, name="ck_accounts_email_code"),
     # A borrower or staff, never both (the domain enforces the same rule).
@@ -364,6 +365,7 @@ def _account_from(row: Row[Any]) -> Account:
         activated_at=_utc_or_none(m["activated_at"]),
         last_sign_in_at=_utc_or_none(m["last_sign_in_at"]),
         login_phone=m["login_phone"],
+        referral_code=m["referral_code"],
         email_code=(
             None
             if m["email_code_digest"] is None
@@ -395,6 +397,7 @@ def _account_values(account: Account) -> dict[str, Any]:
         "activated_at": account.activated_at,
         "last_sign_in_at": account.last_sign_in_at,
         "login_phone": account.login_phone,
+        "referral_code": account.referral_code,
         "email_code_digest": None if code is None else code.code_digest,
         "email_code_issued_at": None if code is None else code.issued_at,
         "email_code_expires_at": None if code is None else code.expires_at,

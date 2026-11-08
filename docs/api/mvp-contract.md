@@ -158,7 +158,7 @@ start level 1; promote one level per on-time full repayment; `default_after_days
 
 ## Borrower phone sign-in (ADR 0009)
 
-`POST /v1/auth/phone` takes `{id_token: string}` (1–8192 chars), a Firebase ID token from an SMS sign-in at most five
+`POST /v1/auth/phone` takes `{id_token: string, referral_code?: string}` (kept only on a new account; 3–32 letters, digits or hyphens). `id_token` (1–8192 chars) is a Firebase ID token from an SMS sign-in at most five
 minutes old, and returns `200 Session`. The first proof for a number creates a borrower account with no email.
 Errors: `422 invalid_phone_token` (bad proof or a number outside Uganda mobile), `403 account_disabled`,
 `503 phone_not_configured`. `Me` gains `phone_number: string | null`, the number the borrower signs in with.

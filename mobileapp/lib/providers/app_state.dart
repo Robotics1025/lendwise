@@ -12,6 +12,7 @@ class AppState extends ChangeNotifier {
   final FlutterSecureStorage storage;
   String? borrowingLimit;
   bool marketingOptIn = false;
+  String referralCode = '';
   String _signedInPhone = '';
   String get phoneNumber => _signedInPhone;
   String? dashboardError;
@@ -110,7 +111,14 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> signInWithPhone(String idToken) async => _storeSession(
-    await api.request('POST', '/v1/auth/phone', body: {'id_token': idToken}),
+    await api.request(
+      'POST',
+      '/v1/auth/phone',
+      body: {
+        'id_token': idToken,
+        if (referralCode.isNotEmpty) 'referral_code': referralCode,
+      },
+    ),
   );
 
   Future<bool> get welcomeSeen async =>

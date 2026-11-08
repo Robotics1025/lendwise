@@ -26,6 +26,7 @@ from lending.shared.domain.money import Money
 
 PASSWORD_LENGTH = (10, 128)
 LOGIN_PHONE = re.compile(r"\+2567[0-9]{8}")
+REFERRAL_CODE = re.compile(r"[A-Z0-9-]{3,32}")
 EMAIL_MAX_LENGTH = 254
 # Deliberately simple: one @, a dot in the domain, no spaces. Delivery proves the rest.
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
@@ -79,6 +80,13 @@ def check_password_policy(password: str) -> None:
     low, high = PASSWORD_LENGTH
     if not isinstance(password, str) or not low <= len(password) <= high:
         raise InvalidAccount(f"password must be {low} to {high} characters")
+
+
+def normalise_referral_code(raw: str) -> str:
+    code = raw.strip().upper() if isinstance(raw, str) else ""
+    if not REFERRAL_CODE.fullmatch(code):
+        raise InvalidAccount("referral code must be 3 to 32 letters, digits or hyphens")
+    return code
 
 
 def normalise_login_phone(raw: str) -> str:
@@ -346,6 +354,7 @@ class Account:
     phone_verified_number: str | None = None
     phone_verified_at: datetime | None = None
     login_phone: str | None = None  # the SMS-proven number a borrower signs in with
+    referral_code: str | None = None  # as entered at sign-up; nothing rewards it yet
 
     def __post_init__(self) -> None:
         if self.email is not None:
@@ -499,7 +508,9 @@ class Account:
         return self.email
 
     @classmethod
-    def register_with_phone(cls, *, id: UUID, phone: str, at: datetime) -> Account:
+    def register_with_phone(
+        cls, *, id: UUID, phone: str, at: datetime, referral_code: str | None = None
+    ) -> Account:
         """A borrower whose number was just proven by SMS, with no email or password."""
         return cls(
             id=id,
@@ -508,6 +519,7 @@ class Account:
             roles=frozenset({BORROWER_ROLE}),
             created_at=at,
             login_phone=phone,
+            referral_code=referral_code,
         )
 
     def verify_phone(self, number: str, *, at: datetime) -> None:

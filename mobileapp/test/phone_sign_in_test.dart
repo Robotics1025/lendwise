@@ -86,8 +86,9 @@ void main() {
       tester,
     ) async {
       final bodies = <Object?>[];
+      final paths = <String>[];
       final state = stateWith((request) async {
-        expect(request.url.path, '/v1/auth/phone');
+        paths.add(request.url.path);
         bodies.add(jsonDecode(request.body));
         return http.Response(jsonEncode(session()), 200);
       });
@@ -98,6 +99,7 @@ void main() {
           home: PhoneSignInScreen(appState: state, phoneAuthentication: phone),
         ),
       );
+      state.referralCode = 'AB-123';
       final button = find.widgetWithText(FilledButton, 'Continue');
       expect(tester.widget<FilledButton>(button).onPressed, isNull);
       await tester.enterText(find.byType(TextField), '0772123456');
@@ -112,7 +114,11 @@ void main() {
       await tester.enterText(find.byType(TextField), '123456');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(bodies.single, {'id_token': 'firebase-phone-token'});
+      expect(paths.single, '/v1/auth/phone');
+      expect(bodies.single, {
+        'id_token': 'firebase-phone-token',
+        'referral_code': 'AB-123',
+      });
       expect(state.signedIn, true);
     });
   }

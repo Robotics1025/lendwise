@@ -52,5 +52,6 @@ String? internationalPhone(String raw) {
   var digits = raw.replaceAll(RegExp(r'[\s-]'), '');
   if (digits.startsWith('07')) digits = '+256${digits.substring(1)}';
   if (digits.startsWith('256')) digits = '+$digits';
+  if (RegExp(r'^7\d{8}$').hasMatch(digits)) digits = '+256$digits';
   return RegExp(r'^\+2567\d{8}$').hasMatch(digits) ? digits : null;
 }

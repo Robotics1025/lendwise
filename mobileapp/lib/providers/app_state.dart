@@ -123,7 +123,7 @@ class AppState extends ChangeNotifier {
     if (!(me['roles'] as List).contains('borrower')) {
       api.token = null;
       throw const ApiException(
-        'Use a borrower account to sign in to Credit App.',
+        'Use a borrower account to sign in to LendWise.',
         403,
       );
     }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/lendwise_tokens.dart';
 
@@ -143,6 +144,74 @@ class PillField extends StatelessWidget {
           horizontal: 22,
           vertical: 20,
         ),
+        enabledBorder: border(context.lw.textMuted, 1),
+        focusedBorder: border(context.lwPrimary, 2),
+      ),
+    );
+  }
+}
+
+/// Keeps nine digits of a Uganda mobile number, shown as 701-648-706.
+class UgandaNumberFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    var digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    if (digits.startsWith('256')) digits = digits.substring(3);
+    if (digits.startsWith('0')) digits = digits.substring(1);
+    if (digits.length > 9) digits = digits.substring(0, 9);
+    final buffer = StringBuffer();
+    for (var index = 0; index < digits.length; index++) {
+      if (index == 3 || index == 6) buffer.write('-');
+      buffer.write(digits[index]);
+    }
+    final text = buffer.toString();
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+}
+
+/// A mobile number after a fixed Uganda country code.
+class UgandaPhoneField extends StatelessWidget {
+  final TextEditingController controller;
+  const UgandaPhoneField({super.key, required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(34),
+      borderSide: BorderSide(color: color, width: width),
+    );
+    return TextField(
+      controller: controller,
+      autofocus: true,
+      keyboardType: TextInputType.phone,
+      autofillHints: const [AutofillHints.telephoneNumberNational],
+      inputFormatters: [UgandaNumberFormatter()],
+      style: TextStyle(color: context.lw.text, fontSize: 18),
+      decoration: InputDecoration(
+        labelText: 'Enter your mobile number',
+        hintText: '772-123-456',
+        hintStyle: TextStyle(color: context.lw.textMuted),
+        filled: false,
+        floatingLabelBehavior: FloatingLabelBehavior.always,
+        floatingLabelStyle: TextStyle(color: context.lw.text),
+        labelStyle: TextStyle(color: context.lw.text),
+        prefixIcon: Icon(Icons.smartphone, color: context.lw.text),
+        prefixIconConstraints: const BoxConstraints(minWidth: 56),
+        prefix: Text(
+          '+256 (0)  ',
+          style: TextStyle(
+            color: context.lw.text,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        contentPadding: const EdgeInsets.symmetric(vertical: 20),
         enabledBorder: border(context.lw.textMuted, 1),
         focusedBorder: border(context.lwPrimary, 2),
       ),

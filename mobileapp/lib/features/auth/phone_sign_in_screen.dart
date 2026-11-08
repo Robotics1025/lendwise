@@ -64,7 +64,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   void _send() {
     final number = internationalPhone(_phone.text);
     if (number == null) {
-      return _fail('Enter a Uganda mobile number like 0772123456.');
+      return _fail('Enter your 9-digit mobile number, like 772-123-456.');
     }
     _begin();
     _sms.send(number);
@@ -89,7 +89,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
       if (_codeSent) ...[
         SectionHeading(
           'Enter the code',
-          body: 'We sent it by SMS to ${_phone.text.trim()}.',
+          body: 'We sent it by SMS to +256 ${_phone.text}.',
         ),
         PillField(
           controller: _code,
@@ -102,16 +102,12 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
           'Enter your phone number',
           body: 'We will send you a code by SMS to sign in or create your account.',
         ),
-        PillField(
-          controller: _phone,
-          hint: 'Phone number',
-          keyboardType: TextInputType.phone,
-        ),
+        UgandaPhoneField(controller: _phone),
       ],
       ErrorLine(_error),
       const SizedBox(height: 24),
       PrimaryButton(
-        label: 'Continue',
+        label: _codeSent ? 'Continue' : 'NEXT',
         busy: _busy,
         onPressed: _codeSent
             ? () {

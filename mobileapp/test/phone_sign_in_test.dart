@@ -52,6 +52,7 @@ void main() {
   test('phone numbers normalise to Uganda international format', () {
     expect(internationalPhone('0772 123456'), '+256772123456');
     expect(internationalPhone('256772123456'), '+256772123456');
+    expect(internationalPhone('772-123-456'), '+256772123456');
     expect(internationalPhone('0412123456'), isNull);
   });
 
@@ -75,8 +76,11 @@ void main() {
           home: PhoneSignInScreen(appState: state, phoneAuthentication: phone),
         ),
       );
+      expect(find.text('+256 (0)  '), findsOneWidget);
       await tester.enterText(find.byType(TextField), '0772123456');
-      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      expect(find.text('772-123-456'), findsWidgets);
+      await tester.tap(find.text('NEXT'));
       await tester.pump();
       expect(phone.number, '+256772123456');
       await tester.enterText(find.byType(TextField), '123456');

@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/widgets/lendwise_ui.dart';
 import '../../providers/app_state.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -78,7 +78,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: context.lw.surface,
       body: SafeArea(
         child: Center(
           child: FadeTransition(
@@ -88,16 +88,7 @@ class _SplashScreenState extends State<SplashScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SvgPicture.asset(
-                    'assets/images/cool_credit_logo.svg',
-                    width: 247,
-                    height: 95,
-                  ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'Credit App',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
-                  ),
+                  const LendwiseLogo(size: 72),
                   const SizedBox(height: 32),
                   if (_error != null) ...[
                     Padding(
@@ -111,7 +102,7 @@ class _SplashScreenState extends State<SplashScreen>
                       height: 28,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        semanticsLabel: 'Opening Credit App',
+                        semanticsLabel: 'Opening LendWise',
                       ),
                     ),
                 ],

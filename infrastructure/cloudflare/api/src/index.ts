@@ -57,7 +57,7 @@ const INSTANCE_NAME = "primary";
  * How long a cold start may take before the request fails: image start, `migrate` (while
  * MIGRATE_ON_START=1) and uvicorn binding the port.
  */
-const PORT_READY_TIMEOUT_MS = 120_000;
+const PORT_READY_TIMEOUT_MS = 300_000;
 
 /** The container environment: the listed names that are set, plus the fixed port. */
 function containerEnv(env: Env): Record<string, string> {

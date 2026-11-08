@@ -21,7 +21,7 @@
       "image_build_context": "../../../backend",
       // basic: 1/4 vCPU, 1 GiB memory. One instance (src/index.ts routes everything to it).
       "instance_type": "basic",
-      "max_instances": 1
+      "max_instances": 2
     }
   ],
   "durable_objects": {

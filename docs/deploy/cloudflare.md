@@ -93,7 +93,7 @@ output is `dist/` (`dist/client` static assets, `dist/server` the Worker and its
   `durable_objects` binding `API` to the `LendwiseApi` class, its migration, and the fixed vars.
 - `src/index.ts`: `LendwiseApi extends Container` with `defaultPort = 8000` and
   `sleepAfter = "15m"`. Every request, including `/healthz` and `/readyz`, goes to one named
-  instance (`primary`). A sleeping container is started with a 120-second port timeout, so
+  instance (`primary`). A sleeping container is started with a 300-second port timeout, so
   `MIGRATE_ON_START` migrations fit. If it cannot start, the Worker answers 503
   `backend_unavailable` with `Retry-After: 10`.
 - **Env and secrets reach the container through `envVars`.** A container does not see the

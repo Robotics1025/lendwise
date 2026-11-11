@@ -66,6 +66,14 @@ class StaffPosition:
     account_id: UUID
 
 
+@dataclass(frozen=True, slots=True, order=True)
+class CustomerPosition:
+    """Where a customer page ends: newest account first, ties broken by account id."""
+
+    created_at: datetime
+    account_id: UUID
+
+
 class Accounts(Protocol):
     def get(self, account_id: UUID) -> Account | None: ...
 
@@ -93,6 +101,17 @@ class Accounts(Protocol):
 
     def list_staff(self, after: StaffPosition | None, limit: int) -> list[Account]:
         """Accounts holding a staff role, after `after`, oldest first."""
+        ...
+
+    def search_borrowers(
+        self, query: str | None, before: CustomerPosition | None, limit: int
+    ) -> list[Account]:
+        """Borrower accounts, newest first, strictly before `before`.
+
+        A `query` matches, case-insensitively, part of the name or email; part of the sign-in or
+        mobile money number when it has three or more digits (typed as 07..., 256... or +256...);
+        or the end of the National ID number (NIN) when it has four or more characters.
+        """
         ...
 
 
@@ -156,6 +175,10 @@ class IdentityVerifications(Protocol):
         """Identities with a submission in one of `statuses`, after `after`, oldest first."""
         ...
 
+    def statuses(self, account_ids: Collection[UUID]) -> dict[UUID, IdentityStatus]:
+        """The identity status of each account that has a verification record."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class AuditEntry:
@@ -168,11 +191,23 @@ class AuditEntry:
     detail: Mapping[str, str] = field(default_factory=dict)
 
 
+@dataclass(frozen=True, slots=True)
+class AuditRecord:
+    """A committed audit entry and its position in the log (higher is later)."""
+
+    id: int
+    entry: AuditEntry
+
+
 class AuditLog(Protocol):
     def append(self, entry: AuditEntry) -> None: ...
 
     def for_account(self, account_id: UUID) -> list[AuditEntry]:
         """Committed entries for one account, oldest first."""
+        ...
+
+    def page(self, account_id: UUID | None, before: int | None, limit: int) -> list[AuditRecord]:
+        """Committed entries (of one account, or all), newest first, with id below `before`."""
         ...
 
 

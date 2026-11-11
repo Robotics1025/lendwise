@@ -315,11 +315,20 @@ class _Loans:
         rows = self._session.get().execute(select(c.id).where(c.has_open_payments)).all()
         return [r.id for r in rows]
 
-    def list(self, status: str | None, limit: int) -> list[Loan]:
+    def all_loans(self, status: str | None = None) -> list[Loan]:
         c = loans.c
-        query = select(loans).order_by(c.opened_at.desc()).limit(limit)
+        query = select(loans).order_by(c.opened_at.desc(), c.id)
         if status is not None:
             query = query.where(c.status == status)
+        return self._rows(query)
+
+    def list(self, status: str | None, limit: int, borrower_id: str | None = None) -> list[Loan]:
+        c = loans.c
+        query = select(loans).order_by(c.opened_at.desc(), c.id).limit(limit)
+        if status is not None:
+            query = query.where(c.status == status)
+        if borrower_id is not None:
+            query = query.where(c.borrower_id == borrower_id)
         return self._rows(query)
 
     def flush(self, connection: Connection) -> None:

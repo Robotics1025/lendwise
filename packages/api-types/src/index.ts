@@ -145,3 +145,47 @@ export interface Loan {
   instalments: LoanInstalment[]; payments: LoanPayment[];
 }
 
+/** Staff reads of the loan book (servicing). Mobile money numbers (`pay_to`, `msisdn`) show only
+ * their last three digits (`**********456`) unless the reader has the `operations` role. */
+export interface OffsetPage<T> { items: T[]; next_offset: number | null }
+export type PaymentKind = "payout" | "repayment";
+/** GET /v1/payments item: one payment attempt with its loan. */
+export interface StaffPayment { id: string; loan_id: string; borrower_id: string; kind: PaymentKind; amount: string;
+  currency: string; status: PaymentStatus; msisdn: string; created_at: string; updated_at: string }
+export interface JournalLine { account: string; debit: string; credit: string }
+export interface JournalEntry { id: string; posted_at: string; memo: string; currency: string; lines: JournalLine[] }
+/** GET /v1/loans/{id} (staff). */
+export interface LoanDetail { loan: Loan; payments: StaffPayment[]; journal: JournalEntry[] }
+export type OverdueBucket = "1-7" | "8-30" | "31+";
+/** GET /v1/collections item: an active loan with money overdue. */
+export interface CollectionItem { loan_id: string; borrower_id: string; currency: string; days_overdue: number;
+  bucket: OverdueBucket; amount_overdue: string; balance: string; next_due_date: string | null;
+  next_due_amount: string | null; pay_to: string }
+export interface PortfolioBucket { bucket: OverdueBucket; count: number; amount: string }
+export interface PortfolioFigures { currency: string; disbursed_total: string; outstanding_balance: string;
+  repaid_total: string; overdue_amount: string; overdue_count: number; buckets: PortfolioBucket[] }
+/** GET /v1/portfolio. */
+export interface Portfolio { as_of: string; loan_count: number; loans_by_status: Record<LoanStatus, number>;
+  currencies: PortfolioFigures[] }
+
+/** Staff reads of borrowers (identity). NINs show their last four characters to every role; phone
+ * numbers their last three digits unless the reader has the `operations` role. */
+export interface CustomerSummary { id: string; full_name: string | null; phone: string | null;
+  identity_status: IdentityStatus; created_at: string }
+export interface AuditLogEntry { id: string; occurred_at: string; actor_id: string; action: string; account_id: string;
+  detail: Record<string, string> }
+export interface CustomerProfile { nationality: string; district: string; address: string; gender: string | null;
+  employment_status: string | null; occupation: string | null; employer: string | null; income_source: string | null;
+  monthly_income: string | null }
+export interface CustomerIdentity { status: IdentityStatus; nin_masked: string | null; card_number_masked: string | null;
+  submitted_at: string | null; decided_at: string | null; decided_by: string | null; reason_code: string | null }
+export interface CustomerConsent { kind: ConsentKind; granted: boolean; recorded_at: string; notice_version: string }
+export interface ReferredFriend { id: string; phone: string; joined_at: string }
+/** GET /v1/customers/{id}: Customer 360. */
+export interface Customer { id: string; full_name: string | null; email: string | null; sign_in_phone: string | null;
+  mobile_money_number: string | null; active: boolean; created_at: string; last_sign_in_at: string | null;
+  onboarding_completed_at: string | null; profile: CustomerProfile | null; identity: CustomerIdentity;
+  /** `identity.*` audit entries, newest first. */ identity_history: AuditLogEntry[];
+  consents: CustomerConsent[]; marketing_opt_in: boolean; referral_code_used: string | null;
+  /** Borrowers who signed up with this borrower's invite code. */ referred: ReferredFriend[] }
+

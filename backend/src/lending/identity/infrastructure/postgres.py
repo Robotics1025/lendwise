@@ -34,9 +34,11 @@ from sqlalchemy import (
     Table,
     Text,
     delete,
+    exists,
     false,
     func,
     insert,
+    or_,
     select,
     text,
     true,
@@ -48,8 +50,15 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
-from lending.identity.application.ports import AuditEntry, ReviewPosition, StaffPosition
+from lending.identity.application.ports import (
+    AuditEntry,
+    AuditRecord,
+    CustomerPosition,
+    ReviewPosition,
+    StaffPosition,
+)
 from lending.identity.domain.account import (
+    BORROWER_ROLE,
     STAFF_ROLES,
     Account,
     BorrowerProfile,
@@ -64,6 +73,7 @@ from lending.identity.domain.account import (
     TokenPurpose,
     VerificationToken,
 )
+from lending.identity.domain.customer_search import CustomerQuery
 from lending.identity.domain.verification import (
     PDF_KINDS,
     ContentType,
@@ -526,6 +536,49 @@ class _Accounts(_Repo):
         query = query.order_by(a.created_at, a.id).limit(limit)
         return [_account_from(row) for row in self._run(query).all()]
 
+    def search_borrowers(
+        self, query: str | None, before: CustomerPosition | None, limit: int
+    ) -> list[Account]:
+        a = accounts.c
+        statement = select(accounts).where(a.roles.contains([BORROWER_ROLE]))
+        if before is not None:
+            statement = statement.where(
+                tuple_(a.created_at, a.id) < tuple_(before.created_at, before.account_id)
+            )
+        wanted = CustomerQuery.parse(query)
+        if wanted is not None:
+            statement = statement.where(or_(*_customer_match(wanted)))
+        statement = statement.order_by(a.created_at.desc(), a.id.desc()).limit(limit)
+        return [_account_from(row) for row in self._run(statement).all()]
+
+
+def _like(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _customer_match(wanted: CustomerQuery) -> list[Any]:
+    a = accounts.c
+    full_name = a.onboarding["full_name"].astext
+    conditions: list[Any] = [
+        a.display_name.ilike(_like(wanted.text), escape="\\"),
+        full_name.ilike(_like(wanted.text), escape="\\"),
+        a.email.ilike(_like(wanted.text), escape="\\"),
+    ]
+    if wanted.phone_digits:
+        pattern = _like(wanted.phone_digits)
+        conditions += [
+            a.login_phone.like(pattern, escape="\\"),
+            a.phone_verified_number.like(pattern, escape="\\"),
+            a.onboarding["mobile_money_number"].astext.like(pattern, escape="\\"),
+        ]
+    if wanted.nin_suffix:
+        v = identity_verifications.c
+        conditions.append(
+            exists().where(v.account_id == a.id, func.upper(v.nin).endswith(wanted.nin_suffix))
+        )
+    return conditions
+
 
 class _Tokens(_Repo):
     def add(self, token: VerificationToken) -> None:
@@ -762,6 +815,15 @@ class _Verifications(_Repo):
         query = query.order_by(v.submitted_at, v.account_id).limit(limit)
         return [self._build(row) for row in self._run(query).all()]
 
+    def statuses(self, account_ids: Collection[UUID]) -> dict[UUID, IdentityStatus]:
+        if not account_ids:
+            return {}
+        v = identity_verifications.c
+        rows = self._run(
+            select(v.account_id, v.status).where(v.account_id.in_(sorted(account_ids)))
+        ).all()
+        return {r.account_id: IdentityStatus(r.status) for r in rows}
+
 
 class _Audit(_Repo):
     def append(self, entry: AuditEntry) -> None:
@@ -778,16 +840,27 @@ class _Audit(_Repo):
     def for_account(self, account_id: UUID) -> list[AuditEntry]:
         a = audit_log.c
         rows = self._run(select(audit_log).where(a.account_id == account_id).order_by(a.id))
-        return [
-            AuditEntry(
-                occurred_at=_utc(r.occurred_at),
-                actor_id=r.actor_id,
-                action=r.action,
-                account_id=r.account_id,
-                detail=dict(r.detail),
-            )
-            for r in rows
-        ]
+        return [_audit_entry(r) for r in rows]
+
+    def page(self, account_id: UUID | None, before: int | None, limit: int) -> list[AuditRecord]:
+        a = audit_log.c
+        query = select(audit_log)
+        if account_id is not None:
+            query = query.where(a.account_id == account_id)
+        if before is not None:
+            query = query.where(a.id < before)
+        rows = self._run(query.order_by(a.id.desc()).limit(limit))
+        return [AuditRecord(r.id, _audit_entry(r)) for r in rows]
+
+
+def _audit_entry(r: Row[Any]) -> AuditEntry:
+    return AuditEntry(
+        occurred_at=_utc(r.occurred_at),
+        actor_id=r.actor_id,
+        action=r.action,
+        account_id=r.account_id,
+        detail=dict(r.detail),
+    )
 
 
 class _Idempotency(_Repo):

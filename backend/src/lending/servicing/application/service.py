@@ -22,6 +22,16 @@ from lending.servicing.application.ports import (
     PayoutNumbers,
     UnitOfWork,
 )
+from lending.servicing.application.staff_views import (
+    CollectionItemView,
+    CollectionPage,
+    LoanDetailView,
+    PaymentPage,
+    PortfolioView,
+    StaffPaymentView,
+    attempts_newest_first,
+    staff_loan_view,
+)
 from lending.servicing.application.views import LoanView
 from lending.servicing.domain.loan import (
     AttemptStatus,
@@ -29,6 +39,7 @@ from lending.servicing.domain.loan import (
     InvalidLoan,
     Loan,
     LoanRepaid,
+    LoanStatus,
     LoanTerms,
     PaymentAttempt,
 )
@@ -47,11 +58,28 @@ log = logging.getLogger(__name__)
 
 LOAN_READERS = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.OPERATIONS, Role.AUDITOR)
 PAYOUT_RELEASERS = (Role.OPERATIONS,)
+RECONCILERS = (Role.OPERATIONS,)
+# Staff who see whole mobile money numbers; everyone else sees the last three digits.
+FULL_NUMBER_READERS = (Role.OPERATIONS,)
+MAX_PAGE = 200
+PAYMENT_KINDS = frozenset({"payout", "repayment"})
 
 
 def _require_any(actor: Actor, roles: tuple[Role, ...]) -> None:
     if not any(actor.has(role) for role in roles):
         raise PermissionDenied(f"requires one of the roles {[r.value for r in roles]}")
+
+
+def _full_numbers(actor: Actor) -> bool:
+    return any(actor.has(role) for role in FULL_NUMBER_READERS)
+
+
+def _page(limit: int, offset: int) -> tuple[int, int]:
+    if isinstance(limit, bool) or not 1 <= limit <= MAX_PAGE:
+        raise InvalidRequest(f"limit must be between 1 and {MAX_PAGE}")
+    if isinstance(offset, bool) or offset < 0:
+        raise InvalidRequest("offset must not be negative")
+    return limit, offset
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,13 +179,105 @@ class ServicingService:
 
     # --- Staff ---------------------------------------------------------------------------
 
-    def list_loans(self, actor: Actor, status: str | None, limit: int = 100) -> list[LoanView]:
+    def list_loans(
+        self,
+        actor: Actor,
+        status: str | None,
+        limit: int = 100,
+        borrower_id: str | None = None,
+    ) -> list[LoanView]:
         _require_any(actor, LOAN_READERS)
         self.open_accepted(None)
         with self._uow_factory() as uow:
-            loans = uow.loans.list(status, max(1, min(limit, 200)))
+            loans = uow.loans.list(status, max(1, min(limit, MAX_PAGE)), borrower_id)
         today = self._clock.now().date()
-        return [LoanView.of(loan, today) for loan in loans]
+        full = _full_numbers(actor)
+        return [staff_loan_view(loan, today, full_numbers=full) for loan in loans]
+
+    def loan_detail(self, actor: Actor, loan_id: str) -> LoanDetailView:
+        """One loan with every payment attempt and journal entry. Reads only; asks no provider."""
+        _require_any(actor, LOAN_READERS)
+        with self._uow_factory() as uow:
+            loan = self._load(uow, loan_id)
+        return LoanDetailView.of(loan, self._today(), full_numbers=_full_numbers(actor))
+
+    def list_payments(
+        self,
+        actor: Actor,
+        *,
+        status: str | None = None,
+        kind: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> PaymentPage:
+        """Payment attempts across every loan, newest first."""
+        _require_any(actor, LOAN_READERS)
+        if status is not None and status not in {s.value for s in AttemptStatus}:
+            raise InvalidRequest(f"unknown payment status {status!r}")
+        if kind is not None and kind not in PAYMENT_KINDS:
+            raise InvalidRequest(f"kind must be one of {sorted(PAYMENT_KINDS)}")
+        limit, offset = _page(limit, offset)
+        with self._uow_factory() as uow:
+            loans = uow.loans.all_loans()
+        found = sorted(
+            (
+                (loan, attempt)
+                for loan in loans
+                for attempt in attempts_newest_first(loan)
+                if (status is None or attempt.status.value == status)
+                and (kind is None or attempt.kind == kind)
+            ),
+            key=lambda pair: (pair[1].created_at, str(pair[1].id)),
+            reverse=True,
+        )
+        full = _full_numbers(actor)
+        items = tuple(
+            StaffPaymentView.of(loan, attempt, full_numbers=full)
+            for loan, attempt in found[offset : offset + limit]
+        )
+        more = offset + limit < len(found)
+        return PaymentPage(items=items, next_offset=offset + limit if more else None)
+
+    def collections(self, actor: Actor, *, limit: int = 50, offset: int = 0) -> CollectionPage:
+        """Active loans with money overdue, most days overdue first."""
+        _require_any(actor, LOAN_READERS)
+        limit, offset = _page(limit, offset)
+        today = self._today()
+        with self._uow_factory() as uow:
+            active = uow.loans.all_loans(LoanStatus.ACTIVE.value)
+        overdue = sorted(
+            (loan for loan in active if loan.days_overdue(today) > 0),
+            key=lambda loan: (-loan.days_overdue(today), str(loan.id)),
+        )
+        full = _full_numbers(actor)
+        items = tuple(
+            CollectionItemView.of(loan, today, full_numbers=full)
+            for loan in overdue[offset : offset + limit]
+        )
+        more = offset + limit < len(overdue)
+        return CollectionPage(items=items, next_offset=offset + limit if more else None)
+
+    def portfolio(self, actor: Actor) -> PortfolioView:
+        _require_any(actor, LOAN_READERS)
+        with self._uow_factory() as uow:
+            loans = uow.loans.all_loans()
+        return PortfolioView.of(loans, self._today())
+
+    def reconcile_payment(self, actor: Actor, loan_id: str, payment_id: str) -> LoanDetailView:
+        """Ask the provider again about the loan's open payments (never a blind resend).
+
+        A reference the provider never saw is sent again under the same reference, so the
+        provider cannot move the money twice (see `process`).
+        """
+        _require_any(actor, RECONCILERS)
+        with self._uow_factory() as uow:
+            loan = self._load(uow, loan_id)
+        try:
+            loan.attempt(UUID(payment_id))
+        except (ValueError, InvalidLoan):
+            raise NotFound(f"payment {payment_id} not found on loan {loan_id}") from None
+        self.process(loan.id)
+        return self.loan_detail(actor, loan_id)
 
     def release_payout(self, actor: Actor, loan_id: str) -> LoanView:
         """Send a held payout, or try again after the provider said it failed."""
@@ -244,6 +364,9 @@ class ServicingService:
 
     def _now(self) -> datetime:
         return self._clock.now()
+
+    def _today(self) -> date:
+        return self._clock.now().date()
 
     def _send(self, attempt: PaymentAttempt) -> AttemptStatus:
         reference = str(attempt.id)

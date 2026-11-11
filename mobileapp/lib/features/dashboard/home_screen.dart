@@ -366,7 +366,7 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Appear(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: ListenableBuilder(
                       listenable: widget.appState,
                       builder: (context, _) => AnimatedSwitcher(
@@ -381,21 +381,21 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 if (verified) ...[
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 26),
                   Appear(
                     delay: 80,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: _quickActions(),
                     ),
                   ),
                 ],
-                const SizedBox(height: 28),
+                const SizedBox(height: 34),
                 if (verified)
                   Appear(
                     delay: 120,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: RecentActivityCard(appState: widget.appState),
                     ),
                   )
@@ -419,7 +419,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: SizedBox(
                       height: 150,
                       child: ListView.separated(
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
                         scrollDirection: Axis.horizontal,
                         physics: const BouncingScrollPhysics(),
                         itemCount: _reasons.length,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons_400.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
@@ -52,7 +53,7 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
   int get _amount => switch (_choice) {
     _Choice.full => _balance,
     _Choice.due => _due,
-    _Choice.part => int.tryParse(_part.text) ?? 0,
+    _Choice.part => int.tryParse(_part.text.replaceAll(',', '')) ?? 0,
   };
 
   /// The number money is collected from: a saved method or the typed one.
@@ -118,6 +119,10 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
         }
         setState(() => _step = _Step.method);
       case _Step.method:
+        if (_methodId == 'card') {
+          setState(() => _step = _Step.confirm);
+          return;
+        }
         if (_payFrom == null) {
           setState(
             () => _error = 'Enter an MTN or Airtel number, like 0772 123 456.',
@@ -154,14 +159,23 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
       _error = null;
     });
     try {
+      final card = _methodId == 'card';
       final after = await widget.appState.repay(
         widget.loanId,
         '$_amount',
+        method: card ? 'card' : null,
         // The loan's own number is the default, so only another number is sent.
-        payFrom: _payFrom == '${_loan['pay_to']}' ? null : _payFrom,
+        payFrom: card || _payFrom == '${_loan['pay_to']}' ? null : _payFrom,
       );
       if (!mounted) return;
-      final id = '${newestRepayment(after)?['id'] ?? ''}';
+      final payment = newestRepayment(after);
+      final id = '${payment?['id'] ?? ''}';
+      final checkout = payment?['checkout_url'] as String?;
+      if (card && checkout != null) {
+        // The card is typed on Flutterwave's page, never in LendWise.
+        await launchUrl(Uri.parse(checkout), mode: LaunchMode.inAppBrowserView);
+        if (!mounted) return;
+      }
       context.pushReplacement(
         id.isEmpty
             ? '/loans/${widget.loanId}/repay/waiting'
@@ -284,15 +298,80 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
     child: Icon(icon, color: context.lw.brandGreenText),
   );
 
+  Widget _amountHero() {
+    final amount = _amount;
+    final left = (_balance - amount).clamp(0, _balance);
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF0B2239), Color(0xFF123B52)],
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'You pay',
+            style: TextStyle(color: Color(0xFFB9C6D3), fontSize: 15),
+          ),
+          const SizedBox(height: 4),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child: Text(
+              shillings(amount),
+              key: ValueKey(amount),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 34,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: _balance == 0 ? 0 : (amount / _balance).clamp(0, 1),
+              minHeight: 8,
+              backgroundColor: Colors.white.withValues(alpha: 0.16),
+              color: const Color(0xFF22D172),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            amount >= _balance
+                ? 'Clears your loan'
+                : '${shillings(left)} left after this',
+            style: const TextStyle(color: Color(0xFFB9C6D3), fontSize: 14),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _setPart(int value) {
+    setState(() {
+      _choice = _Choice.part;
+      _part.text = _grouped(value);
+      _error = null;
+    });
+  }
+
   List<Widget> _amountStep() => [
-    _title('How much do you want to pay?', 'Balance ${shillings(_balance)}'),
+    _title('How much do you want to pay?'),
+    _amountHero(),
+    const SizedBox(height: 22),
     _option(
       key: const ValueKey('pay-full'),
       selected: _choice == _Choice.full,
       onTap: () => setState(() => _choice = _Choice.full),
       leading: _amountIcon(LucideIcons400.circleCheckBig),
       title: 'Pay in full',
-      subtitle: '${shillings(_balance)} clears your loan',
+      subtitle: shillings(_balance),
     ),
     if (_due > 0 && _due < _balance)
       _option(
@@ -300,8 +379,8 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
         selected: _choice == _Choice.due,
         onTap: () => setState(() => _choice = _Choice.due),
         leading: _amountIcon(LucideIcons400.calendarCheck),
-        title: 'Pay amount due',
-        subtitle: '${shillings(_due)} due ${shortDate(_loan['next_due_date'])}',
+        title: 'Amount due',
+        subtitle: '${shillings(_due)} · ${shortDate(_loan['next_due_date'])}',
       ),
     _option(
       key: const ValueKey('pay-part'),
@@ -309,33 +388,55 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
       onTap: () => setState(() => _choice = _Choice.part),
       leading: _amountIcon(LucideIcons400.pieChart),
       title: 'Pay part',
-      subtitle: 'Choose an amount',
+      subtitle: 'Any amount you choose',
     ),
     AnimatedSize(
       duration: const Duration(milliseconds: 200),
       child: _choice == _Choice.part
-          ? Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: TextField(
-                key: const ValueKey('part-amount'),
-                controller: _part,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                onChanged: (_) => setState(() => _error = null),
-                style: TextStyle(
-                  color: context.lw.text,
-                  fontSize: 28,
-                  fontWeight: FontWeight.w600,
-                ),
-                decoration: InputDecoration(
-                  prefixText: 'UGX ',
-                  hintText: '0',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 4),
+                TextField(
+                  key: const ValueKey('part-amount'),
+                  controller: _part,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    const _ThousandsFormatter(),
+                  ],
+                  onChanged: (_) => setState(() => _error = null),
+                  style: TextStyle(
+                    color: context.lw.text,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  decoration: InputDecoration(
+                    prefixText: 'UGX  ',
+                    hintText: '0',
+                    filled: true,
+                    fillColor: context.lw.surfaceRaised,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      borderSide: BorderSide.none,
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final share in const [25, 50, 75])
+                      ChoiceChip(
+                        label: Text('$share%'),
+                        selected: _amount == (_balance * share / 100).round(),
+                        onSelected: (_) =>
+                            _setPart((_balance * share / 100).round()),
+                      ),
+                  ],
+                ),
+              ],
             )
           : const SizedBox(width: double.infinity),
     ),
@@ -423,17 +524,17 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
       const SizedBox(height: 10),
       _option(
         key: const ValueKey('method-card'),
-        selected: false,
-        onTap: null,
+        selected: _methodId == 'card',
+        onTap: () => setState(() => _methodId = 'card'),
         leading: const _CardBadge(),
         title: 'Debit or credit card',
-        subtitle: 'Coming soon: Visa and Mastercard through secure checkout',
-        trailing: const SizedBox.shrink(),
+        subtitle: 'Visa or Mastercard, on Flutterwave\'s secure page',
       ),
     ];
   }
 
   List<Widget> _confirmStep() {
+    if (_methodId == 'card') return _confirmCard();
     final from = _payFrom ?? '';
     final network = networkOf(from);
     return [
@@ -501,6 +602,66 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
     ];
   }
 
+  List<Widget> _confirmCard() => [
+    _title('Confirm payment'),
+    LwCard(
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'You pay',
+            style: TextStyle(color: context.lw.textMuted, fontSize: 15),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            shillings(_amount),
+            style: TextStyle(
+              color: context.lw.text,
+              fontSize: 34,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              const _CardBadge(),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  'Debit or credit card',
+                  style: TextStyle(
+                    color: context.lw.text,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+    const SizedBox(height: 16),
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          LucideIcons400.lockKeyhole,
+          size: 18,
+          color: context.lw.brandGreenText,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'Flutterwave\'s secure page opens. Enter your card there; LendWise never sees your card number.',
+            style: TextStyle(color: context.lw.textMuted, height: 1.4),
+          ),
+        ),
+      ],
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final children = switch (_step) {
@@ -552,7 +713,9 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
                     ErrorLine(_error),
                     PrimaryButton(
                       label: _step == _Step.confirm
-                          ? 'Pay ${shillings(_amount)}'
+                          ? (_methodId == 'card'
+                                ? 'Continue to card'
+                                : 'Pay ${shillings(_amount)}')
                           : 'Next',
                       busy: _busy,
                       onPressed: _next,
@@ -568,7 +731,7 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
   }
 }
 
-/// Visa and Mastercard marks drawn in their colours, for the card option.
+/// A small card drawn with the Mastercard circles, for the card option.
 class _CardBadge extends StatelessWidget {
   const _CardBadge();
 
@@ -577,9 +740,65 @@ class _CardBadge extends StatelessWidget {
     width: 44,
     height: 44,
     decoration: BoxDecoration(
-      color: context.lw.surfaceRaised,
+      gradient: const LinearGradient(
+        colors: [Color(0xFF1A2E44), Color(0xFF34506E)],
+      ),
       borderRadius: BorderRadius.circular(11),
     ),
-    child: Icon(LucideIcons400.creditCard, color: context.lw.textMuted),
+    alignment: Alignment.center,
+    child: SizedBox(
+      width: 26,
+      height: 16,
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            child: Container(
+              width: 16,
+              height: 16,
+              decoration: const BoxDecoration(
+                color: Color(0xFFEB001B),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          Positioned(
+            right: 0,
+            child: Container(
+              width: 16,
+              height: 16,
+              decoration: BoxDecoration(
+                color: const Color(0xFFF79E1B).withValues(alpha: 0.9),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
   );
+}
+
+String _grouped(int value) => value.toString().replaceAllMapped(
+  RegExp(r'\B(?=(\d{3})+(?!\d))'),
+  (_) => ',',
+);
+
+/// Shows 5000 as 5,000 while typing.
+class _ThousandsFormatter extends TextInputFormatter {
+  const _ThousandsFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = newValue.text.replaceAll(',', '');
+    if (digits.isEmpty) return newValue.copyWith(text: '');
+    final text = _grouped(int.parse(digits));
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
 }

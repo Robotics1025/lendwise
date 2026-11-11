@@ -176,7 +176,7 @@ void main() {
       await close(tester);
     });
 
-    testWidgets('accepting needs the confirmation, then goes to Credit', (
+    testWidgets('accepting needs the confirmation, then goes to Home', (
       tester,
     ) async {
       final backend = FakeBackend()
@@ -220,7 +220,7 @@ void main() {
         'confirmation_text': 'I agree to repay UGX 110,000.',
       });
       expect(sent.headers['Idempotency-Key'], isNotNull);
-      expect(find.text('at /dashboard/credit'), findsOneWidget);
+      expect(find.text('at /dashboard/home'), findsOneWidget);
       await close(tester);
     });
 

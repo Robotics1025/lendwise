@@ -223,7 +223,7 @@ class BorrowerStatusCard extends StatelessWidget {
         'Repay',
         () => showRepaySheet(context, appState, loan!),
         'Details',
-        () => push('/loans/${loan?['id']}'),
+        () => showLoanSheet(context, appState, loan!),
       ),
       BorrowerStage.overdue => (
         Tone.danger,
@@ -291,7 +291,7 @@ class BorrowerStatusCard extends StatelessWidget {
             child: LendwiseMark(size: 26, color: Colors.white),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+            padding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -321,43 +321,54 @@ class BorrowerStatusCard extends StatelessWidget {
                 ],
                 if (action != null || secondary != null) ...[
                   const SizedBox(height: 18),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  Row(
                     children: [
                       if (action != null)
-                        PressScale(
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: accent,
-                              foregroundColor: const Color(0xFF0B2239),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 24,
-                                vertical: 14,
+                        Flexible(
+                          child: PressScale(
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: accent,
+                                foregroundColor: const Color(0xFF0B2239),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 26,
+                                  vertical: 14,
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                              textStyle: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
+                              onPressed: onAction,
+                              child: Text(
+                                action,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            onPressed: onAction,
-                            child: Text(action),
                           ),
                         ),
-                      if (secondary != null) ...[
-                        TextButton(
-                          onPressed: onSecondary,
-                          child: Text(
-                            secondary,
-                            style: const TextStyle(
+                      const Spacer(),
+                      if (secondary != null)
+                        Flexible(
+                          child: TextButton.icon(
+                            onPressed: onSecondary,
+                            iconAlignment: IconAlignment.end,
+                            icon: const Icon(
+                              Icons.chevron_right_rounded,
                               color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
+                            ),
+                            label: Text(
+                              secondary,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ),
-                      ],
                     ],
                   ),
                 ],
@@ -530,7 +541,34 @@ class _Progress extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        GlowProgress(value: total == 0 ? 0 : paid / total),
+        // A bright bar on a light track, readable on the dark card.
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            height: 8,
+            color: Colors.white.withValues(alpha: 0.16),
+            alignment: Alignment.centerLeft,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(
+                begin: 0,
+                end: total == 0 ? 0 : (paid / total).clamp(0, 1),
+              ),
+              duration: const Duration(milliseconds: 900),
+              curve: Curves.easeOutCubic,
+              builder: (_, value, _) => FractionallySizedBox(
+                widthFactor: value == 0 ? 0.02 : value,
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF22D172), Color(0xFF8EF0B8)],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
         const SizedBox(height: 8),
         Text(
           '${shillings(loan['paid'])} paid of ${shillings(loan['total_repayable'])}',

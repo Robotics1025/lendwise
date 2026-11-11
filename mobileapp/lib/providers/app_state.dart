@@ -161,11 +161,12 @@ class AppState extends ChangeNotifier {
     String loanId,
     String amount, {
     String? payFrom,
+    String? method,
   }) async {
     final loan = await api.request(
       'POST',
       '/v1/me/loans/$loanId/repayments',
-      body: {'amount': amount, 'pay_from': ?payFrom},
+      body: {'amount': amount, 'pay_from': ?payFrom, 'method': ?method},
       idempotent: true,
     );
     await refreshLoans();

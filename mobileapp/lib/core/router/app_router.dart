@@ -8,7 +8,6 @@ import '../../features/auth/phone_sign_in_screen.dart';
 import '../../features/auth/welcome_screen.dart';
 import '../../features/credit/credit_level_screen.dart';
 import '../../features/dashboard/applications_screen.dart';
-import '../../features/dashboard/credit_screen.dart';
 import '../../features/dashboard/dashboard_shell.dart';
 import '../../features/dashboard/home_screen.dart';
 import '../../features/dashboard/menu_screen.dart';
@@ -28,6 +27,7 @@ import '../../features/loans/loan_screens.dart';
 import '../../features/notifications/notifications_screen.dart';
 import '../../features/repayment/repay_flow_screen.dart';
 import '../../features/repayment/repayment_screens.dart';
+import '../../features/support/support_screens.dart';
 
 /// Paths that need a signed-in borrower. `/loan` also covers `/loans`.
 const protectedPrefixes = [
@@ -40,6 +40,7 @@ const protectedPrefixes = [
   '/applications',
   '/transactions',
   '/credit',
+  '/support',
 ];
 
 bool isProtected(String path) =>
@@ -89,8 +90,8 @@ class AppRouter {
             StatefulShellBranch(
               routes: [
                 GoRoute(
-                  path: '/dashboard/credit',
-                  builder: (context, state) => CreditScreen(appState: appState),
+                  path: '/dashboard/help',
+                  builder: (context, state) => SupportTab(appState: appState),
                 ),
               ],
             ),
@@ -119,6 +120,22 @@ class AppRouter {
               ],
             ),
           ],
+        ),
+        // The Credit tab became Help; old links land on Home.
+        GoRoute(
+          path: '/dashboard/credit',
+          redirect: (context, state) => '/dashboard/home',
+        ),
+        GoRoute(
+          path: '/support/new',
+          builder: (context, state) => NewTicketScreen(appState: appState),
+        ),
+        GoRoute(
+          path: '/support/tickets/:id',
+          builder: (context, state) => TicketChatScreen(
+            appState: appState,
+            ticketId: state.pathParameters['id']!,
+          ),
         ),
         GoRoute(
           path: '/profile/settings',

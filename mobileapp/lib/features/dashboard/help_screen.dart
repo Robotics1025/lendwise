@@ -5,7 +5,8 @@ import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
 
-const _faq = [
+/// Common questions, shown on the Help tab and the Help page.
+const helpFaq = [
   (
     'How long does a decision take?',
     'We aim to decide within one working day of starting the review. Your application\'s progress is always shown on your dashboard.',
@@ -67,7 +68,7 @@ class HelpScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 22),
-        for (final (index, (question, answer)) in _faq.indexed) ...[
+        for (final (index, (question, answer)) in helpFaq.indexed) ...[
           Appear(
             delay: 60 * index,
             child: Container(

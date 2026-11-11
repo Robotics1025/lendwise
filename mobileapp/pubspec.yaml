@@ -85,6 +85,7 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/brand/networks/
     - assets/images/onboarding/
     - assets/icons/
     # DRAFT legal texts copied from docs/legal (see docs/legal/README.md); not approved yet.

@@ -352,3 +352,148 @@ Tone paymentTone(Object? status) => switch (status) {
   'failed' => Tone.danger,
   _ => Tone.neutral,
 };
+
+/// The loan at a glance in a sheet over the current page, with Repay and a link to
+/// the full details.
+Future<void> showLoanSheet(
+  BuildContext context,
+  AppState appState,
+  Map<String, dynamic> loan,
+) {
+  final router = GoRouter.of(context);
+  return showBlurSheet<void>(
+    context,
+    builder: (sheet) => _LoanSheet(
+      loan: loan,
+      onRepay: () {
+        Navigator.of(sheet).pop();
+        router.push('/loans/${loan['id']}/repay');
+      },
+      onDetails: () {
+        Navigator.of(sheet).pop();
+        router.push('/loans/${loan['id']}');
+      },
+    ),
+  );
+}
+
+class _LoanSheet extends StatelessWidget {
+  final Map<String, dynamic> loan;
+  final VoidCallback onRepay;
+  final VoidCallback onDetails;
+  const _LoanSheet({
+    required this.loan,
+    required this.onRepay,
+    required this.onDetails,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final lw = context.lw;
+    final instalments = (loan['instalments'] as List? ?? const [])
+        .cast<Map<String, dynamic>>();
+    Widget row(String label, String value, {bool strong = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(color: lw.textMuted, fontSize: 15),
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              color: lw.text,
+              fontSize: strong ? 17 : 15,
+              fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 10, 22, 18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Your loan',
+            style: TextStyle(color: lw.textMuted, fontSize: 15),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            shillings(loan['balance']),
+            style: TextStyle(
+              color: lw.text,
+              fontSize: 32,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          Text(
+            'left to repay',
+            style: TextStyle(color: lw.textMuted, fontSize: 15),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: lw.surfaceRaised,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              children: [
+                row('Received', shillings(loan['amount_received'])),
+                row('Paid so far', shillings(loan['paid'])),
+                if (loan['next_due_date'] != null)
+                  row(
+                    'Next payment',
+                    '${shillings(loan['next_due_amount'])} · ${shortDate(loan['next_due_date'])}',
+                  ),
+                row(
+                  'Total to repay',
+                  shillings(loan['total_repayable']),
+                  strong: true,
+                ),
+              ],
+            ),
+          ),
+          if (instalments.length > 1) ...[
+            const SizedBox(height: 12),
+            Text(
+              '${instalments.length} instalments',
+              style: TextStyle(color: lw.textMuted, fontSize: 14),
+            ),
+          ],
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: const StadiumBorder(),
+                    side: BorderSide(
+                      color: lw.textMuted.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  onPressed: onDetails,
+                  child: Text(
+                    'Full details',
+                    style: TextStyle(color: lw.text, fontSize: 16),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: PrimaryButton(label: 'Repay', onPressed: onRepay),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

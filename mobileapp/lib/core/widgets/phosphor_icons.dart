@@ -133,6 +133,11 @@ abstract final class PhosphorIconsDuotone {
 }
 
 abstract final class PhosphorIconsRegular {
+  static const chatCircleText = IconData(
+    0xe16e,
+    fontFamily: 'PhosphorRegular',
+    fontPackage: _package,
+  );
   static const house = IconData(
     0xe2c2,
     fontFamily: 'PhosphorRegular',
@@ -161,6 +166,11 @@ abstract final class PhosphorIconsRegular {
 }
 
 abstract final class PhosphorIconsFill {
+  static const chatCircleText = IconData(
+    0xe16e,
+    fontFamily: 'PhosphorFill',
+    fontPackage: _package,
+  );
   static const house = IconData(
     0xe2c2,
     fontFamily: 'PhosphorFill',

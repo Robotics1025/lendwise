@@ -77,41 +77,59 @@ class NetworkBadge extends StatelessWidget {
         '',
       ),
     };
-    return Semantics(
-      label: network?.label ?? 'Mobile money',
-      excludeSemantics: true,
-      child: Container(
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(size * 0.26),
-        ),
-        child: network == null
-            ? Icon(
-                Icons.phone_iphone_rounded,
-                color: foreground,
-                size: size * 0.5,
-              )
-            : FittedBox(
-                child: Padding(
-                  padding: EdgeInsets.all(size * 0.12),
-                  child: Text(
-                    text,
-                    style: TextStyle(
-                      color: foreground,
-                      fontWeight: FontWeight.w900,
-                      fontSize: size * 0.34,
-                      letterSpacing: network == MobileNetwork.mtn ? 0.5 : 0,
-                      fontStyle: network == MobileNetwork.airtel
-                          ? FontStyle.italic
-                          : FontStyle.normal,
-                    ),
+    final drawn = Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(size * 0.26),
+      ),
+      child: network == null
+          ? Icon(
+              Icons.phone_iphone_rounded,
+              color: foreground,
+              size: size * 0.5,
+            )
+          : FittedBox(
+              child: Padding(
+                padding: EdgeInsets.all(size * 0.12),
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    color: foreground,
+                    fontWeight: FontWeight.w900,
+                    fontSize: size * 0.34,
+                    letterSpacing: network == MobileNetwork.mtn ? 0.5 : 0,
+                    fontStyle: network == MobileNetwork.airtel
+                        ? FontStyle.italic
+                        : FontStyle.normal,
                   ),
                 ),
               ),
-      ),
+            ),
+    );
+    final file = switch (network) {
+      MobileNetwork.mtn => 'assets/brand/networks/mtn.png',
+      MobileNetwork.airtel => 'assets/brand/networks/airtel.png',
+      null => null,
+    };
+    return Semantics(
+      label: network?.label ?? 'Mobile money',
+      excludeSemantics: true,
+      child: file == null
+          ? drawn
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(size * 0.26),
+              child: Image.asset(
+                file,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                // Until the official logo file is added, draw the badge.
+                errorBuilder: (_, _, _) => drawn,
+              ),
+            ),
     );
   }
 }

@@ -43,7 +43,7 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
         onTap: status == 'approved'
             ? () => context.push('/applications/${application['id']}')
             : status == 'offer_accepted'
-            ? () => context.go('/dashboard/credit')
+            ? () => context.go('/dashboard/home')
             : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

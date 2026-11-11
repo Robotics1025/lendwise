@@ -106,7 +106,7 @@ class _OfferReviewScreenState extends State<OfferReviewScreen> {
         },
       );
       await widget.appState.refreshDashboard();
-      if (mounted) context.go('/dashboard/credit');
+      if (mounted) context.go('/dashboard/home');
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
@@ -233,13 +233,12 @@ class _OfferReviewScreenState extends State<OfferReviewScreen> {
           const NoticeBanner(
             icon: LucideIcons400.badgeCheck,
             tone: Tone.positive,
-            message:
-                'You accepted this offer. Follow your loan in the Credit tab.',
+            message: 'You accepted this offer. Follow your loan on Home.',
           ),
           const SizedBox(height: 18),
           PrimaryButton(
-            label: 'Go to Credit',
-            onPressed: () => context.go('/dashboard/credit'),
+            label: 'Go to Home',
+            onPressed: () => context.go('/dashboard/home'),
           ),
         ];
       case 'rejected':

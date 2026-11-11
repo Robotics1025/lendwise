@@ -16,7 +16,11 @@ class _DashboardShellState extends State<DashboardShell>
     with SingleTickerProviderStateMixin {
   static const _tabs = [
     (PhosphorIconsRegular.house, PhosphorIconsFill.house, 'Home'),
-    (PhosphorIconsRegular.handCoins, PhosphorIconsFill.handCoins, 'Credit'),
+    (
+      PhosphorIconsRegular.chatCircleText,
+      PhosphorIconsFill.chatCircleText,
+      'Help',
+    ),
     (PhosphorIconsRegular.squaresFour, PhosphorIconsFill.squaresFour, 'Menu'),
     (PhosphorIconsRegular.userCircle, PhosphorIconsFill.userCircle, 'Profile'),
   ];

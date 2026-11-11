@@ -53,6 +53,7 @@ from lending.shared.application.errors import (
 )
 from lending.shared.application.ports import Clock, IdempotencyRecord, fingerprint
 from lending.shared.application.security import Actor, Role, require_role
+from lending.shared.domain.mobile_money import normalise_mobile_money_number
 from lending.shared.domain.money import InvalidMoney, Money
 
 log = logging.getLogger(__name__)
@@ -155,11 +156,24 @@ class ServicingService:
             loan = self._get_for(actor, loan_id)
         return LoanView.of(loan, self._clock.now().date())
 
-    def repay(self, actor: Actor, loan_id: str, amount: str, idempotency_key: str) -> LoanView:
-        """Ask the provider to collect `amount` from the borrower's number (they approve it)."""
+    def repay(
+        self,
+        actor: Actor,
+        loan_id: str,
+        amount: str,
+        idempotency_key: str,
+        pay_from: str | None = None,
+    ) -> LoanView:
+        """Ask the provider to collect `amount` (the payer approves it on their phone).
+
+        The collection goes to `pay_from` when given (any MTN or Airtel number: its holder
+        approves with their own PIN), otherwise to the number the loan was paid out to.
+        """
         require_role(actor, Role.BORROWER)
+        number = None if pay_from is None else normalise_mobile_money_number(pay_from)
         scope = f"servicing.repay:{actor.id}"
-        print_ = fingerprint({"loan_id": loan_id, "amount": amount})
+        request = {"loan_id": loan_id, "amount": amount}
+        print_ = fingerprint(request if number is None else {**request, "pay_from": number})
         attempt_id = uuid4()
 
         def attempt(uow: UnitOfWork) -> tuple[Loan, PaymentAttempt]:
@@ -170,7 +184,8 @@ class ServicingService:
                 money = Money.of(amount, loan.currency)
             except InvalidMoney as error:
                 raise InvalidRequest(str(error)) from error
-            payment = loan.start_repayment(attempt_id, money, loan.payout.msisdn, self._now())
+            msisdn = loan.payout.msisdn if number is None else number
+            payment = loan.start_repayment(attempt_id, money, msisdn, self._now())
             uow.loans.update(loan)
             return loan, payment
 

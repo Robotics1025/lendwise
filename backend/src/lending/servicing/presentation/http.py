@@ -44,6 +44,8 @@ class RepaymentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     amount: str = Field(pattern=AMOUNT)
+    # Optional number to collect from; the MTN/Airtel rule is a domain rule (422 + detail).
+    pay_from: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 @me_router.get("", response_model=list[LoanView])
@@ -64,7 +66,7 @@ def repay(
     actor: CurrentActor,
     service: Service,
 ) -> LoanView:
-    return service.repay(actor, loan_id, body.amount, key)
+    return service.repay(actor, loan_id, body.amount, key, body.pay_from)
 
 
 @staff_router.get("", response_model=list[LoanView])

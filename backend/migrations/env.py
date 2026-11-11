@@ -17,6 +17,7 @@ from lending.identity.infrastructure.postgres import metadata as identity_metada
 from lending.loan_products.infrastructure.postgres import metadata as loan_products_metadata
 from lending.origination.infrastructure.postgres import create_origination_engine
 from lending.origination.infrastructure.postgres import metadata as origination_metadata
+from lending.privacy.infrastructure.postgres import metadata as privacy_metadata
 from lending.servicing.infrastructure.postgres import metadata as servicing_metadata
 
 config = context.config
@@ -28,8 +29,9 @@ target_metadata = [
     credit_metadata,
     loan_products_metadata,
     servicing_metadata,
+    privacy_metadata,
 ]
-MANAGED_SCHEMAS = {"origination", "identity", "credit", "loan_products", "servicing"}
+MANAGED_SCHEMAS = {"origination", "identity", "credit", "loan_products", "servicing", "privacy"}
 
 
 def _database_url() -> str:

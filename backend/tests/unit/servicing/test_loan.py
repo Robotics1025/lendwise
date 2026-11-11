@@ -187,3 +187,13 @@ def test_times_must_be_timezone_aware() -> None:
     loan = active_loan()
     with pytest.raises(Exception, match="timezone"):
         loan.start_repayment(uuid4(), ugx(1), PHONE, AT.replace(tzinfo=None) + timedelta(0))
+
+
+def test_fake_provider_scenario_numbers() -> None:
+    from lending.servicing.infrastructure.fake_mobile_money import FakeMobileMoney
+
+    fake = FakeMobileMoney()
+    assert fake.send("a", "+256701000991", ugx(1)) is AttemptStatus.FAILED
+    assert fake.send("b", "+256701000781", ugx(1)) is AttemptStatus.PENDING
+    assert fake.status("b", "payout") is AttemptStatus.PENDING
+    assert fake.send("c", "+256701000123", ugx(1)) is AttemptStatus.SUCCEEDED

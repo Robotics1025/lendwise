@@ -1,7 +1,13 @@
 """A pretend mobile money provider for development and tests. It moves no money.
 
-Every request succeeds, as if the borrower approved it at once. Tests can make a number fail
-(`failing`) or make calls time out (`unreachable`). Production refuses to start with it.
+Every request succeeds, as if the borrower approved it at once, except for these test numbers
+(the same endings ioTec's sandbox uses), so testers can try each path from the app:
+
+    ...991  the payment fails
+    ...781  the payment stays pending
+
+Tests can also make a number fail (`failing`) or make calls time out (`unreachable`).
+Production refuses to start with it.
 """
 
 from __future__ import annotations
@@ -27,7 +33,11 @@ class FakeMobileMoney:
         return self._outcome(msisdn)
 
     def _outcome(self, msisdn: str) -> AttemptStatus:
-        return AttemptStatus.FAILED if msisdn in self.failing else AttemptStatus.SUCCEEDED
+        if msisdn in self.failing or msisdn.endswith("991"):
+            return AttemptStatus.FAILED
+        if msisdn.endswith("781"):
+            return AttemptStatus.PENDING
+        return AttemptStatus.SUCCEEDED
 
     def send(self, reference: str, msisdn: str, amount: Money) -> AttemptStatus:
         return self._request("payout", reference, msisdn, amount)

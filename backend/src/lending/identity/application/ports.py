@@ -10,6 +10,7 @@ from typing import Protocol, Self
 from uuid import UUID
 
 from lending.identity.domain.account import Account, Session, VerificationToken
+from lending.identity.domain.registry_review import RegistryAnswer
 from lending.identity.domain.verification import (
     IdentityStatus,
     IdentityVerification,
@@ -220,6 +221,29 @@ class Assessment:
     reason_code: str
     note: str
     verifier: str  # recorded as `decided_by` = "verifier:<name>"
+
+
+@dataclass(frozen=True, slots=True)
+class RegistryQuery:
+    """What a borrower submitted, as the national ID registry is asked about it."""
+
+    reference: str  # our id for the check, kept by the provider for reconciliation
+    nin: str
+    card_number: str
+    date_of_birth: date
+    full_name: str | None
+
+
+class RegistryUnavailable(Exception):
+    """The registry gave no usable answer (timeout, outage, no credit); staff decide instead."""
+
+
+class NationalIdRegistry(Protocol):
+    """Checks submitted details against the national ID register (NIRA), through a provider."""
+
+    def check(self, query: RegistryQuery) -> RegistryAnswer:
+        """The registry's answer; raises `RegistryUnavailable` when there is none."""
+        ...
 
 
 class IdentityVerifier(Protocol):

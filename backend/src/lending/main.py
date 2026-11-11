@@ -37,8 +37,14 @@ from lending.credit.infrastructure.postgres import PostgresCreditStore
 from lending.credit.presentation.http import borrowers_router as borrower_limits_router
 from lending.credit.presentation.http import me_router as my_limit_router
 from lending.credit.presentation.http import policies_router as limit_policies_router
-from lending.identity.application.ports import DocumentStore, EmailSender, GoogleTokenVerifier
+from lending.identity.application.ports import (
+    DocumentStore,
+    EmailSender,
+    GoogleTokenVerifier,
+    IdentityVerifier,
+)
 from lending.identity.application.ports import UnitOfWork as IdentityUnitOfWork
+from lending.identity.application.registry_verifier import RegistryVerifier
 from lending.identity.application.service import IdentityService
 from lending.identity.application.settings import IdentitySettings, KycSettings, StaffSettings
 from lending.identity.application.staff_service import StaffService
@@ -47,6 +53,7 @@ from lending.identity.application.verification_service import (
     IdentityVerificationService,
 )
 from lending.identity.domain.account import Account, BorrowerProfile
+from lending.identity.domain.registry_review import ReviewMode
 from lending.identity.domain.review_codes import ReviewCodeCatalog
 from lending.identity.infrastructure.documents import (
     EncryptedDocumentStore,
@@ -55,6 +62,7 @@ from lending.identity.infrastructure.documents import (
     PostgresDocumentStore,
     generate_key,
 )
+from lending.identity.infrastructure.fake_registry import FakeNationalIdRegistry
 from lending.identity.infrastructure.fake_sms import InMemoryPhoneTokenVerifier
 from lending.identity.infrastructure.firebase import (
     FirebasePhoneTokenVerifier,
@@ -62,6 +70,7 @@ from lending.identity.infrastructure.firebase import (
 )
 from lending.identity.infrastructure.images import PillowImageSanitizer
 from lending.identity.infrastructure.in_memory import InMemoryIdentityStore
+from lending.identity.infrastructure.iotec_verify import IotecVerifyRegistry, IotecVerifySettings
 from lending.identity.infrastructure.mail import (
     ConsoleEmailSender,
     InMemoryEmailSender,
@@ -750,6 +759,30 @@ def kyc_document_store(
     return EncryptedDocumentStore(FilesystemDocumentStore(root), key)
 
 
+def identity_verifier_from_env() -> IdentityVerifier:
+    """Who checks submitted identities first (ADR 0011).
+
+    `KYC_AUTO_REVIEW`: `off` (default: staff review everything), `fake` (the fake registry,
+    development only) or `iotec` (ioTec Verify; needs `IOTEC_VERIFY_CLIENT_ID` and
+    `IOTEC_VERIFY_API_KEY`, and spends real credit on every check).
+    `KYC_AUTO_DECISIONS`: `verify_only` (default: problems go to staff) or `verify_and_reject`
+    (a human must approve automatic rejections first). Anything unclear always goes to staff.
+    """
+    env = os.environ
+    source = env.get("KYC_AUTO_REVIEW", "off").strip() or "off"
+    mode = ReviewMode(env.get("KYC_AUTO_DECISIONS", "verify_only").strip() or "verify_only")
+    if source == "fake":
+        return RegistryVerifier(FakeNationalIdRegistry(), mode, name="fake")
+    if source == "iotec":
+        client_id = env.get("IOTEC_VERIFY_CLIENT_ID", "").strip()
+        api_key = env.get("IOTEC_VERIFY_API_KEY", "").strip()
+        if client_id and api_key:
+            registry = IotecVerifyRegistry(IotecVerifySettings(client_id, api_key))
+            return RegistryVerifier(registry, mode, name="iotec")
+        logger.warning("KYC_AUTO_REVIEW=iotec but ioTec Verify keys are missing; staff review all.")
+    return ManualReviewVerifier()
+
+
 def identity_verification_service(
     uow_factory: Callable[[], IdentityUnitOfWork], clock: Clock, documents: DocumentStore
 ) -> IdentityVerificationService:
@@ -758,7 +791,7 @@ def identity_verification_service(
         clock=clock,
         documents=documents,
         images=PillowImageSanitizer(),
-        verifier=ManualReviewVerifier(),
+        verifier=identity_verifier_from_env(),
         reason_codes=identity_review_codes(),
         settings=kyc_settings(),
     )
@@ -1169,6 +1202,8 @@ def check_production_settings() -> None:
         problems.append("LENDING_ENV=development is for create_dev_app only")
     if env.get("LENDING_FAKE_SMS", "").strip():
         problems.append("LENDING_FAKE_SMS is for create_dev_app only")
+    if env.get("KYC_AUTO_REVIEW", "").strip() == "fake":
+        problems.append("KYC_AUTO_REVIEW=fake is for create_dev_app only")
     if env.get("LENDING_FAKE_MOBILE_MONEY", "").strip():
         problems.append("LENDING_FAKE_MOBILE_MONEY is for create_dev_app only")
     database_url = env.get("DATABASE_URL", "").strip()

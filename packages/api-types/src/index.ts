@@ -145,3 +145,21 @@ export interface Loan {
   instalments: LoanInstalment[]; payments: LoanPayment[];
 }
 
+/** Data-rights requests (ADR 0012, DPPA 2019). Answered within 30 days (`due_at`). */
+export type DataRequestKind = "access" | "deletion" | "correction" | "withdraw_consent";
+export type DataRequestStatus = "received" | "completed" | "refused";
+/** POST /v1/me/data-requests body → 201 DataRequest; 409 `data_request_open` (with `request_id`) while one of that kind is open. */
+export interface DataRequestCreate { kind: DataRequestKind; details?: string }
+export interface DataRequest {
+  id: string; kind: DataRequestKind; status: DataRequestStatus; details: string | null;
+  created_at: string; due_at: string; decided_at: string | null; note: string | null;
+  /** Set for `deletion` only: loan records are kept for the legal retention period. */
+  retention_notice: string | null;
+}
+/** `409 {error: "data_request_open", detail, request_id}` from POST /v1/me/data-requests. */
+export interface DataRequestOpenError { error: "data_request_open"; detail: string; request_id: string }
+/** GET /v1/data-requests (admin, operations, auditor). */
+export interface StaffDataRequest extends DataRequest { borrower_id: string; decided_by: string | null; overdue: boolean }
+/** POST /v1/data-requests/{id}/decision body (admin, operations). `note` (1–1000 chars) is shown to the borrower. */
+export interface DataRequestDecision { outcome: "completed" | "refused"; note: string }
+

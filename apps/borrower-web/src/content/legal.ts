@@ -2,6 +2,8 @@
  * Legal identity, contact details and policy wording shown to borrowers. Every value needs
  * owner/counsel confirmation (docs/client-questions.md). "[TBC]" is a deliberate, visible
  * placeholder, matching apps/website/src/content/legal.ts.
+ * DRAFT policy texts (privacy, terms, loan agreement, cookies) are in docs/legal; no page renders
+ * them yet. The `[TBC]` values here are the same facts as their `[TBC: ...]` placeholders.
  */
 export const LEGAL = {
   umraLicence: "[TBC]",

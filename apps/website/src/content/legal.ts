@@ -2,6 +2,8 @@
  * Legal identity and contact details shown on every page. Every value here needs owner/counsel
  * confirmation (docs/client-questions.md). "[TBC]" is a deliberate, visible placeholder:
  * scripts/check-placeholders.mjs fails any production build while one remains.
+ * DRAFT policy texts (privacy, terms, loan agreement, cookies) are in docs/legal; no page renders
+ * them yet. The `[TBC]` values here are the same facts as their `[TBC: ...]` placeholders.
  */
 export const LEGAL = {
   entityName: "[TBC]",

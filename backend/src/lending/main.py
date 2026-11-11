@@ -120,6 +120,12 @@ from lending.origination.presentation.http import me_router as my_applications_r
 from lending.origination.presentation.http import router as origination_router
 from lending.origination.presentation.quotes_http import router as quotes_router
 from lending.origination.presentation.staff_http import router as origination_staff_router
+from lending.privacy.application.ports import UnitOfWork as PrivacyUnitOfWork
+from lending.privacy.application.service import DataRightsService
+from lending.privacy.infrastructure.in_memory import InMemoryPrivacyStore
+from lending.privacy.infrastructure.postgres import PostgresPrivacyStore
+from lending.privacy.presentation.http import me_router as my_data_requests_router
+from lending.privacy.presentation.http import staff_router as data_requests_staff_router
 from lending.servicing.application.ports import AcceptedInstalment, AcceptedOffer, MobileMoney
 from lending.servicing.application.ports import UnitOfWork as ServicingUnitOfWork
 from lending.servicing.application.service import ServicingService
@@ -372,6 +378,7 @@ def create_app(
     staff_service: StaffService | None = None,
     credit_service: CreditService | None = None,
     servicing_service: ServicingService | None = None,
+    data_rights_service: DataRightsService | None = None,
     readiness: Callable[[], str | None] | None = None,
 ) -> FastAPI:
     """Wire the HTTP app. Identity and its verification must share one store, so pass both
@@ -414,7 +421,12 @@ def create_app(
             outcomes=CreditLoanOutcomes(credit_service),
             payouts_enabled=False,
         )
+    if data_rights_service is None:
+        data_rights_service = DataRightsService(
+            uow_factory=InMemoryPrivacyStore().unit_of_work, clock=SystemClock()
+        )
     app = FastAPI(title="Digital Lending System")
+    app.state.data_rights_service = data_rights_service
     app.state.credit_service = credit_service
     app.state.servicing_service = servicing_service
     app.state.origination_service = origination_service
@@ -437,6 +449,8 @@ def create_app(
     app.include_router(limit_policies_router)
     app.include_router(my_loans_router)
     app.include_router(loans_staff_router)
+    app.include_router(my_data_requests_router)
+    app.include_router(data_requests_staff_router)
     if staff_service is not None:
         app.include_router(staff_router)
 
@@ -1123,6 +1137,13 @@ def _compose(
             "Mobile money is ioTec Pay; payouts %s.", "on" if payouts_enabled else "held"
         )
 
+    privacy_uow: Callable[[], PrivacyUnitOfWork] = (
+        PostgresPrivacyStore(engine).unit_of_work
+        if engine is not None
+        else InMemoryPrivacyStore().unit_of_work
+    )
+    data_rights = DataRightsService(uow_factory=privacy_uow, clock=clock)
+
     return create_app(
         origination_service=origination,
         authenticator=authenticator,
@@ -1132,6 +1153,7 @@ def _compose(
         staff_service=staff,
         credit_service=credit,
         servicing_service=servicing,
+        data_rights_service=data_rights,
         readiness=None if engine is None else database_readiness(engine, migration_history()),
     )
 

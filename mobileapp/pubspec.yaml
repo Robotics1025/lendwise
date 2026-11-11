@@ -83,6 +83,8 @@ flutter:
     - assets/images/
     - assets/images/onboarding/
     - assets/icons/
+    # DRAFT legal texts copied from docs/legal (see docs/legal/README.md); not approved yet.
+    - assets/legal/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

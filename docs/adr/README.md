@@ -10,5 +10,6 @@
 | [0008](0008-borrower-profile-and-optional-documents.md) | Borrower profile at onboarding; optional profile photo and income proof | Proposed |
 | [0010](0010-loan-servicing.md) | Loan servicing: payout, repayments and closing | Proposed |
 | [0011](0011-automatic-identity-review.md) | Automatic identity review through a national ID registry port | Proposed |
+| [0012](0012-data-rights-requests.md) | Data-rights requests in a small privacy context | Proposed |
 
 An ADR moves from Proposed to Accepted only when the product owner approves it.

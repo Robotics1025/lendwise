@@ -209,3 +209,30 @@ accepted_at, activated_at, closed_at, instalments: {number, due_date, amount, st
 "pending" | "succeeded" | "failed" | "unknown", created_at, updated_at}[]}`. No late charges are
 applied.
 
+## Data-rights requests (privacy, ADR 0012)
+
+Borrowers exercise their rights under the Data Protection and Privacy Act 2019. The company
+answers within 30 days (`due_at`). Wording and deadlines are DRAFT until counsel confirms them
+(docs/legal/README.md). Responses carry `Cache-Control: no-store`.
+
+- `POST /v1/me/data-requests` (borrower session; `Idempotency-Key` optional, 8–128 chars) takes
+  `{kind: "access" | "deletion" | "correction" | "withdraw_consent", details?: string ≤ 1000}` and
+  returns `201 DataRequest` with `status: "received"`. One open request per kind: a second is
+  `409 {error: "data_request_open", request_id}`. Reusing a key with a different body is
+  `409 idempotency_conflict`; the same body replays the first response.
+- `GET /v1/me/data-requests` (borrower session) returns the borrower's `DataRequest[]`, newest
+  first.
+- `GET /v1/data-requests?status=&limit=` (admin, operations, auditor) returns
+  `StaffDataRequest[]`, soonest due first. `status` is `received`, `completed` or `refused`
+  (`422` otherwise).
+- `POST /v1/data-requests/{id}/decision` (admin, operations) takes `{outcome: "completed" |
+  "refused", note: string 1–1000}` (the note is shown to the borrower) and returns the
+  `StaffDataRequest`. A decided request is `409`; an unknown id is `404`. Each submission and
+  decision is written to an append-only audit log in the same transaction.
+
+`DataRequest` is `{id, kind, status: "received" | "completed" | "refused", details, created_at,
+due_at, decided_at, note, retention_notice}`. `retention_notice` is set only for `deletion`: it
+explains that loan records are kept for the legal retention period. `StaffDataRequest` adds
+`borrower_id`, `decided_by` and `overdue` (open and past `due_at`). Recording a decision does
+not itself export, correct or delete data; staff do that work and then record the outcome.
+

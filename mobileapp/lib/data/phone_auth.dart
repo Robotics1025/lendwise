@@ -13,8 +13,9 @@ abstract interface class PhoneAuthentication {
   });
 }
 
-/// True only in a debug build made with --dart-define=FAKE_SMS=true.
-const fakeSmsEnabled = kDebugMode && bool.fromEnvironment('FAKE_SMS');
+/// Test builds (debug or profile) made with --dart-define=FAKE_SMS=true. Never in a release
+/// build, so a shipped app always needs a real SMS.
+const fakeSmsEnabled = !kReleaseMode && bool.fromEnvironment('FAKE_SMS');
 const fakeSmsCode = '123456';
 
 /// Sends nothing. Any number works with [fakeSmsCode]; the dev API must run LENDING_FAKE_SMS=1.

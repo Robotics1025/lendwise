@@ -739,7 +739,6 @@ def create_app(
         data_rights_service = DataRightsService(
             uow_factory=InMemoryPrivacyStore().unit_of_work, clock=SystemClock()
         )
-    app = FastAPI(title="Digital Lending System")
     app.state.data_rights_service = data_rights_service
     app.state.credit_service = credit_service
     app.state.servicing_service = servicing_service

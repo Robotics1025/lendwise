@@ -9,6 +9,9 @@
  * Settings reach the container as process environment variables: the Container class passes
  * `envVars` when it starts the container, and they are copied here from the Worker's own vars
  * (wrangler.jsonc and `--var`) and secrets (`--secrets-file` / `wrangler secret put`).
+ * A cron trigger (wrangler.jsonc, every five minutes) runs `scheduled`, which POSTs
+ * /internal/jobs/run to the container with the `JOBS_SECRET` secret in `X-Jobs-Secret`.
+ *
  * Runbook: docs/deploy/cloudflare.md.
  */
 import { Container, getContainer } from "@cloudflare/containers";
@@ -21,6 +24,8 @@ const CONTAINER_ENV_NAMES = [
   "DATABASE_URL",
   "KYC_ENCRYPTION_KEY",
   "SMTP_PASSWORD",
+  "JOBS_SECRET",
+  "FCM_SERVICE_ACCOUNT_JSON",
   // Account-specific settings (secrets or vars).
   "SMTP_USER",
   "SMTP_FROM",
@@ -36,6 +41,10 @@ const CONTAINER_ENV_NAMES = [
   "WEB_CONCURRENCY",
   "DATABASE_POOL_SIZE",
   "DATABASE_MAX_OVERFLOW",
+  // Notification channels (ADR 0012); the backend has defaults.
+  "NOTIFY_PUSH",
+  "NOTIFY_SMS",
+  "NOTIFY_EMAIL",
   // Optional policy settings; the backend has defaults.
   "KYC_REQUIRE_SELFIE",
   "INTEREST_CAP_MONTHLY",
@@ -119,7 +128,27 @@ export class LendwiseApi extends Container<Env> {
   }
 }
 
+/** Internal URL for the scheduled jobs; the host is ignored by the container. */
+const JOBS_URL = "http://lendwise-api.internal/internal/jobs/run";
+
 export default {
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    const secret = env.JOBS_SECRET;
+    if (!secret) {
+      console.warn("lendwise-api: JOBS_SECRET is not set; scheduled jobs skipped");
+      return;
+    }
+    const run = async () => {
+      const response = await getContainer(env.API, INSTANCE_NAME).fetch(
+        new Request(JOBS_URL, { method: "POST", headers: { "X-Jobs-Secret": secret } }),
+      );
+      const body = await response.text();
+      if (!response.ok) console.error("lendwise-api: scheduled jobs failed", response.status, body);
+      else console.log("lendwise-api: scheduled jobs", body);
+    };
+    ctx.waitUntil(run());
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
       return await getContainer(env.API, INSTANCE_NAME).fetch(request);

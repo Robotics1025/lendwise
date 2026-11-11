@@ -12,6 +12,7 @@ import '../../features/dashboard/credit_screen.dart';
 import '../../features/dashboard/dashboard_shell.dart';
 import '../../features/dashboard/home_screen.dart';
 import '../../features/dashboard/menu_screen.dart';
+import '../../features/dashboard/payment_methods_screen.dart';
 import '../../features/dashboard/profile_screen.dart';
 import '../../features/dashboard/invite_screen.dart';
 import '../../features/dashboard/loan_widgets.dart';
@@ -25,6 +26,7 @@ import '../../features/loan_application/loan_amount_screen.dart';
 import '../../features/loan_application/loan_offer_screen.dart';
 import '../../features/loans/loan_screens.dart';
 import '../../features/notifications/notifications_screen.dart';
+import '../../features/repayment/repay_flow_screen.dart';
 import '../../features/repayment/repayment_screens.dart';
 
 /// Paths that need a signed-in borrower. `/loan` also covers `/loans`.
@@ -159,6 +161,13 @@ class AppRouter {
           ),
           routes: [
             GoRoute(
+              path: 'repay',
+              builder: (context, state) => RepayFlowScreen(
+                appState: appState,
+                loanId: state.pathParameters['id']!,
+              ),
+            ),
+            GoRoute(
               path: 'repay/waiting',
               builder: (context, state) => RepayWaitingScreen(
                 appState: appState,
@@ -216,6 +225,10 @@ class AppRouter {
             path: document.route,
             builder: (context, state) => LegalScreen(document: document),
           ),
+        GoRoute(
+          path: '/profile/payment-methods',
+          builder: (context, state) => PaymentMethodsScreen(appState: appState),
+        ),
         GoRoute(
           path: '/profile/security',
           builder: (context, state) => SecurityScreen(appState: appState),

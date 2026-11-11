@@ -16,6 +16,8 @@ import 'package:lendwise_mobile/features/dashboard/menu_screen.dart';
 import 'package:lendwise_mobile/features/dashboard/settings_screen.dart';
 import 'package:lendwise_mobile/features/loans/loan_screens.dart';
 import 'package:lendwise_mobile/features/notifications/notifications_screen.dart';
+import 'package:lendwise_mobile/data/mobile_money.dart';
+import 'package:lendwise_mobile/features/repayment/repay_flow_screen.dart';
 import 'package:lendwise_mobile/features/repayment/repayment_screens.dart';
 import 'package:lendwise_mobile/providers/app_state.dart';
 
@@ -333,19 +335,8 @@ void main() {
       await close(tester);
     });
 
-    testWidgets('the repay sheet sends the request and opens waiting', (
-      tester,
-    ) async {
-      final after = loan(payments: [payment(id: 'pay-7')]);
-      final backend = FakeBackend()
-        ..on('POST /v1/me/loans/loan-1/repayments', (_) => after)
-        ..json('GET /v1/me/loans', [after])
-        ..json('GET /v1/me/borrowing-limit', {'limit': '100000'})
-        ..json('GET /v1/me/loan-applications', {
-          'items': [],
-          'next_cursor': null,
-        });
-      final state = backend.state();
+    testWidgets('repay opens the repay flow', (tester) async {
+      final state = FakeBackend().state();
       await show(
         tester,
         Scaffold(
@@ -359,17 +350,84 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await settle(tester);
-      await tester.tap(find.text('Pay now'));
+      expect(find.text('at /loans/loan-1/repay'), findsOneWidget);
+    });
+
+    testWidgets('pay part from another number: amount, method, confirm', (
+      tester,
+    ) async {
+      final after = loan(payments: [payment(id: 'pay-7')]);
+      final backend = FakeBackend()
+        ..json('GET /v1/me/loans', [loan()])
+        ..json('GET /v1/me/payment-methods', [
+          {
+            'id': 'primary',
+            'kind': 'mobile_money',
+            'msisdn': '+256700000000',
+            'network': 'AIRTEL',
+            'label': null,
+            'primary': true,
+            'payouts': true,
+            'created_at': null,
+          },
+        ])
+        ..on('POST /v1/me/loans/loan-1/repayments', (_) => after)
+        ..json('GET /v1/me/borrowing-limit', {'limit': '100000'})
+        ..json('GET /v1/me/loan-applications', {
+          'items': [],
+          'next_cursor': null,
+        });
+      final state = backend.state();
+      await state.refreshLoans();
+      await show(tester, RepayFlowScreen(appState: state, loanId: 'loan-1'));
+
+      expect(find.text('Pay in full'), findsOneWidget);
+      await tester.tap(find.text('Pay part'));
+      await settle(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('part-amount')),
+        '20000',
+      );
+      await tester.tap(find.text('Next'));
+      await settle(tester);
+
+      expect(find.text('How do you want to pay?'), findsOneWidget);
+      expect(find.text('0700 000 000'), findsOneWidget);
+      await tester.tap(find.text('Another number'));
+      await settle(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('other-number')),
+        '0772123456',
+      );
+      await settle(tester);
+      expect(find.text('MTN Mobile Money'), findsOneWidget);
+      await tester.tap(find.text('Next'));
+      await settle(tester);
+
+      expect(find.text('Confirm payment'), findsOneWidget);
+      expect(find.text('0772 123 456'), findsOneWidget);
+      await tester.tap(find.text('Pay UGX 20,000'));
       await settle(tester);
       final sent = backend.requests.firstWhere(
         (r) => r.url.path.endsWith('/repayments'),
       );
-      expect(jsonDecode(sent.body), {'amount': '55000'});
+      expect(jsonDecode(sent.body), {
+        'amount': '20000',
+        'pay_from': '+256772123456',
+      });
       expect(sent.headers['Idempotency-Key'], isNotNull);
       expect(
         find.text('at /loans/loan-1/repay/waiting?payment=pay-7'),
         findsOneWidget,
       );
+    });
+
+    test('network detection from the first digits', () {
+      expect(networkOf('077'), MobileNetwork.mtn);
+      expect(networkOf('+25670'), MobileNetwork.airtel);
+      expect(networkOf('0712'), isNull);
+      expect(normaliseMsisdn('0772 123 456'), '+256772123456');
+      expect(normaliseMsisdn('0772'), isNull);
     });
 
     testWidgets('a failed payment offers a retry', (tester) async {
@@ -564,7 +622,10 @@ void main() {
       expect(find.text('You are here'), findsOneWidget);
       await reveal(tester, find.text('Level 3'));
       expect(find.text('Level 3'), findsOneWidget);
-      expect(find.text('Repay on time to unlock UGX 200,000'), findsOneWidget);
+      expect(
+        find.text('Repay on time to unlock UGX 200,000', skipOffstage: false),
+        findsOneWidget,
+      );
     });
   });
 

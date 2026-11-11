@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
@@ -120,27 +119,19 @@ class ActiveLoanCard extends StatelessWidget {
   }
 }
 
-/// Asks how much to repay, sends the request, then opens the waiting screen.
-/// With [replace], the waiting screen takes the current page's place.
+/// Opens the repay flow: how much, how to pay, confirm.
+/// With [replace], the flow takes the current page's place.
 Future<void> showRepaySheet(
   BuildContext context,
   AppState appState,
   Map<String, dynamic> loan, {
   bool replace = false,
 }) async {
-  final router = GoRouter.of(context);
-  final paymentId = await showBlurSheet<String>(
-    context,
-    builder: (sheet) => _RepaySheet(appState: appState, loan: loan),
-  );
-  if (paymentId == null) return;
-  final path = paymentId.isEmpty
-      ? '/loans/${loan['id']}/repay/waiting'
-      : '/loans/${loan['id']}/repay/waiting?payment=${Uri.encodeQueryComponent(paymentId)}';
+  final path = '/loans/${loan['id']}/repay';
   if (replace) {
-    router.pushReplacement(path);
+    GoRouter.of(context).pushReplacement(path);
   } else {
-    router.push(path);
+    GoRouter.of(context).push(path);
   }
 }
 
@@ -156,105 +147,6 @@ Map<String, dynamic>? newestRepayment(Map<String, dynamic> loan) {
     }
   }
   return newest;
-}
-
-class _RepaySheet extends StatefulWidget {
-  final AppState appState;
-  final Map<String, dynamic> loan;
-  const _RepaySheet({required this.appState, required this.loan});
-
-  @override
-  State<_RepaySheet> createState() => _RepaySheetState();
-}
-
-class _RepaySheetState extends State<_RepaySheet> {
-  late final _amount = TextEditingController(
-    text: '${_whole(widget.loan['next_due_amount'] ?? widget.loan['balance'])}',
-  );
-  bool _busy = false;
-  String? _error;
-
-  Future<void> _pay() async {
-    final amount = int.tryParse(_amount.text.replaceAll(',', '').trim()) ?? 0;
-    final balance = _whole(widget.loan['balance']);
-    if (amount <= 0 || amount > balance) {
-      setState(() => _error = 'Enter an amount up to ${shillings(balance)}.');
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final after = await widget.appState.repay(
-        '${widget.loan['id']}',
-        '$amount',
-      );
-      if (!mounted) return;
-      Navigator.of(context).pop('${newestRepayment(after)?['id'] ?? ''}');
-    } catch (error) {
-      setState(() => _error = '$error');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final balance = _whole(widget.loan['balance']);
-    final due = widget.loan['next_due_amount'];
-    Widget chip(String label, int value) => ActionChip(
-      label: Text(label),
-      onPressed: () => setState(() => _amount.text = '$value'),
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Repay with Mobile Money',
-            style: TextStyle(
-              color: context.lw.text,
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'We send a payment request to ${widget.loan['pay_to']}. Approve it with your Mobile Money PIN.',
-            style: TextStyle(color: context.lw.textMuted, fontSize: 15),
-          ),
-          const SizedBox(height: 18),
-          Wrap(
-            spacing: 8,
-            children: [
-              if (due != null && _whole(due) > 0)
-                chip('Amount due', _whole(due)),
-              chip('Pay all', balance),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _amount,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            style: TextStyle(color: context.lw.text, fontSize: 22),
-            decoration: InputDecoration(
-              prefixText: 'UGX ',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
-            ),
-          ),
-          if (_error != null) ErrorLine(_error!),
-          const SizedBox(height: 18),
-          PrimaryButton(label: 'Pay now', busy: _busy, onPressed: _pay),
-        ],
-      ),
-    );
-  }
 }
 
 class LoanDetailsScreen extends StatefulWidget {

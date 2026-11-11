@@ -66,30 +66,41 @@ class DetailPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final list = ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            color: context.lw.text,
-            fontSize: 28,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        if (subtitle != null) ...[
-          const SizedBox(height: 8),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+      children: children,
+    );
+    // The title and subtitle stay fixed; only the content below scrolls.
+    final header = Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+      decoration: BoxDecoration(
+        color: context.lw.surface,
+        border: Border(bottom: BorderSide(color: context.lw.surfaceRaised)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Text(
-            subtitle!,
+            title,
             style: TextStyle(
-              color: context.lw.textMuted,
-              fontSize: 16,
-              height: 1.4,
+              color: context.lw.text,
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
             ),
           ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              subtitle!,
+              style: TextStyle(
+                color: context.lw.textMuted,
+                fontSize: 16,
+                height: 1.4,
+              ),
+            ),
+          ],
         ],
-        const SizedBox(height: 22),
-        ...children,
-      ],
+      ),
     );
     void back() {
       if (context.canPop()) {
@@ -123,14 +134,22 @@ class DetailPage extends StatelessWidget {
         ],
       ),
       body: SafeArea(
-        child: Appear(
-          child: onRefresh == null
-              ? list
-              : RefreshIndicator(
-                  color: context.lwPrimary,
-                  onRefresh: onRefresh!,
-                  child: list,
-                ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            Expanded(
+              child: Appear(
+                child: onRefresh == null
+                    ? list
+                    : RefreshIndicator(
+                        color: context.lwPrimary,
+                        onRefresh: onRefresh!,
+                        child: list,
+                      ),
+              ),
+            ),
+          ],
         ),
       ),
       bottomNavigationBar: bottom == null

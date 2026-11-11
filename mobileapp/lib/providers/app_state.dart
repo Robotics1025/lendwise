@@ -156,11 +156,16 @@ class AppState extends ChangeNotifier {
       storage.write(key: 'push_prompted', value: 'true');
 
   /// Ask Mobile Money to collect [amount]; the borrower approves it on their phone.
-  Future<Map<String, dynamic>> repay(String loanId, String amount) async {
+  /// [payFrom] is the number to collect from; the loan's own number when null.
+  Future<Map<String, dynamic>> repay(
+    String loanId,
+    String amount, {
+    String? payFrom,
+  }) async {
     final loan = await api.request(
       'POST',
       '/v1/me/loans/$loanId/repayments',
-      body: {'amount': amount},
+      body: {'amount': amount, 'pay_from': ?payFrom},
       idempotent: true,
     );
     await refreshLoans();

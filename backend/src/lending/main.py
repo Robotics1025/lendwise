@@ -189,6 +189,11 @@ from lending.shared.presentation.auth import (
     SessionAuthenticator,
 )
 from lending.shared.presentation.errors import install_error_handlers
+from lending.support.application.service import SupportService
+from lending.support.infrastructure.in_memory import InMemorySupportStore
+from lending.support.infrastructure.postgres import PostgresSupportStore
+from lending.support.presentation.http import me_router as my_support_router
+from lending.support.presentation.http import staff_router as support_staff_router
 
 logger = logging.getLogger(__name__)
 
@@ -678,6 +683,7 @@ def create_app(
     notification_service: NotificationService | None = None,
     jobs: JobRunner | None = None,
     data_rights_service: DataRightsService | None = None,
+    support_service: SupportService | None = None,
     readiness: Callable[[], str | None] | None = None,
 ) -> FastAPI:
     """Wire the HTTP app. Identity and its verification must share one store, so pass both
@@ -741,6 +747,11 @@ def create_app(
             uow_factory=InMemoryPrivacyStore().unit_of_work, clock=SystemClock()
         )
     app.state.data_rights_service = data_rights_service
+    if support_service is None:
+        support_service = SupportService(
+            uow_factory=InMemorySupportStore().unit_of_work, clock=SystemClock()
+        )
+    app.state.support_service = support_service
     app.state.credit_service = credit_service
     app.state.servicing_service = servicing_service
     app.state.origination_service = origination_service
@@ -772,6 +783,8 @@ def create_app(
         install_jobs_endpoint(app, jobs)
     app.include_router(my_data_requests_router)
     app.include_router(data_requests_staff_router)
+    app.include_router(my_support_router)
+    app.include_router(support_staff_router)
     if staff_service is not None:
         app.include_router(staff_router)
     if customer_service is not None:
@@ -1471,6 +1484,9 @@ def _compose(
         else InMemoryPrivacyStore().unit_of_work
     )
     data_rights = DataRightsService(uow_factory=privacy_uow, clock=clock)
+    support_store: InMemorySupportStore | PostgresSupportStore = (
+        PostgresSupportStore(engine) if engine is not None else InMemorySupportStore()
+    )
 
     notifications = notifications_context(
         store=(
@@ -1481,6 +1497,7 @@ def _compose(
             "servicing": servicing_store.outbox_feed(),
             "credit": credit_store.outbox_feed(),
             "identity": identity_store.outbox_feed(),
+            "support": support_store.outbox_feed(),
         },
         senders=notification_senders_from_env(fake_notifications),
         clock=clock,
@@ -1507,6 +1524,7 @@ def _compose(
         notification_service=notifications.service,
         jobs=jobs,
         data_rights_service=data_rights,
+        support_service=SupportService(uow_factory=support_store.unit_of_work, clock=clock),
         readiness=None if engine is None else database_readiness(engine, migration_history()),
     )
     app.state.jobs = jobs

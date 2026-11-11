@@ -14,9 +14,9 @@ from lending.servicing.infrastructure.flutterwave import (
     FlutterwaveMobileMoney,
     FlutterwaveSettings,
     charge_status,
-    network_for,
     transfer_status,
 )
+from lending.shared.domain.mobile_money import network_for
 from lending.shared.domain.money import Money
 
 TEST = FlutterwaveSettings("FLWSECK_TEST-abc", "customers@lendwise.example", test_mode=True)

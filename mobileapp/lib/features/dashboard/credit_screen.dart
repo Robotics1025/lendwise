@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
@@ -62,31 +61,7 @@ class _CreditScreenState extends State<CreditScreen> {
   Widget _page(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
-        child: ColoredBox(
-          color: context.lw.brandNavy2,
-          child: SafeArea(
-            bottom: false,
-            child: SizedBox(
-              height: 56,
-              child: Stack(
-                alignment: Alignment.center,
-                children: const [
-                  Positioned(
-                    left: 22,
-                    child: LendwiseMark(size: 30, color: Colors.white),
-                  ),
-                  Text(
-                    'Credit',
-                    style: TextStyle(color: Colors.white, fontSize: 18),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+      const TabHeader(title: 'Credit', dark: true),
       Expanded(
         child: ListView(
           padding: EdgeInsets.zero,

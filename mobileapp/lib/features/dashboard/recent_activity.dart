@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/widgets/brand_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
+
 import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../providers/app_state.dart';
@@ -9,8 +10,11 @@ import 'applications_screen.dart';
 import 'loan_widgets.dart';
 
 /// One line in the Home "Recent activity" list.
+/// Which way the money moves, which sets the icon and the amount's sign.
+enum Flow { incoming, outgoing, none }
+
 class Activity {
-  final DuoIcon icon;
+  final Flow flow;
   final String title;
   final String status;
   final Tone tone;
@@ -18,7 +22,7 @@ class Activity {
   final String at;
   final String route;
   const Activity({
-    required this.icon,
+    required this.flow,
     required this.title,
     required this.status,
     required this.tone,
@@ -41,7 +45,7 @@ List<Activity> recentActivity(AppState state, {int limit = 5}) {
       () {
         final (label, tone) = applicationStatus(application['status']);
         return Activity(
-          icon: PhosphorIconsDuotone.fileText,
+          flow: Flow.none,
           title: 'Loan application',
           status: label,
           tone: tone,
@@ -59,10 +63,8 @@ List<Activity> recentActivity(AppState state, {int limit = 5}) {
           final (label, tone) = _paymentStatus(payment['status']);
           final done = payment['status'] == 'succeeded';
           return Activity(
-            icon: payout
-                ? PhosphorIconsDuotone.arrowDownLeft
-                : PhosphorIconsDuotone.arrowUpRight,
-            title: payout ? 'Money sent to you' : 'Repayment',
+            flow: payout ? Flow.incoming : Flow.outgoing,
+            title: payout ? 'Loan received' : 'Repayment',
             status: label,
             tone: tone,
             amount: payment['amount'],
@@ -122,11 +124,14 @@ class RecentActivityCard extends StatelessWidget {
                     padding: const EdgeInsets.all(22),
                     child: Row(
                       children: [
-                        const IconTile(
-                          PhosphorIconsDuotone.clockCounterClockwise,
-                          tone: IconTone.teal,
-                          size: 46,
-                          raised: false,
+                        CircleAvatar(
+                          radius: 21,
+                          backgroundColor: context.lw.surfaceRaised,
+                          child: Icon(
+                            LucideIcons400.history,
+                            size: 20,
+                            color: context.lw.textMuted,
+                          ),
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -148,7 +153,7 @@ class RecentActivityCard extends StatelessWidget {
                         if (index > 0)
                           Divider(
                             height: 1,
-                            indent: 74,
+                            indent: 72,
                             color: context.lw.surfaceRaised,
                           ),
                         _ActivityRow(item: item),
@@ -167,61 +172,82 @@ class _ActivityRow extends StatelessWidget {
   const _ActivityRow({required this.item});
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    borderRadius: BorderRadius.circular(18),
-    onTap: () => context.push(item.route),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Row(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: context.toneWash(item.tone),
-              borderRadius: BorderRadius.circular(14),
+  Widget build(BuildContext context) {
+    final lw = context.lw;
+    final icon = switch (item.flow) {
+      Flow.incoming => LucideIcons400.arrowDownLeft,
+      Flow.outgoing => LucideIcons400.arrowUpRight,
+      Flow.none => LucideIcons400.fileText,
+    };
+    final sign = switch (item.flow) {
+      Flow.incoming => '+',
+      Flow.outgoing => '\u2212',
+      Flow.none => '',
+    };
+    final failed = item.tone == Tone.danger;
+    final amountColor = failed
+        ? lw.textMuted
+        : item.flow == Flow.incoming
+        ? lw.brandGreenText
+        : lw.text;
+    return InkWell(
+      onTap: () => context.push(item.route),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 21,
+              backgroundColor: lw.surfaceRaised,
+              child: Icon(icon, size: 20, color: lw.text),
             ),
-            child: BrandIcon(
-              item.icon,
-              color: context.toneColor(item.tone),
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.title,
-                  style: TextStyle(
-                    color: context.lw.text,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title,
+                    style: TextStyle(
+                      color: lw.text,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  [
-                    if (item.at.length >= 10) shortDate(item.at),
-                    item.status,
-                  ].join(' · '),
-                  style: TextStyle(color: context.lw.textMuted, fontSize: 14),
-                ),
-              ],
+                  const SizedBox(height: 2),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        if (item.at.length >= 10)
+                          TextSpan(text: '${shortDate(item.at)} · '),
+                        TextSpan(
+                          text: item.status,
+                          style: TextStyle(
+                            color: failed ? lw.danger : lw.textMuted,
+                            fontWeight: failed
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
+                        ),
+                      ],
+                    ),
+                    style: TextStyle(color: lw.textMuted, fontSize: 14),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Text(
-            shillings(item.amount),
-            style: TextStyle(
-              color: context.lw.text,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
+            Text(
+              '$sign${shillings(item.amount)}',
+              style: TextStyle(
+                color: amountColor,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                decoration: failed ? TextDecoration.lineThrough : null,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

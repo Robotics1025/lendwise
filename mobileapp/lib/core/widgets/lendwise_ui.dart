@@ -591,3 +591,68 @@ String shillings(Object? amount) {
   );
   return 'UGX $grouped';
 }
+
+/// The fixed bar at the top of every tab: the logo, an optional centred title and actions.
+/// The page content scrolls beneath it.
+class TabHeader extends StatelessWidget {
+  final String? title;
+  final List<Widget> actions;
+  final bool dark;
+  const TabHeader({
+    super.key,
+    this.title,
+    this.actions = const [],
+    this.dark = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final background = dark ? context.lw.brandNavy2 : context.lw.surface;
+    final foreground = dark ? Colors.white : context.lw.text;
+    final bar = Container(
+      color: background,
+      child: SafeArea(
+        bottom: false,
+        child: Container(
+          height: 60,
+          decoration: BoxDecoration(
+            border: dark
+                ? null
+                : Border(bottom: BorderSide(color: context.lw.surfaceRaised)),
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Positioned(
+                left: 22,
+                child: LendwiseMark(
+                  size: 32,
+                  color: dark ? Colors.white : null,
+                ),
+              ),
+              if (title != null)
+                Text(
+                  title!,
+                  style: TextStyle(
+                    color: foreground,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              Positioned(
+                right: 8,
+                child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return dark
+        ? AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle.light,
+            child: bar,
+          )
+        : bar;
+  }
+}

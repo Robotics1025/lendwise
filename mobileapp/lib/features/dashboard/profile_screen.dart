@@ -160,149 +160,128 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final user = widget.appState.currentUser;
     final verified = user.kycStatus == KycStatus.verified;
-    return SafeArea(
-      child: Column(
-        children: [
-          // The title stays put; only the page below it scrolls.
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            decoration: BoxDecoration(
-              color: context.lw.surface,
-              border: Border(
-                bottom: BorderSide(color: context.lw.surfaceRaised),
-              ),
-            ),
-            child: Text(
-              'Profile',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: context.lw.text,
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Appear(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(22, 18, 22, 22),
-                children: [
-                  _avatarButton(),
-                  const SizedBox(height: 14),
-                  if (widget.appState.currentUser.fullName != 'Welcome') ...[
-                    Center(
-                      child: Text(
-                        widget.appState.currentUser.fullName.toUpperCase(),
-                        style: TextStyle(
-                          color: context.lw.text,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                  ],
+    return Column(
+      children: [
+        const TabHeader(title: 'Profile'),
+        Expanded(
+          child: Appear(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(22, 18, 22, 22),
+              children: [
+                _avatarButton(),
+                const SizedBox(height: 14),
+                if (widget.appState.currentUser.fullName != 'Welcome') ...[
                   Center(
                     child: Text(
-                      localPhone(widget.appState.phoneNumber),
+                      widget.appState.currentUser.fullName.toUpperCase(),
                       style: TextStyle(
                         color: context.lw.text,
-                        fontSize: 22,
+                        fontSize: 20,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 30),
-                  _heading('My account'),
-                  if (verified) ...[
-                    _row(
-                      PhosphorIconsDuotone.identificationCard,
-                      'LendWise ID',
-                      null,
-                      value: lendwiseId(user.id),
+                  const SizedBox(height: 4),
+                ],
+                Center(
+                  child: Text(
+                    localPhone(widget.appState.phoneNumber),
+                    style: TextStyle(
+                      color: context.lw.text,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
                     ),
-                    _row(
-                      PhosphorIconsDuotone.trendUp,
-                      'Credit level',
-                      () => context.push('/credit/level'),
-                      tone: IconTone.teal,
-                    ),
-                    _row(
-                      PhosphorIconsDuotone.deviceMobile,
-                      'Payment methods',
-                      () => context.push('/profile/payment-methods'),
-                      tone: IconTone.green,
-                    ),
-                  ] else
-                    _row(
-                      PhosphorIconsDuotone.sealCheck,
-                      user.kycStatus == KycStatus.pending
-                          ? 'ID check in progress'
-                          : 'Verify identity',
-                      () => context.push('/kyc/documents'),
-                      tone: IconTone.green,
-                    ),
+                  ),
+                ),
+                const SizedBox(height: 30),
+                _heading('My account'),
+                if (verified) ...[
                   _row(
-                    PhosphorIconsDuotone.gear,
-                    'Account settings',
-                    () => context.push('/profile/settings'),
+                    PhosphorIconsDuotone.identificationCard,
+                    'LendWise ID',
+                    null,
+                    value: lendwiseId(user.id),
                   ),
                   _row(
-                    PhosphorIconsDuotone.lockKey,
-                    'Login & Security',
-                    () => context.push('/profile/security'),
-                  ),
-                  _divider(),
-                  _heading('About us'),
-                  _row(
-                    PhosphorIconsDuotone.chatCircleText,
-                    'Help center',
-                    () => context.push('/profile/help'),
+                    PhosphorIconsDuotone.trendUp,
+                    'Credit level',
+                    () => context.push('/credit/level'),
+                    tone: IconTone.teal,
                   ),
                   _row(
-                    PhosphorIconsDuotone.thumbsUp,
-                    'Rate us',
-                    () => openOrExplain(context, AppListing.playStore),
+                    PhosphorIconsDuotone.deviceMobile,
+                    'Payment methods',
+                    () => context.push('/profile/payment-methods'),
+                    tone: IconTone.green,
                   ),
+                ] else
                   _row(
-                    PhosphorIconsDuotone.shieldCheck,
-                    'Privacy policy',
-                    () => context.push('/legal/privacy'),
+                    PhosphorIconsDuotone.sealCheck,
+                    user.kycStatus == KycStatus.pending
+                        ? 'ID check in progress'
+                        : 'Verify identity',
+                    () => context.push('/kyc/documents'),
+                    tone: IconTone.green,
                   ),
-                  _row(
-                    PhosphorIconsDuotone.fileText,
-                    'Terms & conditions',
-                    () => context.push('/legal/terms'),
-                  ),
-                  _divider(),
-                  _row(
-                    PhosphorIconsDuotone.signOut,
-                    'Log out',
-                    tone: IconTone.danger,
-                    () async {
-                      final router = GoRouter.of(context);
-                      await widget.appState.signOut();
-                      router.go('/auth/login');
-                    },
-                  ),
-                  if (_version.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(
-                        'App version: $_version',
-                        style: TextStyle(
-                          color: context.lw.textMuted,
-                          fontSize: 16,
-                        ),
+                _row(
+                  PhosphorIconsDuotone.gear,
+                  'Account settings',
+                  () => context.push('/profile/settings'),
+                ),
+                _row(
+                  PhosphorIconsDuotone.lockKey,
+                  'Login & Security',
+                  () => context.push('/profile/security'),
+                ),
+                _divider(),
+                _heading('About us'),
+                _row(
+                  PhosphorIconsDuotone.chatCircleText,
+                  'Help center',
+                  () => context.push('/profile/help'),
+                ),
+                _row(
+                  PhosphorIconsDuotone.thumbsUp,
+                  'Rate us',
+                  () => openOrExplain(context, AppListing.playStore),
+                ),
+                _row(
+                  PhosphorIconsDuotone.shieldCheck,
+                  'Privacy policy',
+                  () => context.push('/legal/privacy'),
+                ),
+                _row(
+                  PhosphorIconsDuotone.fileText,
+                  'Terms & conditions',
+                  () => context.push('/legal/terms'),
+                ),
+                _divider(),
+                _row(
+                  PhosphorIconsDuotone.signOut,
+                  'Log out',
+                  tone: IconTone.danger,
+                  () async {
+                    final router = GoRouter.of(context);
+                    await widget.appState.signOut();
+                    router.go('/auth/login');
+                  },
+                ),
+                if (_version.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      'App version: $_version',
+                      style: TextStyle(
+                        color: context.lw.textMuted,
+                        fontSize: 16,
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

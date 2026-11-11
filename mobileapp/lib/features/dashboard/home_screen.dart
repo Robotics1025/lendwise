@@ -351,90 +351,89 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final verified =
         widget.appState.currentUser.kycStatus == KycStatus.verified;
-    return SafeArea(
-      child: RefreshIndicator(
-        color: context.lwPrimary,
-        onRefresh: _refresh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 22, right: 10),
-              child: Row(
-                children: [const LendwiseMark(), const Spacer(), _bell()],
-              ),
-            ),
-            const SizedBox(height: 18),
-            Appear(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: ListenableBuilder(
-                  listenable: widget.appState,
-                  builder: (context, _) => AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 260),
-                    child: BorrowerStatusCard(
-                      appState: widget.appState,
-                      limit: _limit,
-                      maxAmount: _max,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            if (verified) ...[
-              const SizedBox(height: 18),
-              Appear(
-                delay: 80,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  child: _levelCard(),
-                ),
-              ),
-            ],
-            const SizedBox(height: 28),
-            if (verified)
-              Appear(
-                delay: 120,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  child: RecentActivityCard(appState: widget.appState),
-                ),
-              )
-            else ...[
-              Appear(
-                delay: 120,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 22),
-                  child: Text(
-                    'WHY CHOOSE LENDWISE?',
-                    style: TextStyle(
-                      color: context.lw.textMuted,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Appear(
-                delay: 200,
-                child: SizedBox(
-                  height: 150,
-                  child: ListView.separated(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TabHeader(actions: [_bell()]),
+        Expanded(
+          child: RefreshIndicator(
+            color: context.lwPrimary,
+            onRefresh: _refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              children: [
+                Appear(
+                  child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 18),
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    itemCount: _reasons.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 14),
-                    itemBuilder: (_, index) => _reason(index),
+                    child: ListenableBuilder(
+                      listenable: widget.appState,
+                      builder: (context, _) => AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 260),
+                        child: BorrowerStatusCard(
+                          appState: widget.appState,
+                          limit: _limit,
+                          maxAmount: _max,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ],
-            const SizedBox(height: 12),
-          ],
+                if (verified) ...[
+                  const SizedBox(height: 18),
+                  Appear(
+                    delay: 80,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: _levelCard(),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 28),
+                if (verified)
+                  Appear(
+                    delay: 120,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: RecentActivityCard(appState: widget.appState),
+                    ),
+                  )
+                else ...[
+                  Appear(
+                    delay: 120,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 22),
+                      child: Text(
+                        'WHY CHOOSE LENDWISE?',
+                        style: TextStyle(
+                          color: context.lw.textMuted,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Appear(
+                    delay: 200,
+                    child: SizedBox(
+                      height: 150,
+                      child: ListView.separated(
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        itemCount: _reasons.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 14),
+                        itemBuilder: (_, index) => _reason(index),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+              ],
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 }

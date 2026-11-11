@@ -213,16 +213,7 @@ class MenuScreen extends StatelessWidget {
     listenable: appState,
     builder: (context, _) => Column(
       children: [
-        const SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(22, 14, 22, 14),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: LendwiseMark(),
-            ),
-          ),
-        ),
+        const TabHeader(title: 'Menu'),
         Expanded(
           child: appState.currentUser.kycStatus == KycStatus.verified
               ? _verified(context)

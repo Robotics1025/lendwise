@@ -182,7 +182,7 @@ void main() {
         150,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Money sent to you'), findsOneWidget);
+      expect(find.text('Loan received'), findsOneWidget);
       await tester.tap(find.text('Repayment'));
       await settle(tester);
       expect(find.text('at /loans/loan-1/receipt/pay-2'), findsOneWidget);

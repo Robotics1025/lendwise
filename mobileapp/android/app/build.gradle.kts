@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "com.lendwise.lendwise_mobile"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 needs API 37 to compile against (runtime minSdk is unchanged).
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

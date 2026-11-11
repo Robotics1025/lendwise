@@ -6,6 +6,16 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/lendwise_tokens.dart';
+import 'lendwise_mark.dart';
+
+export 'lendwise_mark.dart'
+    show
+        LendwiseMark,
+        LendwiseWordmark,
+        MarkPainter,
+        markColorOf,
+        markGreen,
+        markNavy;
 
 extension LendwiseContext on BuildContext {
   bool get isDark => Theme.of(this).brightness == Brightness.dark;
@@ -242,35 +252,6 @@ class GlowProgress extends StatelessWidget {
   );
 }
 
-/// The square mark on its own, for page corners.
-class LendwiseMark extends StatelessWidget {
-  final double size;
-  const LendwiseMark({super.key, this.size = 36});
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'LendWise',
-    excludeSemantics: true,
-    child: Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: context.lw.brandMint,
-        borderRadius: BorderRadius.circular(size / 4),
-      ),
-      child: Text(
-        'L',
-        style: TextStyle(
-          color: context.lw.brandNavy,
-          fontSize: size * 0.6,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    ),
-  );
-}
-
 class LendwiseLogo extends StatelessWidget {
   final double size;
   const LendwiseLogo({super.key, this.size = 44});
@@ -282,32 +263,9 @@ class LendwiseLogo extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: size,
-          height: size,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: context.lw.brandMint,
-            borderRadius: BorderRadius.circular(size / 4),
-          ),
-          child: Text(
-            'L',
-            style: TextStyle(
-              color: context.lw.brandNavy,
-              fontSize: size * 0.6,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'LENDWISE',
-          style: TextStyle(
-            color: context.lw.text,
-            fontSize: size * 0.36,
-            letterSpacing: size * 0.09,
-          ),
-        ),
+        LendwiseMark(size: size),
+        SizedBox(height: size * 0.16),
+        LendwiseWordmark(fontSize: size * 0.42),
       ],
     ),
   );

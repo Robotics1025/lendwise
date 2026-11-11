@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../core/router/deep_links.dart';
@@ -99,7 +100,7 @@ class FirebasePushMessaging implements PushMessaging {
 
     await _local.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('@drawable/ic_stat_lendwise'),
       ),
       onDidReceiveNotificationResponse: (response) {
         final payload = response.payload;
@@ -135,6 +136,8 @@ class FirebasePushMessaging implements PushMessaging {
               channelDescription: _channel.description,
               importance: Importance.high,
               priority: Priority.high,
+              icon: 'ic_stat_lendwise',
+              color: Color(0xFF22D172),
             ),
           ),
         ),

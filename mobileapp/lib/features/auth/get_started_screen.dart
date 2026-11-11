@@ -209,10 +209,7 @@ class _GetStartedScreenState extends State<GetStartedScreen>
                       onPressed: _start,
                       child: Text(
                         'Skip',
-                        style: TextStyle(
-                          color: context.lw.text,
-                          fontSize: 16,
-                        ),
+                        style: TextStyle(color: context.lw.text, fontSize: 16),
                       ),
                     ),
                   ),

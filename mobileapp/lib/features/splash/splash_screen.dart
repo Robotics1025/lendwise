@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -17,16 +15,33 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-  late Animation<double> _fadeAnimation;
-  Timer? _navigationTimer;
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  );
+  late Future<void> _restoring = widget.appState.restoreSession();
   String? _error;
+
+  Animation<double> _phase(
+    double from,
+    double to, [
+    Curve curve = Curves.easeInOut,
+  ]) => CurvedAnimation(
+    parent: _controller,
+    curve: Interval(from, to, curve: curve),
+  );
+
+  late final _trace = _phase(0, 0.42, Curves.easeInOutCubic);
+  late final _fill = _phase(0.32, 0.55, Curves.easeOut);
+  late final _pop = _phase(0.32, 0.62, Curves.easeOutBack);
+  late final _shine = _phase(0.55, 0.82, Curves.easeInOut);
+  late final _word = _phase(0.55, 0.85, Curves.easeOutCubic);
+  late final _tagline = _phase(0.72, 1, Curves.easeOut);
 
   Future<void> _start() async {
     setState(() => _error = null);
     try {
-      await widget.appState.restoreSession();
+      await _restoring;
       if (!mounted) return;
       final state = widget.appState;
       if (state.signedIn &&
@@ -44,80 +59,112 @@ class _SplashScreenState extends State<SplashScreen>
     }
   }
 
+  void _retry() {
+    _restoring = widget.appState.restoreSession()..ignore();
+    _start();
+  }
+
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    );
-
-    _scaleAnimation = Tween<double>(
-      begin: 0.85,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
-
-    _fadeAnimation = Tween<double>(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeIn));
-
-    _controller.forward();
-
-    _navigationTimer = Timer(const Duration(milliseconds: 2500), () {
-      if (mounted) {
-        _start();
-      }
+    _restoring.ignore();
+    _controller.forward().whenComplete(() {
+      if (mounted) _start();
     });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (MediaQuery.disableAnimationsOf(context) && _controller.isAnimating) {
       _controller.value = 1;
     }
   }
 
   @override
   void dispose() {
-    _navigationTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final lw = context.lw;
+    final color = markColorOf(context);
     return Scaffold(
-      backgroundColor: context.lw.surface,
+      backgroundColor: lw.surface,
       body: SafeArea(
         child: Center(
-          child: FadeTransition(
-            opacity: _fadeAnimation,
-            child: ScaleTransition(
-              scale: _scaleAnimation,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const LendwiseLogo(size: 72),
-                  const SizedBox(height: 32),
-                  if (_error != null) ...[
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(_error!, textAlign: TextAlign.center),
-                    ),
-                    TextButton(onPressed: _start, child: const Text('Retry')),
-                  ] else
-                    const SizedBox(
-                      width: 28,
-                      height: 28,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        semanticsLabel: 'Opening LendWise',
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Semantics(
+                  label: 'LendWise',
+                  child: Transform.scale(
+                    scale: 0.9 + 0.1 * _pop.value,
+                    child: CustomPaint(
+                      size: const Size(117, 120),
+                      painter: MarkPainter(
+                        color: color,
+                        trace: _trace.value,
+                        fill: _fill.value,
+                        shine: _shine.value == 0 || _shine.value == 1
+                            ? -1
+                            : _shine.value,
                       ),
                     ),
-                ],
-              ),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Opacity(
+                  opacity: _word.value,
+                  child: Transform.translate(
+                    offset: Offset(0, 16 * (1 - _word.value)),
+                    child: const LendwiseWordmark(fontSize: 34),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Opacity(
+                  opacity: _tagline.value,
+                  child: Text(
+                    'Quick loans, made simple',
+                    style: TextStyle(color: lw.textMuted, fontSize: 15),
+                  ),
+                ),
+                const SizedBox(height: 36),
+                SizedBox(
+                  height: 72,
+                  child: _error != null
+                      ? Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                              ),
+                              child: Text(_error!, textAlign: TextAlign.center),
+                            ),
+                            TextButton(
+                              onPressed: _retry,
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        )
+                      : _controller.isCompleted
+                      ? const Align(
+                          alignment: Alignment.topCenter,
+                          child: SizedBox.square(
+                            dimension: 24,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              semanticsLabel: 'Opening LendWise',
+                            ),
+                          ),
+                        )
+                      : null,
+                ),
+              ],
             ),
           ),
         ),

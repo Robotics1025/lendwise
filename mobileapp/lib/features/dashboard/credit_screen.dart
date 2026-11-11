@@ -73,7 +73,10 @@ class _CreditScreenState extends State<CreditScreen> {
               child: Stack(
                 alignment: Alignment.center,
                 children: const [
-                  Positioned(left: 22, child: LendwiseMark(size: 30)),
+                  Positioned(
+                    left: 22,
+                    child: LendwiseMark(size: 30, color: Colors.white),
+                  ),
                   Text(
                     'Credit',
                     style: TextStyle(color: Colors.white, fontSize: 18),

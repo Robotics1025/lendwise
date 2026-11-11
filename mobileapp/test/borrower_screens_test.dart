@@ -144,6 +144,36 @@ void main() {
       },
     };
 
+    testWidgets('an application in review shows its details and progress', (
+      tester,
+    ) async {
+      final backend = FakeBackend()
+        ..json('GET /v1/loan-applications/app-1', {
+          'id': 'app-1',
+          'status': 'submitted',
+          'amount': '100000',
+          'term': 1,
+          'term_unit': 'month',
+          'submitted_at': '2026-11-11T09:00:00+00:00',
+          'sla_due_at': '2026-11-12T09:00:00+00:00',
+          'applicant': {'purpose': 'Business'},
+          'decision': null,
+          'offer': null,
+        });
+      await show(
+        tester,
+        OfferReviewScreen(appState: backend.state(), applicationId: 'app-1'),
+      );
+      expect(find.text('Application'), findsOneWidget);
+      expect(find.text('UGX 100,000'), findsOneWidget);
+      expect(find.text('Application received'), findsOneWidget);
+      expect(find.text('Business'), findsOneWidget);
+      expect(find.text('1 month'), findsOneWidget);
+      expect(find.text('APP1'), findsOneWidget);
+      expect(find.textContaining('Our team is reviewing'), findsOneWidget);
+      await close(tester);
+    });
+
     testWidgets('accepting needs the confirmation, then goes to Credit', (
       tester,
     ) async {

@@ -8,6 +8,7 @@ import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/credit_api.dart';
 import '../../providers/app_state.dart';
+import '../dashboard/applications_screen.dart';
 import '../dashboard/loan_widgets.dart';
 
 /// "2 days 4 h", "3 h 12 min" or "12 min 5 s" until an offer expires.
@@ -138,6 +139,143 @@ class _OfferReviewScreenState extends State<OfferReviewScreen> {
     child: Column(children: children),
   );
 
+  static const _steps = [
+    'Application received',
+    'Reviewed by our team',
+    'Offer ready',
+    'Offer accepted',
+  ];
+
+  static int _reached(String status) => switch (status) {
+    'submitted' => 0,
+    'in_review' => 1,
+    'approved' || 'rejected' || 'offer_expired' => 2,
+    'offer_accepted' => 3,
+    _ => 0,
+  };
+
+  String _term(Map<String, dynamic> application) {
+    final term = application['term'];
+    final unit = '${application['term_unit']}';
+    return '$term ${term == 1 ? unit : '${unit}s'}';
+  }
+
+  /// The facts of the application and how far it has got, for every status.
+  List<Widget> _summary(Map<String, dynamic> application) {
+    final status = '${application['status']}';
+    final (label, tone) = applicationStatus(status);
+    final reached = _reached(status);
+    final decision = application['decision'] as Map<String, dynamic>?;
+    final applicant = application['applicant'] as Map<String, dynamic>?;
+    final closed = status == 'rejected' || status == 'offer_expired';
+    return [
+      LwCard(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Amount requested',
+                    style: TextStyle(color: context.lw.textMuted, fontSize: 15),
+                  ),
+                ),
+                StatusChip(label, tone: tone),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              shillings(application['amount']),
+              style: TextStyle(
+                color: context.lw.text,
+                fontSize: 32,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 18),
+            for (final (index, title) in _steps.indexed)
+              _StepRow(
+                title: index == 2 && status == 'rejected'
+                    ? 'Not approved'
+                    : index == 2 && status == 'offer_expired'
+                    ? 'Offer expired'
+                    : title,
+                date: switch (index) {
+                  0 => shortDate(application['submitted_at']),
+                  2 when decision != null => shortDate(decision['decided_at']),
+                  _ => '',
+                },
+                done: index <= reached,
+                failed: index == 2 && closed,
+                last: index == _steps.length - 1,
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 14),
+      _box([
+        InfoRow('Repay in', _term(application)),
+        if (applicant?['purpose'] != null)
+          InfoRow('Purpose', '${applicant!['purpose']}'),
+        InfoRow('Applied on', shortDate(application['submitted_at'])),
+        InfoRow('Reference', lendwiseRef(application['id'])),
+      ]),
+    ];
+  }
+
+  /// What happens next, for an application without an offer to review.
+  List<Widget> _next(Map<String, dynamic> application) {
+    switch ('${application['status']}') {
+      case 'offer_accepted':
+        return [
+          const NoticeBanner(
+            icon: LucideIcons400.badgeCheck,
+            tone: Tone.positive,
+            message:
+                'You accepted this offer. Follow your loan in the Credit tab.',
+          ),
+          const SizedBox(height: 18),
+          PrimaryButton(
+            label: 'Go to Credit',
+            onPressed: () => context.go('/dashboard/credit'),
+          ),
+        ];
+      case 'rejected':
+        return [
+          const NoticeBanner(
+            icon: LucideIcons400.circleAlert,
+            tone: Tone.danger,
+            message: 'We could not approve this application. You can apply again later.',
+          ),
+          const SizedBox(height: 18),
+          PrimaryButton(
+            label: 'Back to Home',
+            onPressed: () => context.go('/dashboard/home'),
+          ),
+        ];
+      case 'offer_expired':
+        return const [
+          NoticeBanner(
+            icon: LucideIcons400.timer,
+            tone: Tone.warning,
+            message: 'This offer expired before it was accepted. You can apply again.',
+          ),
+        ];
+      default:
+        final due = shortDate(application['sla_due_at']);
+        return [
+          NoticeBanner(
+            icon: LucideIcons400.hourglass,
+            tone: Tone.neutral,
+            message:
+                'Our team is reviewing your application. Expect a decision by $due. We will notify you.',
+          ),
+        ];
+    }
+  }
+
   Widget _body() {
     final application = _application;
     if (application == null) {
@@ -155,28 +293,16 @@ class _OfferReviewScreenState extends State<OfferReviewScreen> {
             );
     }
     final offer = application['offer'] as Map<String, dynamic>?;
-    if (application['status'] == 'offer_accepted') {
-      return EmptyState(
-        icon: LucideIcons400.badgeCheck,
-        title: 'You accepted this offer',
-        body: 'Follow your loan from the Credit tab.',
-        action: PrimaryButton(
-          label: 'Go to Credit',
-          onPressed: () => context.go('/dashboard/credit'),
-        ),
-      );
-    }
-    if (application['status'] != 'approved' || offer == null) {
-      return EmptyState(
-        icon: LucideIcons400.hourglass,
-        title: application['status'] == 'offer_expired'
-            ? 'This offer has expired'
-            : 'No offer to review yet',
-        body: 'You can follow every application in My applications.',
-        action: PrimaryButton(
-          label: 'My applications',
-          onPressed: () => context.go('/dashboard/menu/applications'),
-        ),
+    final status = '${application['status']}';
+    final summary = _summary(application);
+    if (status != 'approved' || offer == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...summary,
+          const SizedBox(height: 18),
+          ..._next(application),
+        ],
       );
     }
     final quote = offer['quote'] as Map<String, dynamic>;
@@ -190,6 +316,8 @@ class _OfferReviewScreenState extends State<OfferReviewScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ...summary,
+        const SizedBox(height: 22),
         LwCard(
           padding: const EdgeInsets.all(22),
           child: Column(
@@ -335,9 +463,101 @@ class _OfferReviewScreenState extends State<OfferReviewScreen> {
 
   @override
   Widget build(BuildContext context) => DetailPage(
-    title: 'Your offer',
-    subtitle: 'Check every amount before you accept.',
+    title: _application?['status'] == 'approved' ? 'Your offer' : 'Application',
+    subtitle: _application?['status'] == 'approved'
+        ? 'Check every amount before you accept.'
+        : 'Where your application has got to.',
     onRefresh: _load,
     children: [_body()],
   );
+}
+
+/// A short reference for an application or loan id, for support calls.
+String lendwiseRef(Object? id) {
+  final letters = '$id'.replaceAll(RegExp(r'[^0-9A-Za-z]'), '');
+  return (letters.length > 8 ? letters.substring(0, 8) : letters).toUpperCase();
+}
+
+class _StepRow extends StatelessWidget {
+  final String title;
+  final String date;
+  final bool done;
+  final bool failed;
+  final bool last;
+  const _StepRow({
+    required this.title,
+    required this.date,
+    required this.done,
+    required this.failed,
+    required this.last,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = failed
+        ? context.lw.danger
+        : done
+        ? context.lw.brandGreenText
+        : context.lw.textMuted.withValues(alpha: 0.5);
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Column(
+            children: [
+              Icon(
+                failed
+                    ? LucideIcons400.circleX
+                    : done
+                    ? LucideIcons400.circleCheck
+                    : LucideIcons400.circle,
+                color: color,
+                size: 22,
+              ),
+              if (!last)
+                Expanded(
+                  child: Container(
+                    width: 2,
+                    margin: const EdgeInsets.symmetric(vertical: 2),
+                    color: done
+                        ? context.lw.brandGreenText.withValues(alpha: 0.5)
+                        : context.lw.surfaceRaised,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: last ? 0 : 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        color: done || failed
+                            ? context.lw.text
+                            : context.lw.textMuted,
+                        fontSize: 16,
+                        fontWeight: done ? FontWeight.w600 : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                  if (date.isNotEmpty)
+                    Text(
+                      date,
+                      style: TextStyle(
+                        color: context.lw.textMuted,
+                        fontSize: 14,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

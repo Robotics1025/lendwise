@@ -75,19 +75,26 @@ class _CreditLevelScreenState extends State<CreditLevelScreen> {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      'Level $level',
-                      style: TextStyle(
-                        color: context.lw.text,
-                        fontSize: 16,
-                        fontWeight: here ? FontWeight.w700 : FontWeight.w500,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Level $level',
+                          style: TextStyle(
+                            color: context.lw.text,
+                            fontSize: 16,
+                            fontWeight: here
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                        if (here) ...[
+                          const SizedBox(height: 4),
+                          const StatusChip('You are here', tone: Tone.positive),
+                        ],
+                      ],
                     ),
                   ),
-                  if (here) ...[
-                    const StatusChip('You are here', tone: Tone.positive),
-                    const SizedBox(width: 10),
-                  ],
                   Text(
                     shillings(rung['limit']),
                     style: TextStyle(

@@ -82,29 +82,32 @@ class HelpScreen extends StatelessWidget {
               child: Theme(
                 data: Theme.of(context)
                     .copyWith(dividerColor: Colors.transparent),
-                child: ExpansionTile(
-                  iconColor: context.lw.text,
-                  collapsedIconColor: context.lw.text,
-                  title: Text(
-                    question,
-                    style: TextStyle(
-                      color: context.lw.text,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-                  children: [
-                    Text(
-                      answer,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: ExpansionTile(
+                    iconColor: context.lw.text,
+                    collapsedIconColor: context.lw.text,
+                    title: Text(
+                      question,
                       style: TextStyle(
-                        color: context.lw.textMuted,
-                        fontSize: 16,
-                        height: 1.45,
+                        color: context.lw.text,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ],
+                    expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+                    children: [
+                      Text(
+                        answer,
+                        style: TextStyle(
+                          color: context.lw.textMuted,
+                          fontSize: 16,
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

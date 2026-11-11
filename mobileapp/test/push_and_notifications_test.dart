@@ -1,9 +1,11 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lendwise_mobile/core/router/deep_links.dart';
 import 'package:lendwise_mobile/data/push_messaging.dart';
+import 'package:lendwise_mobile/features/notifications/push_prompt.dart';
 
 import 'support/fake_backend.dart';
 
@@ -143,5 +145,35 @@ void main() {
       await state.registerDevice();
       expect(state.signedIn, true);
     });
+  });
+
+  testWidgets('after the first application, explains once then asks', (
+    tester,
+  ) async {
+    final backend = FakeBackend()..json('POST /v1/me/devices', null);
+    final push = FakePush(allowed: false);
+    final state = backend.state(push: push);
+    await tester.pumpWidget(
+      themed(
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => maybeAskForPush(context, state),
+              child: const Text('applied'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('applied'));
+    await settle(tester);
+    expect(find.text('Know the moment we decide'), findsOneWidget);
+    await tester.tap(find.text('Turn on notifications'));
+    await settle(tester);
+    expect(push.allowed, true);
+    expect(backend.calls, contains('POST /v1/me/devices'));
+    await tester.tap(find.text('applied'));
+    await settle(tester);
+    expect(find.text('Know the moment we decide'), findsNothing);
   });
 }

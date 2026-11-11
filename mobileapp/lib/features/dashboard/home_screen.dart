@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/brand_icons.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/models/user_model.dart';
 import '../../providers/app_state.dart';
 import 'borrower_status.dart';
+import 'loan_widgets.dart';
 import 'recent_activity.dart';
 
 /// Where borrowing starts: account setup, or the credit-usage check once verified.
@@ -302,40 +302,41 @@ class _HomeScreenState extends State<HomeScreen> {
     },
   );
 
-  Widget _levelCard() => LwCard(
-    onTap: () => context.push('/credit/level'),
-    color: context.isDark ? context.lw.surfaceRaised : context.lw.brandNavy,
-    child: Row(
-      children: [
-        BrandIcon(
-          PhosphorIconsDuotone.trendUp,
-          color: context.lw.brandMint,
-          size: 30,
-        ),
-        const SizedBox(width: 14),
-        const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Get higher amounts',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              SizedBox(height: 2),
-              Text(
-                'See your level and how to grow your limit',
-                style: TextStyle(color: Color(0xFFC7D0DA), fontSize: 14),
-              ),
-            ],
+  Widget _quickActions() => ListenableBuilder(
+    listenable: widget.appState,
+    builder: (context, _) {
+      final state = widget.appState;
+      final active = state.loans
+          .where((loan) => loan['status'] == 'active')
+          .firstOrNull;
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          _QuickAction(
+            icon: PhosphorIconsDuotone.handCoins,
+            label: 'Borrow',
+            onTap: () => startBorrowing(context, state),
           ),
-        ),
-        Icon(LucideIcons400.arrowRight, color: context.lw.brandMint),
-      ],
-    ),
+          _QuickAction(
+            icon: PhosphorIconsDuotone.arrowUpRight,
+            label: 'Repay',
+            onTap: active == null
+                ? null
+                : () => showRepaySheet(context, state, active),
+          ),
+          _QuickAction(
+            icon: PhosphorIconsDuotone.wallet,
+            label: 'My loans',
+            onTap: () => context.push('/loans'),
+          ),
+          _QuickAction(
+            icon: PhosphorIconsDuotone.trendUp,
+            label: 'Grow limit',
+            onTap: () => context.push('/credit/level'),
+          ),
+        ],
+      );
+    },
   );
 
   Future<void> _refresh() async {
@@ -385,7 +386,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     delay: 80,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 18),
-                      child: _levelCard(),
+                      child: _quickActions(),
                     ),
                   ),
                 ],
@@ -434,6 +435,62 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A round shortcut under the Home card. Greyed out when there is nothing to do.
+class _QuickAction extends StatelessWidget {
+  final DuoIcon icon;
+  final String label;
+  final VoidCallback? onTap;
+  const _QuickAction({required this.icon, required this.label, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      excludeSemantics: true,
+      child: PressScale(
+        child: GestureDetector(
+          onTap: onTap,
+          child: Opacity(
+            opacity: enabled ? 1 : 0.4,
+            child: SizedBox(
+              width: 76,
+              child: Column(
+                children: [
+                  Container(
+                    width: 60,
+                    height: 60,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: context.isDark
+                          ? context.lw.surfaceRaised
+                          : context.lw.surface,
+                      shape: BoxShape.circle,
+                      boxShadow: softShadow(context),
+                    ),
+                    child: BrandIcon(icon, size: 28),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: context.lw.text,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

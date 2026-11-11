@@ -147,7 +147,7 @@ void main() {
 
   testWidgets('Home links to the credit level', (tester) async {
     await pumpHome(tester, verifiedBackend());
-    await tester.tap(find.text('Get higher amounts').last);
+    await tester.tap(find.text('Grow limit'));
     await settle(tester);
     expect(find.text('at /credit/level'), findsOneWidget);
   });

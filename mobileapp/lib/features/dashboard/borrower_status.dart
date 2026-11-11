@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/widgets/detail_page.dart';
-import '../../core/widgets/brand_icons.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/models/user_model.dart';
 import '../../providers/app_state.dart';
@@ -123,271 +122,358 @@ class BorrowerStatusCard extends StatelessWidget {
     final application = status.application;
     void push(String path) => context.push(path);
     void borrow() => startBorrowing(context, appState);
+    // Few words: a label, one big figure, one short line and at most two actions.
     final (
-      DuoIcon icon,
       Tone tone,
       String eyebrow,
-      String title,
-      String body,
+      Object value,
+      String caption,
       String? action,
       VoidCallback? onAction,
       String? secondary,
       VoidCallback? onSecondary,
     ) = switch (status.stage) {
       BorrowerStage.setUp => (
-        PhosphorIconsDuotone.identificationCard,
         Tone.positive,
-        'Step 1 of 2',
-        'Borrow money fast',
-        maxAmount == null
-            ? 'Set up your account with your National ID and a selfie. It takes about five minutes.'
-            : 'Get up to $maxAmount once you set up your account with your National ID and a selfie.',
-        'Start now',
+        'Get started',
+        maxAmount ?? 'Borrow fast',
+        'Verify your ID in about 5 minutes',
+        'Start',
         () => push('/kyc/documents'),
         null,
         null,
       ),
       BorrowerStage.idInReview => (
-        PhosphorIconsDuotone.scan,
-        Tone.neutral,
+        Tone.warning,
+        'Checking your ID',
         'Almost there',
-        'We are checking your ID',
-        'This usually takes less than a day. We will notify you as soon as you can borrow.',
+        'Usually less than a day',
         null,
         null,
-        'Need help?',
+        'Help',
         () => push('/profile/help'),
       ),
       BorrowerStage.fixDetails => (
-        PhosphorIconsDuotone.warning,
-        Tone.warning,
+        Tone.danger,
         'Action needed',
-        'Please check your details',
-        'We could not confirm your ID. Upload clear photos so we can finish your account.',
-        'Fix details',
+        'Check your ID',
+        'We could not read your photos',
+        'Fix now',
         () => push('/kyc/documents'),
-        'Contact us',
+        'Help',
         () => push('/profile/help'),
       ),
       BorrowerStage.readyToBorrow => (
-        PhosphorIconsDuotone.wallet,
         Tone.positive,
-        'Ready when you are',
-        'Draw your credit line',
-        limit == null
-            ? 'Choose how much you need. You see the full cost before you apply.'
-            : 'Up to $limit. You see the full cost before you apply.',
-        'Draw now',
+        'Available to borrow',
+        limit ?? 'Your credit line',
+        'See the full cost before you apply',
+        'Borrow',
         borrow,
-        'Get higher amounts',
-        () => push('/credit/level'),
+        null,
+        null,
       ),
       BorrowerStage.applicationInReview => (
-        PhosphorIconsDuotone.hourglass,
-        Tone.neutral,
-        'Application received',
-        'We are reviewing your request',
-        'Your request for ${shillings(application?['amount'])} is with our team. We will notify you with the decision.',
-        'View application',
-        () => push('/dashboard/menu/applications'),
+        Tone.warning,
+        'Under review',
+        application?['amount'] ?? '',
+        'We will notify you with the decision',
+        'View',
+        () => push('/applications/${application?['id']}'),
         null,
         null,
       ),
       BorrowerStage.offerReady => (
-        PhosphorIconsDuotone.sealCheck,
         Tone.positive,
-        'Good news',
-        'Your offer is ready',
-        'Review the amount, cost and payment dates, then accept before it expires.',
+        'Offer ready',
+        application?['amount'] ?? '',
+        'Accept before it expires',
         'Review offer',
         () => push('/applications/${application?['id']}'),
         null,
         null,
       ),
       BorrowerStage.moneyOnTheWay => (
-        PhosphorIconsDuotone.paperPlaneTilt,
         Tone.positive,
-        'Approved',
-        'Your money is on the way',
-        '${shillings(loan?['amount_received'])} is being sent to ${loan?['pay_to']}.',
-        'View loan',
+        'On the way',
+        loan?['amount_received'] ?? '',
+        'Sending to ${loan?['pay_to']}',
+        'View',
         () => push('/loans/${loan?['id']}'),
         null,
         null,
       ),
       BorrowerStage.payoutFailed => (
-        PhosphorIconsDuotone.warningCircle,
         Tone.danger,
-        'We are on it',
-        'We could not send your money',
-        'Nothing is owed until the money reaches you. Our team will contact you.',
+        'Payout failed',
+        loan?['amount_received'] ?? '',
+        'You owe nothing until it arrives',
         'Get help',
         () => push('/loans/${loan?['id']}/payout-help'),
         null,
         null,
       ),
       BorrowerStage.active => (
-        PhosphorIconsDuotone.calendarDots,
         Tone.positive,
-        'Amount to repay',
-        shillings(loan?['balance']),
+        'To repay',
+        loan?['balance'] ?? '',
         loan?['next_due_amount'] == null
             ? loanHeadline(loan!)
-            : 'Next payment ${shillings(loan?['next_due_amount'])} by ${shortDate(loan?['next_due_date'])}.',
+            : 'Next ${shillings(loan?['next_due_amount'])} · ${shortDate(loan?['next_due_date'])}',
         'Repay',
         () => showRepaySheet(context, appState, loan!),
-        'Loan details',
+        'Details',
         () => push('/loans/${loan?['id']}'),
       ),
       BorrowerStage.overdue => (
-        PhosphorIconsDuotone.warningCircle,
         Tone.danger,
         '${loan?['days_overdue']} days overdue',
-        shillings(loan?['amount_overdue']),
-        'Paying now keeps your limit growing. Talk to us if you need more time.',
+        loan?['amount_overdue'] ?? '',
+        'Pay now to keep your limit',
         'Repay now',
         () => showRepaySheet(context, appState, loan!),
         'What this means',
         () => push('/loans/${loan?['id']}/overdue'),
       ),
       BorrowerStage.repaid => (
-        PhosphorIconsDuotone.confetti,
         Tone.positive,
         'Loan repaid',
         'Well done!',
-        'Paying on time helps you unlock higher amounts. Borrow again whenever you need.',
+        'Borrow again any time',
         'Borrow again',
         borrow,
-        'See your level',
-        () => push('/credit/level'),
+        null,
+        null,
       ),
     };
-    final danger = tone == Tone.danger;
+    final accent = switch (tone) {
+      Tone.danger => const Color(0xFFFF6B6B),
+      Tone.warning => const Color(0xFFFFC857),
+      _ => context.lw.brandMint,
+    };
+    final pulsing =
+        tone != Tone.positive ||
+        status.stage == BorrowerStage.moneyOnTheWay ||
+        status.stage == BorrowerStage.offerReady;
     return Container(
       key: ValueKey('status-${status.stage.name}'),
-      padding: const EdgeInsets.all(22),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: context.isDark ? context.lw.surfaceRaised : context.lw.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: danger
-            ? Border.all(color: context.lw.danger.withValues(alpha: 0.5))
-            : null,
+        borderRadius: BorderRadius.circular(26),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF0B2239), Color(0xFF123B52)],
+        ),
         boxShadow: softShadow(context),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: context.toneWash(tone),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: BrandIcon(
-                  icon,
-                  color: context.toneColor(tone),
-                  size: 26,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  eyebrow,
-                  style: TextStyle(
-                    color: context.toneColor(tone),
+          Positioned(
+            right: -40,
+            top: -50,
+            child: _Glow(color: accent, size: 170),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _Eyebrow(text: eyebrow, color: accent, pulsing: pulsing),
+                const SizedBox(height: 14),
+                _BigValue(value),
+                const SizedBox(height: 4),
+                Text(
+                  caption,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFFB9C6D3),
                     fontSize: 15,
-                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
-            ],
+                if (status.stage == BorrowerStage.active && loan != null) ...[
+                  const SizedBox(height: 14),
+                  _Progress(loan: loan),
+                ],
+                if (action != null || secondary != null) ...[
+                  const SizedBox(height: 18),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (action != null)
+                        PressScale(
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: accent,
+                              foregroundColor: const Color(0xFF0B2239),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                                vertical: 14,
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            onPressed: onAction,
+                            child: Text(action),
+                          ),
+                        ),
+                      if (secondary != null) ...[
+                        TextButton(
+                          onPressed: onSecondary,
+                          child: Text(
+                            secondary,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ],
+            ),
           ),
-          const SizedBox(height: 16),
-          Text(
-            title,
+        ],
+      ),
+    );
+  }
+}
+
+/// A soft coloured light in the card's corner.
+class _Glow extends StatelessWidget {
+  final Color color;
+  final double size;
+  const _Glow({required this.color, required this.size});
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [color.withValues(alpha: 0.35), color.withValues(alpha: 0)],
+        ),
+      ),
+    ),
+  );
+}
+
+/// A small pill with a dot that breathes while something is in progress.
+class _Eyebrow extends StatefulWidget {
+  final String text;
+  final Color color;
+  final bool pulsing;
+  const _Eyebrow({
+    required this.text,
+    required this.color,
+    required this.pulsing,
+  });
+
+  @override
+  State<_Eyebrow> createState() => _EyebrowState();
+}
+
+class _EyebrowState extends State<_Eyebrow>
+    with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.disableAnimationsOf(context);
+    if (widget.pulsing && !still) {
+      _pulse.repeat(reverse: true);
+    } else {
+      _pulse.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(30),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FadeTransition(
+          opacity: Tween(begin: 0.35, end: 1.0).animate(_pulse),
+          child: Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: widget.color,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            widget.text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: context.lw.text,
-              fontSize: 27,
+              color: widget.color,
+              fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            body,
-            style: TextStyle(
-              color: context.lw.textMuted,
-              fontSize: 16,
-              height: 1.4,
-            ),
-          ),
-          if (status.stage == BorrowerStage.active && loan != null) ...[
-            const SizedBox(height: 14),
-            _Progress(loan: loan),
-          ],
-          if (action != null) ...[
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                if (secondary != null)
-                  Expanded(
-                    child: TextButton(
-                      onPressed: onSecondary,
-                      child: Text(
-                        secondary,
-                        style: TextStyle(
-                          color: danger
-                              ? context.lw.danger
-                              : context.lw.brandGreenText,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  const Spacer(),
-                PressScale(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: danger
-                          ? context.lw.danger
-                          : context.lwPrimary,
-                      foregroundColor: danger
-                          ? (context.isDark
-                                ? context.lw.brandNavy
-                                : Colors.white)
-                          : context.lwOnPrimary,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 28,
-                        vertical: 16,
-                      ),
-                      textStyle: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    onPressed: onAction,
-                    child: Text(action),
-                  ),
-                ),
-              ],
-            ),
-          ] else if (secondary != null) ...[
-            const SizedBox(height: 8),
-            TextButton(
-              style: TextButton.styleFrom(padding: EdgeInsets.zero),
-              onPressed: onSecondary,
-              child: Text(
-                secondary,
-                style: TextStyle(color: context.lw.brandGreenText),
-              ),
-            ),
-          ],
-        ],
+        ),
+      ],
+    ),
+  );
+}
+
+/// The card's main figure. Amounts count up when they appear or change.
+class _BigValue extends StatelessWidget {
+  final Object value;
+  const _BigValue(this.value);
+
+  @override
+  Widget build(BuildContext context) {
+    const style = TextStyle(
+      color: Colors.white,
+      fontSize: 34,
+      fontWeight: FontWeight.w800,
+      height: 1.1,
+    );
+    final text = '$value';
+    final amount = double.tryParse(text.replaceAll(RegExp(r'[^0-9.]'), ''));
+    final isMoney =
+        amount != null &&
+        (text.startsWith('UGX') || double.tryParse(text) != null);
+    if (!isMoney) return Text(text, style: style);
+    final still = MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: still ? amount : 0, end: amount),
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeOutCubic,
+      builder: (_, current, _) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(shillings(current.round()), style: style),
       ),
     );
   }
@@ -408,7 +494,7 @@ class _Progress extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           '${shillings(loan['paid'])} paid of ${shillings(loan['total_repayable'])}',
-          style: TextStyle(color: context.lw.textMuted, fontSize: 14),
+          style: const TextStyle(color: Color(0xFFB9C6D3), fontSize: 14),
         ),
       ],
     );

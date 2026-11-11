@@ -480,12 +480,8 @@ CF90012345678A 012345678
       ),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.text(
-        'Get up to UGX 2,000,000 once you set up your account with your National ID and a selfie.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Start now'), findsOneWidget);
+    expect(find.text('Get started'), findsOneWidget);
+    expect(find.text('UGX 2,000,000'), findsOneWidget);
+    expect(find.text('Start'), findsOneWidget);
   });
 }

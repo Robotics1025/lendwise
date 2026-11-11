@@ -615,6 +615,7 @@ class TabHeader extends StatelessWidget {
         bottom: false,
         child: Container(
           height: 60,
+          width: double.infinity,
           decoration: BoxDecoration(
             border: dark
                 ? null
@@ -635,8 +636,8 @@ class TabHeader extends StatelessWidget {
                   title!,
                   style: TextStyle(
                     color: foreground,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               Positioned(

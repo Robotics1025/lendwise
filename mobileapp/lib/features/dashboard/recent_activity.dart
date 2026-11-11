@@ -156,7 +156,10 @@ class RecentActivityCard extends StatelessWidget {
                             indent: 72,
                             color: context.lw.surfaceRaised,
                           ),
-                        _ActivityRow(item: item),
+                        Appear(
+                          delay: 60 * index,
+                          child: _ActivityRow(item: item),
+                        ),
                       ],
                     ],
                   ),

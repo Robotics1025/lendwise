@@ -158,20 +158,33 @@ from lending.privacy.infrastructure.in_memory import InMemoryPrivacyStore
 from lending.privacy.infrastructure.postgres import PostgresPrivacyStore
 from lending.privacy.presentation.http import me_router as my_data_requests_router
 from lending.privacy.presentation.http import staff_router as data_requests_staff_router
-from lending.servicing.application.ports import AcceptedInstalment, AcceptedOffer, MobileMoney
+from lending.servicing.application.ports import (
+    AcceptedInstalment,
+    AcceptedOffer,
+    CardCheckout,
+    MobileMoney,
+)
 from lending.servicing.application.ports import UnitOfWork as ServicingUnitOfWork
 from lending.servicing.application.service import ServicingService
+from lending.servicing.infrastructure.card_checkout import (
+    DEFAULT_PUBLIC_API_URL,
+    FakeCardCheckout,
+    UnconfiguredCardCheckout,
+)
 from lending.servicing.infrastructure.fake_mobile_money import (
     FakeMobileMoney,
     UnconfiguredMobileMoney,
 )
 from lending.servicing.infrastructure.flutterwave import (
+    FlutterwaveCardCheckout,
     FlutterwaveMobileMoney,
     FlutterwaveSettings,
 )
 from lending.servicing.infrastructure.in_memory import InMemoryServicingStore
 from lending.servicing.infrastructure.iotec import IotecMobileMoney, IotecSettings
 from lending.servicing.infrastructure.postgres import PostgresServicingStore
+from lending.servicing.presentation.dev_card_checkout import install_dev_card_checkout
+from lending.servicing.presentation.http import card_return_router
 from lending.servicing.presentation.http import me_router as my_loans_router
 from lending.servicing.presentation.http import reports_router as servicing_reports_router
 from lending.servicing.presentation.http import staff_router as loans_staff_router
@@ -361,6 +374,35 @@ def mobile_money_from_env(fake_allowed: bool) -> tuple[MobileMoney, bool]:
     if choice == "fake" and fake_allowed and env.get("LENDING_FAKE_MOBILE_MONEY", "1") == "1":
         return FakeMobileMoney(), True
     return UnconfiguredMobileMoney(), False
+
+
+def public_api_url() -> str:
+    """`PUBLIC_API_URL`: where browsers reach this API (the card checkout return page)."""
+    return (os.environ.get("PUBLIC_API_URL", "").strip() or DEFAULT_PUBLIC_API_URL).rstrip("/")
+
+
+def card_checkout_from_env(fake_allowed: bool) -> CardCheckout:
+    """The card checkout follows the mobile money provider (ADR 0017).
+
+    The fake provider gets the fake checkout (development only); Flutterwave gets Flutterwave
+    Standard, with the same key rules as payouts (a `_TEST` key in development only, a live
+    key only with `LENDING_PAYOUTS_APPROVED=1`). Anything else has no card payments.
+    """
+    money, enabled = mobile_money_from_env(fake_allowed)
+    if isinstance(money, FakeMobileMoney) and enabled:
+        return FakeCardCheckout(public_api_url())
+    if isinstance(money, FlutterwaveMobileMoney) and enabled:
+        env = os.environ
+        key = env.get("FLUTTERWAVE_SECRET_KEY", "").strip()
+        return FlutterwaveCardCheckout(
+            FlutterwaveSettings(
+                key,
+                env.get("FLUTTERWAVE_CUSTOMER_EMAIL", "").strip() or "customers@lendwise.example",
+                test_mode="_TEST" in key,
+            ),
+            redirect_url=f"{public_api_url()}/v1/payments/card/return",
+        )
+    return UnconfiguredCardCheckout()
 
 
 class PublishedProductCeiling:
@@ -766,6 +808,7 @@ def create_app(
     app.include_router(my_loans_router)
     app.include_router(loans_staff_router)
     app.include_router(servicing_reports_router)
+    app.include_router(card_return_router)
     app.include_router(my_notifications_router)
     app.include_router(notifications_staff_router)
     if jobs is not None:
@@ -1449,6 +1492,7 @@ def _compose(
     )
     servicing_uow: Callable[[], ServicingUnitOfWork] = servicing_store.unit_of_work
     money, payouts_enabled = mobile_money_from_env(fake_mobile_money)
+    cards = card_checkout_from_env(fake_mobile_money)
     servicing = ServicingService(
         uow_factory=servicing_uow,
         clock=clock,
@@ -1457,6 +1501,7 @@ def _compose(
         money=money,
         outcomes=CreditLoanOutcomes(credit),
         payouts_enabled=payouts_enabled,
+        cards=cards,
     )
     if isinstance(money, FakeMobileMoney) and payouts_enabled:
         logger.warning("Mobile money is FAKE: loans are marked paid out, but no money moves.")
@@ -1510,6 +1555,7 @@ def _compose(
         readiness=None if engine is None else database_readiness(engine, migration_history()),
     )
     app.state.jobs = jobs
+    app.state.card_checkout = cards
     return app
 
 
@@ -1546,6 +1592,8 @@ def create_dev_app() -> FastAPI:
         fake_mobile_money=True,
         fake_notifications=True,
     )
+    if isinstance(app.state.card_checkout, FakeCardCheckout):
+        install_dev_card_checkout(app, app.state.card_checkout)
     if os.environ.get("LENDING_JOBS_LOOP") == "1":
         interval = float(os.environ.get("LENDING_JOBS_INTERVAL") or "60")
         stop = start_jobs_loop(app.state.jobs, interval)
@@ -1606,7 +1654,7 @@ def check_production_settings() -> None:
     database_url = env.get("DATABASE_URL", "").strip()
     if database_url and not database_url.startswith(("postgresql://", "postgresql+psycopg://")):
         problems.append("DATABASE_URL must be a postgresql:// or postgresql+psycopg:// URL")
-    for name in ("BORROWER_PORTAL_URL", "ADMIN_PORTAL_URL"):
+    for name in ("BORROWER_PORTAL_URL", "ADMIN_PORTAL_URL", "PUBLIC_API_URL"):
         value = env.get(name, "").strip()
         if value and not _is_http_url(value):
             problems.append(f"{name} must be an absolute http(s) URL")

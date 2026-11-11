@@ -6,9 +6,11 @@ Translates requests to service calls; holds no business rules. Repayments need a
 
 from __future__ import annotations
 
-from typing import Annotated, cast
+from html import escape
+from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from lending.servicing.application.service import MAX_PAGE, ServicingService
@@ -25,6 +27,8 @@ from lending.shared.presentation.auth import current_actor
 me_router = APIRouter(prefix="/v1/me/loans", tags=["loans"])
 staff_router = APIRouter(prefix="/v1/loans", tags=["loans"])
 reports_router = APIRouter(prefix="/v1", tags=["loans"])
+# Public: the card provider sends the borrower's browser here after the hosted checkout.
+card_return_router = APIRouter(prefix="/v1/payments/card", tags=["loans"])
 
 CurrentActor = Annotated[Actor, Depends(current_actor)]
 IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)]
@@ -46,6 +50,8 @@ class RepaymentRequest(BaseModel):
     amount: str = Field(pattern=AMOUNT)
     # Optional number to collect from; the MTN/Airtel rule is a domain rule (422 + detail).
     pay_from: str | None = Field(default=None, min_length=1, max_length=32)
+    # "card" pays on the provider's hosted checkout (ADR 0017); `pay_from` is mobile money only.
+    method: Literal["mobile_money", "card"] = "mobile_money"
 
 
 @me_router.get("", response_model=list[LoanView])
@@ -66,7 +72,51 @@ def repay(
     actor: CurrentActor,
     service: Service,
 ) -> LoanView:
-    return service.repay(actor, loan_id, body.amount, key, body.pay_from)
+    return service.repay(actor, loan_id, body.amount, key, body.pay_from, body.method)
+
+
+PAID = "Payment received. You can return to the LendWise app."
+NOT_PAID = "Payment not completed. Return to the app to try again."
+
+
+def small_page(title: str, body: str, status_code: int = 200) -> HTMLResponse:
+    """A tiny self-contained HTML page: no scripts, nothing loaded from elsewhere."""
+    html = (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"<title>{escape(title)}</title><style>body{{font-family:system-ui,sans-serif;"
+        "margin:0;padding:48px 16px;text-align:center;background:#fff;color:#111}"
+        "@media (prefers-color-scheme:dark){body{background:#111;color:#eee}}"
+        "p{font-size:18px;max-width:28rem;margin:0 auto 16px}"
+        "button{font-size:16px;padding:12px 20px;margin:6px;border-radius:8px}</style>"
+        f"</head><body>{body}</body></html>"
+    )
+    return HTMLResponse(
+        html,
+        status_code=status_code,
+        headers={
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
+            "Content-Security-Policy": (
+                "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'"
+            ),
+        },
+    )
+
+
+@card_return_router.get("/return", response_class=HTMLResponse)
+def card_return(
+    service: Service,
+    tx_ref: Annotated[str, Query(max_length=64)] = "",
+    status: Annotated[str | None, Query(max_length=32)] = None,
+) -> HTMLResponse:
+    """Where the hosted checkout sends the borrower back. Asks the provider at once.
+
+    The `status` in the link is ignored: anyone can type it. The app polls the loan and does
+    not depend on this page.
+    """
+    paid = service.card_returned(tx_ref)
+    return small_page("LendWise payment", f"<p>{escape(PAID if paid else NOT_PAID)}</p>")
 
 
 @staff_router.get("", response_model=list[LoanView])

@@ -16,8 +16,8 @@ transfer `reference`; collections are `mobile_money_uganda` charges with our att
 Card repayments use Flutterwave Standard, the hosted checkout (`FlutterwaveCardCheckout`,
 ADR 0017), so card numbers never reach LendWise.
 
-Flutterwave requires an email on charges and checkouts. `customer_email` is a fixed LendWise address, so no
-borrower's personal email is shared.
+Flutterwave requires an email on charges and checkouts. `customer_email` is a fixed LendWise
+address, so no borrower's personal email is shared.
 """
 
 from __future__ import annotations

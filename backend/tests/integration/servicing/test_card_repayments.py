@@ -80,9 +80,7 @@ def test_a_declined_checkout_fails_and_credits_nothing(
     assert card_payment(after).status == "failed" and after.paid == "0"
 
 
-@pytest.mark.parametrize(
-    "reported", [Money.of(1000, "UGX"), Money.of(10000, "USD"), None], ids=str
-)
+@pytest.mark.parametrize("reported", [Money.of(1000, "UGX"), Money.of(10000, "USD"), None], ids=str)
 def test_a_different_amount_or_currency_is_never_credited(
     servicing_uow: Callable[[], UnitOfWork], reported: Money | None
 ) -> None:
@@ -143,7 +141,7 @@ def test_a_refused_link_is_failed_and_answers_502(
 
 def test_without_a_card_provider_nothing_is_started() -> None:
     h = Harness()
-    h.service._cards = UnconfiguredCardCheckout()  # noqa: SLF001 - the production stand-in
+    h.service._cards = UnconfiguredCardCheckout()
     h.offers.items.append(offer())
     [loan] = h.service.my_loans(ME)
     with pytest.raises(CardCheckoutFailed):

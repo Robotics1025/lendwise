@@ -244,3 +244,24 @@ def test_fake_sms_works_only_when_the_dev_app_is_told_to(monkeypatch: pytest.Mon
         assert response.json()["me"]["phone_number"] == "+256772123456"
         forged = client.post("/v1/auth/phone", json={"id_token": "+256772123456", "pin": "4071"})
         assert forged.status_code == 422
+
+
+def test_production_never_mounts_the_test_card_checkout(
+    production_env: pytest.MonkeyPatch,
+) -> None:
+    """Even when told to use the fake provider, production has no card checkout test page."""
+    production_env.setenv("LENDING_MOBILE_MONEY", "fake")
+    app = create_production_app()
+    assert type(app.state.card_checkout).__name__ == "UnconfiguredCardCheckout"
+    with TestClient(app) as client:
+        assert client.get("/dev/card-checkout/anything").status_code == 404
+        refused = client.post("/dev/card-checkout/anything", data={"outcome": "success"})
+        assert refused.status_code == 404
+        assert client.get("/v1/payments/card/return?tx_ref=x").status_code == 200
+        assert "/dev/card-checkout" not in client.get("/openapi.json").text
+
+
+def test_public_api_url_must_be_an_absolute_url(production_env: pytest.MonkeyPatch) -> None:
+    production_env.setenv("PUBLIC_API_URL", "api.example.test")
+    with pytest.raises(ConfigurationError, match="PUBLIC_API_URL must be an absolute"):
+        check_production_settings()

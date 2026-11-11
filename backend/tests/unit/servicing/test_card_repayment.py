@@ -89,7 +89,7 @@ def test_a_flagged_repayment_fails_credits_nothing_and_says_so() -> None:
 def test_card_checkouts_expire_after_thirty_minutes() -> None:
     loan = active_loan()
     attempt = loan.start_repayment(uuid4(), ugx(10000), "", AT, method=CARD)
-    assert CARD_CHECKOUT_EXPIRY == timedelta(minutes=30)
+    assert timedelta(minutes=30) == CARD_CHECKOUT_EXPIRY
     assert not attempt.checkout_expired(AT + timedelta(minutes=29, seconds=59))
     assert attempt.checkout_expired(AT + timedelta(minutes=30))
     mobile = active_loan().start_repayment(uuid4(), ugx(10000), PHONE, AT)

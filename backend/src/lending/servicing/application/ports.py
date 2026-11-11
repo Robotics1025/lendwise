@@ -95,11 +95,11 @@ class CardCustomer:
     email: str | None = None
 
 
-class CheckoutRefused(Exception):  # noqa: N818 - a provider answer, not a bug
+class CheckoutRefused(Exception):
     """The provider refused to create the checkout (a 4xx): nothing can be paid on it."""
 
 
-class CheckoutUnavailable(Exception):  # noqa: N818
+class CheckoutUnavailable(Exception):
     """No card provider is configured; nothing was sent."""
 
 

@@ -99,9 +99,11 @@ def test_status_verifies_by_reference_and_reports_the_charged_amount() -> None:
     provider.reply = verified(tx_ref="ref-1", status="successful", amount=10000, currency="UGX")
     assert cards.status("ref-1") == (AttemptStatus.SUCCEEDED, UGX)
     method, path, params, _ = provider.calls[0]
-    assert (method, path, params) == ("GET", "/v3/transactions/verify_by_reference", {
-        "tx_ref": "ref-1"
-    })
+    assert (method, path, params) == (
+        "GET",
+        "/v3/transactions/verify_by_reference",
+        {"tx_ref": "ref-1"},
+    )
     provider.reply = verified(tx_ref="ref-1", status="failed", amount=10000, currency="UGX")
     assert cards.status("ref-1")[0] is AttemptStatus.FAILED
     provider.reply = verified(tx_ref="ref-1", status="pending", amount=10000, currency="UGX")

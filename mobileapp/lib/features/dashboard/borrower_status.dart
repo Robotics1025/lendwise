@@ -257,6 +257,8 @@ class BorrowerStatusCard extends StatelessWidget {
         status.stage == BorrowerStage.offerReady;
     return Container(
       key: ValueKey('status-${status.stage.name}'),
+      width: double.infinity,
+      constraints: const BoxConstraints(minHeight: 200),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(26),
@@ -270,17 +272,38 @@ class BorrowerStatusCard extends StatelessWidget {
       child: Stack(
         children: [
           Positioned(
-            right: -40,
-            top: -50,
-            child: _Glow(color: accent, size: 170),
+            right: -60,
+            top: -70,
+            child: _Glow(color: accent, size: 230),
+          ),
+          Positioned(
+            left: -70,
+            bottom: -90,
+            child: _Glow(color: const Color(0xFF3B82F6), size: 200),
+          ),
+          // Faint card lines, like a bank card's pattern.
+          Positioned.fill(
+            child: IgnorePointer(child: CustomPaint(painter: _CardLines())),
+          ),
+          const Positioned(
+            right: 20,
+            top: 20,
+            child: LendwiseMark(size: 26, color: Colors.white),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _Eyebrow(text: eyebrow, color: accent, pulsing: pulsing),
-                const SizedBox(height: 14),
+                Padding(
+                  padding: const EdgeInsets.only(right: 40),
+                  child: _Eyebrow(
+                    text: eyebrow,
+                    color: accent,
+                    pulsing: pulsing,
+                  ),
+                ),
+                const SizedBox(height: 22),
                 _BigValue(value),
                 const SizedBox(height: 4),
                 Text(
@@ -345,6 +368,23 @@ class BorrowerStatusCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CardLines extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.05)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    for (var i = 0; i < 6; i++) {
+      final r = size.height * (0.55 + i * 0.16);
+      canvas.drawCircle(Offset(size.width * 1.05, size.height * 1.1), r, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CardLines oldDelegate) => false;
 }
 
 /// A soft coloured light in the card's corner.

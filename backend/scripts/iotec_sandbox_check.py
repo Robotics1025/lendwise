@@ -54,7 +54,7 @@ def main() -> int:
             print(f"{kind}: sent, provider says {answer.value}")
             for _ in range(10):
                 time.sleep(2)
-                status = money.status(reference)
+                status = money.status(reference, "payout" if kind == "payout" else "repayment")
                 print(f"{kind}: status {None if status is None else status.value}")
                 if status is not None and status.value in ("succeeded", "failed"):
                     break

@@ -118,6 +118,10 @@ from lending.servicing.infrastructure.fake_mobile_money import (
     FakeMobileMoney,
     UnconfiguredMobileMoney,
 )
+from lending.servicing.infrastructure.flutterwave import (
+    FlutterwaveMobileMoney,
+    FlutterwaveSettings,
+)
 from lending.servicing.infrastructure.in_memory import InMemoryServicingStore
 from lending.servicing.infrastructure.iotec import IotecMobileMoney, IotecSettings
 from lending.servicing.infrastructure.postgres import PostgresServicingStore
@@ -272,23 +276,40 @@ class CreditLoanOutcomes:
 def mobile_money_from_env(fake_allowed: bool) -> tuple[MobileMoney, bool]:
     """The mobile money provider and whether payouts may be sent.
 
-    With `IOTEC_CLIENT_ID`, `IOTEC_CLIENT_SECRET` and `IOTEC_WALLET_ID` set, ioTec Pay is used.
-    `IOTEC_MODE=sandbox` (the default) moves only ioTec test money and is enabled in development
-    only. `IOTEC_MODE=live` moves real money, so payouts stay held until a human sets
-    `LENDING_PAYOUTS_APPROVED=1` (AGENTS.md, ADR 0004). Without ioTec, development may use the
-    fake provider (`LENDING_FAKE_MOBILE_MONEY`, on by default there); production holds payouts.
+    `LENDING_MOBILE_MONEY` picks one: `flutterwave`, `iotec` or `fake` (development only). When it
+    is unset, Flutterwave is used if `FLUTTERWAVE_SECRET_KEY` is set, then ioTec Pay if its
+    `IOTEC_*` keys are set, then the fake provider in development.
+
+    Test credentials (a Flutterwave `_TEST` key, `IOTEC_MODE=sandbox`) move only test money and
+    are enabled in development only. Live credentials keep payouts held until a human sets
+    `LENDING_PAYOUTS_APPROVED=1` (AGENTS.md, ADR 0004). Production without a provider holds
+    every payout.
     """
     env = os.environ
-    client_id = env.get("IOTEC_CLIENT_ID", "").strip()
-    secret = env.get("IOTEC_CLIENT_SECRET", "").strip()
-    wallet = env.get("IOTEC_WALLET_ID", "").strip()
-    if client_id and secret and wallet:
+    approved = env.get("LENDING_PAYOUTS_APPROVED", "").strip() == "1"
+    flutterwave_key = env.get("FLUTTERWAVE_SECRET_KEY", "").strip()
+    iotec = tuple(
+        env.get(n, "").strip()
+        for n in ("IOTEC_CLIENT_ID", "IOTEC_CLIENT_SECRET", "IOTEC_WALLET_ID")
+    )
+    choice = env.get("LENDING_MOBILE_MONEY", "").strip()
+    if not choice:
+        choice = "flutterwave" if flutterwave_key else "iotec" if all(iotec) else "fake"
+    if choice == "flutterwave" and flutterwave_key:
+        test = "_TEST" in flutterwave_key
+        money: MobileMoney = FlutterwaveMobileMoney(
+            FlutterwaveSettings(
+                flutterwave_key,
+                env.get("FLUTTERWAVE_CUSTOMER_EMAIL", "").strip() or "customers@lendwise.example",
+                test_mode=test,
+            )
+        )
+        return money, (fake_allowed if test else approved)
+    if choice == "iotec" and all(iotec):
         sandbox = env.get("IOTEC_MODE", "sandbox").strip() != "live"
-        money = IotecMobileMoney(IotecSettings(client_id, secret, wallet, sandbox=sandbox))
-        if sandbox:
-            return money, fake_allowed
-        return money, env.get("LENDING_PAYOUTS_APPROVED", "").strip() == "1"
-    if fake_allowed and env.get("LENDING_FAKE_MOBILE_MONEY", "1") == "1":
+        money = IotecMobileMoney(IotecSettings(iotec[0], iotec[1], iotec[2], sandbox=sandbox))
+        return money, (fake_allowed if sandbox else approved)
+    if choice == "fake" and fake_allowed and env.get("LENDING_FAKE_MOBILE_MONEY", "1") == "1":
         return FakeMobileMoney(), True
     return UnconfiguredMobileMoney(), False
 

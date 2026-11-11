@@ -57,3 +57,18 @@ the rules for payouts: verify before activating, and never treat a timeout as a 
 - Credentials live only in the deploying machine's environment (`backend/.env`, git-ignored).
   `scripts/iotec_sandbox_check.py` checks sandbox credentials without printing them.
 
+## Update 2026-11-11: Flutterwave is the loan provider
+
+- `FlutterwaveMobileMoney` sends payouts as v3 transfers to Uganda mobile money (`MPS`) and takes
+  repayments as `mobile_money_uganda` charges. Our attempt id is the transfer `reference` and the
+  charge `tx_ref`. The port's `status` now receives the payment kind, so each provider asks the
+  right endpoint.
+- A charge has no transaction until the borrower approves it, so "not found" is pending, never
+  "never sent": resending would prompt the borrower twice.
+- `LENDING_MOBILE_MONEY` picks `flutterwave`, `iotec` or `fake`; otherwise Flutterwave wins when
+  its key is set. A `_TEST` key runs in development only; a live key needs
+  `LENDING_PAYOUTS_APPROVED=1`. ioTec is kept for identity checks (ioTec Verify).
+- Open: Flutterwave refuses API transfers until the account has IP whitelisting, even in test
+  mode. The API runs on Cloudflare Containers without a fixed outbound IP, so live payouts need
+  either a fixed-IP relay or Flutterwave lifting the restriction.
+

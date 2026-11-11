@@ -117,14 +117,13 @@ class IotecMobileMoney:
         }
         return self._submit("/api/collections/collect", body)
 
-    def status(self, reference: str) -> AttemptStatus | None:
-        for kind in ("disbursements", "collections"):
-            response = self._request("GET", f"/api/{kind}/external-id/{reference}")
-            if response.status_code == 404:
-                continue
-            self._raise_for_unknown(response)
-            return map_status(response.json().get("status"))
-        return None
+    def status(self, reference: str, kind: str = "payout") -> AttemptStatus | None:
+        path = "disbursements" if kind == "payout" else "collections"
+        response = self._request("GET", f"/api/{path}/external-id/{reference}")
+        if response.status_code == 404:
+            return None
+        self._raise_for_unknown(response)
+        return map_status(response.json().get("status"))
 
     def wallet_balance(self) -> tuple[str, Decimal]:
         """The wallet's currency (ITX in sandbox) and available balance."""

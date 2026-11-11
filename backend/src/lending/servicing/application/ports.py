@@ -64,14 +64,15 @@ class MobileMoney(Protocol):
     sending the same reference twice never moves money twice.
 
     `send` and `collect` return what the provider said. A timeout or unclear answer is
-    `UNKNOWN`, never `FAILED`. `status` returns None when the provider never saw `reference`.
+    `UNKNOWN`, never `FAILED`. `status` returns None when the provider never saw `reference`;
+    `kind` ("payout" or "repayment") says which kind of request `reference` was.
     """
 
     def send(self, reference: str, msisdn: str, amount: Money) -> AttemptStatus: ...
 
     def collect(self, reference: str, msisdn: str, amount: Money) -> AttemptStatus: ...
 
-    def status(self, reference: str) -> AttemptStatus | None: ...
+    def status(self, reference: str, kind: str) -> AttemptStatus | None: ...
 
 
 @dataclass(frozen=True, slots=True)

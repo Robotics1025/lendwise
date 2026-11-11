@@ -230,7 +230,7 @@ class ServicingService:
             if attempt.status is AttemptStatus.HELD:
                 continue
             try:
-                status = self._money.status(str(attempt.id))
+                status = self._money.status(str(attempt.id), attempt.kind)
             except Exception:
                 log.exception("could not ask the provider about %s; will ask again", attempt.id)
                 continue

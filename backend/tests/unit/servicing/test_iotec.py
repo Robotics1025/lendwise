@@ -83,8 +83,8 @@ def test_status_finds_either_kind_and_none_when_never_seen() -> None:
     money, provider = adapter()
     money.collect("ref-3", "+256772123456", Money.of(1000, "UGX"))
     provider.known["ref-3"] = {"status": "Success"}
-    assert money.status("ref-3") is AttemptStatus.SUCCEEDED
-    assert money.status("never-sent") is None
+    assert money.status("ref-3", "repayment") is AttemptStatus.SUCCEEDED
+    assert money.status("never-sent", "repayment") is None
 
 
 def test_a_refused_request_is_a_failure_but_server_errors_are_unknown() -> None:

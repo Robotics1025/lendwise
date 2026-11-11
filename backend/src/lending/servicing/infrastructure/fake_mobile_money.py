@@ -35,7 +35,7 @@ class FakeMobileMoney:
     def collect(self, reference: str, msisdn: str, amount: Money) -> AttemptStatus:
         return self._request("collection", reference, msisdn, amount)
 
-    def status(self, reference: str) -> AttemptStatus | None:
+    def status(self, reference: str, kind: str = "payout") -> AttemptStatus | None:
         if self.unreachable:
             raise TimeoutError("provider did not answer")
         with self._lock:
@@ -58,5 +58,5 @@ class UnconfiguredMobileMoney:
     def collect(self, reference: str, msisdn: str, amount: Money) -> AttemptStatus:
         return self._refuse()
 
-    def status(self, reference: str) -> AttemptStatus | None:
+    def status(self, reference: str, kind: str = "payout") -> AttemptStatus | None:
         return self._refuse()

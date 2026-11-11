@@ -1,8 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
-const _apiKey = String.fromEnvironment('FIREBASE_API_KEY');
+import 'firebase_setup.dart';
 
 abstract interface class PhoneAuthentication {
   Future<String> confirm(String verificationId, String code);
@@ -70,18 +69,7 @@ class FirebasePhoneAuthentication implements PhoneAuthentication {
     required void Function(String) completed,
     required void Function(Object) failed,
   }) async {
-    if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(
-        options: _apiKey.isEmpty
-            ? null
-            : const FirebaseOptions(
-                apiKey: _apiKey,
-                appId: String.fromEnvironment('FIREBASE_APP_ID'),
-                messagingSenderId: String.fromEnvironment('FIREBASE_SENDER_ID'),
-                projectId: String.fromEnvironment('FIREBASE_PROJECT_ID'),
-              ),
-      );
-    }
+    await ensureFirebase();
     await FirebaseAuth.instance.verifyPhoneNumber(
       phoneNumber: number.startsWith('+') ? number : '+$number',
       timeout: const Duration(seconds: 60),

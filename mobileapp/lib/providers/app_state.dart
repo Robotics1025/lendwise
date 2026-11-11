@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -5,11 +6,18 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../data/models/user_model.dart';
 import '../data/credit_api.dart';
+import '../data/push_messaging.dart';
+import 'notifications_state.dart';
 
 class AppState extends ChangeNotifier {
   final CreditApi api;
   final FlutterSecureStorage storage;
+  final PushMessaging push;
+  late final NotificationsState notifications = NotificationsState(api);
   String? borrowingLimit;
+
+  /// The whole `BorrowingLimit` from the last dashboard refresh: level, ladder, next step.
+  Map<String, dynamic>? limitDetails;
   bool marketingOptIn = false;
   String referralCode = '';
   bool marketingSubscribed = false;
@@ -44,6 +52,109 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Fetches one loan and keeps the list in step with it.
+  Future<Map<String, dynamic>> loadLoan(String id) async {
+    final loan =
+        (await api.request('GET', '/v1/me/loans/$id')) as Map<String, dynamic>;
+    final index = loans.indexWhere((item) => item['id'] == id);
+    loans = index < 0 ? [loan, ...loans] : ([...loans]..[index] = loan);
+    notifyListeners();
+    return loan;
+  }
+
+  Future<Map<String, dynamic>> fetchBorrowingLimit() async {
+    final limit = (await api.request(
+      'GET',
+      '/v1/me/borrowing-limit',
+    )) as Map<String, dynamic>;
+    limitDetails = limit;
+    borrowingLimit = limit['limit'] as String?;
+    notifyListeners();
+    return limit;
+  }
+
+  /// Notification choices, or null while the API does not offer them yet.
+  Future<Map<String, dynamic>?> notificationPreferences() async {
+    try {
+      return (await api.request('GET', '/v1/me/notification-preferences'))
+          as Map<String, dynamic>;
+    } on ApiException catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> saveNotificationPreferences(
+    Map<String, bool> preferences,
+  ) async => (await api.request(
+    'PUT',
+    '/v1/me/notification-preferences',
+    body: preferences,
+  )) as Map<String, dynamic>;
+
+  /// Asks for a copy, correction or deletion of the borrower's data.
+  Future<Map<String, dynamic>> requestData(
+    String kind, {
+    String? details,
+  }) async => (await api.request(
+    'POST',
+    '/v1/me/data-requests',
+    body: {'kind': kind, 'details': ?details},
+    idempotent: true,
+  )) as Map<String, dynamic>;
+
+  Future<List<Map<String, dynamic>>> dataRequests() async {
+    try {
+      final data = await api.request('GET', '/v1/me/data-requests');
+      final list = data is Map ? data['items'] : data;
+      return (list as List).cast<Map<String, dynamic>>();
+    } on ApiException catch (error) {
+      if (error.status == 404) return [];
+      rethrow;
+    }
+  }
+
+  String? _pushToken;
+
+  /// Tells the API where to send pushes. Quietly does nothing without permission or token.
+  Future<void> registerDevice([String? token]) async {
+    if (!signedIn) return;
+    try {
+      if (token == null && !await push.permitted) return;
+      final value = token ?? await push.token();
+      if (value == null || value == _pushToken) return;
+      await api.request(
+        'POST',
+        '/v1/me/devices',
+        body: {'token': value, 'platform': 'android'},
+      );
+      _pushToken = value;
+    } catch (error) {
+      debugPrint('Device not registered for push: $error');
+    }
+  }
+
+  Future<void> _unregisterDevice() async {
+    final token = _pushToken ?? await push.token().catchError((_) => null);
+    _pushToken = null;
+    if (token == null) return;
+    try {
+      await api.request(
+        'DELETE',
+        '/v1/me/devices/${Uri.encodeComponent(token)}',
+      );
+    } catch (error) {
+      debugPrint('Device not removed from push: $error');
+    }
+  }
+
+  /// Whether the push explainer has been shown, so it is asked only once.
+  Future<bool> get pushPrompted async =>
+      await storage.read(key: 'push_prompted') != null;
+
+  Future<void> markPushPrompted() =>
+      storage.write(key: 'push_prompted', value: 'true');
+
   /// Ask Mobile Money to collect [amount]; the borrower approves it on their phone.
   Future<Map<String, dynamic>> repay(String loanId, String amount) async {
     final loan = await api.request(
@@ -66,9 +177,12 @@ class AppState extends ChangeNotifier {
     _session({'token': api.token, 'me': me});
   }
 
-  AppState({CreditApi? api, FlutterSecureStorage? storage})
-    : api = api ?? CreditApi(),
-      storage = storage ?? const FlutterSecureStorage() {
+  AppState({
+    CreditApi? api,
+    FlutterSecureStorage? storage,
+    this.push = const NoPushMessaging(),
+  }) : api = api ?? CreditApi(),
+       storage = storage ?? const FlutterSecureStorage() {
     this.api.loadPendingKey = (fingerprint) async {
       final raw = await this.storage.read(key: 'credit_pending_commands');
       return raw == null
@@ -97,6 +211,7 @@ class AppState extends ChangeNotifier {
     if (api.token == null) return;
     try {
       await refreshAccount();
+      unawaited(registerDevice());
     } on ApiException catch (error) {
       if (error.status != 401 && error.status != 403) rethrow;
       api.token = null;
@@ -110,6 +225,7 @@ class AppState extends ChangeNotifier {
     dashboardError = null;
     try {
       final limit = await api.request('GET', '/v1/me/borrowing-limit');
+      limitDetails = (limit as Map).cast<String, dynamic>();
       borrowingLimit = limit['limit'] as String;
       final page = await api.request('GET', '/v1/me/loan-applications');
       applications = (page['items'] as List).cast<Map<String, dynamic>>();
@@ -150,6 +266,7 @@ class AppState extends ChangeNotifier {
   Future<void> _storeSession(Object? session) async {
     _session(session as Map<String, dynamic>);
     await storage.write(key: 'credit_session', value: api.token);
+    unawaited(registerDevice());
   }
 
   Future<bool> phonePinSet(String idToken) async {
@@ -262,12 +379,15 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    await _unregisterDevice();
     await api.request('POST', '/v1/auth/logout');
     api.token = null;
     await storage.delete(key: 'credit_session');
     borrowingLimit = null;
+    limitDetails = null;
     applications = [];
     loans = [];
+    notifications.clear();
     notifyListeners();
   }
 

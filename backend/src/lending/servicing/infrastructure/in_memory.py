@@ -14,6 +14,7 @@ from lending.servicing.domain.loan import Loan
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
 from lending.shared.domain.model import DomainEvent
+from lending.shared.infrastructure.outbox_feed import InMemoryOutboxFeed
 
 
 @dataclass
@@ -30,6 +31,10 @@ class InMemoryServicingStore:
 
     def unit_of_work(self) -> InMemoryServicingUnitOfWork:
         return InMemoryServicingUnitOfWork(self)
+
+    def outbox_feed(self) -> InMemoryOutboxFeed:
+        """Read-only access to committed events, for other contexts (ADR 0012)."""
+        return InMemoryOutboxFeed(lambda: self.state.outbox, self.lock)
 
 
 class _Loans:

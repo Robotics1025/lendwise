@@ -103,3 +103,21 @@ def test_no_demo_seed_unless_asked(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with TestClient(create_dev_app()) as client:
         assert client.get("/v1/loan-applications", headers=OFFICER).json()["items"] == []
+
+
+def test_offers_expiring_contract_lists_open_offers_due_soon(
+    any_service: OriginationService,
+    clock: FixedClock,
+    borrower: Actor,
+    officer: Actor,
+) -> None:
+    offer = approved(any_service, clock, borrower, officer)
+    assert offer.offer is not None
+    now = clock.current
+    assert any_service.offers_expiring(now, now + timedelta(days=1)) == []
+    soon = now + timedelta(days=6, hours=12)
+    [facts] = any_service.offers_expiring(soon, soon + timedelta(days=1))
+    assert (facts.application_id, facts.borrower_id) == (offer.id, borrower.id)
+    assert facts.currency == "UGX" and facts.expires_at == offer.offer.expires_at
+    later = now + timedelta(days=8)  # already past expiry: not "expiring"
+    assert any_service.offers_expiring(later, later + timedelta(days=1)) == []

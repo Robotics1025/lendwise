@@ -173,3 +173,17 @@ class BorrowerIdentityFacts:
     mobile_money_number: str | None
     # The number the borrower signs in with, proven by SMS; servicing pays loans out to it.
     sign_in_phone: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class BorrowerContactFacts:
+    """Published contract for notifications: how to reach a borrower and their marketing choice.
+
+    `phone` is the SMS-proven sign-in number, else the onboarding mobile money number. `email`
+    is the account's verified email, else the contact email from the credit questionnaire.
+    """
+
+    account_id: str
+    phone: str | None
+    email: str | None
+    marketing_opt_in: bool

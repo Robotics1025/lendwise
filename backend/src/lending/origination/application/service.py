@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -16,7 +16,11 @@ from lending.origination.application.commands import (
     QuoteLoan,
     SubmitApplication,
 )
-from lending.origination.application.contracts import AcceptedOfferFacts, InstalmentFacts
+from lending.origination.application.contracts import (
+    AcceptedOfferFacts,
+    ExpiringOfferFacts,
+    InstalmentFacts,
+)
 from lending.origination.application.errors import (
     AmountAboveLimit,
     BorrowingFrozen,
@@ -209,6 +213,23 @@ class OriginationService:
             found.extend(f for f in (accepted_offer_facts(a) for a in items) if f is not None)
             if cursor is None:
                 return found
+
+    def offers_expiring(self, now: datetime, cutoff: datetime) -> list[ExpiringOfferFacts]:
+        """Approved offers still open at `now` that expire by `cutoff` (for reminders)."""
+        with self._uow_factory() as uow:
+            due = uow.queries.offers_due(cutoff)
+            found = [uow.applications.get(application_id) for application_id in due]
+        return [
+            ExpiringOfferFacts(
+                application_id=str(a.id),
+                borrower_id=a.borrower_id,
+                amount=f"{a.amount.amount:f}",
+                currency=a.amount.currency,
+                expires_at=a.offer.expires_at.isoformat(),
+            )
+            for a in found
+            if a is not None and a.offer is not None and a.offer.expires_at > now
+        ]
 
     # --- Staff commands ------------------------------------------------------------------
 

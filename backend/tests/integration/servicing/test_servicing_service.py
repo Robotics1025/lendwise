@@ -152,3 +152,18 @@ def test_unknown_attempt_status_from_the_provider_is_kept_until_clear(
     after = h.service.repay(ME, loan.id, "1000", "key-00000003")
     [payment] = [p for p in after.payments if p.kind == "repayment"]
     assert payment.status == AttemptStatus.UNKNOWN.value and after.paid == "0"
+
+
+def test_due_facts_contract_lists_the_next_unpaid_instalment(
+    servicing_uow: Callable[[], UnitOfWork],
+) -> None:
+    from datetime import date
+
+    h = Harness(uow_factory=servicing_uow)
+    h.offers.items.append(offer())
+    [loan] = h.service.my_loans(ME)
+    [facts] = h.service.due_facts(date(2026, 11, 28))
+    assert (facts.loan_id, facts.borrower_id, facts.instalment_number) == (loan.id, BORROWER, 1)
+    assert (facts.due_date, facts.amount_due, facts.days_overdue) == ("2026-12-01", "55000", 0)
+    [late] = h.service.due_facts(date(2026, 12, 4))
+    assert late.days_overdue == 3

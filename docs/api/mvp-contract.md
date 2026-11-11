@@ -261,3 +261,45 @@ accepted_at, activated_at, closed_at, instalments: {number, due_date, amount, st
 "pending" | "succeeded" | "failed" | "unknown", created_at, updated_at}[]}`. No late charges are
 applied.
 
+## Notifications (ADR 0012)
+
+Borrower routes need a borrower session and only ever see the caller's own data; another
+borrower's notification id is `404`.
+
+- `GET /v1/me/notifications?cursor=&limit=` (limit 1-100, default 20) returns
+  `{items: Notification[], next_cursor: string | null, unread_count}`, newest first. Pass
+  `next_cursor` back as `cursor` for the next page. A malformed cursor is `422`.
+- `POST /v1/me/notifications/{id}/read` marks one read: `204`. Reading it again keeps the first
+  `read_at`.
+- `POST /v1/me/notifications/read-all`: `204`.
+- `POST /v1/me/devices` takes `{token, platform: "android" | "ios" | "web"}` and registers (or
+  moves to this borrower) a push token: `204`.
+- `DELETE /v1/me/devices/{token}` forgets the caller's token: `204` (also when it is unknown).
+- `GET /v1/me/notification-preferences` returns `{push, sms, email, marketing}` (booleans; all
+  channels on by default). `PUT` takes the same body (all four fields) and returns it.
+  `marketing` is the identity marketing consent (also shown as `marketing_opt_in` on `/v1/me`).
+  Money movement SMS (money sent, payout problem, repayment received, loan repaid) is sent even
+  with `sms: false`.
+- `GET /v1/notifications/log?borrower_id=&cursor=&limit=` (loan officer, credit manager,
+  operations, auditor) returns `{items: NotificationDelivery[], next_cursor}`, newest first.
+
+`Notification` is `{id, kind, title, body, data: {route, kind, loan_id?, application_id?},
+created_at, read_at: string | null}`. `data.route` is the app screen to open, for example
+`/loans/{loan_id}`, `/applications/{application_id}`, `/kyc/documents`, `/dashboard/credit`,
+`/credit/level` or `/invite`. Push messages carry the same `data` plus `notification_id`.
+`kind` is one of `identity_verified`, `identity_rejected`, `application_received`,
+`loan_approved`, `application_rejected`, `offer_expiring`, `money_sent`, `payout_failed`,
+`repayment_due_3d`, `repayment_due_today`, `repayment_overdue`, `repayment_received`,
+`loan_repaid`, `limit_increased`, `referral_joined`.
+
+`NotificationDelivery` is `{borrower_id, kind, channel: "push" | "sms" | "email", status:
+"sending" | "sent" | "failed" | "skipped", detail, sent_at}`. `detail` names why a channel was
+skipped (`turned_off`, `no_marketing_consent`, `no_device`, `channel_off`) and never holds
+message text or contact details.
+
+### Scheduled jobs (internal)
+
+`POST /internal/jobs/run` with header `X-Jobs-Secret: <JOBS_SECRET>` runs offer expiry, loan
+payouts and repayment checks, the notification relay and reminders, and returns counts
+`{offers_expired, loans_opened, payments_updated, notified, reminders, failed: string[]}`.
+`404` while `JOBS_SECRET` is unset; `401` for a missing or wrong secret. Not for apps.

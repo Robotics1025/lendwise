@@ -28,6 +28,9 @@
     "bindings": [{ "name": "API", "class_name": "LendwiseApi" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LendwiseApi"] }],
+  // Scheduled jobs (offer expiry, payouts and repayments, notifications, reminders): every five
+  // minutes src/index.ts POSTs /internal/jobs/run with the JOBS_SECRET secret (ADR 0012).
+  "triggers": { "crons": ["*/5 * * * *"] },
   // Fixed, non-secret backend settings, passed into the container by src/index.ts.
   "vars": {
     "SMTP_HOST": "smtp.gmail.com",

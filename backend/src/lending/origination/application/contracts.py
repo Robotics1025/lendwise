@@ -31,3 +31,14 @@ class AcceptedOfferFacts:
     total_repayable: str
     accepted_at: str  # ISO UTC timestamp
     instalments: tuple[InstalmentFacts, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ExpiringOfferFacts:
+    """An approved offer the borrower has not accepted yet, and when it expires."""
+
+    application_id: str
+    borrower_id: str
+    amount: str  # decimal string
+    currency: str  # ISO 4217
+    expires_at: str  # ISO UTC timestamp

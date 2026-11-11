@@ -54,6 +54,7 @@ from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
 from lending.shared.domain.model import DomainEvent
 from lending.shared.domain.money import Money
+from lending.shared.infrastructure.outbox_feed import PostgresOutboxFeed
 
 SCHEMA = "servicing"
 UNIQUE_VIOLATION = "23505"
@@ -270,6 +271,10 @@ class PostgresServicingStore:
 
     def unit_of_work(self) -> PostgresServicingUnitOfWork:
         return PostgresServicingUnitOfWork(self.engine)
+
+    def outbox_feed(self) -> PostgresOutboxFeed:
+        """Read-only access to committed events, for other contexts (ADR 0012)."""
+        return PostgresOutboxFeed(self.engine, outbox, "position")
 
 
 class _Session:

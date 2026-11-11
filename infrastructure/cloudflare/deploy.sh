@@ -84,7 +84,7 @@ deploy_api() {
   local dir="$ROOT/infrastructure/cloudflare/api"
   npm ci --prefix "$dir" --no-audit --no-fund >/dev/null
   # Secrets as JSON (no shell or dotenv expansion), written by node from the environment.
-  LW_SECRET_NAMES="DATABASE_URL KYC_ENCRYPTION_KEY SMTP_USER SMTP_PASSWORD SMTP_FROM FIREBASE_PROJECT_ID KYC_REQUIRE_SELFIE INTEREST_CAP_MONTHLY" \
+  LW_SECRET_NAMES="DATABASE_URL KYC_ENCRYPTION_KEY SMTP_USER SMTP_PASSWORD SMTP_FROM FIREBASE_PROJECT_ID KYC_REQUIRE_SELFIE INTEREST_CAP_MONTHLY JOBS_SECRET FCM_SERVICE_ACCOUNT_JSON NOTIFY_PUSH NOTIFY_SMS NOTIFY_EMAIL" \
     node -e '
       const out = {};
       for (const n of process.env.LW_SECRET_NAMES.split(" ")) if (process.env[n]) out[n] = process.env[n];

@@ -122,6 +122,9 @@ Names only. Values live in `infrastructure/cloudflare/secrets.env` on the deploy
 | `SMTP_FROM` | secret | `secrets.env` | Optional. |
 | `FIREBASE_PROJECT_ID` | secret | `secrets.env` | Optional; Google sign-in answers 503 without it. |
 | `KYC_REQUIRE_SELFIE`, `INTEREST_CAP_MONTHLY` | secret | `secrets.env` | Optional; client decisions, backend defaults otherwise. |
+| `JOBS_SECRET` | secret | `secrets.env` | Long random string (e.g. `openssl rand -hex 32`). The cron trigger (every 5 minutes) sends it to `POST /internal/jobs/run`; without it scheduled jobs are skipped and the route answers 404. Note: the cron wakes the container every 5 minutes, so it no longer sleeps. |
+| `FCM_SERVICE_ACCOUNT_JSON` | secret | `secrets.env` | Optional. Firebase service account key (JSON) for push notifications; with it push uses FCM, otherwise push is off. A production credential: a human creates and stores it. |
+| `NOTIFY_PUSH`, `NOTIFY_SMS`, `NOTIFY_EMAIL` | secret | `secrets.env` | Optional channel overrides (ADR 0012). Defaults: push `fcm` when the key is set, SMS `off` (no provider yet), email `smtp`. `fake` is refused in production. |
 | `BORROWER_PORTAL_URL` | var | deploy `--var` | The portal URL (email links). Required. |
 | `ADMIN_PORTAL_URL` | var | deploy `--var` | The admin URL (invite links). Required. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_STARTTLS` | var | `wrangler.jsonc` | `smtp.gmail.com`, `587`, `true`. |

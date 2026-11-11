@@ -3,21 +3,23 @@
 from __future__ import annotations
 
 import argparse
+import hmac
 import io
 import json
 import logging
 import os
 import sys
+import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 from cryptography.fernet import Fernet
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from PIL import Image
 from sqlalchemy import Engine, text
@@ -99,6 +101,33 @@ from lending.loan_products.application.service import LoanProductService
 from lending.loan_products.infrastructure.in_memory import InMemoryLoanProductStore
 from lending.loan_products.infrastructure.postgres import PostgresLoanProductStore
 from lending.loan_products.presentation.http import router as loan_products_router
+from lending.notifications.application.notifier import Notifier, Senders
+from lending.notifications.application.ports import (
+    BorrowerContacts,
+    DueLoan,
+    DueLoans,
+    ExpiringOffer,
+    ExpiringOffers,
+    PushSender,
+    SmsSender,
+)
+from lending.notifications.application.ports import EmailSender as NotifyEmailSender
+from lending.notifications.application.relay import OutboxRelay
+from lending.notifications.application.reminders import ReminderJob
+from lending.notifications.application.service import NotificationService
+from lending.notifications.domain.notification import Contact
+from lending.notifications.infrastructure.fakes import (
+    FakeEmailSender,
+    FakePushSender,
+    FakeSmsSender,
+)
+from lending.notifications.infrastructure.fcm import FcmPushSender, load_service_account
+from lending.notifications.infrastructure.in_memory import InMemoryNotificationStore
+from lending.notifications.infrastructure.postgres import PostgresNotificationStore
+from lending.notifications.infrastructure.smtp_email import SmtpEmailSender as NotifySmtpSender
+from lending.notifications.infrastructure.smtp_email import SmtpSettings as NotifySmtpSettings
+from lending.notifications.presentation.http import me_router as my_notifications_router
+from lending.notifications.presentation.http import staff_router as notifications_staff_router
 from lending.origination.application.commands import (
     AcceptOffer,
     ApplicantInput,
@@ -140,6 +169,7 @@ from lending.servicing.presentation.http import me_router as my_loans_router
 from lending.servicing.presentation.http import reports_router as servicing_reports_router
 from lending.servicing.presentation.http import staff_router as loans_staff_router
 from lending.shared.application.errors import ApplicationError, NotFound
+from lending.shared.application.outbox import OutboxFeed
 from lending.shared.application.ports import Clock
 from lending.shared.application.security import Actor, Role
 from lending.shared.domain.model import DomainError
@@ -365,6 +395,268 @@ def credit_service(
     )
 
 
+class IdentityBorrowerContacts:
+    """Notifications' `BorrowerContacts` port, served by the identity context's contract."""
+
+    def __init__(
+        self, verification: IdentityVerificationService, identity: IdentityService
+    ) -> None:
+        self._verification = verification
+        self._identity = identity
+
+    def contact_for(self, borrower_id: str) -> Contact | None:
+        facts = self._verification.borrower_contact(borrower_id)
+        if facts is None:
+            return None
+        return Contact(
+            phone=facts.phone, email=facts.email, marketing_opt_in=facts.marketing_opt_in
+        )
+
+    def set_marketing(self, borrower_id: str, subscribed: bool) -> None:
+        self._identity.set_marketing(Actor(borrower_id, frozenset({Role.BORROWER})), subscribed)
+
+
+class ServicingDueLoans:
+    """Notifications' `DueLoans` port, served by the servicing context's contract."""
+
+    def __init__(self, servicing: ServicingService) -> None:
+        self._servicing = servicing
+
+    def due_facts(self, today: str) -> list[DueLoan]:
+        return [
+            DueLoan(
+                loan_id=f.loan_id,
+                borrower_id=f.borrower_id,
+                currency=f.currency,
+                instalment_number=f.instalment_number,
+                due_date=f.due_date,
+                amount_due=f.amount_due,
+                days_overdue=f.days_overdue,
+            )
+            for f in self._servicing.due_facts(date.fromisoformat(today))
+        ]
+
+
+class OriginationExpiringOffers:
+    """Notifications' `ExpiringOffers` port, served by the origination context's contract."""
+
+    def __init__(self, origination: OriginationService) -> None:
+        self._origination = origination
+
+    def expiring_before(self, now: datetime, cutoff: datetime) -> list[ExpiringOffer]:
+        return [
+            ExpiringOffer(f.application_id, f.borrower_id, f.amount, f.currency, f.expires_at)
+            for f in self._origination.offers_expiring(now, cutoff)
+        ]
+
+
+NOTIFY_CHOICES = {
+    "NOTIFY_PUSH": ("fcm", "fake", "off"),
+    "NOTIFY_SMS": ("fake", "off"),
+    "NOTIFY_EMAIL": ("smtp", "fake", "off"),
+}
+
+
+def _notify_choice(name: str, default: str) -> str:
+    value = os.environ.get(name, "").strip().lower() or default
+    if value not in NOTIFY_CHOICES[name]:
+        raise ConfigurationError(f"{name} must be one of {', '.join(NOTIFY_CHOICES[name])}")
+    return value
+
+
+def _fcm_configured() -> bool:
+    env = os.environ
+    return bool(
+        env.get("FCM_SERVICE_ACCOUNT_JSON", "").strip()
+        or env.get("FCM_SERVICE_ACCOUNT_FILE", "").strip()
+    )
+
+
+def notification_senders_from_env(fake_allowed: bool) -> Senders:
+    """The push, SMS and email channels for notifications (ADR 0012).
+
+    `NOTIFY_PUSH`: `fcm` (needs `FCM_SERVICE_ACCOUNT_JSON` or `FCM_SERVICE_ACCOUNT_FILE`),
+    `fake` or `off`. `NOTIFY_SMS`: `fake` or `off` (no SMS provider is chosen yet).
+    `NOTIFY_EMAIL`: `smtp` (the `SMTP_*` settings), `fake` or `off`. Defaults: in development
+    push and SMS are fake and email is SMTP when `SMTP_PASSWORD` is set, else fake; elsewhere
+    push is FCM when configured, SMS is off and email is SMTP. Fakes are development only.
+    """
+    env = os.environ
+    fake_or_off = "fake" if fake_allowed else "off"
+    push_choice = _notify_choice(
+        "NOTIFY_PUSH", "fcm" if _fcm_configured() and not fake_allowed else fake_or_off
+    )
+    sms_choice = _notify_choice("NOTIFY_SMS", fake_or_off)
+    email_choice = _notify_choice(
+        "NOTIFY_EMAIL", "smtp" if env.get("SMTP_PASSWORD") else fake_or_off
+    )
+    for name, choice in (
+        ("NOTIFY_PUSH", push_choice),
+        ("NOTIFY_SMS", sms_choice),
+        ("NOTIFY_EMAIL", email_choice),
+    ):
+        if choice == "fake" and not fake_allowed:
+            raise ConfigurationError(f"{name}=fake is for create_dev_app only")
+
+    push: PushSender | None = None
+    if push_choice == "fcm":
+        try:
+            account = load_service_account(
+                json_text=env.get("FCM_SERVICE_ACCOUNT_JSON", "").strip() or None,
+                path=env.get("FCM_SERVICE_ACCOUNT_FILE", "").strip() or None,
+            )
+            push = FcmPushSender(account)
+        except (ValueError, OSError):
+            logger.warning("NOTIFY_PUSH=fcm but the FCM service account is missing; push off.")
+    elif push_choice == "fake":
+        push = FakePushSender()
+    sms: SmsSender | None = FakeSmsSender() if sms_choice == "fake" else None
+    email: NotifyEmailSender | None = None
+    if email_choice == "fake":
+        email = FakeEmailSender()
+    elif email_choice == "smtp":
+        if env.get("SMTP_PASSWORD"):
+            user = env.get("SMTP_USER", "")
+            email = NotifySmtpSender(
+                NotifySmtpSettings(
+                    host=env.get("SMTP_HOST") or "smtp.gmail.com",
+                    port=int(env.get("SMTP_PORT") or "587"),
+                    username=user,
+                    password=env["SMTP_PASSWORD"],
+                    sender=env.get("SMTP_FROM") or user,
+                    starttls=(env.get("SMTP_STARTTLS") or "true").lower() != "false",
+                )
+            )
+        else:
+            logger.warning("NOTIFY_EMAIL=smtp but SMTP_PASSWORD is not set; email off.")
+    return Senders(push=push, sms=sms, email=email)
+
+
+@dataclass(frozen=True, slots=True)
+class Notifications:
+    service: NotificationService
+    relay: OutboxRelay
+    reminders: ReminderJob
+
+
+def notifications_context(
+    *,
+    store: InMemoryNotificationStore | PostgresNotificationStore,
+    feeds: dict[str, OutboxFeed],
+    senders: Senders,
+    clock: Clock,
+    contacts: BorrowerContacts,
+    due: DueLoans,
+    offers: ExpiringOffers,
+) -> Notifications:
+    notifier = Notifier(
+        notifications=store.notifications,
+        deliveries=store.deliveries,
+        devices=store.devices,
+        preferences=store.preferences,
+        contacts=contacts,
+        senders=senders,
+        clock=clock,
+    )
+    return Notifications(
+        service=NotificationService(
+            notifications=store.notifications,
+            devices=store.devices,
+            preferences=store.preferences,
+            contacts=contacts,
+            deliveries=store.deliveries,
+            clock=clock,
+        ),
+        relay=OutboxRelay(feeds=feeds, cursors=store.cursors, notifier=notifier, clock=clock),
+        reminders=ReminderJob(loans=due, offers=offers, notifier=notifier),
+    )
+
+
+class JobRunner:
+    """Every scheduled job, in order; one failing job never stops the others.
+
+    Offers expire and loans settle first, so the relay then tells borrowers in the same run.
+    """
+
+    def __init__(
+        self,
+        *,
+        clock: Clock,
+        offer_expiry: OfferExpiryJob,
+        servicing: ServicingService,
+        notifications: Notifications,
+    ) -> None:
+        self._clock = clock
+        self._offer_expiry = offer_expiry
+        self._servicing = servicing
+        self._notifications = notifications
+        self._lock = threading.Lock()
+
+    def run(self) -> dict[str, Any]:
+        counts: dict[str, Any] = {}
+        failed: list[str] = []
+
+        def step(name: str, work: Callable[[], dict[str, int]]) -> None:
+            try:
+                counts.update(work())
+            except Exception:
+                logger.exception("scheduled job %s failed", name)
+                failed.append(name)
+
+        def servicing() -> dict[str, int]:
+            done = self._servicing.run_due_work()
+            return {"loans_opened": done.opened, "payments_updated": done.updated}
+
+        with self._lock:
+            step(
+                "offer_expiry",
+                lambda: {"offers_expired": self._offer_expiry.expire_due_offers(self._now())},
+            )
+            step("servicing", servicing)
+            step("relay", lambda: {"notified": self._notifications.relay.run()})
+            step(
+                "reminders",
+                lambda: {"reminders": self._notifications.reminders.run(self._now())},
+            )
+        counts["failed"] = failed
+        return counts
+
+    def _now(self) -> datetime:
+        return self._clock.now()
+
+
+def install_jobs_endpoint(app: FastAPI, jobs: JobRunner) -> None:
+    """`POST /internal/jobs/run` for the scheduler, with header `X-Jobs-Secret` = `JOBS_SECRET`.
+
+    404 while `JOBS_SECRET` is unset (the route then does not exist for callers); 401 for a
+    missing or wrong secret (compared in constant time).
+    """
+
+    @app.post("/internal/jobs/run", include_in_schema=False, response_model=None)
+    def run_jobs(request: Request) -> JSONResponse:
+        secret = os.environ.get("JOBS_SECRET", "").strip()
+        if not secret:
+            return JSONResponse({"error": "not_found", "detail": "Not Found"}, status_code=404)
+        given = request.headers.get("X-Jobs-Secret", "")
+        if not hmac.compare_digest(given.encode(), secret.encode()):
+            return JSONResponse(
+                {"error": "unauthorized", "detail": "wrong jobs secret"}, status_code=401
+            )
+        return JSONResponse(jobs.run(), headers={"Cache-Control": "no-store"})
+
+
+def start_jobs_loop(jobs: JobRunner, interval_seconds: float) -> threading.Event:
+    """Run the jobs every `interval_seconds` on a daemon thread; set the event to stop."""
+    stop = threading.Event()
+
+    def loop() -> None:
+        while not stop.wait(interval_seconds):
+            jobs.run()
+
+    threading.Thread(target=loop, name="lending-jobs", daemon=True).start()
+    return stop
+
+
 def create_app(
     *,
     origination_service: OriginationService,
@@ -376,6 +668,8 @@ def create_app(
     customer_service: CustomerService | None = None,
     credit_service: CreditService | None = None,
     servicing_service: ServicingService | None = None,
+    notification_service: NotificationService | None = None,
+    jobs: JobRunner | None = None,
     readiness: Callable[[], str | None] | None = None,
 ) -> FastAPI:
     """Wire the HTTP app. Identity and its verification must share one store, so pass both
@@ -384,6 +678,8 @@ def create_app(
     Staff administration and the staff customer reads also share that store: they are built
     alongside the in-memory identity services, and otherwise mounted only when
     `staff_service` / `customer_service` is passed.
+
+    `jobs` adds `POST /internal/jobs/run` (see `install_jobs_endpoint`).
 
     `readiness` backs `/readyz`: it returns `None` when the app can serve traffic, otherwise a
     short reason code. `/healthz` (and the older `/health`) never touch the database.
@@ -419,7 +715,19 @@ def create_app(
             outcomes=CreditLoanOutcomes(credit_service),
             payouts_enabled=False,
         )
+    if notification_service is None:
+        # In-memory inbox with every outside channel off.
+        memory = InMemoryNotificationStore()
+        notification_service = NotificationService(
+            notifications=memory.notifications,
+            devices=memory.devices,
+            preferences=memory.preferences,
+            contacts=IdentityBorrowerContacts(identity_verification_service, identity_service),
+            deliveries=memory.deliveries,
+            clock=SystemClock(),
+        )
     app = FastAPI(title="Digital Lending System")
+    app.state.notification_service = notification_service
     app.state.credit_service = credit_service
     app.state.servicing_service = servicing_service
     app.state.origination_service = origination_service
@@ -444,6 +752,10 @@ def create_app(
     app.include_router(my_loans_router)
     app.include_router(loans_staff_router)
     app.include_router(servicing_reports_router)
+    app.include_router(my_notifications_router)
+    app.include_router(notifications_staff_router)
+    if jobs is not None:
+        install_jobs_endpoint(app, jobs)
     if staff_service is not None:
         app.include_router(staff_router)
     if customer_service is not None:
@@ -1038,20 +1350,26 @@ def _compose(
     kyc_default: str,
     fake_sms: bool = False,
     fake_mobile_money: bool = False,
+    fake_notifications: bool = False,
 ) -> FastAPI:
-    """Wire every context to its adapters. Shared by the development and production apps."""
+    """Wire every context to its adapters. Shared by the development and production apps.
+
+    `fake_notifications` lets the notification channels default to (and use) fake senders.
+    """
     clock: Clock = SystemClock()
     products = loan_product_service(clock, engine)
     if seed_fixtures:
         # Development fixture only; NOT an approved lending policy.
         seed_dev_products(products, load_config("dev-seed-products.json"))
 
-    uow_factory = origination_uow_factory(engine)
-    identity_uow = (
-        PostgresIdentityStore(engine).unit_of_work
-        if engine is not None
-        else InMemoryIdentityStore().unit_of_work
+    origination_store: InMemoryOriginationStore | PostgresOriginationStore = (
+        PostgresOriginationStore(engine) if engine is not None else InMemoryOriginationStore()
     )
+    uow_factory: Callable[[], UnitOfWork] = origination_store.unit_of_work
+    identity_store: InMemoryIdentityStore | PostgresIdentityStore = (
+        PostgresIdentityStore(engine) if engine is not None else InMemoryIdentityStore()
+    )
+    identity_uow: Callable[[], IdentityUnitOfWork] = identity_store.unit_of_work
     email = email_sender_from_env()
     identity = IdentityService(
         uow_factory=identity_uow,
@@ -1071,12 +1389,10 @@ def _compose(
     documents = kyc_document_store(engine, default=kyc_default)
     verification = identity_verification_service(identity_uow, clock, documents)
     staff = staff_service(identity_uow, clock, email)
-    credit_uow = (
-        PostgresCreditStore(engine).unit_of_work
-        if engine is not None
-        else InMemoryCreditStore().unit_of_work
+    credit_store: InMemoryCreditStore | PostgresCreditStore = (
+        PostgresCreditStore(engine) if engine is not None else InMemoryCreditStore()
     )
-    credit = credit_service(credit_uow, clock, products, verification)
+    credit = credit_service(credit_store.unit_of_work, clock, products, verification)
     if seed_fixtures:
         # Development placeholder only; NOT an approved limit policy (ADR 0007).
         seed_limit_policy(credit, load_config("dev-seed-limit-policy.json"))
@@ -1112,11 +1428,10 @@ def _compose(
         OfferExpiryJob(uow_factory=uow_factory).expire_due_offers(clock.now())
 
     origination = make_service(clock)
-    servicing_uow: Callable[[], ServicingUnitOfWork] = (
-        PostgresServicingStore(engine).unit_of_work
-        if engine is not None
-        else InMemoryServicingStore().unit_of_work
+    servicing_store: InMemoryServicingStore | PostgresServicingStore = (
+        PostgresServicingStore(engine) if engine is not None else InMemoryServicingStore()
     )
+    servicing_uow: Callable[[], ServicingUnitOfWork] = servicing_store.unit_of_work
     money, payouts_enabled = mobile_money_from_env(fake_mobile_money)
     servicing = ServicingService(
         uow_factory=servicing_uow,
@@ -1134,7 +1449,29 @@ def _compose(
             "Mobile money is ioTec Pay; payouts %s.", "on" if payouts_enabled else "held"
         )
 
-    return create_app(
+    notifications = notifications_context(
+        store=(
+            PostgresNotificationStore(engine) if engine is not None else InMemoryNotificationStore()
+        ),
+        feeds={
+            "origination": origination_store.outbox_feed(),
+            "servicing": servicing_store.outbox_feed(),
+            "credit": credit_store.outbox_feed(),
+            "identity": identity_store.outbox_feed(),
+        },
+        senders=notification_senders_from_env(fake_notifications),
+        clock=clock,
+        contacts=IdentityBorrowerContacts(verification, identity),
+        due=ServicingDueLoans(servicing),
+        offers=OriginationExpiringOffers(origination),
+    )
+    jobs = JobRunner(
+        clock=clock,
+        offer_expiry=OfferExpiryJob(uow_factory=uow_factory),
+        servicing=servicing,
+        notifications=notifications,
+    )
+    app = create_app(
         origination_service=origination,
         authenticator=authenticator,
         loan_product_service=products,
@@ -1144,8 +1481,12 @@ def _compose(
         customer_service=CustomerService(uow_factory=identity_uow),
         credit_service=credit,
         servicing_service=servicing,
+        notification_service=notifications.service,
+        jobs=jobs,
         readiness=None if engine is None else database_readiness(engine, migration_history()),
     )
+    app.state.jobs = jobs
+    return app
 
 
 def create_dev_app() -> FastAPI:
@@ -1158,6 +1499,9 @@ def create_dev_app() -> FastAPI:
     Stores applications, accounts, limits and loan products in PostgreSQL when `DATABASE_URL`
     is set (run `alembic upgrade head` first), otherwise in memory, which is lost on restart.
     Products missing from `config/dev-seed-products.json` are seeded on start.
+    Notifications use fake push/SMS/email unless `NOTIFY_*` says otherwise (ADR 0012);
+    `LENDING_JOBS_LOOP=1` also runs the scheduled jobs every `LENDING_JOBS_INTERVAL` seconds
+    (default 60) on a background thread.
     `LENDING_SEED_DEMO=1` adds a fake demo borrower with a verified identity and one demo
     application in each status; it never creates staff accounts or any account with a known
     password. ID images are encrypted with `KYC_ENCRYPTION_KEY` (ephemeral, with a warning,
@@ -1168,7 +1512,7 @@ def create_dev_app() -> FastAPI:
     """
     if os.environ.get("LENDING_ENV") != "development":
         raise RuntimeError("create_dev_app requires LENDING_ENV=development")
-    return _compose(
+    app = _compose(
         engine=database_engine(),
         dev_headers=True,
         seed_fixtures=True,
@@ -1176,7 +1520,14 @@ def create_dev_app() -> FastAPI:
         kyc_default="filesystem",
         fake_sms=os.environ.get("LENDING_FAKE_SMS") == "1",
         fake_mobile_money=True,
+        fake_notifications=True,
     )
+    if os.environ.get("LENDING_JOBS_LOOP") == "1":
+        interval = float(os.environ.get("LENDING_JOBS_INTERVAL") or "60")
+        stop = start_jobs_loop(app.state.jobs, interval)
+        app.state.jobs_stop = stop  # a daemon thread: it ends with the process
+        logger.warning("Scheduled jobs run every %s seconds in this process.", interval)
+    return app
 
 
 class ConfigurationError(RuntimeError):
@@ -1218,6 +1569,16 @@ def check_production_settings() -> None:
         problems.append("KYC_AUTO_REVIEW=fake is for create_dev_app only")
     if env.get("LENDING_FAKE_MOBILE_MONEY", "").strip():
         problems.append("LENDING_FAKE_MOBILE_MONEY is for create_dev_app only")
+    for name, choices in NOTIFY_CHOICES.items():
+        value = env.get(name, "").strip().lower()
+        if value == "fake":
+            problems.append(f"{name}=fake is for create_dev_app only")
+        elif value and value not in choices:
+            problems.append(f"{name} must be one of {', '.join(choices)}")
+    if env.get("NOTIFY_PUSH", "").strip().lower() == "fcm" and not _fcm_configured():
+        problems.append(
+            "NOTIFY_PUSH=fcm needs FCM_SERVICE_ACCOUNT_JSON or FCM_SERVICE_ACCOUNT_FILE"
+        )
     database_url = env.get("DATABASE_URL", "").strip()
     if database_url and not database_url.startswith(("postgresql://", "postgresql+psycopg://")):
         problems.append("DATABASE_URL must be a postgresql:// or postgresql+psycopg:// URL")

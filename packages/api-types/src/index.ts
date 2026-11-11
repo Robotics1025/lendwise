@@ -189,3 +189,24 @@ export interface Customer { id: string; full_name: string | null; email: string 
   consents: CustomerConsent[]; marketing_opt_in: boolean; referral_code_used: string | null;
   /** Borrowers who signed up with this borrower's invite code. */ referred: ReferredFriend[] }
 
+export type NotificationKind =
+  | "identity_verified" | "identity_rejected" | "application_received" | "loan_approved"
+  | "application_rejected" | "offer_expiring" | "money_sent" | "payout_failed"
+  | "repayment_due_3d" | "repayment_due_today" | "repayment_overdue" | "repayment_received"
+  | "loan_repaid" | "limit_increased" | "referral_joined";
+export interface NotificationData { route: string; kind: NotificationKind; loan_id?: string; application_id?: string; [key: string]: string | undefined; }
+export interface Notification {
+  id: string; kind: NotificationKind; title: string; body: string; data: NotificationData;
+  created_at: string; read_at: string | null;
+}
+export interface NotificationPage { items: Notification[]; next_cursor: string | null; unread_count: number; }
+export type DevicePlatform = "android" | "ios" | "web";
+export interface RegisterDeviceRequest { token: string; platform: DevicePlatform; }
+export interface NotificationPreferences { push: boolean; sms: boolean; email: boolean; marketing: boolean; }
+export type NotificationChannel = "push" | "sms" | "email";
+export type DeliveryStatus = "sending" | "sent" | "failed" | "skipped";
+export interface NotificationDelivery {
+  borrower_id: string; kind: NotificationKind; channel: NotificationChannel; status: DeliveryStatus;
+  detail: string; sent_at: string;
+}
+export interface NotificationDeliveryPage { items: NotificationDelivery[]; next_cursor: string | null; }

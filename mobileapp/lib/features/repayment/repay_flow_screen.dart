@@ -157,7 +157,8 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
       final after = await widget.appState.repay(
         widget.loanId,
         '$_amount',
-        payFrom: _payFrom,
+        // The loan's own number is the default, so only another number is sent.
+        payFrom: _payFrom == '${_loan['pay_to']}' ? null : _payFrom,
       );
       if (!mounted) return;
       final id = '${newestRepayment(after)?['id'] ?? ''}';

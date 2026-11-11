@@ -186,6 +186,29 @@ for staff, `503 phone_not_configured` when Firebase is disabled, `422 invalid_ph
 for an invalid/stale Firebase proof, and domain validation `422` for absent onboarding or a
 mismatched phone. No Firebase token is retained in the account record.
 
+## Payment methods (ADR 0015)
+
+`PaymentMethod = {id: string, kind: "mobile_money", msisdn: string, network: "MTN" | "AIRTEL",
+label: string | null, primary: boolean, payouts: boolean, created_at: string | null}`. `msisdn`
+is `+256XXXXXXXXX`. Borrower session only: no session `401`, staff `403 account_required`.
+
+| Endpoint | Contract |
+|---|---|
+| `GET /v1/me/payment-methods` | `200 PaymentMethod[]`: the primary number first, then added numbers oldest first. |
+| `POST /v1/me/payment-methods` | `{kind: "mobile_money", msisdn: string, label?: string \| null}` (label at most 40 characters) → `201 PaymentMethod`. |
+| `DELETE /v1/me/payment-methods/{id}` | `204`. `primary` is `409`; an unknown id or another borrower's is `404`. |
+
+The primary method is the SMS-proven sign-in number (the onboarding mobile money number for an
+account without one), with `id: "primary"`, `primary: true`, `payouts: true` and
+`created_at: null`; its `network` is `null` in the rare case it is on neither network. An account
+with neither number lists no primary. Loans are paid out only to it. Added numbers have `primary: false` and
+`payouts: false`: they are for repaying (`pay_from` below). `msisdn` accepts `07XXXXXXXX`,
+`2567XXXXXXXX` or `+2567XXXXXXXX`; the network comes from the prefix after `+256` (MTN 76, 77,
+78, 79, 39; Airtel 70, 74, 75). Another network or a malformed number is `422`; a number the
+borrower already has (including the primary) is `409`; a sixth added number is `409`. Adds and
+removes are written to the identity audit log (`payment_method_added`,
+`payment_method_removed`, with the number masked). Cards are not supported yet.
+
 ## Loans (servicing, ADR 0010)
 
 A loan opens from an accepted offer and has the same id as its application. Amounts are decimal
@@ -194,9 +217,16 @@ strings in `currency`.
 - `GET /v1/me/loans` (borrower session) returns `Loan[]`, newest first. Reading it also opens loans
   for newly accepted offers and checks payments still waiting on the provider.
 - `GET /v1/me/loans/{id}` returns one `Loan`; another borrower's id is `404`.
-- `POST /v1/me/loans/{id}/repayments` (borrower session, `Idempotency-Key`) takes `{amount}` and
-  returns the `Loan`. The provider asks the borrower to approve; only a confirmed payment lowers
-  `balance`. A second request while one waits is `409`; more than the balance is `422`.
+- `POST /v1/me/loans/{id}/repayments` (borrower session, `Idempotency-Key`) takes `{amount,
+  pay_from?}` and returns the `Loan`. The provider asks the payer to approve; only a confirmed
+  payment lowers `balance`. A second request while one waits is `409`; more than the balance is
+  `422`. `pay_from` (ADR 0015) is any MTN or Airtel Uganda number typed as `07XXXXXXXX`,
+  `2567XXXXXXXX` or `+2567XXXXXXXX`; the collection goes there instead of to `pay_to`. Another
+  network or a malformed number is `422` ("only MTN and Airtel mobile money numbers are
+  supported"). `pay_from` is part of the idempotency fingerprint.
+- Each `Loan.payments[]` item is `{id, kind: "payout" | "repayment", amount, status, created_at,
+  updated_at, pay_from: string | null}`. `pay_from` is the `+256...` number a repayment was
+  collected from (the loan's `pay_to` when none was chosen); `null` for payouts.
 - `GET /v1/loans?status=&borrower_id=&limit=` (loan officer, credit manager, operations, auditor)
   lists loans, newest first (`limit` 1-200, default 100).
 - `POST /v1/loans/{id}/payout` (operations) sends a held payout, or retries a failed one with a

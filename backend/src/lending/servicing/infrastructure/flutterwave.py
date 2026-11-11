@@ -25,13 +25,10 @@ from typing import Any
 import httpx
 
 from lending.servicing.domain.loan import AttemptStatus
+from lending.shared.domain.mobile_money import network_for
 from lending.shared.domain.money import Money
 
 API_URL = "https://api.flutterwave.com/v3"
-
-# Uganda mobile prefixes after +256. Others are not mobile money numbers Flutterwave serves.
-AIRTEL = ("70", "74", "75")
-MTN = ("76", "77", "78", "79", "39")
 
 
 class FlutterwaveError(RuntimeError):
@@ -48,18 +45,6 @@ class FlutterwaveSettings:
         is_test_key = "_TEST" in self.secret_key
         if is_test_key != self.test_mode:
             raise ValueError("the Flutterwave key does not match the configured mode")
-
-
-def network_for(msisdn: str) -> str | None:
-    digits = msisdn.lstrip("+")
-    if not (digits.startswith("256") and len(digits) == 12):
-        return None
-    prefix = digits[3:5]
-    if prefix in AIRTEL:
-        return "AIRTEL"
-    if prefix in MTN:
-        return "MTN"
-    return None
 
 
 def transfer_status(raw: object) -> AttemptStatus:
@@ -128,7 +113,7 @@ class FlutterwaveMobileMoney:
                 "amount": whole_amount(amount),
                 "currency": amount.currency,
                 "phone_number": msisdn.lstrip("+"),
-                "network": network,
+                "network": network.value,
                 "email": self._settings.customer_email,
             },
         )

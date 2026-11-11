@@ -10,6 +10,7 @@ from typing import Protocol, Self
 from uuid import UUID
 
 from lending.identity.domain.account import Account, Session, VerificationToken
+from lending.identity.domain.payment_methods import PaymentMethod
 from lending.identity.domain.registry_review import RegistryAnswer
 from lending.identity.domain.verification import (
     IdentityStatus,
@@ -147,6 +148,25 @@ class EmailLog(Protocol):
     def count_since(self, email: str, since: datetime) -> int: ...
 
     def add(self, email: str, at: datetime) -> None: ...
+
+
+class PaymentMethods(Protocol):
+    """Numbers borrowers added to repay from (ADR 0015)."""
+
+    def for_account(self, account_id: UUID) -> list[PaymentMethod]:
+        """The account's added numbers, oldest first.
+
+        Locks the account's numbers until commit, so concurrent adds are counted in turn.
+        """
+        ...
+
+    def add(self, method: PaymentMethod) -> None:
+        """Store a new number; `Conflict` if the account already has it."""
+        ...
+
+    def remove(self, account_id: UUID, method_id: UUID) -> bool:
+        """Delete one of the account's numbers; False if it has no such number."""
+        ...
 
 
 # --- Identity verification ----------------------------------------------------------------
@@ -309,6 +329,9 @@ class UnitOfWork(Protocol):
 
     @property
     def audit(self) -> AuditLog: ...
+
+    @property
+    def payment_methods(self) -> PaymentMethods: ...
 
     @property
     def idempotency(self) -> IdempotencyStore: ...

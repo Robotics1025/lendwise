@@ -1,4 +1,5 @@
-"""PostgreSQL identity storage (schema `identity`). Tables match migrations 0003-5, 0008, 0010-17.
+"""PostgreSQL identity storage (schema `identity`). Tables match migrations 0003-5, 0008,
+0010-17 and 0019.
 
 One transaction per unit of work: statements run on the unit of work's connection and become
 visible only on `commit()`. Unique violations (email, Google subject) surface as `Conflict`;
@@ -33,6 +34,7 @@ from sqlalchemy import (
     String,
     Table,
     Text,
+    UniqueConstraint,
     delete,
     exists,
     false,
@@ -74,6 +76,7 @@ from lending.identity.domain.account import (
     VerificationToken,
 )
 from lending.identity.domain.customer_search import CustomerQuery
+from lending.identity.domain.payment_methods import PaymentMethod
 from lending.identity.domain.verification import (
     PDF_KINDS,
     ContentType,
@@ -87,6 +90,7 @@ from lending.identity.domain.verification import (
 )
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
+from lending.shared.domain.mobile_money import MobileNetwork
 from lending.shared.domain.model import DomainEvent
 from lending.shared.domain.money import Money
 from lending.shared.infrastructure.outbox_feed import PostgresOutboxFeed, event_payload
@@ -267,6 +271,24 @@ audit_log = Table(
     Column("account_id", PG_UUID(as_uuid=True), nullable=False),
     Column("detail", JSONB, nullable=False),
     Index("ix_audit_log_account", "account_id", "id"),
+)
+
+payment_methods = Table(
+    "payment_methods",
+    metadata,
+    Column("id", PG_UUID(as_uuid=True), primary_key=True),
+    Column("account_id", PG_UUID(as_uuid=True), ForeignKey(accounts.c.id), nullable=False),
+    Column("msisdn", Text, nullable=False),
+    Column("network", Text, nullable=False),
+    Column("label", Text, nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint(r"msisdn ~ '^\+256[0-9]{9}$'", name="ck_payment_methods_msisdn"),
+    CheckConstraint("network IN ('MTN', 'AIRTEL')", name="ck_payment_methods_network"),
+    CheckConstraint(
+        "label IS NULL OR char_length(label) BETWEEN 1 AND 40", name="ck_payment_methods_label"
+    ),
+    UniqueConstraint("account_id", "msisdn", name="uq_payment_methods_account_msisdn"),
+    Index("ix_payment_methods_account", "account_id", "created_at"),
 )
 
 idempotency_keys = Table(
@@ -882,6 +904,46 @@ def _audit_entry(r: Row[Any]) -> AuditEntry:
     )
 
 
+class _PaymentMethods(_Repo):
+    def for_account(self, account_id: UUID) -> list[PaymentMethod]:
+        # Lock the account row so concurrent adds for one borrower are counted in turn.
+        self._run(select(accounts.c.id).where(accounts.c.id == account_id).with_for_update())
+        p = payment_methods.c
+        rows = self._run(
+            select(payment_methods).where(p.account_id == account_id).order_by(p.created_at, p.id)
+        )
+        return [
+            PaymentMethod(
+                id=r.id,
+                account_id=r.account_id,
+                msisdn=r.msisdn,
+                network=MobileNetwork(r.network),
+                label=r.label,
+                created_at=_utc(r.created_at),
+            )
+            for r in rows
+        ]
+
+    def add(self, method: PaymentMethod) -> None:
+        self._run(
+            insert(payment_methods).values(
+                id=method.id,
+                account_id=method.account_id,
+                msisdn=method.msisdn,
+                network=method.network.value,
+                label=method.label,
+                created_at=method.created_at,
+            )
+        )
+
+    def remove(self, account_id: UUID, method_id: UUID) -> bool:
+        p = payment_methods.c
+        result = self._run(
+            delete(payment_methods).where(p.id == method_id, p.account_id == account_id)
+        )
+        return bool(result.rowcount == 1)
+
+
 class _Idempotency(_Repo):
     def get(self, scope: str, key: str) -> IdempotencyRecord | None:
         i = idempotency_keys.c
@@ -935,6 +997,7 @@ class PostgresIdentityUnitOfWork:
         self._email_log = _EmailLog(self)
         self._verifications = _Verifications(self)
         self._audit = _Audit(self)
+        self._payment_methods = _PaymentMethods(self)
         self._idempotency = _Idempotency(self)
         self._outbox = _Outbox(self)
 
@@ -949,6 +1012,10 @@ class PostgresIdentityUnitOfWork:
     @property
     def audit(self) -> _Audit:
         return self._audit
+
+    @property
+    def payment_methods(self) -> _PaymentMethods:
+        return self._payment_methods
 
     @property
     def idempotency(self) -> _Idempotency:

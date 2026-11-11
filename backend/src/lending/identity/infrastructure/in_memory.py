@@ -30,6 +30,7 @@ from lending.identity.domain.account import (
     with_used,
 )
 from lending.identity.domain.customer_search import CustomerQuery
+from lending.identity.domain.payment_methods import PaymentMethod
 from lending.identity.domain.verification import IdentityStatus, IdentityVerification
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
@@ -45,6 +46,7 @@ class _State:
     email_log: list[tuple[str, datetime]] = field(default_factory=list)
     verifications: dict[UUID, IdentityVerification] = field(default_factory=dict)
     audit: list[AuditEntry] = field(default_factory=list)
+    payment_methods: dict[UUID, PaymentMethod] = field(default_factory=dict)
     idempotency: dict[tuple[str, str], IdempotencyRecord] = field(default_factory=dict)
     outbox: list[DomainEvent] = field(default_factory=list)
 
@@ -265,6 +267,29 @@ class _Audit:
         return records[::-1][:limit]
 
 
+class _PaymentMethods:
+    def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
+        self._uow = uow
+
+    def for_account(self, account_id: UUID) -> list[PaymentMethod]:
+        mine = (m for m in self._uow.work.payment_methods.values() if m.account_id == account_id)
+        return sorted(mine, key=lambda m: (m.created_at, str(m.id)))
+
+    def add(self, method: PaymentMethod) -> None:
+        if method.id in self._uow.work.payment_methods or any(
+            m.msisdn == method.msisdn for m in self.for_account(method.account_id)
+        ):
+            raise Conflict("payment method already exists")
+        self._uow.work.payment_methods[method.id] = method
+
+    def remove(self, account_id: UUID, method_id: UUID) -> bool:
+        found = self._uow.work.payment_methods.get(method_id)
+        if found is None or found.account_id != account_id:
+            return False
+        del self._uow.work.payment_methods[method_id]
+        return True
+
+
 class _Idempotency:
     def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
         self._uow = uow
@@ -298,6 +323,7 @@ class InMemoryIdentityUnitOfWork:
         self._email_log = _EmailLog(self)
         self._verifications = _Verifications(self)
         self._audit = _Audit(self)
+        self._payment_methods = _PaymentMethods(self)
         self._idempotency = _Idempotency(self)
         self._outbox = _Outbox(self)
 
@@ -312,6 +338,10 @@ class InMemoryIdentityUnitOfWork:
     @property
     def audit(self) -> _Audit:
         return self._audit
+
+    @property
+    def payment_methods(self) -> _PaymentMethods:
+        return self._payment_methods
 
     @property
     def idempotency(self) -> _Idempotency:

@@ -31,6 +31,9 @@ class PaymentView:
     status: str
     created_at: str
     updated_at: str
+    # The number a repayment was collected from; None for payouts (and in responses stored
+    # before this field existed).
+    pay_from: str | None = None
 
     @classmethod
     def of(cls, attempt: PaymentAttempt) -> PaymentView:
@@ -41,6 +44,7 @@ class PaymentView:
             status=attempt.status.value,
             created_at=attempt.created_at.isoformat(),
             updated_at=attempt.updated_at.isoformat(),
+            pay_from=attempt.msisdn if attempt.kind == "repayment" else None,
         )
 
 

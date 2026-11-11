@@ -8,6 +8,7 @@ dependencies = [
     "argon2-cffi>=23.1",
     "cryptography>=43",
     "fastapi>=0.115",
+    "httpx>=0.27",
     "pillow>=11",
     "psycopg[binary]>=3",
     "pyjwt[crypto]>=2.9",
@@ -18,7 +19,6 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "httpx>=0.27",
     "hypothesis>=6.100",
     "mypy>=1.11",
     "pytest>=8.3",

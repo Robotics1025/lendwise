@@ -99,11 +99,23 @@ export class LendwiseApi extends Container<Env> {
 
   override async fetch(request: Request): Promise<Response> {
     // Wake a sleeping container with a timeout long enough for migrations (the library default
-    // is 20 seconds). A running container is used as it is.
+    // is 20 seconds). `ctx.container.running` can still say true just after the container went
+    // to sleep, so a "not running" failure wakes it and retries the request once.
+    const wake = () =>
+      this.startAndWaitForPorts(CONTAINER_PORT, { portReadyTimeoutMS: PORT_READY_TIMEOUT_MS });
     if (!this.ctx.container?.running) {
-      await this.startAndWaitForPorts(CONTAINER_PORT, { portReadyTimeoutMS: PORT_READY_TIMEOUT_MS });
+      await wake();
+      return super.fetch(request);
     }
-    return super.fetch(request);
+    try {
+      return await super.fetch(request.clone());
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/not running|start\(\)/i.test(message)) throw error;
+      console.warn("lendwise-api: container was asleep; waking it", message);
+      await wake();
+      return super.fetch(request);
+    }
   }
 }
 

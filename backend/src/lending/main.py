@@ -85,6 +85,7 @@ from lending.identity.infrastructure.postgres import PostgresIdentityStore
 from lending.identity.infrastructure.verifiers import ManualReviewVerifier
 from lending.identity.presentation.customer_http import router as customers_router
 from lending.identity.presentation.http import router as identity_router
+from lending.identity.presentation.payment_methods_http import router as payment_methods_router
 from lending.identity.presentation.staff_http import router as staff_router
 from lending.identity.presentation.verification_http import me_router as my_identity_router
 from lending.identity.presentation.verification_http import (
@@ -757,6 +758,7 @@ def create_app(
     app.include_router(origination_staff_router)
     app.include_router(identity_router)
     app.include_router(my_identity_router)
+    app.include_router(payment_methods_router)
     app.include_router(identity_reviews_router)
     app.include_router(my_limit_router)
     app.include_router(borrower_limits_router)

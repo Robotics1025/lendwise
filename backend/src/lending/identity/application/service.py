@@ -36,6 +36,7 @@ from lending.identity.application.errors import (
     PinLocked,
     StaffGoogleSignIn,
 )
+from lending.identity.application.payment_methods import PaymentMethodService
 from lending.identity.application.ports import (
     AuditEntry,
     EmailSender,
@@ -128,6 +129,8 @@ class IdentityService:
         self._google = google
         self._phone = phone
         self._new_id = new_id
+        # Same store and clock, so the HTTP layer reaches it through this service.
+        self.payment_methods = PaymentMethodService(uow_factory=uow_factory, clock=clock)
         # Verified against when the email is unknown, so timing does not reveal accounts.
         self._dummy_hash = hasher.hash(new_secret())
 

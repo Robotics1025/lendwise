@@ -539,7 +539,7 @@ void main() {
         find.byKey(const ValueKey('payment-out-1')),
       );
       expect(repayment.dy, lessThan(payout.dy));
-      expect(find.text('Sent to you'), findsOneWidget);
+      expect(find.text('Loan received'), findsOneWidget);
       expect(find.text('Repayment'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('payment-in-1')));
       await settle(tester);

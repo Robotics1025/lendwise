@@ -152,12 +152,31 @@ class DetailPage extends StatelessWidget {
           ],
         ),
       ),
+      // Actions sit in a fixed bar so they stay visible while the page scrolls.
       bottomNavigationBar: bottom == null
           ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: bottom,
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                color: context.lw.surface,
+                border: Border(
+                  top: BorderSide(color: context.lw.surfaceRaised),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.05),
+                    blurRadius: 16,
+                    offset: const Offset(0, -4),
+                  ),
+                ],
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+                    child: bottom,
+                  ),
+                ),
               ),
             ),
     );

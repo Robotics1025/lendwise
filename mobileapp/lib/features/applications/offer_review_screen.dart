@@ -412,18 +412,41 @@ class _OfferReviewScreenState extends State<OfferReviewScreen> {
               style: TextStyle(color: context.lw.textMuted),
             ),
           ),
-        const SizedBox(height: 14),
-        Text(
-          'Please confirm',
-          style: TextStyle(
-            color: context.lw.text,
-            fontSize: 19,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
         const SizedBox(height: 8),
+        Text(
+          'You can repay early at any time. Accepting records your agreement; the money is sent after that.',
+          style: TextStyle(color: context.lw.textMuted, fontSize: 14),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final offer = _application?['offer'] as Map<String, dynamic>?;
+    final open = _application?['status'] == 'approved' && offer != null;
+    return DetailPage(
+      title: open ? 'Your offer' : 'Application',
+      subtitle: open
+          ? 'Check every amount before you accept.'
+          : 'Where your application has got to.',
+      onRefresh: _load,
+      bottom: open ? _actions(offer) : null,
+      children: [_body()],
+    );
+  }
+
+  /// The confirmation and the buttons stay fixed at the bottom while the offer scrolls.
+  Widget _actions(Map<String, dynamic> offer) {
+    final expires = DateTime.tryParse('${offer['expires_at']}');
+    final expired = expires != null && !expires.isAfter(widget.clock().toUtc());
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         CheckboxListTile(
           key: const ValueKey('offer-confirm'),
+          dense: true,
           contentPadding: EdgeInsets.zero,
           controlAffinity: ListTileControlAffinity.leading,
           activeColor: context.lw.brandMint,
@@ -434,42 +457,37 @@ class _OfferReviewScreenState extends State<OfferReviewScreen> {
               : (value) => setState(() => _confirmed = value ?? false),
           title: Text(
             '${offer['confirmation_text_required']}',
-            style: TextStyle(color: context.lw.text, fontSize: 15, height: 1.4),
+            style: TextStyle(
+              color: context.lw.text,
+              fontSize: 14,
+              height: 1.35,
+            ),
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'You can repay early at any time. Accepting records your agreement; the money is sent after that.',
-          style: TextStyle(color: context.lw.textMuted, fontSize: 14),
         ),
         ErrorLine(_error),
-        const SizedBox(height: 22),
-        PrimaryButton(
-          label: 'Accept offer',
-          busy: _busy,
-          onPressed: _confirmed && !expired ? () => _accept(offer) : null,
-        ),
         const SizedBox(height: 6),
-        TextButton(
-          onPressed: _busy ? null : _decline,
-          child: Text(
-            'Decline',
-            style: TextStyle(color: context.lw.danger, fontSize: 16),
-          ),
+        Row(
+          children: [
+            TextButton(
+              onPressed: _busy ? null : _decline,
+              child: Text(
+                'Decline',
+                style: TextStyle(color: context.lw.danger, fontSize: 16),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: PrimaryButton(
+                label: 'Accept offer',
+                busy: _busy,
+                onPressed: _confirmed && !expired ? () => _accept(offer) : null,
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
-
-  @override
-  Widget build(BuildContext context) => DetailPage(
-    title: _application?['status'] == 'approved' ? 'Your offer' : 'Application',
-    subtitle: _application?['status'] == 'approved'
-        ? 'Check every amount before you accept.'
-        : 'Where your application has got to.',
-    onRefresh: _load,
-    children: [_body()],
-  );
 }
 
 /// A short reference for an application or loan id, for support calls.

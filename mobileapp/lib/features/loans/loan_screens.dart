@@ -219,63 +219,74 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                         '/loans/${loan['id']}/receipt/${payment['id']}',
                       )
                     : () => context.push('/loans/${loan['id']}'),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 21,
-                      backgroundColor: context.toneWash(Tone.positive),
-                      child: Icon(
-                        payment['kind'] == 'payout'
-                            ? LucideIcons400.arrowDownLeft
-                            : LucideIcons400.arrowUpRight,
-                        color: context.lw.brandGreenText,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            payment['kind'] == 'payout'
-                                ? 'Sent to you'
-                                : 'Repayment',
-                            style: TextStyle(
-                              color: context.lw.text,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            dateTime(payment['created_at']),
-                            style: TextStyle(
-                              color: context.lw.textMuted,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                child: Builder(
+                  builder: (context) {
+                    // Money in is green with +, money out is red with a minus.
+                    final payout = payment['kind'] == 'payout';
+                    final flow = payout
+                        ? context.lw.brandGreenText
+                        : context.lw.danger;
+                    return Row(
                       children: [
-                        Text(
-                          '${payment['kind'] == 'payout' ? '+' : '-'} ${shillings(payment['amount'])}',
-                          style: TextStyle(
-                            color: context.lw.text,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                        CircleAvatar(
+                          radius: 21,
+                          backgroundColor: flow.withValues(
+                            alpha: context.isDark ? 0.18 : 0.10,
+                          ),
+                          child: Icon(
+                            payout
+                                ? LucideIcons400.arrowDownLeft
+                                : LucideIcons400.arrowUpRight,
+                            color: flow,
+                            size: 20,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        StatusChip(
-                          paymentLabel(payment['status']),
-                          tone: paymentTone(payment['status']),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                payout ? 'Loan received' : 'Repayment',
+                                style: TextStyle(
+                                  color: context.lw.text,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                dateTime(payment['created_at']),
+                                style: TextStyle(
+                                  color: context.lw.textMuted,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              '${payout ? '+' : '\u2212'}${shillings(payment['amount'])}',
+                              style: TextStyle(
+                                color: payment['status'] == 'failed'
+                                    ? context.lw.textMuted
+                                    : flow,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            StatusChip(
+                              paymentLabel(payment['status']),
+                              tone: paymentTone(payment['status']),
+                            ),
+                          ],
                         ),
                       ],
-                    ),
-                  ],
+                    );
+                  },
                 ),
               ),
             ),

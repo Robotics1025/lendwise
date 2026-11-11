@@ -188,11 +188,13 @@ class _ActivityRow extends StatelessWidget {
       Flow.none => '',
     };
     final failed = item.tone == Tone.danger;
-    final amountColor = failed
-        ? lw.textMuted
-        : item.flow == Flow.incoming
-        ? lw.brandGreenText
-        : lw.text;
+    // Money in is green with +, money out is red with a minus, like a bank statement.
+    final flowColor = switch (item.flow) {
+      Flow.incoming => lw.brandGreenText,
+      Flow.outgoing => lw.danger,
+      Flow.none => lw.text,
+    };
+    final amountColor = failed ? lw.textMuted : flowColor;
     return InkWell(
       onTap: () => context.push(item.route),
       child: Padding(
@@ -201,8 +203,10 @@ class _ActivityRow extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 21,
-              backgroundColor: lw.surfaceRaised,
-              child: Icon(icon, size: 20, color: lw.text),
+              backgroundColor: item.flow == Flow.none
+                  ? lw.surfaceRaised
+                  : flowColor.withValues(alpha: context.isDark ? 0.18 : 0.10),
+              child: Icon(icon, size: 20, color: flowColor),
             ),
             const SizedBox(width: 14),
             Expanded(

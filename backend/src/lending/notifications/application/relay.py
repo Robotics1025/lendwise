@@ -146,7 +146,7 @@ class OutboxRelay:
         self._settle = settle
 
     def run(self) -> int:
-        """Handle every new entry of every source; returns how many notified someone."""
+        """Handle every new entry of every source; returns how many notifications are new."""
         return sum(self._run_source(source, feed) for source, feed in self._feeds.items())
 
     def _run_source(self, source: str, feed: OutboxFeed) -> int:
@@ -161,7 +161,7 @@ class OutboxRelay:
                 planned = plan_for(source, record)
                 if planned is not None:
                     try:
-                        self._notifier.notify(
+                        created = self._notifier.notify(
                             source_key=f"{source}:{record.event_id}",
                             borrower_id=planned.borrower_id,
                             kind=planned.kind,
@@ -171,7 +171,7 @@ class OutboxRelay:
                         log.exception("could not notify for %s:%s", source, record.event_id)
                         self._save(source, cursor)
                         return handled
-                    handled += 1
+                    handled += int(created)
                 if moving and record.occurred_at <= settled_before:
                     cursor = record.position
                 else:

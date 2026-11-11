@@ -96,7 +96,7 @@ def test_a_cursor_reset_resends_nothing(harness: Harness) -> None:
     activated(feed(harness, "servicing"))
     harness.relay.run()
     harness.store.cursors.put("servicing", 0)  # e.g. a crash before the cursor was saved
-    assert harness.relay.run() == 1  # handled again ...
+    assert harness.relay.run() == 0  # handled again, nothing new ...
     assert len(harness.sms.sent) == 1 and len(harness.email.sent) == 1  # ... but not resent
     assert len(harness.service.my_notifications(ME, None).items) == 1
 

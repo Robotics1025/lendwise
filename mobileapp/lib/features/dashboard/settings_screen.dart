@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/widgets/detail_page.dart';
@@ -170,7 +170,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         style: TextStyle(color: color, fontWeight: FontWeight.w600),
       ),
       subtitle: Text(body, style: TextStyle(color: context.lw.textMuted)),
-      trailing: Icon(LucideIcons300.chevronRight, color: context.lw.textMuted),
+      trailing: Icon(LucideIcons400.chevronRight, color: context.lw.textMuted),
       onTap: onTap,
     );
   }
@@ -224,20 +224,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         _heading('Your data'),
         _action(
-          LucideIcons300.fileDown,
+          LucideIcons400.fileDown,
           'Request my data',
           'Get a copy of the data we hold about you',
           () => _requestData('access'),
         ),
         _action(
-          LucideIcons300.userX,
+          LucideIcons400.userX,
           'Delete my account',
           'Close your account and erase your data',
           () => _requestData('deletion'),
           danger: true,
         ),
         _action(
-          LucideIcons300.shield,
+          LucideIcons400.shield,
           'How we protect your data',
           'Read our data protection notice',
           () => context.push('/legal/data-protection'),
@@ -265,7 +265,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 14),
             child: NoticeBanner(
-              icon: LucideIcons300.circleCheck,
+              icon: LucideIcons400.circleCheck,
               tone: Tone.positive,
               message: _notice!,
             ),
@@ -298,7 +298,7 @@ class SettingsPage extends StatelessWidget {
       automaticallyImplyLeading: false,
       leading: IconButton(
         tooltip: 'Back',
-        icon: Icon(LucideIcons300.arrowLeft, color: context.lw.text),
+        icon: Icon(LucideIcons400.arrowLeft, color: context.lw.text),
         onPressed: () => context.pop(),
       ),
     ),

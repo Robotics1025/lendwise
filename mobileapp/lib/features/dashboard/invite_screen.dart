@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
@@ -51,14 +51,14 @@ class _InviteScreenState extends State<InviteScreen> {
   }
 
   static const _steps = [
-    (LucideIcons300.userPlus, 'Step 1:', 'Invite your friends to LendWise.'),
+    (LucideIcons400.userPlus, 'Step 1:', 'Invite your friends to LendWise.'),
     (
-      LucideIcons300.smartphone,
+      LucideIcons400.smartphone,
       'Step 2:',
       'Your friend signs up and enters your invite code.',
     ),
     (
-      LucideIcons300.gift,
+      LucideIcons400.gift,
       'Step 3:',
       'When your friend repays their first loan, you move closer to rewards. '
           'We will tell you as soon as rewards start.',
@@ -90,7 +90,7 @@ class _InviteScreenState extends State<InviteScreen> {
                   alignment: Alignment.centerLeft,
                   child: IconButton(
                     tooltip: 'Back',
-                    icon: const Icon(LucideIcons300.arrowLeft, color: onDark),
+                    icon: const Icon(LucideIcons400.arrowLeft, color: onDark),
                     iconSize: 28,
                     onPressed: () => context.pop(),
                   ),
@@ -116,7 +116,7 @@ class _InviteScreenState extends State<InviteScreen> {
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 6),
                             child: Icon(
-                              LucideIcons300.chevronDown,
+                              LucideIcons400.chevronDown,
                               color: Color(0xFF8EE5B5),
                             ),
                           ),
@@ -243,7 +243,7 @@ class _CodeCard extends StatelessWidget {
               );
             }
           },
-          icon: const Icon(LucideIcons300.copy, color: Color(0xFF8EE5B5)),
+          icon: const Icon(LucideIcons400.copy, color: Color(0xFF8EE5B5)),
           label: const Text(
             'Copy',
             style: TextStyle(color: Color(0xFF8EE5B5), fontSize: 16),
@@ -342,7 +342,7 @@ class _Tracking extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(
-                LucideIcons300.userRound,
+                LucideIcons400.userRound,
                 color: Color(0xFF8EE5B5),
               ),
               title: Text(

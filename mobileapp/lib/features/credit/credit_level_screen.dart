@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
@@ -51,7 +51,7 @@ class _CreditLevelScreenState extends State<CreditLevelScreen> {
                       ? context.lw.brandMint
                       : context.lw.surfaceRaised,
                   child: Icon(
-                    reached ? LucideIcons300.check : LucideIcons300.lock,
+                    reached ? LucideIcons400.check : LucideIcons400.lock,
                     size: 15,
                     color: reached ? context.lw.brandNavy : color,
                   ),
@@ -159,7 +159,7 @@ class _CreditLevelScreenState extends State<CreditLevelScreen> {
                     Row(
                       children: [
                         Icon(
-                          LucideIcons300.trendingUp,
+                          LucideIcons400.trendingUp,
                           color: context.lw.brandMint,
                           size: 20,
                         ),
@@ -183,7 +183,7 @@ class _CreditLevelScreenState extends State<CreditLevelScreen> {
             const SizedBox(height: 14),
             if (limit['how_to_increase'] != null)
               NoticeBanner(
-                icon: frozen ? LucideIcons300.lock : LucideIcons300.lightbulb,
+                icon: frozen ? LucideIcons400.lock : LucideIcons400.lightbulb,
                 tone: frozen ? Tone.warning : Tone.positive,
                 message: '${limit['how_to_increase']}',
               ),
@@ -222,7 +222,7 @@ class _CreditLevelScreenState extends State<CreditLevelScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(
-                      LucideIcons300.circleCheck,
+                      LucideIcons400.circleCheck,
                       size: 18,
                       color: context.lw.brandGreenText,
                     ),

@@ -1,0 +1,227 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/widgets/brand_icons.dart';
+import '../../core/widgets/detail_page.dart';
+import '../../core/widgets/lendwise_ui.dart';
+import '../../providers/app_state.dart';
+import 'applications_screen.dart';
+import 'loan_widgets.dart';
+
+/// One line in the Home "Recent activity" list.
+class Activity {
+  final DuoIcon icon;
+  final String title;
+  final String status;
+  final Tone tone;
+  final Object? amount;
+  final String at;
+  final String route;
+  const Activity({
+    required this.icon,
+    required this.title,
+    required this.status,
+    required this.tone,
+    required this.amount,
+    required this.at,
+    required this.route,
+  });
+}
+
+(String, Tone) _paymentStatus(Object? status) => switch (status) {
+  'succeeded' => ('Done', Tone.positive),
+  'failed' => ('Failed', Tone.danger),
+  _ => ('Pending', Tone.neutral),
+};
+
+/// Applications, payouts and repayments, newest first.
+List<Activity> recentActivity(AppState state, {int limit = 5}) {
+  final items = <Activity>[
+    for (final application in state.applications)
+      () {
+        final (label, tone) = applicationStatus(application['status']);
+        return Activity(
+          icon: PhosphorIconsDuotone.fileText,
+          title: 'Loan application',
+          status: label,
+          tone: tone,
+          amount: application['amount'],
+          at: '${application['submitted_at'] ?? ''}',
+          route: '/applications/${application['id']}',
+        );
+      }(),
+    for (final loan in state.loans)
+      for (final payment
+          in ((loan['payments'] as List?) ?? const [])
+              .cast<Map<String, dynamic>>())
+        () {
+          final payout = payment['kind'] == 'payout';
+          final (label, tone) = _paymentStatus(payment['status']);
+          final done = payment['status'] == 'succeeded';
+          return Activity(
+            icon: payout
+                ? PhosphorIconsDuotone.arrowDownLeft
+                : PhosphorIconsDuotone.arrowUpRight,
+            title: payout ? 'Money sent to you' : 'Repayment',
+            status: label,
+            tone: tone,
+            amount: payment['amount'],
+            at: '${payment['created_at'] ?? ''}',
+            route: !payout && done
+                ? '/loans/${loan['id']}/receipt/${payment['id']}'
+                : '/loans/${loan['id']}',
+          );
+        }(),
+  ]..sort((a, b) => b.at.compareTo(a.at));
+  return items.take(limit).toList();
+}
+
+/// The Home list of what happened lately, replacing the welcome cards once verified.
+class RecentActivityCard extends StatelessWidget {
+  final AppState appState;
+  const RecentActivityCard({super.key, required this.appState});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: appState,
+    builder: (context, _) {
+      final items = recentActivity(appState);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Recent activity',
+                  style: TextStyle(
+                    color: context.lw.text,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (items.isNotEmpty)
+                TextButton(
+                  onPressed: () => context.push('/transactions'),
+                  child: const Text('See all'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            decoration: BoxDecoration(
+              color: context.isDark
+                  ? context.lw.surfaceRaised
+                  : context.lw.surface,
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: softShadow(context),
+            ),
+            child: items.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(22),
+                    child: Row(
+                      children: [
+                        const IconTile(
+                          PhosphorIconsDuotone.clockCounterClockwise,
+                          tone: IconTone.teal,
+                          size: 46,
+                          raised: false,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            'Your applications, payouts and repayments will show here.',
+                            style: TextStyle(
+                              color: context.lw.textMuted,
+                              fontSize: 15,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : Column(
+                    children: [
+                      for (final (index, item) in items.indexed) ...[
+                        if (index > 0)
+                          Divider(
+                            height: 1,
+                            indent: 74,
+                            color: context.lw.surfaceRaised,
+                          ),
+                        _ActivityRow(item: item),
+                      ],
+                    ],
+                  ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+class _ActivityRow extends StatelessWidget {
+  final Activity item;
+  const _ActivityRow({required this.item});
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(18),
+    onTap: () => context.push(item.route),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: context.toneWash(item.tone),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: BrandIcon(
+              item.icon,
+              color: context.toneColor(item.tone),
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.title,
+                  style: TextStyle(
+                    color: context.lw.text,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  [
+                    if (item.at.length >= 10) shortDate(item.at),
+                    item.status,
+                  ].join(' · '),
+                  style: TextStyle(color: context.lw.textMuted, fontSize: 14),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            shillings(item.amount),
+            style: TextStyle(
+              color: context.lw.text,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/credit_api.dart';
@@ -19,12 +19,12 @@ class LoanOfferRequest {
 
 /// Loan purposes the borrower picks from; the label is sent as the application purpose.
 const loanPurposes = [
-  ('Personal', LucideIcons300.user),
-  ('Business', LucideIcons300.briefcase),
-  ('School fees', LucideIcons300.graduationCap),
-  ('Medical', LucideIcons300.stethoscope),
-  ('Buy goods', LucideIcons300.shoppingBag),
-  ('Emergency', LucideIcons300.siren),
+  ('Personal', LucideIcons400.user),
+  ('Business', LucideIcons400.briefcase),
+  ('School fees', LucideIcons400.graduationCap),
+  ('Medical', LucideIcons400.stethoscope),
+  ('Buy goods', LucideIcons400.shoppingBag),
+  ('Emergency', LucideIcons400.siren),
 ];
 
 enum _Step { purpose, plan, agreement }
@@ -95,7 +95,7 @@ class _LoanOfferScreenState extends State<LoanOfferScreen> {
               textColor: context.lw.text,
               title: Text('$option ${unit}s'),
               trailing: option == _terms['term']
-                  ? Icon(LucideIcons300.check, color: context.lw.brandGreenText)
+                  ? Icon(LucideIcons400.check, color: context.lw.brandGreenText)
                   : null,
               onTap: () => Navigator.of(sheet).pop(option),
             ),
@@ -311,7 +311,7 @@ class _LoanOfferScreenState extends State<LoanOfferScreen> {
                             ),
                             const SizedBox(width: 6),
                             Icon(
-                              LucideIcons300.pencil,
+                              LucideIcons400.pencil,
                               size: 16,
                               color: context.lw.brandGreenText,
                             ),
@@ -360,7 +360,7 @@ class _LoanOfferScreenState extends State<LoanOfferScreen> {
           child: Row(
             children: [
               Icon(
-                LucideIcons300.clock,
+                LucideIcons400.clock,
                 color: context.lw.brandGreenText,
                 size: 20,
               ),
@@ -520,13 +520,13 @@ class _LoanOfferScreenState extends State<LoanOfferScreen> {
           automaticallyImplyLeading: false,
           leading: IconButton(
             tooltip: 'Back',
-            icon: Icon(LucideIcons300.arrowLeft, color: context.lw.text),
+            icon: Icon(LucideIcons400.arrowLeft, color: context.lw.text),
             onPressed: _back,
           ),
           actions: [
             IconButton(
               tooltip: 'Close',
-              icon: Icon(LucideIcons300.x, color: context.lw.text),
+              icon: Icon(LucideIcons400.x, color: context.lw.text),
               onPressed: () => context.go('/dashboard/home'),
             ),
           ],

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/credit_api.dart';
@@ -466,8 +466,8 @@ class _CreditQuestionsScreenState extends State<CreditQuestionsScreen> {
               ),
               trailing: Icon(
                 _answers[question.key] == value
-                    ? LucideIcons300.circleDot
-                    : LucideIcons300.circle,
+                    ? LucideIcons400.circleDot
+                    : LucideIcons400.circle,
                 color: context.lw.text,
               ),
               onTap: () {
@@ -547,7 +547,7 @@ class _CreditQuestionsScreenState extends State<CreditQuestionsScreen> {
                       style: TextStyle(color: context.lw.text, fontSize: 16),
                     ),
                   ),
-                  Icon(LucideIcons300.chevronDown, color: context.lw.text),
+                  Icon(LucideIcons400.chevronDown, color: context.lw.text),
                 ],
               ),
             ),
@@ -567,7 +567,7 @@ class _CreditQuestionsScreenState extends State<CreditQuestionsScreen> {
                       ),
                     ),
                     onPressed: _pickContact,
-                    icon: const Icon(LucideIcons300.contact),
+                    icon: const Icon(LucideIcons400.contact),
                     label: const Text('Select from contacts'),
                   ),
                 ),
@@ -625,7 +625,7 @@ class _CreditQuestionsScreenState extends State<CreditQuestionsScreen> {
               child: Column(
                 children: [
                   Icon(
-                    LucideIcons300.trendingUp,
+                    LucideIcons400.trendingUp,
                     size: 80,
                     color: context.lw.brandGreenText,
                   ),
@@ -665,7 +665,7 @@ class _CreditQuestionsScreenState extends State<CreditQuestionsScreen> {
         automaticallyImplyLeading: false,
         leading: IconButton(
           tooltip: 'Back',
-          icon: Icon(LucideIcons300.arrowLeft, color: context.lw.text),
+          icon: Icon(LucideIcons400.arrowLeft, color: context.lw.text),
           onPressed: _back,
         ),
         actions: [

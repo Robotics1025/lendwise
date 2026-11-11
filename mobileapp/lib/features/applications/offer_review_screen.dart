@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
@@ -157,7 +157,7 @@ class _OfferReviewScreenState extends State<OfferReviewScreen> {
     final offer = application['offer'] as Map<String, dynamic>?;
     if (application['status'] == 'offer_accepted') {
       return EmptyState(
-        icon: LucideIcons300.badgeCheck,
+        icon: LucideIcons400.badgeCheck,
         title: 'You accepted this offer',
         body: 'Follow your loan from the Credit tab.',
         action: PrimaryButton(
@@ -168,7 +168,7 @@ class _OfferReviewScreenState extends State<OfferReviewScreen> {
     }
     if (application['status'] != 'approved' || offer == null) {
       return EmptyState(
-        icon: LucideIcons300.hourglass,
+        icon: LucideIcons400.hourglass,
         title: application['status'] == 'offer_expired'
             ? 'This offer has expired'
             : 'No offer to review yet',
@@ -224,7 +224,7 @@ class _OfferReviewScreenState extends State<OfferReviewScreen> {
         if (left != null)
           NoticeBanner(
             key: const ValueKey('offer-expiry'),
-            icon: LucideIcons300.timer,
+            icon: LucideIcons400.timer,
             tone: expired
                 ? Tone.danger
                 : left.inHours < 24

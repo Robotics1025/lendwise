@@ -1,30 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
 
 /// A legal document shipped as a Markdown asset in `assets/legal/`.
 enum LegalDocument {
-  privacy('privacy', 'Privacy policy', 'privacy_policy', LucideIcons300.shield),
+  privacy('privacy', 'Privacy policy', 'privacy_policy', LucideIcons400.shield),
   terms(
     'terms',
     'Terms & conditions',
     'terms_and_conditions',
-    LucideIcons300.badgeCheck,
+    LucideIcons400.badgeCheck,
   ),
   dataProtection(
     'data-protection',
     'Data protection',
     'data_protection',
-    LucideIcons300.lockKeyhole,
+    LucideIcons400.lockKeyhole,
   ),
   loanAgreement(
     'loan-agreement',
     'Loan agreement',
     'loan_agreement',
-    LucideIcons300.fileSignature,
+    LucideIcons400.fileSignature,
   );
 
   final String slug;
@@ -251,7 +251,7 @@ class LegalIndexScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                Icon(LucideIcons300.chevronRight, color: context.lw.textMuted),
+                Icon(LucideIcons400.chevronRight, color: context.lw.textMuted),
               ],
             ),
           ),

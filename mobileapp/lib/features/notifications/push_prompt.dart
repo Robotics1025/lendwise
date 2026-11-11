@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
 import '../../providers/app_state.dart';
@@ -23,7 +23,7 @@ Future<void> maybeAskForPush(BuildContext context, AppState appState) async {
               radius: 34,
               backgroundColor: sheet.lw.brandMint.withValues(alpha: 0.18),
               child: Icon(
-                LucideIcons300.bellRing,
+                LucideIcons400.bellRing,
                 color: sheet.lw.brandGreenText,
                 size: 32,
               ),

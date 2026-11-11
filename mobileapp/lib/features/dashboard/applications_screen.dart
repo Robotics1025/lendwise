@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
@@ -81,7 +81,7 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
                   ),
                   const SizedBox(width: 6),
                   Icon(
-                    LucideIcons300.arrowRight,
+                    LucideIcons400.arrowRight,
                     size: 18,
                     color: context.lw.brandGreenText,
                   ),
@@ -113,7 +113,7 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
           if (state.dashboardError != null) ErrorLine(state.dashboardError),
           if (state.applications.isEmpty)
             EmptyState(
-              icon: LucideIcons300.fileText,
+              icon: LucideIcons400.fileText,
               title: 'No applications yet',
               body: 'When you apply for a loan you can follow it here.',
               action: PrimaryButton(

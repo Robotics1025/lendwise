@@ -53,10 +53,7 @@ void main() {
         sent = jsonDecode(request.body) as Map<String, dynamic>;
         return {'id': 'app-1', 'status': 'submitted'};
       })
-      ..json('GET /v1/me/loan-applications', {
-        'items': [],
-        'next_cursor': null,
-      })
+      ..json('GET /v1/me/loan-applications', {'items': [], 'next_cursor': null})
       ..json('GET /v1/loan-applications/app-1', {
         'id': 'app-1',
         'status': 'submitted',

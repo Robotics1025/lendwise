@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -249,7 +249,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       automaticallyImplyLeading: false,
       leading: IconButton(
         tooltip: 'Back',
-        icon: Icon(LucideIcons300.arrowLeft, color: context.lw.text),
+        icon: Icon(LucideIcons400.arrowLeft, color: context.lw.text),
         onPressed: () => context.go('/dashboard/home'),
       ),
       bottom: PreferredSize(
@@ -300,8 +300,8 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
               ),
               const SizedBox(height: 16),
               for (final (icon, label, value) in const [
-                (LucideIcons300.camera, 'Camera', ImageSource.camera),
-                (LucideIcons300.image, 'Photos', ImageSource.gallery),
+                (LucideIcons400.camera, 'Camera', ImageSource.camera),
+                (LucideIcons400.image, 'Photos', ImageSource.gallery),
               ]) ...[
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
@@ -493,7 +493,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       actions: [
         IconButton(
           tooltip: 'Close',
-          icon: Icon(LucideIcons300.x, color: context.lw.text),
+          icon: Icon(LucideIcons400.x, color: context.lw.text),
           onPressed: () => context.go('/dashboard/home'),
         ),
       ],
@@ -518,7 +518,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
                     ),
                     const SizedBox(height: 22),
                     Icon(
-                      LucideIcons300.scanFace,
+                      LucideIcons400.scanFace,
                       size: 130,
                       color: context.lw.brandGreenText,
                     ),
@@ -537,22 +537,22 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
                         spacing: 8,
                         runSpacing: 18,
                         children: [
-                          _selfieTip(LucideIcons300.sun, 'Good lighting'),
+                          _selfieTip(LucideIcons400.sun, 'Good lighting'),
                           _selfieTip(
-                            LucideIcons300.userRound,
+                            LucideIcons400.userRound,
                             'Clean background',
                           ),
                           _selfieTip(
-                            LucideIcons300.smartphone,
+                            LucideIcons400.smartphone,
                             'Phone at eye level',
                           ),
                           _selfieTip(
-                            LucideIcons300.move,
+                            LucideIcons400.move,
                             "Don't move face",
                             bad: true,
                           ),
                           _selfieTip(
-                            LucideIcons300.hardHat,
+                            LucideIcons400.hardHat,
                             "Don't cover face",
                             bad: true,
                           ),
@@ -712,7 +712,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     isExpanded: true,
     dropdownColor: context.lw.surfaceRaised,
     style: TextStyle(color: context.lw.text, fontSize: 16),
-    icon: Icon(LucideIcons300.chevronDown, color: context.lw.text, size: 20),
+    icon: Icon(LucideIcons400.chevronDown, color: context.lw.text, size: 20),
     decoration: InputDecoration(
       labelText: label,
       filled: false,
@@ -829,8 +829,8 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
         Row(
           children: [
             for (final (value, label, icon) in const [
-              ('male', 'Male', LucideIcons300.mars),
-              ('female', 'Female', LucideIcons300.venus),
+              ('male', 'Male', LucideIcons400.mars),
+              ('female', 'Female', LucideIcons400.venus),
             ]) ...[
               Expanded(
                 child: OutlinedButton.icon(
@@ -922,7 +922,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
                   ),
                 ),
                 Icon(
-                  LucideIcons300.chevronDown,
+                  LucideIcons400.chevronDown,
                   color: context.lw.text,
                   size: 20,
                 ),
@@ -1023,7 +1023,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
-                  LucideIcons300.circleX,
+                  LucideIcons400.circleX,
                   color: context.lw.danger,
                   size: 30,
                 ),
@@ -1081,7 +1081,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
                         ),
                       ),
                       child: Icon(
-                        LucideIcons300.scanFace,
+                        LucideIcons400.scanFace,
                         size: 84,
                         color: context.lw.brandGreenText,
                       ),
@@ -1108,17 +1108,17 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
                 children: [
                   switch (problem) {
                     SelfieProblem.tooDark => _tipRow(
-                      LucideIcons300.sun,
+                      LucideIcons400.sun,
                       'Too dark',
                       'Make sure your face is well lit.',
                     ),
                     SelfieProblem.blurry => _tipRow(
-                      LucideIcons300.focus,
+                      LucideIcons400.focus,
                       'Blurry',
                       'Hold steady until the photo is taken.',
                     ),
                     SelfieProblem.noFace => _tipRow(
-                      LucideIcons300.scanFace,
+                      LucideIcons400.scanFace,
                       'Face not clear',
                       'Keep one face in the oval, with nothing covering it.',
                     ),
@@ -1173,7 +1173,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
             child: Column(
               children: [
                 const Spacer(),
-                Icon(LucideIcons300.userX, size: 110, color: context.lw.danger),
+                Icon(LucideIcons400.userX, size: 110, color: context.lw.danger),
                 const SizedBox(height: 22),
                 Text(
                   "Sorry, we couldn't verify you",
@@ -1256,7 +1256,7 @@ class _SearchSheetState extends State<_SearchSheet> {
                 ),
                 IconButton(
                   tooltip: 'Close',
-                  icon: Icon(LucideIcons300.x, color: context.lw.text),
+                  icon: Icon(LucideIcons400.x, color: context.lw.text),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ],
@@ -1268,7 +1268,7 @@ class _SearchSheetState extends State<_SearchSheet> {
               decoration: InputDecoration(
                 hintText: widget.hint,
                 hintStyle: TextStyle(color: context.lw.textMuted),
-                prefixIcon: Icon(LucideIcons300.search, color: context.lw.text),
+                prefixIcon: Icon(LucideIcons400.search, color: context.lw.text),
                 filled: true,
                 fillColor: context.lw.surfaceRaised,
                 border: InputBorder.none,
@@ -1297,7 +1297,7 @@ class _SearchSheetState extends State<_SearchSheet> {
                     ),
                     trailing: chosen
                         ? Icon(
-                            LucideIcons300.check,
+                            LucideIcons400.check,
                             color: context.lw.brandGreenText,
                           )
                         : null,
@@ -1345,7 +1345,7 @@ class _IdFrame extends StatelessWidget {
           child: Row(
             children: [
               Icon(
-                front ? LucideIcons300.scanFace : LucideIcons300.fingerprint,
+                front ? LucideIcons400.scanFace : LucideIcons400.fingerprint,
                 size: 64,
                 color: context.lw.text,
               ),

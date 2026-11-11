@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -277,7 +277,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
             children: [
               CircleAvatar(
                 backgroundColor: context.lw.surfaceRaised,
-                child: Icon(LucideIcons300.gift, color: context.lw.text),
+                child: Icon(LucideIcons400.gift, color: context.lw.text),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -298,7 +298,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
                   ],
                 ),
               ),
-              Icon(LucideIcons300.chevronRight, color: context.lw.text),
+              Icon(LucideIcons400.chevronRight, color: context.lw.text),
             ],
           ),
         ),
@@ -637,7 +637,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
       automaticallyImplyLeading: false,
       leading: IconButton(
         tooltip: 'Back',
-        icon: Icon(LucideIcons300.arrowLeft, color: context.lw.text),
+        icon: Icon(LucideIcons400.arrowLeft, color: context.lw.text),
         onPressed: _back,
       ),
     ),

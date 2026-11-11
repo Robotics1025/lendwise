@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/lendwise_tokens.dart';
@@ -456,7 +456,7 @@ class FormPage extends StatelessWidget {
           ? null
           : IconButton(
               tooltip: 'Back',
-              icon: Icon(LucideIcons300.arrowLeft, color: context.lw.text),
+              icon: Icon(LucideIcons400.arrowLeft, color: context.lw.text),
               onPressed: onBack,
             ),
     ),

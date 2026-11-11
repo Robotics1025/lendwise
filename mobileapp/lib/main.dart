@@ -53,6 +53,18 @@ class _CoolCreditAppState extends State<CoolCreditApp> {
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.system,
       routerConfig: _router,
+      // Dark clock and battery icons on light screens, light ones in dark mode. Screens with a
+      // dark header (Credit, Invite) set their own style on top of this.
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: Theme.of(context).brightness == Brightness.dark
+            ? SystemUiOverlayStyle.light.copyWith(
+                statusBarColor: Colors.transparent,
+              )
+            : SystemUiOverlayStyle.dark.copyWith(
+                statusBarColor: Colors.transparent,
+              ),
+        child: child!,
+      ),
     );
   }
 }

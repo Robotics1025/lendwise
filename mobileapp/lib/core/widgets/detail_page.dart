@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/support_contacts.dart';
@@ -109,7 +109,7 @@ class DetailPage extends StatelessWidget {
             ? null
             : IconButton(
                 tooltip: 'Back',
-                icon: Icon(LucideIcons300.arrowLeft, color: context.lw.text),
+                icon: Icon(LucideIcons400.arrowLeft, color: context.lw.text),
                 onPressed: back,
               ),
         actions: [
@@ -117,7 +117,7 @@ class DetailPage extends StatelessWidget {
           if (closeButton)
             IconButton(
               tooltip: 'Close',
-              icon: Icon(LucideIcons300.x, color: context.lw.text),
+              icon: Icon(LucideIcons400.x, color: context.lw.text),
               onPressed: back,
             ),
         ],
@@ -331,7 +331,7 @@ class NoticeBanner extends StatelessWidget {
             ),
             if (onTap != null)
               Icon(
-                LucideIcons300.chevronRight,
+                LucideIcons400.chevronRight,
                 color: context.toneColor(tone),
                 size: 20,
               ),
@@ -385,7 +385,7 @@ class ContactActions extends StatelessWidget {
               ],
             ),
           ),
-          Icon(LucideIcons300.chevronRight, color: context.lw.textMuted),
+          Icon(LucideIcons400.chevronRight, color: context.lw.textMuted),
         ],
       ),
     ),
@@ -397,28 +397,28 @@ class ContactActions extends StatelessWidget {
     children: [
       _action(
         context,
-        LucideIcons300.phone,
+        LucideIcons400.phone,
         'Call us',
         SupportContacts.phone,
         SupportContacts.callUri,
       ),
       _action(
         context,
-        LucideIcons300.messageCircle,
+        LucideIcons400.messageCircle,
         'WhatsApp',
         'Chat with our team',
         SupportContacts.whatsappUri,
       ),
       _action(
         context,
-        LucideIcons300.mail,
+        LucideIcons400.mail,
         'Email',
         SupportContacts.email,
         SupportContacts.emailUri(subject),
       ),
       Row(
         children: [
-          Icon(LucideIcons300.clock, size: 16, color: context.lw.textMuted),
+          Icon(LucideIcons400.clock, size: 16, color: context.lw.textMuted),
           const SizedBox(width: 6),
           Expanded(
             child: Text(

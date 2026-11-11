@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/widgets/detail_page.dart';
+import '../../core/widgets/brand_icons.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/models/user_model.dart';
 import '../../providers/app_state.dart';
@@ -123,7 +124,7 @@ class BorrowerStatusCard extends StatelessWidget {
     void push(String path) => context.push(path);
     void borrow() => startBorrowing(context, appState);
     final (
-      IconData icon,
+      DuoIcon icon,
       Tone tone,
       String eyebrow,
       String title,
@@ -134,7 +135,7 @@ class BorrowerStatusCard extends StatelessWidget {
       VoidCallback? onSecondary,
     ) = switch (status.stage) {
       BorrowerStage.setUp => (
-        LucideIcons300.idCard,
+        PhosphorIconsDuotone.identificationCard,
         Tone.positive,
         'Step 1 of 2',
         'Borrow money fast',
@@ -147,7 +148,7 @@ class BorrowerStatusCard extends StatelessWidget {
         null,
       ),
       BorrowerStage.idInReview => (
-        LucideIcons300.scanFace,
+        PhosphorIconsDuotone.scan,
         Tone.neutral,
         'Almost there',
         'We are checking your ID',
@@ -158,7 +159,7 @@ class BorrowerStatusCard extends StatelessWidget {
         () => push('/profile/help'),
       ),
       BorrowerStage.fixDetails => (
-        LucideIcons300.triangleAlert,
+        PhosphorIconsDuotone.warning,
         Tone.warning,
         'Action needed',
         'Please check your details',
@@ -169,7 +170,7 @@ class BorrowerStatusCard extends StatelessWidget {
         () => push('/profile/help'),
       ),
       BorrowerStage.readyToBorrow => (
-        LucideIcons300.wallet,
+        PhosphorIconsDuotone.wallet,
         Tone.positive,
         'Ready when you are',
         'Draw your credit line',
@@ -182,7 +183,7 @@ class BorrowerStatusCard extends StatelessWidget {
         () => push('/credit/level'),
       ),
       BorrowerStage.applicationInReview => (
-        LucideIcons300.hourglass,
+        PhosphorIconsDuotone.hourglass,
         Tone.neutral,
         'Application received',
         'We are reviewing your request',
@@ -193,7 +194,7 @@ class BorrowerStatusCard extends StatelessWidget {
         null,
       ),
       BorrowerStage.offerReady => (
-        LucideIcons300.badgeCheck,
+        PhosphorIconsDuotone.sealCheck,
         Tone.positive,
         'Good news',
         'Your offer is ready',
@@ -204,7 +205,7 @@ class BorrowerStatusCard extends StatelessWidget {
         null,
       ),
       BorrowerStage.moneyOnTheWay => (
-        LucideIcons300.send,
+        PhosphorIconsDuotone.paperPlaneTilt,
         Tone.positive,
         'Approved',
         'Your money is on the way',
@@ -215,7 +216,7 @@ class BorrowerStatusCard extends StatelessWidget {
         null,
       ),
       BorrowerStage.payoutFailed => (
-        LucideIcons300.circleAlert,
+        PhosphorIconsDuotone.warningCircle,
         Tone.danger,
         'We are on it',
         'We could not send your money',
@@ -226,7 +227,7 @@ class BorrowerStatusCard extends StatelessWidget {
         null,
       ),
       BorrowerStage.active => (
-        LucideIcons300.calendarClock,
+        PhosphorIconsDuotone.calendarDots,
         Tone.positive,
         'Amount to repay',
         shillings(loan?['balance']),
@@ -239,7 +240,7 @@ class BorrowerStatusCard extends StatelessWidget {
         () => push('/loans/${loan?['id']}'),
       ),
       BorrowerStage.overdue => (
-        LucideIcons300.circleAlert,
+        PhosphorIconsDuotone.warningCircle,
         Tone.danger,
         '${loan?['days_overdue']} days overdue',
         shillings(loan?['amount_overdue']),
@@ -250,7 +251,7 @@ class BorrowerStatusCard extends StatelessWidget {
         () => push('/loans/${loan?['id']}/overdue'),
       ),
       BorrowerStage.repaid => (
-        LucideIcons300.partyPopper,
+        PhosphorIconsDuotone.confetti,
         Tone.positive,
         'Loan repaid',
         'Well done!',
@@ -278,10 +279,19 @@ class BorrowerStatusCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: context.toneWash(tone),
-                child: Icon(icon, color: context.toneColor(tone), size: 21),
+              Container(
+                width: 46,
+                height: 46,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: context.toneWash(tone),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: BrandIcon(
+                  icon,
+                  color: context.toneColor(tone),
+                  size: 26,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -420,7 +430,7 @@ class OverdueBanner extends StatelessWidget {
     }
     return NoticeBanner(
       key: const ValueKey('overdue-banner'),
-      icon: LucideIcons300.circleAlert,
+      icon: LucideIcons400.circleAlert,
       tone: Tone.danger,
       message:
           '${shillings(current['amount_overdue'])} is ${current['days_overdue']} days overdue. Tap to see your options.',

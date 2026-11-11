@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/widgets/brand_icons.dart';
 import '../../core/widgets/lendwise_ui.dart';
 
 class DashboardShell extends StatefulWidget {
@@ -15,10 +15,10 @@ class DashboardShell extends StatefulWidget {
 class _DashboardShellState extends State<DashboardShell>
     with SingleTickerProviderStateMixin {
   static const _tabs = [
-    (LucideIcons300.house, 'Home'),
-    (LucideIcons300.coins, 'Credit'),
-    (LucideIcons300.layoutGrid, 'Menu'),
-    (LucideIcons300.squareUser, 'Profile'),
+    (PhosphorIconsRegular.house, PhosphorIconsFill.house, 'Home'),
+    (PhosphorIconsRegular.handCoins, PhosphorIconsFill.handCoins, 'Credit'),
+    (PhosphorIconsRegular.squaresFour, PhosphorIconsFill.squaresFour, 'Menu'),
+    (PhosphorIconsRegular.userCircle, PhosphorIconsFill.userCircle, 'Profile'),
   ];
 
   late final _fade = AnimationController(
@@ -47,7 +47,7 @@ class _DashboardShellState extends State<DashboardShell>
     final shell = widget.navigationShell;
     final selected = index == shell.currentIndex;
     final color = selected ? context.lw.brandGreenText : context.lw.text;
-    final (icon, label) = _tabs[index];
+    final (outline, filled, label) = _tabs[index];
     return Expanded(
       child: Semantics(
         selected: selected,
@@ -64,7 +64,11 @@ class _DashboardShellState extends State<DashboardShell>
                 AnimatedScale(
                   scale: selected ? 1.12 : 1,
                   duration: const Duration(milliseconds: 180),
-                  child: Icon(icon, color: color, size: 27),
+                  child: Icon(
+                    selected ? filled : outline,
+                    color: color,
+                    size: 28,
+                  ),
                 ),
                 const SizedBox(height: 3),
                 Text(

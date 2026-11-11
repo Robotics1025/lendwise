@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 
@@ -73,7 +73,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
-                  LucideIcons300.badgeCheck,
+                  LucideIcons400.badgeCheck,
                   color: context.lw.brandGreenText,
                 ),
                 const SizedBox(width: 10),
@@ -137,7 +137,7 @@ class _LocationSheetState extends State<_LocationSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(LucideIcons300.mapPin, size: 72, color: context.lwPrimary),
+          Icon(LucideIcons400.mapPin, size: 72, color: context.lwPrimary),
           const SizedBox(height: 16),
           Text(
             _outside ? 'You seem to be outside Uganda' : 'Location permission',
@@ -165,7 +165,7 @@ class _LocationSheetState extends State<_LocationSheet> {
             ),
             child: Row(
               children: [
-                Icon(LucideIcons300.shield, color: context.lw.text),
+                Icon(LucideIcons400.shield, color: context.lw.text),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(

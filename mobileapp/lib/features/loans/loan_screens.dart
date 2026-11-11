@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
@@ -118,7 +118,7 @@ class _LoansScreenState extends State<LoansScreen> {
         actions: [
           IconButton(
             tooltip: 'Transactions',
-            icon: Icon(LucideIcons300.arrowLeftRight, color: context.lw.text),
+            icon: Icon(LucideIcons400.arrowLeftRight, color: context.lw.text),
             onPressed: () => context.push('/transactions'),
           ),
         ],
@@ -126,7 +126,7 @@ class _LoansScreenState extends State<LoansScreen> {
           if (_error != null) ErrorLine(_error),
           if (loans.isEmpty)
             EmptyState(
-              icon: LucideIcons300.wallet,
+              icon: LucideIcons400.wallet,
               title: 'No loans yet',
               body: 'Loans you take with LendWise will be listed here.',
               action: PrimaryButton(
@@ -201,7 +201,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           if (_error != null) ErrorLine(_error),
           if (rows.isEmpty)
             const EmptyState(
-              icon: LucideIcons300.arrowLeftRight,
+              icon: LucideIcons400.arrowLeftRight,
               title: 'No transactions yet',
               body: 'Payouts and repayments appear here as they happen.',
             ),
@@ -226,8 +226,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       backgroundColor: context.toneWash(Tone.positive),
                       child: Icon(
                         payment['kind'] == 'payout'
-                            ? LucideIcons300.arrowDownLeft
-                            : LucideIcons300.arrowUpRight,
+                            ? LucideIcons400.arrowDownLeft
+                            : LucideIcons400.arrowUpRight,
                         color: context.lw.brandGreenText,
                         size: 20,
                       ),
@@ -391,19 +391,19 @@ class OverdueScreen extends StatelessWidget {
           const SizedBox(height: 24),
           _point(
             context,
-            LucideIcons300.smartphone,
+            LucideIcons400.smartphone,
             'How to pay',
             'Tap Repay now and approve the Mobile Money prompt on ${loan['pay_to']}. You can pay part of it now and the rest later.',
           ),
           _point(
             context,
-            LucideIcons300.trendingUp,
+            LucideIcons400.trendingUp,
             'Why it matters',
             'Late payments pause your limit from growing, and a long delay can lower it. Paying the overdue amount gets you back on track.',
           ),
           _point(
             context,
-            LucideIcons300.messageCircleHeart,
+            LucideIcons400.messageCircleHeart,
             'Talk to us',
             'If you cannot pay right now, tell us early. We will look for a plan that works. We never contact your family or friends about your loan.',
           ),
@@ -445,13 +445,13 @@ class PayoutHelpScreen extends StatelessWidget {
         ],
         _point(
           context,
-          LucideIcons300.phoneCall,
+          LucideIcons400.phoneCall,
           'Check your number',
           'Make sure your Mobile Money account is active and registered in your name.',
         ),
         _point(
           context,
-          LucideIcons300.users,
+          LucideIcons400.users,
           'Our team is on it',
           'We will contact you to send the money again or to correct your details.',
         ),

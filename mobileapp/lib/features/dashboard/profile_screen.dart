@@ -3,16 +3,25 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/widgets/brand_icons.dart';
 import '../../core/widgets/lendwise_ui.dart';
+import '../../data/models/user_model.dart';
 import '../../core/config/support_contacts.dart';
 import '../../core/widgets/detail_page.dart';
 import '../../providers/app_state.dart';
 
 /// +256772123456 as people read it: 077-212-3456.
+/// A short, readable account number for support calls.
+String lendwiseId(String accountId) {
+  final letters = accountId.replaceAll(RegExp(r'[^0-9A-Za-z]'), '');
+  final short = letters.length > 8 ? letters.substring(0, 8) : letters;
+  return short.toUpperCase();
+}
+
 String localPhone(String international) {
   if (!international.startsWith('+256') || international.length != 13) {
     return international;
@@ -72,16 +81,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ),
   );
 
-  Widget _row(IconData icon, String title, VoidCallback onTap) => ListTile(
+  Widget _row(
+    DuoIcon icon,
+    String title,
+    VoidCallback? onTap, {
+    IconTone tone = IconTone.navy,
+    String? value,
+  }) => ListTile(
     contentPadding: EdgeInsets.zero,
+    minVerticalPadding: 10,
     textColor: context.lw.text,
-    iconColor: context.lw.text,
-    leading: Icon(icon, size: 27),
+    iconColor: context.lw.textMuted,
+    leading: IconTile(icon, tone: tone, size: 44, raised: false),
     title: Text(
       title,
-      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
     ),
-    trailing: const Icon(LucideIcons300.chevronRight),
+    trailing: value != null
+        ? Text(
+            value,
+            style: TextStyle(
+              color: context.lw.textMuted,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          )
+        : const Icon(LucideIcons400.chevronRight),
     onTap: onTap,
   );
 
@@ -99,7 +124,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: path != null
                 ? null
                 : Icon(
-                    LucideIcons300.userRound,
+                    LucideIcons400.userRound,
                     size: 58,
                     color: context.lw.text,
                   ),
@@ -117,7 +142,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     radius: 16,
                     backgroundColor: context.lw.brandMint,
                     child: Icon(
-                      LucideIcons300.plus,
+                      LucideIcons400.plus,
                       size: 20,
                       color: context.lw.brandNavy,
                     ),
@@ -132,102 +157,135 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: Appear(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(22, 14, 22, 22),
-        children: [
-          Center(
-            child: Text(
-              'Profile',
-              style: TextStyle(
-                color: context.lw.text,
-                fontSize: 18,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          _avatarButton(),
-          const SizedBox(height: 14),
-          if (widget.appState.currentUser.fullName != 'Welcome') ...[
+  Widget build(BuildContext context) {
+    final user = widget.appState.currentUser;
+    final verified = user.kycStatus == KycStatus.verified;
+    return SafeArea(
+      child: Appear(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 22),
+          children: [
             Center(
               child: Text(
-                widget.appState.currentUser.fullName.toUpperCase(),
+                'Profile',
                 style: TextStyle(
                   color: context.lw.text,
-                  fontSize: 20,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            _avatarButton(),
+            const SizedBox(height: 14),
+            if (widget.appState.currentUser.fullName != 'Welcome') ...[
+              Center(
+                child: Text(
+                  widget.appState.currentUser.fullName.toUpperCase(),
+                  style: TextStyle(
+                    color: context.lw.text,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+            ],
+            Center(
+              child: Text(
+                localPhone(widget.appState.phoneNumber),
+                style: TextStyle(
+                  color: context.lw.text,
+                  fontSize: 22,
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 30),
+            _heading('My account'),
+            if (verified) ...[
+              _row(
+                PhosphorIconsDuotone.identificationCard,
+                'LendWise ID',
+                null,
+                value: lendwiseId(user.id),
+              ),
+              _row(
+                PhosphorIconsDuotone.trendUp,
+                'Credit level',
+                () => context.push('/credit/level'),
+                tone: IconTone.teal,
+              ),
+              _row(
+                PhosphorIconsDuotone.deviceMobile,
+                'Payment method',
+                null,
+                tone: IconTone.green,
+                value: localPhone(user.phoneNumber),
+              ),
+            ] else
+              _row(
+                PhosphorIconsDuotone.sealCheck,
+                user.kycStatus == KycStatus.pending
+                    ? 'ID check in progress'
+                    : 'Verify identity',
+                () => context.push('/kyc/documents'),
+                tone: IconTone.green,
+              ),
+            _row(
+              PhosphorIconsDuotone.gear,
+              'Account settings',
+              () => context.push('/profile/settings'),
+            ),
+            _row(
+              PhosphorIconsDuotone.lockKey,
+              'Login & Security',
+              () => context.push('/profile/security'),
+            ),
+            _divider(),
+            _heading('About us'),
+            _row(
+              PhosphorIconsDuotone.chatCircleText,
+              'Help center',
+              () => context.push('/profile/help'),
+            ),
+            _row(
+              PhosphorIconsDuotone.thumbsUp,
+              'Rate us',
+              () => openOrExplain(context, AppListing.playStore),
+            ),
+            _row(
+              PhosphorIconsDuotone.shieldCheck,
+              'Privacy policy',
+              () => context.push('/legal/privacy'),
+            ),
+            _row(
+              PhosphorIconsDuotone.fileText,
+              'Terms & conditions',
+              () => context.push('/legal/terms'),
+            ),
+            _divider(),
+            _row(
+              PhosphorIconsDuotone.signOut,
+              'Log out',
+              tone: IconTone.danger,
+              () async {
+                final router = GoRouter.of(context);
+                await widget.appState.signOut();
+                router.go('/auth/login');
+              },
+            ),
+            if (_version.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  'App version: $_version',
+                  style: TextStyle(color: context.lw.textMuted, fontSize: 16),
+                ),
+              ),
           ],
-          Center(
-            child: Text(
-              localPhone(widget.appState.phoneNumber),
-              style: TextStyle(
-                color: context.lw.text,
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(height: 30),
-          _heading('My account'),
-          _row(
-            LucideIcons300.circleUserRound,
-            'Verify identity',
-            () => context.push('/kyc/documents'),
-          ),
-          _row(
-            LucideIcons300.settings,
-            'Account settings',
-            () => context.push('/profile/settings'),
-          ),
-          _row(
-            LucideIcons300.lockKeyhole,
-            'Login & Security',
-            () => context.push('/profile/security'),
-          ),
-          _divider(),
-          _heading('About us'),
-          _row(
-            LucideIcons300.messageCircleQuestion,
-            'Help center',
-            () => context.push('/profile/help'),
-          ),
-          _row(
-            LucideIcons300.thumbsUp,
-            'Rate us',
-            () => openOrExplain(context, AppListing.playStore),
-          ),
-          _row(
-            LucideIcons300.shield,
-            'Privacy policy',
-            () => context.push('/legal/privacy'),
-          ),
-          _row(
-            LucideIcons300.badgeCheck,
-            'Terms & conditions',
-            () => context.push('/legal/terms'),
-          ),
-          _divider(),
-          _row(LucideIcons300.logOut, 'Log out', () async {
-            final router = GoRouter.of(context);
-            await widget.appState.signOut();
-            router.go('/auth/login');
-          }),
-          if (_version.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(
-                'App version: $_version',
-                style: TextStyle(color: context.lw.textMuted, fontSize: 16),
-              ),
-            ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

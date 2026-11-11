@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
 import '../../providers/app_state.dart';
@@ -192,16 +192,16 @@ class _CreditScreenState extends State<CreditScreen> {
                 padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
                 child: Column(
                   children: [
-                    _link(context, LucideIcons300.wallet, 'My loans', '/loans'),
+                    _link(context, LucideIcons400.wallet, 'My loans', '/loans'),
                     _link(
                       context,
-                      LucideIcons300.arrowLeftRight,
+                      LucideIcons400.arrowLeftRight,
                       'Transactions',
                       '/transactions',
                     ),
                     _link(
                       context,
-                      LucideIcons300.trendingUp,
+                      LucideIcons400.trendingUp,
                       'Get higher amounts',
                       '/credit/level',
                     ),
@@ -228,7 +228,7 @@ class _CreditScreenState extends State<CreditScreen> {
           ),
         ),
         trailing: Icon(
-          LucideIcons300.chevronRight,
+          LucideIcons400.chevronRight,
           color: context.lw.textMuted,
         ),
         onTap: () => context.push(to),

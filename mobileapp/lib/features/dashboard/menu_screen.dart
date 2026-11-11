@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
+import '../../core/widgets/brand_icons.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/models/user_model.dart';
 import '../../providers/app_state.dart';
@@ -34,7 +35,7 @@ class MenuScreen extends StatelessWidget {
               TextButton.icon(
                 onPressed: () => context.push('/profile/help'),
                 icon: Icon(
-                  LucideIcons300.messageCircleQuestion,
+                  LucideIcons400.messageCircleQuestion,
                   color: context.lw.brandGreenText,
                 ),
                 label: Text(
@@ -48,7 +49,7 @@ class MenuScreen extends StatelessWidget {
               TextButton.icon(
                 onPressed: () => context.push('/invite'),
                 icon: Icon(
-                  LucideIcons300.userPlus,
+                  LucideIcons400.userPlus,
                   color: context.lw.brandGreenText,
                 ),
                 label: Text(
@@ -70,41 +71,50 @@ class MenuScreen extends StatelessWidget {
     padding: const EdgeInsets.only(top: 22, bottom: 12),
     child: Text(
       text,
-      style: TextStyle(color: context.lw.textMuted, fontSize: 17),
+      style: TextStyle(
+        color: context.lw.textMuted,
+        fontSize: 18,
+        fontWeight: FontWeight.w500,
+      ),
     ),
   );
 
   Widget _tile(
     BuildContext context,
-    IconData icon,
+    DuoIcon icon,
     String label,
-    VoidCallback onTap,
-  ) => SizedBox(
-    width: 96,
+    VoidCallback onTap, {
+    IconTone tone = IconTone.green,
+  }) => SizedBox(
+    width: 98,
     child: PressScale(
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          children: [
-            Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                color: context.isDark
-                    ? context.lw.surfaceRaised
-                    : context.lw.surface,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: softShadow(context),
-              ),
-              child: Icon(icon, color: context.lw.brandGreenText),
+      child: Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              children: [
+                IconTile(icon, tone: tone, size: 76),
+                const SizedBox(height: 10),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  style: TextStyle(
+                    color: context.lw.text,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    height: 1.2,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: context.lw.text, fontSize: 14),
-            ),
-          ],
+          ),
         ),
       ),
     ),
@@ -115,7 +125,7 @@ class MenuScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _heading(context, title),
-          Wrap(spacing: 8, runSpacing: 14, children: tiles),
+          Wrap(spacing: 10, runSpacing: 18, children: tiles),
           Divider(height: 36, color: context.lw.surfaceRaised),
         ],
       );
@@ -126,25 +136,25 @@ class MenuScreen extends StatelessWidget {
       _section(context, 'Shortcuts', [
         _tile(
           context,
-          LucideIcons300.coins,
+          PhosphorIconsDuotone.handCoins,
           'Credit',
           () => startBorrowing(context, appState),
         ),
         _tile(
           context,
-          LucideIcons300.wallet,
+          PhosphorIconsDuotone.wallet,
           'My loans',
           () => context.push('/loans'),
         ),
         _tile(
           context,
-          LucideIcons300.arrowLeftRight,
+          PhosphorIconsDuotone.arrowsLeftRight,
           'Transactions',
           () => context.push('/transactions'),
         ),
         _tile(
           context,
-          LucideIcons300.receiptText,
+          PhosphorIconsDuotone.fileText,
           'My applications',
           () => context.go('/dashboard/menu/applications'),
         ),
@@ -152,41 +162,47 @@ class MenuScreen extends StatelessWidget {
       _section(context, 'Get higher amounts', [
         _tile(
           context,
-          LucideIcons300.trendingUp,
+          PhosphorIconsDuotone.trendUp,
           'Credit level',
           () => context.push('/credit/level'),
+          tone: IconTone.teal,
         ),
         _tile(
           context,
-          LucideIcons300.fileText,
-          'My Documents',
+          PhosphorIconsDuotone.identificationCard,
+          'My documents',
           () => context.push('/kyc/documents'),
+          tone: IconTone.teal,
         ),
       ]),
       _section(context, 'LendWise & You', [
         _tile(
           context,
-          LucideIcons300.bell,
+          PhosphorIconsDuotone.bell,
           'Notifications',
           () => context.push('/notifications'),
+          tone: IconTone.navy,
         ),
         _tile(
           context,
-          LucideIcons300.userPlus,
+          PhosphorIconsDuotone.userPlus,
           'Invite friends',
           () => context.push('/invite'),
+          tone: IconTone.navy,
         ),
         _tile(
           context,
-          LucideIcons300.messageCircleQuestion,
+          PhosphorIconsDuotone.chatCircleText,
           'Help',
           () => context.push('/profile/help'),
+          tone: IconTone.navy,
         ),
         _tile(
           context,
-          LucideIcons300.scale,
+          PhosphorIconsDuotone.scales,
           'Legal',
           () => context.push('/legal'),
+          tone: IconTone.navy,
         ),
       ]),
     ],

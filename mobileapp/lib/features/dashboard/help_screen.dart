@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
@@ -49,7 +49,7 @@ class HelpScreen extends StatelessWidget {
       actions: [
         IconButton(
           tooltip: 'Close',
-          icon: Icon(LucideIcons300.x, color: context.lw.text),
+          icon: Icon(LucideIcons400.x, color: context.lw.text),
           onPressed: () => context.pop(),
         ),
       ],

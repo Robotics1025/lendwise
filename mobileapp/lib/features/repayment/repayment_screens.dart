@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/widgets/detail_page.dart';
@@ -278,7 +278,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
               onPressed: () => SharePlus.instance.share(
                 ShareParams(text: _text(loan, payment)),
               ),
-              icon: Icon(LucideIcons300.share2, color: context.lw.text),
+              icon: Icon(LucideIcons400.share2, color: context.lw.text),
               label: Text(
                 'Share receipt',
                 style: TextStyle(color: context.lw.text, fontSize: 16),
@@ -298,7 +298,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
                     received ? Tone.positive : Tone.warning,
                   ),
                   child: Icon(
-                    received ? LucideIcons300.check : LucideIcons300.hourglass,
+                    received ? LucideIcons400.check : LucideIcons400.hourglass,
                     size: 34,
                     color: context.toneColor(
                       received ? Tone.positive : Tone.warning,

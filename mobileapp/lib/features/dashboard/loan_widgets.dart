@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
@@ -323,7 +323,7 @@ class _LoanDetailsScreenState extends State<LoanDetailsScreen> {
                 if (overdue && loan['status'] == 'active') ...[
                   NoticeBanner(
                     key: const ValueKey('overdue-banner'),
-                    icon: LucideIcons300.circleAlert,
+                    icon: LucideIcons400.circleAlert,
                     tone: Tone.danger,
                     message:
                         '${shillings(loan['amount_overdue'])} is ${loan['days_overdue']} days overdue. Tap to see your options.',
@@ -333,7 +333,7 @@ class _LoanDetailsScreenState extends State<LoanDetailsScreen> {
                 ],
                 if (loan['status'] == 'payout_failed') ...[
                   NoticeBanner(
-                    icon: LucideIcons300.circleAlert,
+                    icon: LucideIcons400.circleAlert,
                     tone: Tone.danger,
                     message: 'We could not send your money. Nothing is owed until it reaches you.',
                     onTap: () =>
@@ -388,10 +388,10 @@ class _LoanDetailsScreenState extends State<LoanDetailsScreen> {
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(
                       i['status'] == 'paid'
-                          ? LucideIcons300.circleCheck
+                          ? LucideIcons400.circleCheck
                           : i['status'] == 'overdue'
-                          ? LucideIcons300.circleAlert
-                          : LucideIcons300.circle,
+                          ? LucideIcons400.circleAlert
+                          : LucideIcons400.circle,
                       color: i['status'] == 'overdue'
                           ? context.lw.danger
                           : context.lw.brandGreenText,

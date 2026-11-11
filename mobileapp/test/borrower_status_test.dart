@@ -151,4 +151,58 @@ void main() {
     await settle(tester);
     expect(find.text('at /credit/level'), findsOneWidget);
   });
+
+  testWidgets(
+    'verified Home shows recent activity instead of the welcome cards',
+    (tester) async {
+      await pumpHome(
+        tester,
+        verifiedBackend(
+          loans: [
+            loan(
+              payments: [
+                payment(
+                  kind: 'payout',
+                  status: 'succeeded',
+                  at: '2026-11-01T10:00:00+00:00',
+                ),
+                payment(
+                  id: 'pay-2',
+                  status: 'succeeded',
+                  at: '2026-11-10T09:30:00+00:00',
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      expect(find.text('WHY CHOOSE LENDWISE?'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Recent activity'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Money sent to you'), findsOneWidget);
+      await tester.tap(find.text('Repayment'));
+      await settle(tester);
+      expect(find.text('at /loans/loan-1/receipt/pay-2'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Home before verification keeps the welcome cards', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final backend = verifiedBackend();
+    final state = backend.state();
+    await signIn(backend, state, identity: 'not_started');
+    await tester.pumpWidget(
+      routed(probeRouter(Scaffold(body: HomeScreen(appState: state)))),
+    );
+    await settle(tester);
+    expect(find.text('Recent activity'), findsNothing);
+    expect(find.text('WHY CHOOSE LENDWISE?'), findsOneWidget);
+  });
 }

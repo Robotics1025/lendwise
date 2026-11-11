@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/router/deep_links.dart';
 import '../../core/widgets/detail_page.dart';
@@ -21,22 +21,22 @@ String dayLabel(DateTime when, DateTime now) {
 IconData _icon(Object? kind) {
   final value = '$kind';
   if (value.contains('repay') || value.contains('payment')) {
-    return LucideIcons300.receiptText;
+    return LucideIcons400.receiptText;
   }
   if (value.contains('payout') || value.contains('disburse')) {
-    return LucideIcons300.send;
+    return LucideIcons400.send;
   }
   if (value.contains('overdue') || value.contains('reminder')) {
-    return LucideIcons300.calendarClock;
+    return LucideIcons400.calendarClock;
   }
   if (value.contains('offer') || value.contains('application')) {
-    return LucideIcons300.badgeCheck;
+    return LucideIcons400.badgeCheck;
   }
   if (value.contains('identity') || value.contains('kyc')) {
-    return LucideIcons300.idCard;
+    return LucideIcons400.idCard;
   }
-  if (value.contains('limit')) return LucideIcons300.trendingUp;
-  return LucideIcons300.bell;
+  if (value.contains('limit')) return LucideIcons400.trendingUp;
+  return LucideIcons400.bell;
 }
 
 class NotificationsScreen extends StatefulWidget {
@@ -184,7 +184,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               )
             else if (inbox.items.isEmpty)
               const EmptyState(
-                icon: LucideIcons300.bellOff,
+                icon: LucideIcons400.bellOff,
                 title: 'No notifications yet',
                 body: 'Decisions, payouts, reminders and receipts will appear here.',
               ),

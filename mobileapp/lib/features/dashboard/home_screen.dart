@@ -1,14 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/detail_page.dart';
+import '../../core/widgets/brand_icons.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/models/user_model.dart';
 import '../../providers/app_state.dart';
 import 'borrower_status.dart';
+import 'recent_activity.dart';
 
 /// Where borrowing starts: account setup, or the credit-usage check once verified.
 Future<void> startBorrowing(BuildContext context, AppState state) async {
@@ -55,7 +57,7 @@ class _CreditUsageSheetState extends State<_CreditUsageSheet> {
             ),
             IconButton(
               tooltip: 'Close',
-              icon: Icon(LucideIcons300.x, color: context.lw.text),
+              icon: Icon(LucideIcons400.x, color: context.lw.text),
               onPressed: () => Navigator.of(context).pop(),
             ),
           ],
@@ -74,12 +76,12 @@ class _CreditUsageSheetState extends State<_CreditUsageSheet> {
           contentPadding: EdgeInsets.zero,
           textColor: context.lw.text,
           leading: Icon(
-            LucideIcons300.circleCheck,
+            LucideIcons400.circleCheck,
             color: context.lw.brandGreenText,
           ),
           title: const Text('Yes, I confirm'),
           trailing: Icon(
-            _confirmed ? LucideIcons300.circleDot : LucideIcons300.circle,
+            _confirmed ? LucideIcons400.circleDot : LucideIcons400.circle,
             color: context.lw.text,
           ),
           onTap: () => setState(() => _confirmed = true),
@@ -138,7 +140,7 @@ class _HomeScreenState extends State<HomeScreen> {
             alignment: Alignment.centerRight,
             child: IconButton(
               tooltip: 'Close',
-              icon: Icon(LucideIcons300.x, color: context.lw.text),
+              icon: Icon(LucideIcons400.x, color: context.lw.text),
               onPressed: () => Navigator.of(sheet).pop(),
             ),
           ),
@@ -204,17 +206,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
   static const _reasons = [
     (
-      LucideIcons300.receiptText,
+      PhosphorIconsDuotone.receipt,
       'Every shilling shown',
       'See the total to repay before you apply',
     ),
     (
-      LucideIcons300.smartphone,
+      PhosphorIconsDuotone.deviceMobile,
       'Mobile Money',
       'Your loan goes to your MTN or Airtel number',
     ),
     (
-      LucideIcons300.lockKeyhole,
+      PhosphorIconsDuotone.shieldCheck,
       'Safe and private',
       'Your ID photos are stored encrypted',
     ),
@@ -239,7 +241,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: CircleAvatar(
               radius: 32,
               backgroundColor: context.lw.brandMint,
-              child: Icon(icon, color: context.lw.brandNavy, size: 26),
+              child: BrandIcon(icon, color: context.lw.brandNavy, size: 28),
             ),
           ),
           Padding(
@@ -289,9 +291,9 @@ class _HomeScreenState extends State<HomeScreen> {
               backgroundColor: context.lw.danger,
               label: Text(unread > 99 ? '99+' : '$unread'),
               child: Icon(
-                LucideIcons300.bell,
+                PhosphorIconsRegular.bell,
                 color: context.lw.text,
-                size: 27,
+                size: 28,
               ),
             ),
           ),
@@ -305,7 +307,11 @@ class _HomeScreenState extends State<HomeScreen> {
     color: context.isDark ? context.lw.surfaceRaised : context.lw.brandNavy,
     child: Row(
       children: [
-        Icon(LucideIcons300.trendingUp, color: context.lw.brandMint, size: 28),
+        BrandIcon(
+          PhosphorIconsDuotone.trendUp,
+          color: context.lw.brandMint,
+          size: 30,
+        ),
         const SizedBox(width: 14),
         const Expanded(
           child: Column(
@@ -327,7 +333,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-        Icon(LucideIcons300.arrowRight, color: context.lw.brandMint),
+        Icon(LucideIcons400.arrowRight, color: context.lw.brandMint),
       ],
     ),
   );
@@ -386,35 +392,46 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: 32),
-            Appear(
-              delay: 120,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-                child: Text(
-                  'WHY CHOOSE LENDWISE?',
-                  style: TextStyle(
-                    color: context.lw.textMuted,
-                    fontWeight: FontWeight.w700,
+            const SizedBox(height: 28),
+            if (verified)
+              Appear(
+                delay: 120,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: RecentActivityCard(appState: widget.appState),
+                ),
+              )
+            else ...[
+              Appear(
+                delay: 120,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  child: Text(
+                    'WHY CHOOSE LENDWISE?',
+                    style: TextStyle(
+                      color: context.lw.textMuted,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Appear(
-              delay: 200,
-              child: SizedBox(
-                height: 150,
-                child: ListView.separated(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  itemCount: _reasons.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 14),
-                  itemBuilder: (_, index) => _reason(index),
+              const SizedBox(height: 12),
+              Appear(
+                delay: 200,
+                child: SizedBox(
+                  height: 150,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    itemCount: _reasons.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 14),
+                    itemBuilder: (_, index) => _reason(index),
+                  ),
                 ),
               ),
-            ),
+            ],
+            const SizedBox(height: 12),
           ],
         ),
       ),

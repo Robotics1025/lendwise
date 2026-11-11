@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
 
@@ -204,7 +204,7 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen>
         backgroundColor: Colors.transparent,
         leading: IconButton(
           tooltip: 'Back',
-          icon: const Icon(LucideIcons300.arrowLeft, color: Colors.white),
+          icon: const Icon(LucideIcons400.arrowLeft, color: Colors.white),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: const Text(

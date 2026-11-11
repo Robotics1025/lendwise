@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/credit_api.dart';
@@ -227,7 +227,7 @@ class _LoanAmountScreenState extends State<LoanAmountScreen> {
       actions: [
         IconButton(
           tooltip: 'Close',
-          icon: Icon(LucideIcons300.x, color: context.lw.text),
+          icon: Icon(LucideIcons400.x, color: context.lw.text),
           onPressed: () => context.go('/dashboard/home'),
         ),
       ],

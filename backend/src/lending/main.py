@@ -119,6 +119,7 @@ from lending.servicing.infrastructure.fake_mobile_money import (
     UnconfiguredMobileMoney,
 )
 from lending.servicing.infrastructure.in_memory import InMemoryServicingStore
+from lending.servicing.infrastructure.iotec import IotecMobileMoney, IotecSettings
 from lending.servicing.infrastructure.postgres import PostgresServicingStore
 from lending.servicing.presentation.http import me_router as my_loans_router
 from lending.servicing.presentation.http import staff_router as loans_staff_router
@@ -271,11 +272,23 @@ class CreditLoanOutcomes:
 def mobile_money_from_env(fake_allowed: bool) -> tuple[MobileMoney, bool]:
     """The mobile money provider and whether payouts may be sent.
 
-    Only the fake provider exists so far, and only development may use it. Without a real
-    provider the production app keeps every payout held: enabling payouts needs a human sign-off
-    and provider credentials (AGENTS.md, ADR 0004).
+    With `IOTEC_CLIENT_ID`, `IOTEC_CLIENT_SECRET` and `IOTEC_WALLET_ID` set, ioTec Pay is used.
+    `IOTEC_MODE=sandbox` (the default) moves only ioTec test money and is enabled in development
+    only. `IOTEC_MODE=live` moves real money, so payouts stay held until a human sets
+    `LENDING_PAYOUTS_APPROVED=1` (AGENTS.md, ADR 0004). Without ioTec, development may use the
+    fake provider (`LENDING_FAKE_MOBILE_MONEY`, on by default there); production holds payouts.
     """
-    if fake_allowed and os.environ.get("LENDING_FAKE_MOBILE_MONEY", "1") == "1":
+    env = os.environ
+    client_id = env.get("IOTEC_CLIENT_ID", "").strip()
+    secret = env.get("IOTEC_CLIENT_SECRET", "").strip()
+    wallet = env.get("IOTEC_WALLET_ID", "").strip()
+    if client_id and secret and wallet:
+        sandbox = env.get("IOTEC_MODE", "sandbox").strip() != "live"
+        money = IotecMobileMoney(IotecSettings(client_id, secret, wallet, sandbox=sandbox))
+        if sandbox:
+            return money, fake_allowed
+        return money, env.get("LENDING_PAYOUTS_APPROVED", "").strip() == "1"
+    if fake_allowed and env.get("LENDING_FAKE_MOBILE_MONEY", "1") == "1":
         return FakeMobileMoney(), True
     return UnconfiguredMobileMoney(), False
 
@@ -1049,8 +1062,12 @@ def _compose(
         outcomes=CreditLoanOutcomes(credit),
         payouts_enabled=payouts_enabled,
     )
-    if fake_mobile_money and payouts_enabled:
+    if isinstance(money, FakeMobileMoney) and payouts_enabled:
         logger.warning("Mobile money is FAKE: loans are marked paid out, but no money moves.")
+    elif isinstance(money, IotecMobileMoney):
+        logger.warning(
+            "Mobile money is ioTec Pay; payouts %s.", "on" if payouts_enabled else "held"
+        )
 
     return create_app(
         origination_service=origination,

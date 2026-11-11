@@ -1,0 +1,49 @@
+"""Which mobile money provider the app wires, and whether payouts may move money."""
+
+from __future__ import annotations
+
+import pytest
+
+from lending.main import mobile_money_from_env
+from lending.servicing.infrastructure.fake_mobile_money import (
+    FakeMobileMoney,
+    UnconfiguredMobileMoney,
+)
+from lending.servicing.infrastructure.iotec import IotecMobileMoney
+
+IOTEC = {"IOTEC_CLIENT_ID": "c", "IOTEC_CLIENT_SECRET": "s", "IOTEC_WALLET_ID": "w"}
+
+
+@pytest.fixture(autouse=True)
+def clean(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in (*IOTEC, "IOTEC_MODE", "LENDING_PAYOUTS_APPROVED", "LENDING_FAKE_MOBILE_MONEY"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def use_iotec(monkeypatch: pytest.MonkeyPatch, **extra: str) -> None:
+    for name, value in {**IOTEC, **extra}.items():
+        monkeypatch.setenv(name, value)
+
+
+def test_development_without_iotec_uses_the_fake() -> None:
+    money, enabled = mobile_money_from_env(fake_allowed=True)
+    assert isinstance(money, FakeMobileMoney) and enabled
+
+
+def test_production_without_a_provider_holds_payouts() -> None:
+    money, enabled = mobile_money_from_env(fake_allowed=False)
+    assert isinstance(money, UnconfiguredMobileMoney) and not enabled
+
+
+def test_iotec_sandbox_runs_only_in_development(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_iotec(monkeypatch)
+    assert mobile_money_from_env(fake_allowed=True)[1] is True
+    money, enabled = mobile_money_from_env(fake_allowed=False)
+    assert isinstance(money, IotecMobileMoney) and not enabled
+
+
+def test_live_iotec_needs_a_human_approval(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_iotec(monkeypatch, IOTEC_MODE="live")
+    assert mobile_money_from_env(fake_allowed=True)[1] is False
+    monkeypatch.setenv("LENDING_PAYOUTS_APPROVED", "1")
+    assert mobile_money_from_env(fake_allowed=False)[1] is True

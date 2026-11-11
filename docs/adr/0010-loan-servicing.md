@@ -45,3 +45,15 @@ the rules for payouts: verify before activating, and never treat a timeout as a 
   checks, a background scheduler, reminders and collections remain to be built.
 - Telling credit happens after the servicing commit. If that call fails it is logged; credit's
   handler is idempotent, so a later resend is safe, but no automatic resend exists yet.
+
+## Update 2026-11-11: ioTec Pay adapter
+
+- `IotecMobileMoney` implements the port against ioTec Pay (spec saved in
+  `docs/providers/iotec/`). Our attempt id is ioTec's `externalId`; a 404 on status means ioTec
+  never saw the request.
+- `IOTEC_MODE=sandbox` (default) moves only ioTec test money (`ITX`) to ioTec's test number and is
+  enabled in development only. `IOTEC_MODE=live` keeps payouts held until a human sets
+  `LENDING_PAYOUTS_APPROVED=1`.
+- Credentials live only in the deploying machine's environment (`backend/.env`, git-ignored).
+  `scripts/iotec_sandbox_check.py` checks sandbox credentials without printing them.
+

@@ -107,7 +107,7 @@ class ActiveLoanCard extends StatelessWidget {
             ),
           ],
           TextButton(
-            onPressed: () => context.push('/loan/${loan['id']}'),
+            onPressed: () => context.push('/loans/${loan['id']}'),
             child: Text(
               'View details',
               style: TextStyle(color: context.lw.brandGreenText, fontSize: 16),

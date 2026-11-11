@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../data/models/user_model.dart';
-import '../data/models/loan_model.dart';
 import '../data/credit_api.dart';
 
 class AppState extends ChangeNotifier {
@@ -243,6 +242,7 @@ class AppState extends ChangeNotifier {
     api.token = session['token'] as String;
     _signedInPhone = me['phone_number'] as String? ?? '';
     marketingSubscribed = me['marketing_opt_in'] == true;
+    creditProfileCompleted = me['credit_profile_completed'] == true;
     onboardingCompleted =
         me['onboarding_completed'] == true && me['profile'] != null;
     _currentUser = UserModel(
@@ -268,7 +268,6 @@ class AppState extends ChangeNotifier {
     borrowingLimit = null;
     applications = [];
     loans = [];
-    _activeLoan = null;
     notifyListeners();
   }
 
@@ -281,77 +280,5 @@ class AppState extends ChangeNotifier {
     creditLimit: 0,
   );
 
-  LoanModel? _activeLoan;
-  double _requestedAmount = 100000.0;
-  int _selectedTenorMonths = 6;
-  PayoutChannel _selectedPayoutChannel = PayoutChannel.mtnMoMo;
-  String _destinationPhone = '';
-  String _destinationAccountName = '';
-
   UserModel get currentUser => _currentUser;
-  LoanModel? get activeLoan => _activeLoan;
-  double get requestedAmount => _requestedAmount;
-  int get selectedTenorMonths => _selectedTenorMonths;
-  PayoutChannel get selectedPayoutChannel => _selectedPayoutChannel;
-  String get destinationPhone => _destinationPhone;
-  String get destinationAccountName => _destinationAccountName;
-  bool get isLoading => false;
-
-  void setRequestedAmount(double amount) {
-    _requestedAmount = amount;
-    notifyListeners();
-  }
-
-  void setSelectedTenorMonths(int months) {
-    _selectedTenorMonths = months;
-    notifyListeners();
-  }
-
-  void setSelectedPayoutChannel(PayoutChannel channel) {
-    _selectedPayoutChannel = channel;
-    notifyListeners();
-  }
-
-  void setDestinationPhone(String phone) {
-    _destinationPhone = phone;
-    notifyListeners();
-  }
-
-  void setDestinationAccountName(String name) {
-    _destinationAccountName = name;
-    notifyListeners();
-  }
-
-  void updateKycStatus(KycStatus status) {
-    _currentUser = _currentUser.copyWith(kycStatus: status);
-    notifyListeners();
-  }
-
-  void savePersonalInfo({
-    required String fullName,
-    required String nin,
-    required String dob,
-  }) {
-    _currentUser = _currentUser.copyWith(fullName: fullName, nin: nin);
-    notifyListeners();
-  }
-
-  Future<void> submitLoanApplication() async {
-    throw const ApiException(
-      'Use the application form to request a server quote and submit for review.',
-    );
-  }
-
-  Future<void> confirmDisbursement() async {
-    throw const ApiException('Disbursement is not available yet.');
-  }
-
-  Future<void> makeRepayment(double amount) async {
-    throw const ApiException('Repayments are not available yet.');
-  }
-
-  void resetLoanForDemo() {
-    _activeLoan = null;
-    notifyListeners();
-  }
 }

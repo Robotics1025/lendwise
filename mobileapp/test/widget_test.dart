@@ -76,7 +76,7 @@ void main() {
       throwsA(isA<ApiException>()),
     );
     expect(state.signedIn, false);
-    expect(state.activeLoan, isNull);
+    expect(state.loans, isEmpty);
   });
 
   test(
@@ -175,16 +175,6 @@ void main() {
     await state.restoreSession();
     expect(state.signedIn, false);
     expect(await state.storage.read(key: 'credit_session'), isNull);
-  });
-
-  test('unavailable payments never create a confirmed loan', () async {
-    final state = AppState();
-    await expectLater(
-      state.confirmDisbursement(),
-      throwsA(isA<ApiException>()),
-    );
-    await expectLater(state.makeRepayment(100), throwsA(isA<ApiException>()));
-    expect(state.activeLoan, isNull);
   });
 
   testWidgets('amount must be inside the product range and limit', (

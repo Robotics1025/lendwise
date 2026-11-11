@@ -33,6 +33,7 @@ class AppRouter {
             path.startsWith('/loan') ||
             path.startsWith('/kyc') ||
             path.startsWith('/profile') ||
+            path.startsWith('/invite') ||
             path == '/auth/welcome';
         if (!appState.signedIn && protected) return '/auth/login';
         return null;
@@ -105,7 +106,7 @@ class AppRouter {
           builder: (context, state) => SettingsScreen(appState: appState),
         ),
         GoRoute(
-          path: '/loan/:id',
+          path: '/loans/:id',
           builder: (context, state) => LoanDetailsScreen(
             appState: appState,
             loanId: state.pathParameters['id']!,

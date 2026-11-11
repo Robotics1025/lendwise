@@ -1,8 +1,23 @@
-import 'package:go_router/go_router.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 
+import '../../core/widgets/detail_page.dart';
+import '../../core/widgets/lendwise_ui.dart';
 import '../../providers/app_state.dart';
+import 'home_screen.dart';
+import 'loan_widgets.dart';
+
+/// The words and tone for an application's status.
+(String, Tone) applicationStatus(Object? status) => switch (status) {
+  'submitted' => ('Received', Tone.neutral),
+  'in_review' => ('In review', Tone.neutral),
+  'approved' => ('Offer ready', Tone.positive),
+  'offer_accepted' => ('Accepted', Tone.positive),
+  'rejected' => ('Not approved', Tone.danger),
+  'offer_expired' => ('Offer expired', Tone.warning),
+  _ => ('$status'.replaceAll('_', ' '), Tone.neutral),
+};
 
 class ApplicationsScreen extends StatefulWidget {
   final AppState appState;
@@ -12,158 +27,111 @@ class ApplicationsScreen extends StatefulWidget {
 }
 
 class _ApplicationsScreenState extends State<ApplicationsScreen> {
-  bool _busy = false;
-  String? _error;
   @override
   void initState() {
     super.initState();
     widget.appState.refreshDashboard();
   }
 
-  Future<void> _offer(Map<String, dynamic> application) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      final current = await widget.appState.api.request(
-        'GET',
-        '/v1/loan-applications/${application['id']}',
-      ) as Map<String, dynamic>;
-      if (!mounted) return;
-      final offer = current['offer'] as Map<String, dynamic>?;
-      if (current['status'] != 'approved' || offer == null) {
-        await widget.appState.refreshDashboard();
-        return;
-      }
-      final quote = offer['quote'] as Map<String, dynamic>;
-      final accepted = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Review your offer'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _card(Map<String, dynamic> application) {
+    final (label, tone) = applicationStatus(application['status']);
+    final status = application['status'];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: LwCard(
+        key: ValueKey('application-${application['id']}'),
+        onTap: status == 'approved'
+            ? () => context.push('/applications/${application['id']}')
+            : status == 'offer_accepted'
+            ? () => context.go('/dashboard/credit')
+            : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Text(
-                  'Receive: ${quote['currency']} ${quote['amount_received']}',
-                ),
-                Text(
-                  'Total repayment: ${quote['currency']} ${quote['total_repayable']}',
-                ),
-                Text(
-                  'Interest: ${quote['currency']} ${quote['total_interest']}',
-                ),
-                Text('Expires: ${offer['expires_at']}'),
-                const SizedBox(height: 12),
-                for (final instalment in quote['instalments'] as List)
-                  Text(
-                    '${instalment['due_date']}: ${quote['currency']} ${instalment['amount']}',
+                Expanded(
+                  child: Text(
+                    shillings(application['amount']),
+                    style: TextStyle(
+                      color: context.lw.text,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                const SizedBox(height: 12),
-                Text(offer['confirmation_text_required'] as String),
-                const SizedBox(height: 12),
-                const Text(
-                  'Acceptance records your agreement. Funds have not been disbursed.',
                 ),
+                StatusChip(label, tone: tone),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+            const SizedBox(height: 6),
+            Text(
+              'For ${application['term']} ${application['term_unit']}s · applied ${shortDate(application['submitted_at'])}',
+              style: TextStyle(color: context.lw.textMuted, fontSize: 14),
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Accept offer'),
-            ),
+            if (status == 'approved') ...[
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Text(
+                    'Review your offer',
+                    style: TextStyle(
+                      color: context.lw.brandGreenText,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    LucideIcons300.arrowRight,
+                    size: 18,
+                    color: context.lw.brandGreenText,
+                  ),
+                ],
+              ),
+            ],
+            if (status == 'rejected') ...[
+              const SizedBox(height: 10),
+              Text(
+                'We could not approve this one. Repaying on time and keeping your details up to date helps next time.',
+                style: TextStyle(color: context.lw.textMuted, fontSize: 14),
+              ),
+            ],
           ],
         ),
-      );
-      if (accepted != true) return;
-      await widget.appState.api.request(
-        'POST',
-        '/v1/loan-applications/${application['id']}/offer/acceptance',
-        idempotent: true,
-        body: {
-          'quote_total_repayable': quote['total_repayable'],
-          'confirmation_text': offer['confirmation_text_required'],
-        },
-      );
-      await widget.appState.refreshDashboard();
-      if (mounted) context.go('/dashboard/credit');
-    } catch (error) {
-      if (mounted) setState(() => _error = '$error');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.appState,
-    builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        title: const Text('My applications'),
-        actions: [
-          IconButton(
-            onPressed: _busy ? null : widget.appState.refreshDashboard,
-            icon: const Icon(LucideIcons300.refreshCw),
-            tooltip: 'Refresh',
-          ),
+    builder: (context, _) {
+      final state = widget.appState;
+      return DetailPage(
+        title: 'My applications',
+        onRefresh: state.refreshDashboard,
+        children: [
+          if (state.dashboardError != null) ErrorLine(state.dashboardError),
+          if (state.applications.isEmpty)
+            EmptyState(
+              icon: LucideIcons300.fileText,
+              title: 'No applications yet',
+              body: 'When you apply for a loan you can follow it here.',
+              action: PrimaryButton(
+                label: 'Draw now',
+                onPressed: () => startBorrowing(context, state),
+              ),
+            ),
+          for (final application in state.applications) _card(application),
+          if (state.nextApplicationsCursor != null)
+            TextButton(
+              onPressed: state.loadMoreApplications,
+              child: Text(
+                'Show older applications',
+                style: TextStyle(color: context.lw.brandGreenText),
+              ),
+            ),
         ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: widget.appState.refreshDashboard,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(24),
-          children: [
-            if (_busy) const LinearProgressIndicator(),
-            if (widget.appState.nextApplicationsCursor != null)
-              TextButton(
-                onPressed: widget.appState.loadMoreApplications,
-                child: const Text('Load more applications'),
-              ),
-            if (_error != null || widget.appState.dashboardError != null)
-              Text(_error ?? widget.appState.dashboardError!),
-            if (widget.appState.applications.isEmpty)
-              const Text('No applications to display. Pull down to refresh.'),
-            for (final application in widget.appState.applications)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${application['currency']} ${application['amount']}',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      Text(
-                        '${application['product_id']} · ${application['term']} ${application['term_unit']}(s)',
-                      ),
-                      Text(
-                        'Status: ${(application['status'] as String).replaceAll('_', ' ')}',
-                      ),
-                      Text('Submitted: ${application['submitted_at']}'),
-                      if (application['status'] == 'approved')
-                        FilledButton(
-                          onPressed: _busy ? null : () => _offer(application),
-                          child: const Text('Review offer'),
-                        ),
-                      if (application['status'] == 'offer_accepted')
-                        TextButton(
-                          onPressed: () => context.go('/dashboard/credit'),
-                          child: const Text('Offer accepted. See your loan'),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    ),
+      );
+    },
   );
 }

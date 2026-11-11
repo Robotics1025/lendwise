@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 
+import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
 
 const _faq = [
@@ -16,6 +17,18 @@ const _faq = [
   (
     'Can I repay early?',
     'Yes. You can repay part or all of your loan early at any time. Early repayment is your legal right.',
+  ),
+  (
+    'How do I repay?',
+    'Open your loan and tap Repay. We send a Mobile Money request to your number; approve it with your PIN and you get a receipt in the app.',
+  ),
+  (
+    'How do I get a higher limit?',
+    'Repay on time. Each loan repaid on time can move you up a level. See Credit level in the Menu for your ladder.',
+  ),
+  (
+    'My money has not arrived. What now?',
+    'Payouts usually arrive within minutes. If yours could not be sent, the app tells you and our team contacts you. Nothing is owed until the money reaches you.',
   ),
   (
     'What happens if I pay late?',
@@ -98,25 +111,17 @@ class HelpScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
         ],
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: context.lw.surfaceRaised,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            children: [
-              Icon(LucideIcons300.phone, color: context.lw.textMuted),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  'Our phone and WhatsApp numbers will appear here.',
-                  style: TextStyle(color: context.lw.textMuted, fontSize: 16),
-                ),
-              ),
-            ],
+        const SizedBox(height: 10),
+        Text(
+          'Contact us',
+          style: TextStyle(
+            color: context.lw.text,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
           ),
         ),
+        const SizedBox(height: 12),
+        const ContactActions(),
       ],
     ),
   );

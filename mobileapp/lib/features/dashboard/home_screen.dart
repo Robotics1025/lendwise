@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/models/user_model.dart';
 import '../../providers/app_state.dart';
+import 'borrower_status.dart';
 
 /// Where borrowing starts: account setup, or the credit-usage check once verified.
 Future<void> startBorrowing(BuildContext context, AppState state) async {
@@ -109,6 +111,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _loadMax();
     _loadLimit();
+    widget.appState.notifications.refresh();
   }
 
   Future<void> _loadLimit() async {
@@ -269,111 +272,151 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _bell() => ListenableBuilder(
+    listenable: widget.appState.notifications,
+    builder: (context, _) {
+      final unread = widget.appState.notifications.unreadCount;
+      return Semantics(
+        button: true,
+        label: unread == 0 ? 'Notifications' : 'Notifications, $unread unread',
+        excludeSemantics: true,
+        child: PressScale(
+          child: IconButton(
+            key: const ValueKey('notifications-bell'),
+            onPressed: () => context.push('/notifications'),
+            icon: Badge(
+              isLabelVisible: unread > 0,
+              backgroundColor: context.lw.danger,
+              label: Text(unread > 99 ? '99+' : '$unread'),
+              child: Icon(
+                LucideIcons300.bell,
+                color: context.lw.text,
+                size: 27,
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _levelCard() => LwCard(
+    onTap: () => context.push('/credit/level'),
+    color: context.isDark ? context.lw.surfaceRaised : context.lw.brandNavy,
+    child: Row(
+      children: [
+        Icon(LucideIcons300.trendingUp, color: context.lw.brandMint, size: 28),
+        const SizedBox(width: 14),
+        const Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Get higher amounts',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              SizedBox(height: 2),
+              Text(
+                'See your level and how to grow your limit',
+                style: TextStyle(color: Color(0xFFC7D0DA), fontSize: 14),
+              ),
+            ],
+          ),
+        ),
+        Icon(LucideIcons300.arrowRight, color: context.lw.brandMint),
+      ],
+    ),
+  );
+
+  Future<void> _refresh() async {
+    final state = widget.appState;
+    await Future.wait([
+      if (state.currentUser.kycStatus == KycStatus.verified)
+        state.refreshDashboard(),
+      state.notifications.refresh(),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final verified =
         widget.appState.currentUser.kycStatus == KycStatus.verified;
-    final amount = _max == null ? '' : 'Up to $_max ';
     return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.symmetric(vertical: 22),
-        children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 22),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: LendwiseMark(),
-            ),
-          ),
-          const SizedBox(height: 26),
-          Appear(
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 18),
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: context.isDark
-                    ? context.lw.surfaceRaised
-                    : context.lw.surface,
-                borderRadius: BorderRadius.circular(22),
-                boxShadow: softShadow(context),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    verified ? 'Draw your credit line' : 'Borrow money fast!',
-                    style: TextStyle(
-                      color: context.lw.text,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    verified
-                        ? (_limit == null
-                              ? 'Choose how much you need.'
-                              : 'Up to $_limit. Choose how much you need.')
-                        : '${amount}after you complete your account setup!',
-                    style: TextStyle(color: context.lw.textMuted, fontSize: 17),
-                  ),
-                  const SizedBox(height: 24),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: PressScale(
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: context.lwPrimary,
-                          foregroundColor: context.lwOnPrimary,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 34,
-                            vertical: 16,
-                          ),
-                          textStyle: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        onPressed: () =>
-                            startBorrowing(context, widget.appState),
-                        child: Text(verified ? 'Draw now' : 'Start now'),
-                      ),
-                    ),
-                  ),
-                ],
+      child: RefreshIndicator(
+        color: context.lwPrimary,
+        onRefresh: _refresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 22, right: 10),
+              child: Row(
+                children: [const LendwiseMark(), const Spacer(), _bell()],
               ),
             ),
-          ),
-          const SizedBox(height: 40),
-          Appear(
-            delay: 120,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22),
-              child: Text(
-                'WHY CHOOSE LENDWISE?',
-                style: TextStyle(
-                  color: context.lw.textMuted,
-                  fontWeight: FontWeight.w700,
+            const SizedBox(height: 18),
+            Appear(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: ListenableBuilder(
+                  listenable: widget.appState,
+                  builder: (context, _) => AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 260),
+                    child: BorrowerStatusCard(
+                      appState: widget.appState,
+                      limit: _limit,
+                      maxAmount: _max,
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Appear(
-            delay: 200,
-            child: SizedBox(
-              height: 150,
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                itemCount: _reasons.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 14),
-                itemBuilder: (_, index) => _reason(index),
+            if (verified) ...[
+              const SizedBox(height: 18),
+              Appear(
+                delay: 80,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: _levelCard(),
+                ),
+              ),
+            ],
+            const SizedBox(height: 32),
+            Appear(
+              delay: 120,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                child: Text(
+                  'WHY CHOOSE LENDWISE?',
+                  style: TextStyle(
+                    color: context.lw.textMuted,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            Appear(
+              delay: 200,
+              child: SizedBox(
+                height: 150,
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  itemCount: _reasons.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 14),
+                  itemBuilder: (_, index) => _reason(index),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -32,6 +32,20 @@ class MenuScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               TextButton.icon(
+                onPressed: () => context.push('/profile/help'),
+                icon: Icon(
+                  LucideIcons300.messageCircleQuestion,
+                  color: context.lw.brandGreenText,
+                ),
+                label: Text(
+                  'Help',
+                  style: TextStyle(
+                    color: context.lw.brandGreenText,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              TextButton.icon(
                 onPressed: () => context.push('/invite'),
                 icon: Icon(
                   LucideIcons300.userPlus,
@@ -96,59 +110,85 @@ class MenuScreen extends StatelessWidget {
     ),
   );
 
+  Widget _section(BuildContext context, String title, List<Widget> tiles) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _heading(context, title),
+          Wrap(spacing: 8, runSpacing: 14, children: tiles),
+          Divider(height: 36, color: context.lw.surfaceRaised),
+        ],
+      );
+
   Widget _verified(BuildContext context) => ListView(
     padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
     children: [
-      _heading(context, 'Shortcuts'),
-      Wrap(
-        spacing: 8,
-        children: [
-          _tile(
-            context,
-            LucideIcons300.coins,
-            'Credit',
-            () => startBorrowing(context, appState),
-          ),
-          _tile(
-            context,
-            LucideIcons300.receiptText,
-            'My applications',
-            () => context.go('/dashboard/menu/applications'),
-          ),
-        ],
-      ),
-      Divider(height: 36, color: context.lw.surfaceRaised),
-      _heading(context, 'Get higher amounts'),
-      Wrap(
-        spacing: 8,
-        children: [
-          _tile(
-            context,
-            LucideIcons300.fileText,
-            'My Documents',
-            () => context.push('/kyc/documents'),
-          ),
-        ],
-      ),
-      Divider(height: 36, color: context.lw.surfaceRaised),
-      _heading(context, 'LendWise & You'),
-      Wrap(
-        spacing: 8,
-        children: [
-          _tile(
-            context,
-            LucideIcons300.messageCircleQuestion,
-            'Help',
-            () => context.push('/profile/help'),
-          ),
-          _tile(
-            context,
-            LucideIcons300.userPlus,
-            'Invite friends',
-            () => context.push('/invite'),
-          ),
-        ],
-      ),
+      _section(context, 'Shortcuts', [
+        _tile(
+          context,
+          LucideIcons300.coins,
+          'Credit',
+          () => startBorrowing(context, appState),
+        ),
+        _tile(
+          context,
+          LucideIcons300.wallet,
+          'My loans',
+          () => context.push('/loans'),
+        ),
+        _tile(
+          context,
+          LucideIcons300.arrowLeftRight,
+          'Transactions',
+          () => context.push('/transactions'),
+        ),
+        _tile(
+          context,
+          LucideIcons300.receiptText,
+          'My applications',
+          () => context.go('/dashboard/menu/applications'),
+        ),
+      ]),
+      _section(context, 'Get higher amounts', [
+        _tile(
+          context,
+          LucideIcons300.trendingUp,
+          'Credit level',
+          () => context.push('/credit/level'),
+        ),
+        _tile(
+          context,
+          LucideIcons300.fileText,
+          'My Documents',
+          () => context.push('/kyc/documents'),
+        ),
+      ]),
+      _section(context, 'LendWise & You', [
+        _tile(
+          context,
+          LucideIcons300.bell,
+          'Notifications',
+          () => context.push('/notifications'),
+        ),
+        _tile(
+          context,
+          LucideIcons300.userPlus,
+          'Invite friends',
+          () => context.push('/invite'),
+        ),
+        _tile(
+          context,
+          LucideIcons300.messageCircleQuestion,
+          'Help',
+          () => context.push('/profile/help'),
+        ),
+        _tile(
+          context,
+          LucideIcons300.scale,
+          'Legal',
+          () => context.push('/legal'),
+        ),
+      ]),
     ],
   );
 

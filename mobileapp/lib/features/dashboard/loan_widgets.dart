@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 
+import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../providers/app_state.dart';
 
@@ -119,14 +120,43 @@ class ActiveLoanCard extends StatelessWidget {
   }
 }
 
+/// Asks how much to repay, sends the request, then opens the waiting screen.
+/// With [replace], the waiting screen takes the current page's place.
 Future<void> showRepaySheet(
   BuildContext context,
   AppState appState,
-  Map<String, dynamic> loan,
-) => showBlurSheet(
-  context,
-  builder: (sheet) => _RepaySheet(appState: appState, loan: loan),
-);
+  Map<String, dynamic> loan, {
+  bool replace = false,
+}) async {
+  final router = GoRouter.of(context);
+  final paymentId = await showBlurSheet<String>(
+    context,
+    builder: (sheet) => _RepaySheet(appState: appState, loan: loan),
+  );
+  if (paymentId == null) return;
+  final path = paymentId.isEmpty
+      ? '/loans/${loan['id']}/repay/waiting'
+      : '/loans/${loan['id']}/repay/waiting?payment=${Uri.encodeQueryComponent(paymentId)}';
+  if (replace) {
+    router.pushReplacement(path);
+  } else {
+    router.push(path);
+  }
+}
+
+/// The newest repayment on [loan], if any.
+Map<String, dynamic>? newestRepayment(Map<String, dynamic> loan) {
+  Map<String, dynamic>? newest;
+  for (final payment
+      in (loan['payments'] as List? ?? const []).cast<Map<String, dynamic>>()) {
+    if (payment['kind'] != 'repayment') continue;
+    if (newest == null ||
+        '${payment['created_at']}'.compareTo('${newest['created_at']}') > 0) {
+      newest = payment;
+    }
+  }
+  return newest;
+}
 
 class _RepaySheet extends StatefulWidget {
   final AppState appState;
@@ -161,23 +191,7 @@ class _RepaySheetState extends State<_RepaySheet> {
         '$amount',
       );
       if (!mounted) return;
-      final payments = (after['payments'] as List? ?? const [])
-          .cast<Map<String, dynamic>>();
-      final last = payments.firstWhere(
-        (p) => p['kind'] == 'repayment',
-        orElse: () => const {},
-      );
-      Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(switch (last['status']) {
-            'succeeded' =>
-              'Payment of ${shillings(amount)} received. Thank you!',
-            'failed' => 'The payment did not go through. Please try again.',
-            _ => 'Approve the payment on your phone to finish.',
-          }),
-        ),
-      );
+      Navigator.of(context).pop('${newestRepayment(after)?['id'] ?? ''}');
     } catch (error) {
       setState(() => _error = '$error');
     } finally {
@@ -243,7 +257,7 @@ class _RepaySheetState extends State<_RepaySheet> {
   }
 }
 
-class LoanDetailsScreen extends StatelessWidget {
+class LoanDetailsScreen extends StatefulWidget {
   final AppState appState;
   final String loanId;
   const LoanDetailsScreen({
@@ -252,137 +266,197 @@ class LoanDetailsScreen extends StatelessWidget {
     required this.loanId,
   });
 
-  Widget _row(BuildContext context, String label, String value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 7),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(color: context.lw.textMuted, fontSize: 15),
-          ),
-        ),
-        Text(value, style: TextStyle(color: context.lw.text, fontSize: 15)),
-      ],
-    ),
-  );
+  @override
+  State<LoanDetailsScreen> createState() => _LoanDetailsScreenState();
+}
+
+class _LoanDetailsScreenState extends State<LoanDetailsScreen> {
+  String? _error;
+
+  AppState get appState => widget.appState;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      await appState.loadLoan(widget.loanId);
+      if (mounted) setState(() => _error = null);
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: appState,
     builder: (context, _) {
       final loan = appState.loans.firstWhere(
-        (l) => l['id'] == loanId,
+        (l) => l['id'] == widget.loanId,
         orElse: () => const {},
       );
       final instalments = (loan['instalments'] as List? ?? const [])
           .cast<Map<String, dynamic>>();
-      final payments = (loan['payments'] as List? ?? const [])
-          .cast<Map<String, dynamic>>()
-          .where((p) => p['kind'] == 'repayment')
-          .toList();
-      return Scaffold(
-        backgroundColor: context.lw.surface,
-        appBar: AppBar(
-          backgroundColor: context.lw.surface,
-          surfaceTintColor: Colors.transparent,
-          leading: IconButton(
-            tooltip: 'Back',
-            icon: Icon(LucideIcons300.arrowLeft, color: context.lw.text),
-            onPressed: () => context.pop(),
-          ),
-          title: Text('Loan details', style: TextStyle(color: context.lw.text)),
-        ),
-        body: loan.isEmpty
-            ? const LoadingView()
-            : RefreshIndicator(
-                onRefresh: appState.refreshLoans,
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(22, 8, 22, 28),
-                  children: [
-                    Text(
-                      loanHeadline(loan),
-                      style: TextStyle(
-                        color: context.lw.brandGreenText,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    _row(context, 'You borrowed', shillings(loan['principal'])),
-                    _row(
-                      context,
-                      'Sent to you',
-                      shillings(loan['amount_received']),
-                    ),
-                    _row(context, 'Fees', shillings(loan['fees'])),
-                    _row(
-                      context,
-                      'Interest',
-                      shillings(loan['total_interest']),
-                    ),
-                    _row(
-                      context,
-                      'Total to repay',
-                      shillings(loan['total_repayable']),
-                    ),
-                    _row(context, 'Paid so far', shillings(loan['paid'])),
-                    _row(context, 'Left to pay', shillings(loan['balance'])),
-                    _row(context, 'Mobile Money number', '${loan['pay_to']}'),
-                    const SizedBox(height: 18),
-                    SectionHeading('Payment plan'),
-                    for (final i in instalments)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                          i['status'] == 'paid'
-                              ? LucideIcons300.circleCheck
-                              : i['status'] == 'overdue'
-                              ? LucideIcons300.circleAlert
-                              : LucideIcons300.circle,
-                          color: i['status'] == 'overdue'
-                              ? context.lw.danger
-                              : context.lw.brandGreenText,
-                        ),
-                        title: Text(
-                          shillings(i['amount']),
-                          style: TextStyle(color: context.lw.text),
-                        ),
-                        subtitle: Text(
-                          'Due ${shortDate(i['due_date'])}',
-                          style: TextStyle(color: context.lw.textMuted),
-                        ),
-                        trailing: Text(switch (i['status']) {
-                          'paid' => 'Paid',
-                          'overdue' => 'Overdue',
-                          _ => 'Due',
-                        }, style: TextStyle(color: context.lw.textMuted)),
-                      ),
-                    if (payments.isNotEmpty) ...[
-                      const SizedBox(height: 18),
-                      SectionHeading('Payments'),
-                      for (final p in payments)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                            shillings(p['amount']),
-                            style: TextStyle(color: context.lw.text),
-                          ),
-                          subtitle: Text(
-                            shortDate(p['created_at']),
-                            style: TextStyle(color: context.lw.textMuted),
-                          ),
-                          trailing: Text(switch (p['status']) {
-                            'succeeded' => 'Received',
-                            'failed' => 'Failed',
-                            _ => 'Waiting',
-                          }, style: TextStyle(color: context.lw.textMuted)),
-                        ),
-                    ],
-                  ],
+      final payments =
+          (loan['payments'] as List? ?? const [])
+              .cast<Map<String, dynamic>>()
+              .toList()
+            ..sort(
+              (a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'),
+            );
+      final overdue = (loan['days_overdue'] as int? ?? 0) > 0;
+      return DetailPage(
+        title: 'Loan details',
+        onRefresh: _load,
+        bottom: loan['status'] == 'active'
+            ? PrimaryButton(
+                label: 'Repay',
+                onPressed: () => showRepaySheet(context, appState, loan),
+              )
+            : null,
+        children: loan.isEmpty
+            ? [if (_error != null) ErrorLine(_error) else const LoadingView()]
+            : [
+                if (overdue && loan['status'] == 'active') ...[
+                  NoticeBanner(
+                    key: const ValueKey('overdue-banner'),
+                    icon: LucideIcons300.circleAlert,
+                    tone: Tone.danger,
+                    message:
+                        '${shillings(loan['amount_overdue'])} is ${loan['days_overdue']} days overdue. Tap to see your options.',
+                    onTap: () => context.push('/loans/${loan['id']}/overdue'),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                if (loan['status'] == 'payout_failed') ...[
+                  NoticeBanner(
+                    icon: LucideIcons300.circleAlert,
+                    tone: Tone.danger,
+                    message: 'We could not send your money. Nothing is owed until it reaches you.',
+                    onTap: () =>
+                        context.push('/loans/${loan['id']}/payout-help'),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                Text(
+                  loanHeadline(loan),
+                  style: TextStyle(
+                    color: overdue
+                        ? context.lw.danger
+                        : context.lw.brandGreenText,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: context.lw.surfaceRaised,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    children: [
+                      InfoRow('You borrowed', shillings(loan['principal'])),
+                      InfoRow(
+                        'Sent to you',
+                        shillings(loan['amount_received']),
+                      ),
+                      InfoRow('Fees', shillings(loan['fees'])),
+                      InfoRow('Interest', shillings(loan['total_interest'])),
+                      InfoRow(
+                        'Total to repay',
+                        shillings(loan['total_repayable']),
+                      ),
+                      InfoRow('Paid so far', shillings(loan['paid'])),
+                      InfoRow(
+                        'Left to pay',
+                        shillings(loan['balance']),
+                        strong: true,
+                      ),
+                      InfoRow('Mobile Money number', '${loan['pay_to']}'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const SectionHeading('Payment plan'),
+                for (final i in instalments)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      i['status'] == 'paid'
+                          ? LucideIcons300.circleCheck
+                          : i['status'] == 'overdue'
+                          ? LucideIcons300.circleAlert
+                          : LucideIcons300.circle,
+                      color: i['status'] == 'overdue'
+                          ? context.lw.danger
+                          : context.lw.brandGreenText,
+                    ),
+                    title: Text(
+                      shillings(i['amount']),
+                      style: TextStyle(color: context.lw.text),
+                    ),
+                    subtitle: Text(
+                      'Due ${shortDate(i['due_date'])}',
+                      style: TextStyle(color: context.lw.textMuted),
+                    ),
+                    trailing: StatusChip(
+                      switch (i['status']) {
+                        'paid' => 'Paid',
+                        'overdue' => 'Overdue',
+                        _ => 'Due',
+                      },
+                      tone: switch (i['status']) {
+                        'paid' => Tone.positive,
+                        'overdue' => Tone.danger,
+                        _ => Tone.neutral,
+                      },
+                    ),
+                  ),
+                if (payments.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  const SectionHeading('Payments'),
+                  for (final p in payments)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      onTap: p['status'] == 'succeeded'
+                          ? () => context.push(
+                              '/loans/${loan['id']}/receipt/${p['id']}',
+                            )
+                          : null,
+                      title: Text(
+                        '${p['kind'] == 'payout' ? 'Sent to you' : 'Repayment'} · ${shillings(p['amount'])}',
+                        style: TextStyle(color: context.lw.text),
+                      ),
+                      subtitle: Text(
+                        shortDate(p['created_at']),
+                        style: TextStyle(color: context.lw.textMuted),
+                      ),
+                      trailing: StatusChip(
+                        paymentLabel(p['status']),
+                        tone: paymentTone(p['status']),
+                      ),
+                    ),
+                ],
+              ],
       );
     },
   );
 }
+
+String paymentLabel(Object? status) => switch (status) {
+  'succeeded' => 'Done',
+  'failed' => 'Failed',
+  'held' => 'On hold',
+  _ => 'Waiting',
+};
+
+Tone paymentTone(Object? status) => switch (status) {
+  'succeeded' => Tone.positive,
+  'failed' => Tone.danger,
+  _ => Tone.neutral,
+};

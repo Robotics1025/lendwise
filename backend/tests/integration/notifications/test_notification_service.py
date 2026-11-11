@@ -54,6 +54,7 @@ def harness(store: Store) -> Harness:
             "origination": ListFeed(),
             "credit": ListFeed(),
             "identity": ListFeed(),
+            "support": ListFeed(),
         },
     )
 
@@ -375,3 +376,23 @@ def test_timestamps_are_utc(harness: Harness) -> None:
     _notify(harness, 1)
     [item] = harness.service.my_notifications(ME, None).items
     assert datetime.fromisoformat(item.created_at).utcoffset() == UTC.utcoffset(None)
+
+
+def test_a_staff_support_reply_notifies_the_borrower(harness: Harness) -> None:
+    ticket = "00000000-0000-4000-8000-00000000c0de"
+    support = feed(harness, "support")
+    support.add("TicketOpened", {"ticket_id": ticket, "borrower_id": BORROWER}, EARLIER)
+    support.add(
+        "StaffReplied",
+        {"ticket_id": ticket, "borrower_id": BORROWER, "preview": "We sent it again today."},
+        EARLIER,
+    )
+    assert harness.relay.run() == 1
+    [item] = harness.service.my_notifications(ME, None).items
+    assert (item.kind, item.title, item.body) == (
+        "support_reply",
+        "LendWise support replied",
+        "We sent it again today.",
+    )
+    assert item.data["route"] == f"/support/tickets/{ticket}"
+    assert item.data["ticket_id"] == ticket

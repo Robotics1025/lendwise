@@ -17,7 +17,7 @@ from lending.identity.domain.verification import (
     ImageType,
     ReviewOutcome,
 )
-from lending.shared.application.ports import IdempotencyStore
+from lending.shared.application.ports import IdempotencyStore, Outbox
 
 
 class PasswordHasher(Protocol):
@@ -277,6 +277,11 @@ class UnitOfWork(Protocol):
 
     @property
     def idempotency(self) -> IdempotencyStore: ...
+
+    @property
+    def outbox(self) -> Outbox:
+        """Events committed with the change that caused them (ADR 0003, ADR 0012)."""
+        ...
 
     def __enter__(self) -> Self: ...
 

@@ -20,6 +20,8 @@ from lending.identity.domain.account import Account, Session, VerificationToken,
 from lending.identity.domain.verification import IdentityStatus, IdentityVerification
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
+from lending.shared.domain.model import DomainEvent
+from lending.shared.infrastructure.outbox_feed import InMemoryOutboxFeed
 
 
 @dataclass
@@ -31,6 +33,7 @@ class _State:
     verifications: dict[UUID, IdentityVerification] = field(default_factory=dict)
     audit: list[AuditEntry] = field(default_factory=list)
     idempotency: dict[tuple[str, str], IdempotencyRecord] = field(default_factory=dict)
+    outbox: list[DomainEvent] = field(default_factory=list)
 
 
 class InMemoryIdentityStore:
@@ -40,6 +43,10 @@ class InMemoryIdentityStore:
 
     def unit_of_work(self) -> InMemoryIdentityUnitOfWork:
         return InMemoryIdentityUnitOfWork(self)
+
+    def outbox_feed(self) -> InMemoryOutboxFeed:
+        """Read-only access to committed identity events, for other contexts (ADR 0012)."""
+        return InMemoryOutboxFeed(lambda: self.state.outbox, self.lock)
 
 
 class _Accounts:
@@ -213,6 +220,14 @@ class _Idempotency:
         self._uow.work.idempotency[(scope, key)] = record
 
 
+class _Outbox:
+    def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
+        self._uow = uow
+
+    def append(self, events: Sequence[DomainEvent]) -> None:
+        self._uow.work.outbox.extend(events)
+
+
 class InMemoryIdentityUnitOfWork:
     def __init__(self, store: InMemoryIdentityStore) -> None:
         self._store = store
@@ -226,6 +241,11 @@ class InMemoryIdentityUnitOfWork:
         self._verifications = _Verifications(self)
         self._audit = _Audit(self)
         self._idempotency = _Idempotency(self)
+        self._outbox = _Outbox(self)
+
+    @property
+    def outbox(self) -> _Outbox:
+        return self._outbox
 
     @property
     def verifications(self) -> _Verifications:

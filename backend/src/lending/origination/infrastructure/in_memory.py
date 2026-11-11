@@ -34,6 +34,7 @@ from lending.origination.infrastructure.event_payload import aggregate_id, to_js
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
 from lending.shared.domain.model import DomainEvent
+from lending.shared.infrastructure.outbox_feed import InMemoryOutboxFeed
 
 
 class InMemoryOriginationStore:
@@ -45,6 +46,10 @@ class InMemoryOriginationStore:
 
     def unit_of_work(self) -> InMemoryUnitOfWork:
         return InMemoryUnitOfWork(self)
+
+    def outbox_feed(self) -> InMemoryOutboxFeed:
+        """Read-only access to committed events, for other contexts (ADR 0012)."""
+        return InMemoryOutboxFeed(lambda: self.outbox, self.lock)
 
 
 class _StagedApplications:

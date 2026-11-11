@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import UUID, uuid4
 
+from lending.servicing.application.contracts import DueLoanFacts
 from lending.servicing.application.ports import (
     AcceptedOffer,
     AcceptedOffers,
@@ -29,6 +30,7 @@ from lending.servicing.domain.loan import (
     InvalidLoan,
     Loan,
     LoanRepaid,
+    LoanStatus,
     LoanTerms,
     PaymentAttempt,
 )
@@ -47,6 +49,8 @@ log = logging.getLogger(__name__)
 
 LOAN_READERS = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.OPERATIONS, Role.AUDITOR)
 PAYOUT_RELEASERS = (Role.OPERATIONS,)
+# Reminders read at most this many active loans per run; more needs a paged query.
+ACTIVE_LOANS_SCANNED = 10_000
 
 
 def _require_any(actor: Actor, roles: tuple[Role, ...]) -> None:
@@ -173,6 +177,30 @@ class ServicingService:
         self._call_provider(loan.id, released.id, "payout")
         with self._uow_factory() as uow:
             return LoanView.of(self._load(uow, loan_id), self._clock.now().date())
+
+    # --- Contract for other contexts -------------------------------------------------------
+
+    def due_facts(self, today: date) -> list[DueLoanFacts]:
+        """Every active loan's next unpaid instalment as of `today` (for reminders)."""
+        with self._uow_factory() as uow:
+            loans = uow.loans.list(LoanStatus.ACTIVE.value, ACTIVE_LOANS_SCANNED)
+        facts = []
+        for loan in loans:
+            upcoming = loan.next_instalment()
+            if upcoming is None:
+                continue
+            facts.append(
+                DueLoanFacts(
+                    loan_id=str(loan.id),
+                    borrower_id=loan.borrower_id,
+                    currency=loan.currency,
+                    instalment_number=upcoming.number,
+                    due_date=upcoming.due_date.isoformat(),
+                    amount_due=f"{loan.amount_due_by(upcoming.due_date).amount:f}",
+                    days_overdue=loan.days_overdue(today),
+                )
+            )
+        return facts
 
     # --- Background work -------------------------------------------------------------------
 

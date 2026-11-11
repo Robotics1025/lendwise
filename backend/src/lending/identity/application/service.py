@@ -75,6 +75,7 @@ from lending.identity.domain.account import (
     normalise_referral_code,
     parse_credit_profile,
 )
+from lending.identity.domain.events import ReferralJoined
 from lending.identity.domain.verification import IdentityStatus
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import Clock
@@ -340,11 +341,33 @@ class IdentityService:
                     marketing_opt_in=marketing_opt_in,
                 )
                 uow.accounts.add(account)
+                referrer = self._referrer(uow, referral_code)
+                if referrer is not None and referrer.id != account.id:
+                    uow.outbox.append(
+                        [
+                            ReferralJoined(
+                                occurred_at=now,
+                                referrer_id=str(referrer.id),
+                                friend_id=str(account.id),
+                            )
+                        ]
+                    )
             else:
                 self._check_pin(uow, account, pin, now)
             session = start_session(uow, account, now)
             uow.commit()
         return session
+
+    @staticmethod
+    def _referrer(uow: UnitOfWork, code: str | None) -> Account | None:
+        """The borrower whose number is this invite code (0772..., 256772... or 772...)."""
+        if code is None or not code.isdigit():
+            return None
+        try:
+            phone = normalise_login_phone(code if code.startswith(("0", "256")) else f"0{code}")
+        except InvalidAccount:
+            return None
+        return uow.accounts.get_by_login_phone(phone)
 
     def _check_pin(self, uow: UnitOfWork, account: Account, pin: str, now: datetime) -> None:
         """Pass, or raise; a wrong PIN is committed so that it counts."""

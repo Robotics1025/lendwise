@@ -1,4 +1,4 @@
-"""PostgreSQL identity storage (schema `identity`). Tables match migrations 0003-5, 0008, 0010-11.
+"""PostgreSQL identity storage (schema `identity`). Tables match migrations 0003-5, 0008, 0010-17.
 
 One transaction per unit of work: statements run on the unit of work's connection and become
 visible only on `commit()`. Unique violations (email, Google subject) surface as `Conflict`;
@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from types import TracebackType
 from typing import Any, Self
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import (
     BigInteger,
@@ -77,7 +77,9 @@ from lending.identity.domain.verification import (
 )
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
+from lending.shared.domain.model import DomainEvent
 from lending.shared.domain.money import Money
+from lending.shared.infrastructure.outbox_feed import PostgresOutboxFeed, event_payload
 
 SCHEMA = "identity"
 UNIQUE_VIOLATION = "23505"
@@ -269,6 +271,19 @@ idempotency_keys = Table(
     PrimaryKeyConstraint("scope", "key", name="pk_identity_idempotency_keys"),
 )
 
+outbox = Table(
+    "outbox",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("event_id", PG_UUID(as_uuid=True), nullable=False, unique=True),
+    Column("event_type", Text, nullable=False),
+    # The account the event is about.
+    Column("aggregate_id", Text, nullable=False),
+    Column("payload", JSONB, nullable=False),
+    Column("occurred_at", DateTime(timezone=True), nullable=False),
+    Column("recorded_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+
 
 def _utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
@@ -446,6 +461,10 @@ class PostgresIdentityStore:
 
     def unit_of_work(self) -> PostgresIdentityUnitOfWork:
         return PostgresIdentityUnitOfWork(self.engine)
+
+    def outbox_feed(self) -> PostgresOutboxFeed:
+        """Read-only access to committed identity events, for other contexts (ADR 0012)."""
+        return PostgresOutboxFeed(self.engine, outbox, "id")
 
 
 class _Repo:
@@ -812,6 +831,27 @@ class _Idempotency(_Repo):
         )
 
 
+class _Outbox(_Repo):
+    def append(self, events: Sequence[DomainEvent]) -> None:
+        if not events:
+            return
+        self._run(
+            insert(outbox),
+            [
+                {
+                    "event_id": uuid4(),
+                    "event_type": e.event_type,
+                    "aggregate_id": str(
+                        getattr(e, "account_id", None) or getattr(e, "referrer_id", "")
+                    ),
+                    "payload": event_payload(e),
+                    "occurred_at": e.occurred_at,
+                }
+                for e in events
+            ],
+        )
+
+
 class PostgresIdentityUnitOfWork:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
@@ -823,6 +863,11 @@ class PostgresIdentityUnitOfWork:
         self._verifications = _Verifications(self)
         self._audit = _Audit(self)
         self._idempotency = _Idempotency(self)
+        self._outbox = _Outbox(self)
+
+    @property
+    def outbox(self) -> _Outbox:
+        return self._outbox
 
     @property
     def verifications(self) -> _Verifications:

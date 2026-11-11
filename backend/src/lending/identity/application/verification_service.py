@@ -36,13 +36,15 @@ from lending.identity.application.ports import (
 )
 from lending.identity.application.settings import KycSettings
 from lending.identity.application.verification_views import (
+    BorrowerContactFacts,
     BorrowerIdentityFacts,
     IdentityReviewPage,
     IdentityReviewView,
     IdentityView,
 )
 from lending.identity.domain.account import Account
-from lending.identity.domain.review_codes import ReviewCodeCatalog
+from lending.identity.domain.events import IdentityRejected, IdentityVerified
+from lending.identity.domain.review_codes import ReviewCode, ReviewCodeCatalog
 from lending.identity.domain.verification import (
     MAX_DOCUMENT_BYTES,
     MIN_SHORT_SIDE_PX,
@@ -108,6 +110,23 @@ class DecideIdentity:
                 "note": self.note,
             }
         )
+
+
+def decision_event(
+    account_id: UUID, outcome: ReviewOutcome, code: ReviewCode, decided_by: str, at: datetime
+) -> IdentityVerified | IdentityRejected:
+    """The published fact of a review decision: never the reviewer's note (ADR 0012)."""
+    if outcome is ReviewOutcome.VERIFY:
+        return IdentityVerified(
+            occurred_at=at, account_id=str(account_id), reason_code=code.code, decided_by=decided_by
+        )
+    return IdentityRejected(
+        occurred_at=at,
+        account_id=str(account_id),
+        reason_code=code.code,
+        reason_text=code.borrower_text,
+        decided_by=decided_by,
+    )
 
 
 def encode_cursor(position: ReviewPosition) -> str:
@@ -365,6 +384,7 @@ class IdentityVerificationService:
                 now = self._clock.now()
                 verification.decide(Review(outcome, code.code, command.note, actor.id, now))
                 uow.verifications.update(verification)
+                uow.outbox.append([decision_event(key, outcome, code, actor.id, now)])
                 uow.audit.append(
                     AuditEntry(
                         now,
@@ -415,6 +435,25 @@ class IdentityVerificationService:
             sign_in_phone=account.login_phone,
         )
 
+    def borrower_contact(self, account_id: str) -> BorrowerContactFacts | None:
+        """How to reach a borrower account; None for unknown ids and non-borrowers."""
+        key = _account_id(account_id)
+        if key is None:
+            return None
+        with self._uow_factory() as uow:
+            account = uow.accounts.get(key)
+        if account is None or Role.BORROWER.value not in account.roles:
+            return None
+        email = account.email if account.email_verified else None
+        if email is None and account.credit_profile is not None:
+            email = account.credit_profile.get("email")
+        return BorrowerContactFacts(
+            account_id=str(key),
+            phone=account.login_phone or account.mobile_money_number,
+            email=email,
+            marketing_opt_in=account.marketing_opt_in,
+        )
+
     # --- Internals -------------------------------------------------------------------------
 
     def _view(self, verification: IdentityVerification | None) -> IdentityView:
@@ -449,6 +488,7 @@ class IdentityVerificationService:
                 return self._view(current)
             current.decide(Review(assessment.outcome, code.code, assessment.note, reviewer, now))
             uow.verifications.update(current)
+            uow.outbox.append([decision_event(account.id, assessment.outcome, code, reviewer, now)])
             uow.audit.append(
                 AuditEntry(
                     now,

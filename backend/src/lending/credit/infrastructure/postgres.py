@@ -60,6 +60,7 @@ from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
 from lending.shared.domain.model import DomainEvent
 from lending.shared.domain.money import Money
+from lending.shared.infrastructure.outbox_feed import PostgresOutboxFeed
 
 SCHEMA = "credit"
 UNIQUE_VIOLATION = "23505"
@@ -278,6 +279,10 @@ class PostgresCreditStore:
 
     def unit_of_work(self) -> PostgresUnitOfWork:
         return PostgresUnitOfWork(self.engine)
+
+    def outbox_feed(self) -> PostgresOutboxFeed:
+        """Read-only access to committed events, for other contexts (ADR 0012)."""
+        return PostgresOutboxFeed(self.engine, outbox, "id")
 
 
 class _Session:

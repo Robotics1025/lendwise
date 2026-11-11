@@ -14,7 +14,7 @@ Late charges are not applied: they need an approved policy first.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
@@ -49,6 +49,13 @@ class AttemptStatus(StrEnum):
 
 
 FINAL = frozenset({AttemptStatus.SUCCEEDED, AttemptStatus.FAILED})
+
+# How a repayment is paid (ADR 0015, ADR 0017). Payouts always go to mobile money.
+MOBILE_MONEY = "mobile_money"
+CARD = "card"
+PAYMENT_METHODS = frozenset({MOBILE_MONEY, CARD})
+# A card checkout the borrower has not paid within this time is failed ("checkout expired").
+CARD_CHECKOUT_EXPIRY = timedelta(minutes=30)
 
 
 class Outcome(StrEnum):
@@ -112,10 +119,18 @@ class PaymentAttempt:
     status: AttemptStatus
     created_at: datetime
     updated_at: datetime
+    method: str = MOBILE_MONEY
+    # The provider's hosted card page (card repayments only); card numbers never reach us.
+    checkout_url: str | None = None
+    # Why a payment failed, when we know more than the provider's "failed".
+    reason: str | None = None
 
     @property
     def open(self) -> bool:
         return self.status not in FINAL
+
+    def checkout_expired(self, now: datetime) -> bool:
+        return self.method == CARD and now >= self.created_at + CARD_CHECKOUT_EXPIRY
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -139,6 +154,19 @@ class RepaymentReceived(DomainEvent):
     borrower_id: str
     amount: Money
     balance: Money
+
+
+@dataclass(frozen=True, kw_only=True)
+class RepaymentFlagged(DomainEvent):
+    """A repayment the provider reported in a way we cannot credit (e.g. a different amount).
+
+    The attempt is failed and nothing is credited; staff must look at it with the provider.
+    """
+
+    loan_id: UUID
+    borrower_id: str
+    payment_id: UUID
+    reason: str
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -365,9 +393,19 @@ class Loan(AggregateRoot):
     # --- Repayments ----------------------------------------------------------------------
 
     def start_repayment(
-        self, attempt_id: UUID, amount: Money, msisdn: str, at: datetime
+        self,
+        attempt_id: UUID,
+        amount: Money,
+        msisdn: str,
+        at: datetime,
+        method: str = MOBILE_MONEY,
     ) -> PaymentAttempt:
+        """Start a repayment. A card repayment has no number (`msisdn` is empty)."""
         at = require_utc(at, "at")
+        if method not in PAYMENT_METHODS:
+            raise InvalidLoan(f"method must be one of {sorted(PAYMENT_METHODS)}")
+        if (method == CARD) != (msisdn == ""):
+            raise InvalidLoan("a card repayment has no number; a mobile money one needs one")
         if self.status is not LoanStatus.ACTIVE:
             raise StateConflict(f"loan is {self.status.value}; it takes no repayments")
         if self.open_repayment is not None:
@@ -377,17 +415,48 @@ class Loan(AggregateRoot):
         if amount > self.balance:
             raise InvalidLoan(f"you owe {self.currency} {self.balance.amount}; pay at most that")
         attempt = PaymentAttempt(
-            attempt_id, "repayment", amount, msisdn, AttemptStatus.PENDING, at, at
+            attempt_id, "repayment", amount, msisdn, AttemptStatus.PENDING, at, at, method
         )
         self.repayments.append(attempt)
         return attempt
 
-    def repayment_update(self, attempt_id: UUID, status: AttemptStatus, at: datetime) -> None:
+    def checkout_ready(self, attempt_id: UUID, url: str, at: datetime) -> None:
+        """The provider made a hosted checkout page for an open card repayment."""
+        at = require_utc(at, "at")
+        attempt = self.attempt(attempt_id)
+        if attempt.method != CARD or not attempt.open or attempt.checkout_url is not None:
+            return
+        if not url:
+            raise InvalidLoan("a checkout needs a link")
+        attempt.checkout_url, attempt.updated_at = url, at
+
+    def flag_repayment(self, attempt_id: UUID, reason: str, at: datetime) -> None:
+        """Fail an open repayment the provider reported in a way we cannot credit."""
+        at = require_utc(at, "at")
+        attempt = self.attempt(attempt_id)
+        if attempt.kind != "repayment" or not attempt.open:
+            return
+        attempt.status, attempt.updated_at, attempt.reason = AttemptStatus.FAILED, at, reason
+        self._record(
+            RepaymentFlagged(
+                occurred_at=at,
+                loan_id=self.id,
+                borrower_id=self.borrower_id,
+                payment_id=attempt.id,
+                reason=reason,
+            )
+        )
+
+    def repayment_update(
+        self, attempt_id: UUID, status: AttemptStatus, at: datetime, reason: str | None = None
+    ) -> None:
         at = require_utc(at, "at")
         attempt = self.attempt(attempt_id)
         if attempt.kind != "repayment" or not attempt.open or status is AttemptStatus.HELD:
             return
         attempt.status, attempt.updated_at = status, at
+        if status is AttemptStatus.FAILED and reason is not None:
+            attempt.reason = reason
         if status is not AttemptStatus.SUCCEEDED:
             return
         zero = Money.of(0, self.currency)

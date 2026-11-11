@@ -481,8 +481,11 @@ CF90012345678A 012345678
     );
     await tester.pumpAndSettle();
     expect(
-      find.text('Up to UGX 2,000,000 after you complete your account setup!'),
+      find.text(
+        'Get up to UGX 2,000,000 once you set up your account with your National ID and a selfie.',
+      ),
       findsOneWidget,
     );
+    expect(find.text('Start now'), findsOneWidget);
   });
 }

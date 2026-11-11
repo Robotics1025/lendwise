@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
@@ -5,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/credit_api.dart';
 import '../../providers/app_state.dart';
+import '../notifications/push_prompt.dart';
 
 class LoanOfferRequest {
   final Map<String, dynamic> product;
@@ -149,7 +152,9 @@ class _LoanOfferScreenState extends State<LoanOfferScreen> {
         },
       );
       await state.refreshDashboard();
-      if (mounted) setState(() => _sent = true);
+      if (!mounted) return;
+      setState(() => _sent = true);
+      unawaited(maybeAskForPush(context, state));
     });
   }
 

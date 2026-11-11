@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/credit_api.dart';
 import '../../providers/app_state.dart';
+import 'loan_widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppState appState;
@@ -17,16 +20,72 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _busy = false;
   String? _error;
+  String? _notice;
 
-  Future<void> _toggle() async {
+  /// Null while loading; empty when the API does not offer preferences yet.
+  Map<String, bool>? _preferences;
+  bool _preferencesAvailable = true;
+  List<Map<String, dynamic>> _requests = [];
+  String _version = '';
+
+  static const _channels = [
+    ('push', 'App notifications', 'Decisions, payouts and payment reminders'),
+    ('sms', 'Text messages', 'Important updates by SMS'),
+    ('email', 'Email', 'Receipts and statements by email'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreferences();
+    _loadRequests();
+    PackageInfo.fromPlatform()
+        .then((info) {
+          if (mounted) {
+            setState(() => _version = '${info.version} (${info.buildNumber})');
+          }
+        })
+        .catchError((Object _) {});
+  }
+
+  Future<void> _loadPreferences() async {
+    try {
+      final loaded = await widget.appState.notificationPreferences();
+      if (!mounted) return;
+      setState(() {
+        _preferencesAvailable = loaded != null;
+        _preferences = {
+          for (final (key, _, _) in _channels) key: loaded?[key] != false,
+        };
+      });
+    } catch (_) {
+      if (mounted) setState(() => _preferencesAvailable = false);
+    }
+  }
+
+  Future<void> _loadRequests() async {
+    try {
+      final requests = await widget.appState.dataRequests();
+      if (mounted) setState(() => _requests = requests);
+    } catch (_) {}
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
     setState(() {
       _busy = true;
       _error = null;
+      _notice = null;
     });
     try {
-      await widget.appState.setMarketing(!widget.appState.marketingSubscribed);
+      await action();
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) {
+        setState(
+          () => _error = error.status == 404
+              ? 'This is not available yet. Please contact us and we will help.'
+              : error.message,
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'Check your connection and try again.');
@@ -36,24 +95,189 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _toggleMarketing() => _run(
+    () => widget.appState.setMarketing(!widget.appState.marketingSubscribed),
+  );
+
+  Future<void> _setChannel(String key, bool value) async {
+    final previous = _preferences;
+    final next = {...?_preferences, key: value};
+    setState(() => _preferences = next);
+    await _run(() async {
+      try {
+        await widget.appState.saveNotificationPreferences({
+          ...next,
+          'marketing': widget.appState.marketingSubscribed,
+        });
+      } catch (_) {
+        if (mounted) setState(() => _preferences = previous);
+        rethrow;
+      }
+    });
+  }
+
+  Future<void> _requestData(String kind) async {
+    final deletion = kind == 'deletion';
+    final sure = await confirmSheet(
+      context,
+      title: deletion ? 'Delete your account?' : 'Request a copy of your data?',
+      body: deletion
+          ? 'We will close your account and delete your data, except records the law requires us to keep. Any loan you still owe must be repaid first. We will confirm by SMS.'
+          : 'We will prepare a copy of the personal data we hold about you and let you know when it is ready.',
+      confirm: deletion ? 'Yes, delete my account' : 'Send request',
+      cancel: 'Cancel',
+      destructive: deletion,
+    );
+    if (!sure || !mounted) return;
+    await _run(() async {
+      final request = await widget.appState.requestData(kind);
+      if (!mounted) return;
+      setState(() {
+        _requests = [request, ..._requests];
+        _notice = request['due_at'] == null
+            ? 'Request received.'
+            : 'Request received. We will respond by ${shortDate(request['due_at'])}.';
+      });
+    });
+  }
+
+  Widget _heading(String text) => Padding(
+    padding: const EdgeInsets.only(top: 26, bottom: 6),
+    child: Text(
+      text,
+      style: TextStyle(
+        color: context.lw.text,
+        fontSize: 19,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
+
+  Widget _action(
+    IconData icon,
+    String title,
+    String body,
+    VoidCallback onTap, {
+    bool danger = false,
+  }) {
+    final color = danger ? context.lw.danger : context.lw.text;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      enabled: !_busy,
+      leading: Icon(icon, color: color),
+      title: Text(
+        title,
+        style: TextStyle(color: color, fontWeight: FontWeight.w600),
+      ),
+      subtitle: Text(body, style: TextStyle(color: context.lw.textMuted)),
+      trailing: Icon(LucideIcons300.chevronRight, color: context.lw.textMuted),
+      onTap: onTap,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final active = widget.appState.marketingSubscribed;
-    return SettingsPage(
+    final marketing = widget.appState.marketingSubscribed;
+    final preferences = _preferences;
+    return DetailPage(
       title: 'Account settings',
       children: [
-        SettingsSection(
-          title: 'Marketing messages',
-          body:
-              'Receive marketing updates and promotional offers from LendWise.',
-          active: active,
-          activeLabel: 'Active',
-          inactiveLabel: 'Off',
-          action: active ? 'Unsubscribe' : 'Subscribe',
-          busy: _busy,
-          onPressed: _toggle,
+        _heading('Notifications'),
+        if (preferences == null)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (!_preferencesAvailable)
+          Text(
+            'Notification choices will appear here soon. Important messages about your loan are always sent.',
+            style: TextStyle(color: context.lw.textMuted, fontSize: 15),
+          )
+        else
+          for (final (key, title, body) in _channels)
+            SwitchListTile(
+              key: ValueKey('pref-$key'),
+              contentPadding: EdgeInsets.zero,
+              activeThumbColor: context.lw.brandMint,
+              title: Text(title, style: TextStyle(color: context.lw.text)),
+              subtitle: Text(
+                body,
+                style: TextStyle(color: context.lw.textMuted),
+              ),
+              value: preferences[key] ?? true,
+              onChanged: _busy ? null : (value) => _setChannel(key, value),
+            ),
+        SwitchListTile(
+          key: const ValueKey('pref-marketing'),
+          contentPadding: EdgeInsets.zero,
+          activeThumbColor: context.lw.brandMint,
+          title: Text(
+            'Offers and news',
+            style: TextStyle(color: context.lw.text),
+          ),
+          subtitle: Text(
+            'Promotions and product news from LendWise',
+            style: TextStyle(color: context.lw.textMuted),
+          ),
+          value: marketing,
+          onChanged: _busy ? null : (_) => _toggleMarketing(),
         ),
+        _heading('Your data'),
+        _action(
+          LucideIcons300.fileDown,
+          'Request my data',
+          'Get a copy of the data we hold about you',
+          () => _requestData('access'),
+        ),
+        _action(
+          LucideIcons300.userX,
+          'Delete my account',
+          'Close your account and erase your data',
+          () => _requestData('deletion'),
+          danger: true,
+        ),
+        _action(
+          LucideIcons300.shield,
+          'How we protect your data',
+          'Read our data protection notice',
+          () => context.push('/legal/data-protection'),
+        ),
+        for (final request in _requests)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${request['kind'] == 'deletion'
+                        ? 'Deletion'
+                        : request['kind'] == 'correction'
+                        ? 'Correction'
+                        : 'Copy of data'} · ${shortDate(request['created_at'])}',
+                    style: TextStyle(color: context.lw.textMuted),
+                  ),
+                ),
+                StatusChip('${request['status'] ?? 'received'}'),
+              ],
+            ),
+          ),
+        if (_notice != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: NoticeBanner(
+              icon: LucideIcons300.circleCheck,
+              tone: Tone.positive,
+              message: _notice!,
+            ),
+          ),
         ErrorLine(_error),
+        if (_version.isNotEmpty) ...[
+          const SizedBox(height: 30),
+          Text(
+            'App version $_version',
+            style: TextStyle(color: context.lw.textMuted, fontSize: 14),
+          ),
+        ],
       ],
     );
   }

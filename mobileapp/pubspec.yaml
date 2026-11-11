@@ -55,6 +55,9 @@ dependencies:
   google_mlkit_text_recognition: ^1.0.1
   flutter_native_contact_picker: ^0.0.13
   share_plus: ^13.3.1
+  firebase_messaging: ^17.0.1
+  flutter_local_notifications: ^23.0.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -83,6 +86,7 @@ flutter:
     - assets/images/
     - assets/images/onboarding/
     - assets/icons/
+    - assets/legal/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

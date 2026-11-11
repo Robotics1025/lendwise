@@ -8,6 +8,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
+import '../../core/config/support_contacts.dart';
+import '../../core/widgets/detail_page.dart';
 import '../../providers/app_state.dart';
 
 /// +256772123456 as people read it: 077-212-3456.
@@ -198,23 +200,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _row(
             LucideIcons300.thumbsUp,
             'Rate us',
-            () => ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'You can rate LendWise once it is on the Play Store.',
-                ),
-              ),
-            ),
+            () => openOrExplain(context, AppListing.playStore),
           ),
           _row(
             LucideIcons300.shield,
             'Privacy policy',
-            () => context.push('/profile/privacy'),
+            () => context.push('/legal/privacy'),
           ),
           _row(
             LucideIcons300.badgeCheck,
             'Terms & conditions',
-            () => context.push('/profile/terms'),
+            () => context.push('/legal/terms'),
           ),
           _divider(),
           _row(LucideIcons300.logOut, 'Log out', () async {

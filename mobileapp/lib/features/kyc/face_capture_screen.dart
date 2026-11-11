@@ -177,8 +177,9 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen>
       final photo = await _camera!.takePicture();
       if (mounted) Navigator.of(context).pop(photo);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _error = 'That photo failed. Please try again.');
+      }
     }
   }
 

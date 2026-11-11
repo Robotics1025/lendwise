@@ -2,9 +2,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../providers/app_state.dart';
 import '../../features/splash/splash_screen.dart';
+import '../../features/applications/offer_review_screen.dart';
 import '../../features/auth/get_started_screen.dart';
 import '../../features/auth/phone_sign_in_screen.dart';
 import '../../features/auth/welcome_screen.dart';
+import '../../features/credit/credit_level_screen.dart';
 import '../../features/dashboard/applications_screen.dart';
 import '../../features/dashboard/credit_screen.dart';
 import '../../features/dashboard/dashboard_shell.dart';
@@ -21,6 +23,28 @@ import '../../features/kyc/credit_questions_screen.dart';
 import '../../features/kyc/identity_submission_screen.dart';
 import '../../features/loan_application/loan_amount_screen.dart';
 import '../../features/loan_application/loan_offer_screen.dart';
+import '../../features/loans/loan_screens.dart';
+import '../../features/notifications/notifications_screen.dart';
+import '../../features/repayment/repayment_screens.dart';
+
+/// Paths that need a signed-in borrower. `/loan` also covers `/loans`.
+const protectedPrefixes = [
+  '/dashboard',
+  '/loan',
+  '/kyc',
+  '/profile',
+  '/invite',
+  '/notifications',
+  '/applications',
+  '/transactions',
+  '/credit',
+];
+
+bool isProtected(String path) =>
+    path == '/auth/welcome' ||
+    protectedPrefixes.any(
+      (prefix) => path == prefix || path.startsWith(prefix),
+    );
 
 class AppRouter {
   static GoRouter createRouter(AppState appState) {
@@ -28,14 +52,7 @@ class AppRouter {
       initialLocation: '/',
       redirect: (context, state) {
         final path = state.uri.path;
-        final protected =
-            path.startsWith('/dashboard') ||
-            path.startsWith('/loan') ||
-            path.startsWith('/kyc') ||
-            path.startsWith('/profile') ||
-            path.startsWith('/invite') ||
-            path == '/auth/welcome';
-        if (!appState.signedIn && protected) return '/auth/login';
+        if (!appState.signedIn && isProtected(path)) return '/auth/login';
         return null;
       },
       routes: [
@@ -106,11 +123,72 @@ class AppRouter {
           builder: (context, state) => SettingsScreen(appState: appState),
         ),
         GoRoute(
+          path: '/notifications',
+          builder: (context, state) => NotificationsScreen(appState: appState),
+        ),
+        GoRoute(
+          path: '/applications',
+          redirect: (context, state) => '/dashboard/menu/applications',
+        ),
+        GoRoute(
+          path: '/applications/:id',
+          builder: (context, state) => OfferReviewScreen(
+            appState: appState,
+            applicationId: state.pathParameters['id']!,
+          ),
+        ),
+        GoRoute(
+          path: '/transactions',
+          builder: (context, state) => TransactionsScreen(appState: appState),
+        ),
+        GoRoute(path: '/credit', redirect: (context, state) => '/credit/level'),
+        GoRoute(
+          path: '/credit/level',
+          builder: (context, state) => CreditLevelScreen(appState: appState),
+        ),
+        // Static /loans paths first, then /loans/:id and its sub-pages.
+        GoRoute(
+          path: '/loans',
+          builder: (context, state) => LoansScreen(appState: appState),
+        ),
+        GoRoute(
           path: '/loans/:id',
           builder: (context, state) => LoanDetailsScreen(
             appState: appState,
             loanId: state.pathParameters['id']!,
           ),
+          routes: [
+            GoRoute(
+              path: 'repay/waiting',
+              builder: (context, state) => RepayWaitingScreen(
+                appState: appState,
+                loanId: state.pathParameters['id']!,
+                paymentId: state.uri.queryParameters['payment'],
+              ),
+            ),
+            GoRoute(
+              path: 'receipt/:paymentId',
+              builder: (context, state) => ReceiptScreen(
+                appState: appState,
+                loanId: state.pathParameters['id']!,
+                paymentId: state.pathParameters['paymentId']!,
+              ),
+            ),
+            GoRoute(
+              path: 'overdue',
+              builder: (context, state) => OverdueScreen(
+                appState: appState,
+                loanId: state.pathParameters['id']!,
+              ),
+            ),
+            GoRoute(
+              path: 'payout-help',
+              builder: (context, state) => PayoutHelpScreen(
+                appState: appState,
+                loanId: state.pathParameters['id']!,
+              ),
+            ),
+          ],
         ),
         GoRoute(
           path: '/invite',
@@ -120,16 +198,24 @@ class AppRouter {
           path: '/profile/help',
           builder: (context, state) => const HelpScreen(),
         ),
+        GoRoute(path: '/help', redirect: (context, state) => '/profile/help'),
         GoRoute(
           path: '/profile/privacy',
-          builder: (context, state) =>
-              const LegalScreen(title: 'Privacy policy'),
+          redirect: (context, state) => LegalDocument.privacy.route,
         ),
         GoRoute(
           path: '/profile/terms',
-          builder: (context, state) =>
-              const LegalScreen(title: 'Terms & conditions'),
+          redirect: (context, state) => LegalDocument.terms.route,
         ),
+        GoRoute(
+          path: '/legal',
+          builder: (context, state) => const LegalIndexScreen(),
+        ),
+        for (final document in LegalDocument.values)
+          GoRoute(
+            path: document.route,
+            builder: (context, state) => LegalScreen(document: document),
+          ),
         GoRoute(
           path: '/profile/security',
           builder: (context, state) => SecurityScreen(appState: appState),

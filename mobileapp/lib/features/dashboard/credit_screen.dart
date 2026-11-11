@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
 import '../../providers/app_state.dart';
 import 'home_screen.dart';
+import 'borrower_status.dart';
 import 'loan_widgets.dart';
 
 class CreditScreen extends StatefulWidget {
@@ -144,7 +147,15 @@ class _CreditScreenState extends State<CreditScreen> {
                 delay: 120,
                 child: Padding(
                   padding: const EdgeInsets.all(22),
-                  child: ActiveLoanCard(appState: appState, loan: loan),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      OverdueBanner(loan: loan),
+                      if ((loan['days_overdue'] as int? ?? 0) > 0)
+                        const SizedBox(height: 14),
+                      ActiveLoanCard(appState: appState, loan: loan),
+                    ],
+                  ),
                 ),
               )
             else
@@ -172,9 +183,51 @@ class _CreditScreenState extends State<CreditScreen> {
                   ),
                 ),
               ),
+            Appear(
+              delay: 180,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
+                child: Column(
+                  children: [
+                    _link(context, LucideIcons300.wallet, 'My loans', '/loans'),
+                    _link(
+                      context,
+                      LucideIcons300.arrowLeftRight,
+                      'Transactions',
+                      '/transactions',
+                    ),
+                    _link(
+                      context,
+                      LucideIcons300.trendingUp,
+                      'Get higher amounts',
+                      '/credit/level',
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),
     ],
   );
+
+  Widget _link(BuildContext context, IconData icon, String label, String to) =>
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(icon, color: context.lw.brandGreenText),
+        title: Text(
+          label,
+          style: TextStyle(
+            color: context.lw.text,
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        trailing: Icon(
+          LucideIcons300.chevronRight,
+          color: context.lw.textMuted,
+        ),
+        onTap: () => context.push(to),
+      );
 }

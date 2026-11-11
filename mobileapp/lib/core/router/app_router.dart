@@ -11,6 +11,7 @@ import '../../features/dashboard/dashboard_shell.dart';
 import '../../features/dashboard/home_screen.dart';
 import '../../features/dashboard/menu_screen.dart';
 import '../../features/dashboard/profile_screen.dart';
+import '../../features/dashboard/invite_screen.dart';
 import '../../features/dashboard/help_screen.dart';
 import '../../features/dashboard/legal_screen.dart';
 import '../../features/dashboard/security_screen.dart';
@@ -101,6 +102,10 @@ class AppRouter {
         GoRoute(
           path: '/profile/settings',
           builder: (context, state) => SettingsScreen(appState: appState),
+        ),
+        GoRoute(
+          path: '/invite',
+          builder: (context, state) => InviteScreen(appState: appState),
         ),
         GoRoute(
           path: '/profile/help',

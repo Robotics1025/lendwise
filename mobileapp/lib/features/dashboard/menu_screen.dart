@@ -30,6 +30,21 @@ class MenuScreen extends StatelessWidget {
                 label: 'Set up Account',
                 onPressed: () => context.push('/kyc/documents'),
               ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: () => context.push('/invite'),
+                icon: Icon(
+                  LucideIcons300.userPlus,
+                  color: context.lw.brandGreenText,
+                ),
+                label: Text(
+                  'Invite friends',
+                  style: TextStyle(
+                    color: context.lw.brandGreenText,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -125,6 +140,12 @@ class MenuScreen extends StatelessWidget {
             LucideIcons300.messageCircleQuestion,
             'Help',
             () => context.push('/profile/help'),
+          ),
+          _tile(
+            context,
+            LucideIcons300.userPlus,
+            'Invite friends',
+            () => context.push('/invite'),
           ),
         ],
       ),

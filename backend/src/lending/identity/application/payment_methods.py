@@ -111,11 +111,11 @@ class PaymentMethodService:
         return PaymentMethodView.of(method)
 
     def remove(self, actor: Actor, method_id: str) -> None:
-        if method_id == PRIMARY_ID:
-            raise StateConflict("your sign-in number cannot be removed")
         now = self._clock.now()
         with self._uow_factory() as uow:
             account = self._borrower(uow, actor)
+            if method_id == PRIMARY_ID:
+                raise StateConflict("your sign-in number cannot be removed")
             wanted = _uuid(method_id)
             method = next(
                 (m for m in uow.payment_methods.for_account(account.id) if m.id == wanted), None

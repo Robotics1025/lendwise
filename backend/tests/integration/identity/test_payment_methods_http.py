@@ -124,3 +124,4 @@ def test_payment_methods_need_a_borrower_session(client: TestClient) -> None:
     assert client.delete(f"{URL}/primary").status_code == 401
     assert client.get(URL, headers=STAFF).status_code == 403
     assert add(client, STAFF, msisdn="0782000123").status_code == 403
+    assert client.delete(f"{URL}/primary", headers=STAFF).status_code == 403

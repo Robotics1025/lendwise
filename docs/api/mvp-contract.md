@@ -313,14 +313,15 @@ borrower's notification id is `404`.
 - `GET /v1/notifications/log?borrower_id=&cursor=&limit=` (loan officer, credit manager,
   operations, auditor) returns `{items: NotificationDelivery[], next_cursor}`, newest first.
 
-`Notification` is `{id, kind, title, body, data: {route, kind, loan_id?, application_id?},
-created_at, read_at: string | null}`. `data.route` is the app screen to open, for example
-`/loans/{loan_id}`, `/applications/{application_id}`, `/kyc/documents`, `/dashboard/credit`,
-`/credit/level` or `/invite`. Push messages carry the same `data` plus `notification_id`.
+`Notification` is `{id, kind, title, body, data: {route, kind, loan_id?, application_id?,
+ticket_id?}, created_at, read_at: string | null}`. `data.route` is the app screen to open, for
+example `/loans/{loan_id}`, `/applications/{application_id}`, `/kyc/documents`,
+`/dashboard/credit`, `/credit/level`, `/invite` or `/support/tickets/{ticket_id}`. Push messages carry the same `data` plus `notification_id`.
 `kind` is one of `identity_verified`, `identity_rejected`, `application_received`,
 `loan_approved`, `application_rejected`, `offer_expiring`, `money_sent`, `payout_failed`,
 `repayment_due_3d`, `repayment_due_today`, `repayment_overdue`, `repayment_received`,
-`loan_repaid`, `limit_increased`, `referral_joined`.
+`loan_repaid`, `limit_increased`, `referral_joined`, `support_reply` (title "LendWise support
+replied", body the first 100 characters of the reply).
 
 `NotificationDelivery` is `{borrower_id, kind, channel: "push" | "sms" | "email", status:
 "sending" | "sent" | "failed" | "skipped", detail, sent_at}`. `detail` names why a channel was
@@ -361,3 +362,47 @@ explains that loan records are kept for the legal retention period. `StaffDataRe
 `borrower_id`, `decided_by` and `overdue` (open and past `due_at`). Recording a decision does
 not itself export, correct or delete data; staff do that work and then record the outcome.
 
+## Support tickets (ADR 0016)
+
+Borrowers ask for help and chat with the team. Borrower routes need a borrower session and only
+ever see the caller's own tickets: another borrower's ticket or an unknown id is `404`. Responses
+carry `Cache-Control: no-store`. The app polls for new messages every few seconds for now; push
+or websocket delivery of messages is later work.
+
+- `POST /v1/me/support/tickets` (`Idempotency-Key` optional, 8–128 chars) takes `{category:
+  "loan" | "repayment" | "payout" | "account" | "id_check" | "other", subject: string 3–80,
+  message: string 1–2000}` (both trimmed first) and returns `201 Ticket` with `status: "open"`.
+  The thread starts with the borrower's message and then a `system` message: "Thanks, we have
+  your request. Our team usually replies within a few hours." At most three tickets that are
+  not closed: a fourth is `409 {error: "support_ticket_limit", limit: 3}`. Reusing a key with a
+  different body is `409 idempotency_conflict`; the same body replays the first response.
+- `GET /v1/me/support/tickets` returns `{items: Ticket[]}`, most recent activity first.
+- `GET /v1/me/support/tickets/{id}` returns `TicketDetail` and marks staff messages read
+  (`unread_count` becomes `0`).
+- `POST /v1/me/support/tickets/{id}/messages` takes `{body: string 1–2000}` (trimmed) and returns
+  `201 SupportMessage`. The ticket becomes `open`. A closed ticket is
+  `409 {error: "support_ticket_closed"}`.
+- `POST /v1/me/support/tickets/{id}/close` returns the `Ticket` with `status: "closed"` (closing
+  a closed ticket changes nothing).
+- `GET /v1/support/tickets?status=&cursor=&limit=` (operations, loan officer, credit manager,
+  admin, auditor; limit 1–100, default 20) returns `{items: StaffTicket[], next_cursor}`, most
+  recent activity first. Pass `next_cursor` back as `cursor` for the next page. `status` is
+  `open`, `answered` or `closed` (`422` otherwise); a malformed cursor is `422`.
+- `GET /v1/support/tickets/{id}` (same roles) returns `StaffTicketDetail`. When a responder reads
+  it, the borrower's messages are marked read for staff; an auditor's read changes nothing.
+- `POST /v1/support/tickets/{id}/messages` (operations, loan officer, credit manager, admin)
+  takes `{body: string 1–2000}` and returns `201 SupportMessage` with `author: "staff"` and
+  `author_name` the staff member's display name, or "LendWise support" without one. The ticket
+  becomes `answered`; a closed ticket is `409 support_ticket_closed`. The borrower gets a
+  `support_reply` notification (see Notifications).
+- `POST /v1/support/tickets/{id}/status` (same roles) takes `{status: "open" | "answered" |
+  "closed"}` and returns the `StaffTicket`. Staff replies and status changes are written to an
+  append-only audit log in the same transaction.
+
+`Ticket` is `{id, reference: "LW-XXXXXX" (six uppercase letters or digits), category, subject,
+status: "open" | "answered" | "closed", created_at, updated_at, last_message: {author, body (first
+120 characters), created_at} | null, unread_count}`. `unread_count` is the staff messages the
+borrower has not read. `TicketDetail` adds `messages: SupportMessage[]`, oldest first.
+`SupportMessage` is `{id, author: "borrower" | "staff" | "system", author_name: string | null,
+body, created_at}`. `StaffTicket` adds `borrower_id` and `staff_unread_count` (borrower messages
+staff have not read); `StaffTicketDetail` adds `messages` too.

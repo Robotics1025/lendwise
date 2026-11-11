@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import timedelta
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 from lending.origination.application.commands import (
@@ -15,6 +16,7 @@ from lending.origination.application.commands import (
     QuoteLoan,
     SubmitApplication,
 )
+from lending.origination.application.contracts import AcceptedOfferFacts, InstalmentFacts
 from lending.origination.application.errors import (
     AmountAboveLimit,
     BorrowingFrozen,
@@ -193,6 +195,20 @@ class OriginationService:
             return application
 
         return self._run_idempotent(f"origination.accept:{actor.id}", command, attempt, staff=False)
+
+    # --- Published contract -----------------------------------------------------------------
+
+    def accepted_offers(self, borrower_id: str | None = None) -> list[AcceptedOfferFacts]:
+        """Every accepted offer (one borrower's when given), for servicing to open loans from."""
+        found: list[AcceptedOfferFacts] = []
+        cursor: str | None = None
+        query = ApplicationFilter(borrower_id=borrower_id, statuses=("offer_accepted",))
+        while True:
+            with self._uow_factory() as uow:
+                items, cursor = uow.queries.list(query, cursor, 100)
+            found.extend(f for f in (accepted_offer_facts(a) for a in items) if f is not None)
+            if cursor is None:
+                return found
 
     # --- Staff commands ------------------------------------------------------------------
 
@@ -426,3 +442,27 @@ class OriginationService:
         if application is None:
             raise NotFound(f"application {application_id} not found")
         return application
+
+
+def accepted_offer_facts(application: LoanApplication) -> AcceptedOfferFacts | None:
+    offer, acceptance = application.offer, application.acceptance
+    if offer is None or acceptance is None:
+        return None
+    quote = offer.quote
+    fees = sum((fee.amount.amount for fee in quote.fees), Decimal(0))
+    return AcceptedOfferFacts(
+        application_id=str(application.id),
+        borrower_id=application.borrower_id,
+        product_id=quote.product_id,
+        currency=quote.currency,
+        principal=str(quote.principal.amount),
+        amount_received=str(quote.amount_received.amount),
+        fees=str(fees),
+        total_interest=str(quote.total_interest.amount),
+        total_repayable=str(acceptance.total_repayable.amount),
+        accepted_at=acceptance.accepted_at.isoformat(),
+        instalments=tuple(
+            InstalmentFacts(i.number, i.due_date.isoformat(), str(i.amount.amount))
+            for i in quote.instalments
+        ),
+    )

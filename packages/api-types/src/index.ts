@@ -130,3 +130,18 @@ export interface BorrowerLimitView extends BorrowingLimit { history: LimitChange
 export interface LimitAdjustmentRequest { limit: Money; reason: string }
 export interface LimitPolicyView extends LimitPolicyTerms { version: number; status: "draft" | "published" | "retired";
   author_id: string; approver_id: string | null; created_at: string; published_at: string | null }
+
+/** Servicing (ADR 0010). Amounts are decimal strings in `currency`. */
+export type LoanStatus = "awaiting_payout" | "payout_failed" | "active" | "repaid";
+export type PaymentStatus = "held" | "pending" | "succeeded" | "failed" | "unknown";
+export interface LoanInstalment { number: number; due_date: string; amount: string; status: "paid" | "due" | "overdue"; }
+export interface LoanPayment { id: string; kind: "payout" | "repayment"; amount: string; status: PaymentStatus; created_at: string; updated_at: string; }
+export interface Loan {
+  id: string; borrower_id: string; product_id: string; status: LoanStatus; currency: string;
+  principal: string; amount_received: string; fees: string; total_interest: string; total_repayable: string;
+  paid: string; balance: string; payout_status: PaymentStatus; pay_to: string;
+  next_due_date: string | null; next_due_amount: string | null; amount_overdue: string; days_overdue: number;
+  accepted_at: string; activated_at: string | null; closed_at: string | null;
+  instalments: LoanInstalment[]; payments: LoanPayment[];
+}
+

@@ -81,6 +81,11 @@ def test_missing_settings_are_all_named_and_startup_fails(
         ("KYC_STORAGE", "filesystem", "KYC_STORAGE=filesystem needs KYC_STORAGE_DIR"),
         ("LENDING_ENV", "development", "LENDING_ENV=development is for create_dev_app only"),
         ("LENDING_FAKE_SMS", "1", "LENDING_FAKE_SMS is for create_dev_app only"),
+        (
+            "LENDING_FAKE_MOBILE_MONEY",
+            "1",
+            "LENDING_FAKE_MOBILE_MONEY is for create_dev_app only",
+        ),
         ("INTEREST_CAP_MONTHLY", "lots", "INTEREST_CAP_MONTHLY is not a decimal"),
         ("DATABASE_POOL_SIZE", "-3", "DATABASE_POOL_SIZE must be a whole number"),
     ],
@@ -144,7 +149,7 @@ def test_migrate_needs_a_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_alembic_head_is_the_newest_migration() -> None:
-    assert alembic_head() == "0015"
+    assert alembic_head() == "0016"
 
 
 # --- Against PostgreSQL ---------------------------------------------------------------------
@@ -162,7 +167,7 @@ def production_db(production_env: pytest.MonkeyPatch, engine: Engine) -> Iterato
 def test_migrate_command_is_idempotent_at_head(production_db: Engine) -> None:
     out = io.StringIO()
     assert migrate_command(out) == 0
-    assert out.getvalue().strip() == "database migrated to 0015"
+    assert out.getvalue().strip() == "database migrated to 0016"
 
 
 @pytest.mark.postgres
@@ -181,10 +186,10 @@ def test_production_app_is_ready_without_dev_headers_or_seed_data(production_db:
 @pytest.mark.postgres
 def test_readyz_reports_pending_migrations(production_db: Engine) -> None:
     history = migration_history()
-    assert history is not None and history.head == "0015" and "0011" in history.older
+    assert history is not None and history.head == "0016" and "0011" in history.older
     assert database_readiness(production_db, history)() is None
     # This code is newer than the database: wait for `migrate`.
-    ahead = MigrationHistory(head="9999", older=history.older | {"0015"})
+    ahead = MigrationHistory(head="9999", older=history.older | {"0016"})
     assert database_readiness(production_db, ahead)() == "migrations_pending"
 
 

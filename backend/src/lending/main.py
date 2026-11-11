@@ -31,6 +31,7 @@ from lending.credit.application.commands import (
 )
 from lending.credit.application.ports import UnitOfWork as CreditUnitOfWork
 from lending.credit.application.service import CreditService
+from lending.credit.domain.ladder import LoanClosed, LoanOutcome
 from lending.credit.infrastructure.in_memory import InMemoryCreditStore
 from lending.credit.infrastructure.postgres import PostgresCreditStore
 from lending.credit.presentation.http import borrowers_router as borrower_limits_router
@@ -110,6 +111,17 @@ from lending.origination.presentation.http import me_router as my_applications_r
 from lending.origination.presentation.http import router as origination_router
 from lending.origination.presentation.quotes_http import router as quotes_router
 from lending.origination.presentation.staff_http import router as origination_staff_router
+from lending.servicing.application.ports import AcceptedInstalment, AcceptedOffer, MobileMoney
+from lending.servicing.application.ports import UnitOfWork as ServicingUnitOfWork
+from lending.servicing.application.service import ServicingService
+from lending.servicing.infrastructure.fake_mobile_money import (
+    FakeMobileMoney,
+    UnconfiguredMobileMoney,
+)
+from lending.servicing.infrastructure.in_memory import InMemoryServicingStore
+from lending.servicing.infrastructure.postgres import PostgresServicingStore
+from lending.servicing.presentation.http import me_router as my_loans_router
+from lending.servicing.presentation.http import staff_router as loans_staff_router
 from lending.shared.application.errors import ApplicationError, NotFound
 from lending.shared.application.ports import Clock
 from lending.shared.application.security import Actor, Role
@@ -199,6 +211,75 @@ class CreditLimitDirectory:
         return BorrowerLimit(limit=Money.of(facts.limit, facts.currency), frozen=facts.frozen)
 
 
+class OriginationAcceptedOffers:
+    """Servicing's `AcceptedOffers` port, served by the origination context's contract."""
+
+    def __init__(self, origination: OriginationService) -> None:
+        self._origination = origination
+
+    def accepted(self, borrower_id: str | None) -> list[AcceptedOffer]:
+        return [
+            AcceptedOffer(
+                application_id=f.application_id,
+                borrower_id=f.borrower_id,
+                product_id=f.product_id,
+                currency=f.currency,
+                principal=f.principal,
+                amount_received=f.amount_received,
+                fees=f.fees,
+                total_interest=f.total_interest,
+                total_repayable=f.total_repayable,
+                accepted_at=f.accepted_at,
+                instalments=tuple(
+                    AcceptedInstalment(i.number, i.due_date, i.amount) for i in f.instalments
+                ),
+            )
+            for f in self._origination.accepted_offers(borrower_id)
+        ]
+
+
+class SignInPayoutNumbers:
+    """Servicing's `PayoutNumbers` port: the SMS-proven sign-in number (identity context)."""
+
+    def __init__(self, verification: IdentityVerificationService) -> None:
+        self._verification = verification
+
+    def number_for(self, borrower_id: str) -> str | None:
+        facts = self._verification.borrower_identity(borrower_id)
+        if facts is None:
+            return None
+        return facts.sign_in_phone or facts.mobile_money_number
+
+
+class CreditLoanOutcomes:
+    """Servicing's `LoanOutcomes` port: a closed loan updates the credit ladder."""
+
+    def __init__(self, credit: CreditService) -> None:
+        self._credit = credit
+
+    def loan_closed(self, loan_id: str, borrower_id: str, outcome: str, at: datetime) -> None:
+        self._credit.record_loan_closed(
+            LoanClosed(
+                loan_id=loan_id,
+                borrower_id=borrower_id,
+                outcome=LoanOutcome(outcome),
+                occurred_at=at,
+            )
+        )
+
+
+def mobile_money_from_env(fake_allowed: bool) -> tuple[MobileMoney, bool]:
+    """The mobile money provider and whether payouts may be sent.
+
+    Only the fake provider exists so far, and only development may use it. Without a real
+    provider the production app keeps every payout held: enabling payouts needs a human sign-off
+    and provider credentials (AGENTS.md, ADR 0004).
+    """
+    if fake_allowed and os.environ.get("LENDING_FAKE_MOBILE_MONEY", "1") == "1":
+        return FakeMobileMoney(), True
+    return UnconfiguredMobileMoney(), False
+
+
 class PublishedProductCeiling:
     """Credit's `ProductCeiling` port: the highest maximum of the products open for applications."""
 
@@ -247,6 +328,7 @@ def create_app(
     identity_verification_service: IdentityVerificationService | None = None,
     staff_service: StaffService | None = None,
     credit_service: CreditService | None = None,
+    servicing_service: ServicingService | None = None,
     readiness: Callable[[], str | None] | None = None,
 ) -> FastAPI:
     """Wire the HTTP app. Identity and its verification must share one store, so pass both
@@ -278,8 +360,20 @@ def create_app(
             ceiling=PublishedProductCeiling(loan_product_service),
             borrowers=AccountBorrowerDirectory(identity_verification_service),
         )
+    if servicing_service is None:
+        # Payouts held: no provider is connected in this default wiring.
+        servicing_service = ServicingService(
+            uow_factory=InMemoryServicingStore().unit_of_work,
+            clock=SystemClock(),
+            offers=OriginationAcceptedOffers(origination_service),
+            numbers=SignInPayoutNumbers(identity_verification_service),
+            money=UnconfiguredMobileMoney(),
+            outcomes=CreditLoanOutcomes(credit_service),
+            payouts_enabled=False,
+        )
     app = FastAPI(title="Digital Lending System")
     app.state.credit_service = credit_service
+    app.state.servicing_service = servicing_service
     app.state.origination_service = origination_service
     app.state.loan_product_service = loan_product_service
     app.state.authenticator = authenticator
@@ -298,6 +392,8 @@ def create_app(
     app.include_router(my_limit_router)
     app.include_router(borrower_limits_router)
     app.include_router(limit_policies_router)
+    app.include_router(my_loans_router)
+    app.include_router(loans_staff_router)
     if staff_service is not None:
         app.include_router(staff_router)
 
@@ -863,6 +959,7 @@ def _compose(
     seed_demo: bool,
     kyc_default: str,
     fake_sms: bool = False,
+    fake_mobile_money: bool = False,
 ) -> FastAPI:
     """Wire every context to its adapters. Shared by the development and production apps."""
     clock: Clock = SystemClock()
@@ -936,14 +1033,34 @@ def _compose(
         seed_demo_applications(make_service, clock, borrower)
         OfferExpiryJob(uow_factory=uow_factory).expire_due_offers(clock.now())
 
+    origination = make_service(clock)
+    servicing_uow: Callable[[], ServicingUnitOfWork] = (
+        PostgresServicingStore(engine).unit_of_work
+        if engine is not None
+        else InMemoryServicingStore().unit_of_work
+    )
+    money, payouts_enabled = mobile_money_from_env(fake_mobile_money)
+    servicing = ServicingService(
+        uow_factory=servicing_uow,
+        clock=clock,
+        offers=OriginationAcceptedOffers(origination),
+        numbers=SignInPayoutNumbers(verification),
+        money=money,
+        outcomes=CreditLoanOutcomes(credit),
+        payouts_enabled=payouts_enabled,
+    )
+    if fake_mobile_money and payouts_enabled:
+        logger.warning("Mobile money is FAKE: loans are marked paid out, but no money moves.")
+
     return create_app(
-        origination_service=make_service(clock),
+        origination_service=origination,
         authenticator=authenticator,
         loan_product_service=products,
         identity_service=identity,
         identity_verification_service=verification,
         staff_service=staff,
         credit_service=credit,
+        servicing_service=servicing,
         readiness=None if engine is None else database_readiness(engine, migration_history()),
     )
 
@@ -975,6 +1092,7 @@ def create_dev_app() -> FastAPI:
         seed_demo=os.environ.get("LENDING_SEED_DEMO") == "1",
         kyc_default="filesystem",
         fake_sms=os.environ.get("LENDING_FAKE_SMS") == "1",
+        fake_mobile_money=True,
     )
 
 
@@ -1013,6 +1131,8 @@ def check_production_settings() -> None:
         problems.append("LENDING_ENV=development is for create_dev_app only")
     if env.get("LENDING_FAKE_SMS", "").strip():
         problems.append("LENDING_FAKE_SMS is for create_dev_app only")
+    if env.get("LENDING_FAKE_MOBILE_MONEY", "").strip():
+        problems.append("LENDING_FAKE_MOBILE_MONEY is for create_dev_app only")
     database_url = env.get("DATABASE_URL", "").strip()
     if database_url and not database_url.startswith(("postgresql://", "postgresql+psycopg://")):
         problems.append("DATABASE_URL must be a postgresql:// or postgresql+psycopg:// URL")

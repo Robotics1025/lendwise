@@ -171,3 +171,5 @@ class BorrowerIdentityFacts:
     nin: str | None
     date_of_birth: str | None  # YYYY-MM-DD
     mobile_money_number: str | None
+    # The number the borrower signs in with, proven by SMS; servicing pays loans out to it.
+    sign_in_phone: str | None = None

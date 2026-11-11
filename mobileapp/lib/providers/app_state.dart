@@ -19,6 +19,45 @@ class AppState extends ChangeNotifier {
   String get phoneNumber => _signedInPhone;
   String? dashboardError;
   List<Map<String, dynamic>> applications = [];
+  List<Map<String, dynamic>> loans = [];
+
+  /// The loan being paid out or repaid, if any (newest first from the API).
+  Map<String, dynamic>? get currentLoan {
+    for (final loan in loans) {
+      final status = loan['status'];
+      if (status == 'active' ||
+          status == 'awaiting_payout' ||
+          status == 'payout_failed') {
+        return loan;
+      }
+    }
+    return null;
+  }
+
+  Future<void> refreshLoans() async {
+    try {
+      loans = ((await api.request('GET', '/v1/me/loans')) as List)
+          .cast<Map<String, dynamic>>();
+    } on ApiException catch (error) {
+      if (error.status != 404) rethrow;
+      loans = [];
+    }
+    notifyListeners();
+  }
+
+  /// Ask Mobile Money to collect [amount]; the borrower approves it on their phone.
+  Future<Map<String, dynamic>> repay(String loanId, String amount) async {
+    final loan = await api.request(
+      'POST',
+      '/v1/me/loans/$loanId/repayments',
+      body: {'amount': amount},
+      idempotent: true,
+    );
+    await refreshLoans();
+    await refreshDashboard();
+    return loan as Map<String, dynamic>;
+  }
+
   String? nextApplicationsCursor;
   bool _refreshingDashboard = false;
   bool onboardingCompleted = false;
@@ -76,6 +115,8 @@ class AppState extends ChangeNotifier {
       final page = await api.request('GET', '/v1/me/loan-applications');
       applications = (page['items'] as List).cast<Map<String, dynamic>>();
       nextApplicationsCursor = page['next_cursor'] as String?;
+      loans = ((await api.request('GET', '/v1/me/loans')) as List)
+          .cast<Map<String, dynamic>>();
     } catch (error) {
       dashboardError = '$error';
     } finally {
@@ -226,6 +267,7 @@ class AppState extends ChangeNotifier {
     await storage.delete(key: 'credit_session');
     borrowingLimit = null;
     applications = [];
+    loans = [];
     _activeLoan = null;
     notifyListeners();
   }

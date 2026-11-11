@@ -412,6 +412,7 @@ class IdentityVerificationService:
             nin=None if details is None else details.nin,
             date_of_birth=None if details is None else details.date_of_birth.isoformat(),
             mobile_money_number=account.mobile_money_number,
+            sign_in_phone=account.login_phone,
         )
 
     # --- Internals -------------------------------------------------------------------------

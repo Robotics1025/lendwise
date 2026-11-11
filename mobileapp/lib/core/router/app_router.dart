@@ -12,6 +12,7 @@ import '../../features/dashboard/home_screen.dart';
 import '../../features/dashboard/menu_screen.dart';
 import '../../features/dashboard/profile_screen.dart';
 import '../../features/dashboard/invite_screen.dart';
+import '../../features/dashboard/loan_widgets.dart';
 import '../../features/dashboard/help_screen.dart';
 import '../../features/dashboard/legal_screen.dart';
 import '../../features/dashboard/security_screen.dart';
@@ -102,6 +103,13 @@ class AppRouter {
         GoRoute(
           path: '/profile/settings',
           builder: (context, state) => SettingsScreen(appState: appState),
+        ),
+        GoRoute(
+          path: '/loan/:id',
+          builder: (context, state) => LoanDetailsScreen(
+            appState: appState,
+            loanId: state.pathParameters['id']!,
+          ),
         ),
         GoRoute(
           path: '/invite',

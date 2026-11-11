@@ -4,10 +4,24 @@ import 'package:flutter/services.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../providers/app_state.dart';
 import 'home_screen.dart';
+import 'loan_widgets.dart';
 
-class CreditScreen extends StatelessWidget {
+class CreditScreen extends StatefulWidget {
   final AppState appState;
   const CreditScreen({super.key, required this.appState});
+
+  @override
+  State<CreditScreen> createState() => _CreditScreenState();
+}
+
+class _CreditScreenState extends State<CreditScreen> {
+  AppState get appState => widget.appState;
+
+  @override
+  void initState() {
+    super.initState();
+    appState.refreshLoans().catchError((_) {});
+  }
 
   Widget _coin(BuildContext context, double size) => Container(
     width: size,
@@ -37,7 +51,12 @@ class CreditScreen extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: appState,
+    builder: (context, _) => _page(context),
+  );
+
+  Widget _page(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       AnnotatedRegion<SystemUiOverlayStyle>(
@@ -120,30 +139,39 @@ class CreditScreen extends StatelessWidget {
                 ],
               ),
             ),
-            Appear(
-              delay: 120,
-              child: Padding(
-                padding: const EdgeInsets.all(22),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _body(
-                      context,
-                      'Choose how much you need and for how long. You will see the full amount to repay before you apply, and the money goes to your Mobile Money number once it is approved.',
-                    ),
-                    _body(
-                      context,
-                      'Repay on or before the due date to help raise your limit.',
-                    ),
-                    const SizedBox(height: 14),
-                    PrimaryButton(
-                      label: 'Draw now',
-                      onPressed: () => startBorrowing(context, appState),
-                    ),
-                  ],
+            if (appState.currentLoan case final loan?)
+              Appear(
+                delay: 120,
+                child: Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: ActiveLoanCard(appState: appState, loan: loan),
+                ),
+              )
+            else
+              Appear(
+                delay: 120,
+                child: Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _body(
+                        context,
+                        'Choose how much you need and for how long. You will see the full amount to repay before you apply, and the money goes to your Mobile Money number once it is approved.',
+                      ),
+                      _body(
+                        context,
+                        'Repay on or before the due date to help raise your limit.',
+                      ),
+                      const SizedBox(height: 14),
+                      PrimaryButton(
+                        label: 'Draw now',
+                        onPressed: () => startBorrowing(context, appState),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),

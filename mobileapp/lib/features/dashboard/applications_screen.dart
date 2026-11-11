@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 
@@ -90,6 +91,7 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
         },
       );
       await widget.appState.refreshDashboard();
+      if (mounted) context.go('/dashboard/credit');
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     } finally {
@@ -151,8 +153,9 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
                           child: const Text('Review offer'),
                         ),
                       if (application['status'] == 'offer_accepted')
-                        const Text(
-                          'Offer accepted. Disbursement is not available yet.',
+                        TextButton(
+                          onPressed: () => context.go('/dashboard/credit'),
+                          child: const Text('Offer accepted. See your loan'),
                         ),
                     ],
                   ),

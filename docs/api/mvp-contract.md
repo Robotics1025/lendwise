@@ -185,3 +185,27 @@ Errors: `401 authentication_required` for no valid lending session, `403 account
 for staff, `503 phone_not_configured` when Firebase is disabled, `422 invalid_phone_token`
 for an invalid/stale Firebase proof, and domain validation `422` for absent onboarding or a
 mismatched phone. No Firebase token is retained in the account record.
+
+## Loans (servicing, ADR 0010)
+
+A loan opens from an accepted offer and has the same id as its application. Amounts are decimal
+strings in `currency`.
+
+- `GET /v1/me/loans` (borrower session) returns `Loan[]`, newest first. Reading it also opens loans
+  for newly accepted offers and checks payments still waiting on the provider.
+- `GET /v1/me/loans/{id}` returns one `Loan`; another borrower's id is `404`.
+- `POST /v1/me/loans/{id}/repayments` (borrower session, `Idempotency-Key`) takes `{amount}` and
+  returns the `Loan`. The provider asks the borrower to approve; only a confirmed payment lowers
+  `balance`. A second request while one waits is `409`; more than the balance is `422`.
+- `GET /v1/loans?status=&limit=` (loan officer, credit manager, operations, auditor) lists loans.
+- `POST /v1/loans/{id}/payout` (operations) sends a held payout, or retries a failed one with a
+  new reference. `422` while payouts are switched off, `409` for a loan already paid out.
+
+`Loan` is `{id, borrower_id, product_id, status: "awaiting_payout" | "payout_failed" | "active" |
+"repaid", currency, principal, amount_received, fees, total_interest, total_repayable, paid,
+balance, payout_status, pay_to, next_due_date, next_due_amount, amount_overdue, days_overdue,
+accepted_at, activated_at, closed_at, instalments: {number, due_date, amount, status: "paid" |
+"due" | "overdue"}[], payments: {id, kind: "payout" | "repayment", amount, status: "held" |
+"pending" | "succeeded" | "failed" | "unknown", created_at, updated_at}[]}`. No late charges are
+applied.
+

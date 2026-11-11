@@ -17,12 +17,19 @@ from lending.identity.infrastructure.postgres import metadata as identity_metada
 from lending.loan_products.infrastructure.postgres import metadata as loan_products_metadata
 from lending.origination.infrastructure.postgres import create_origination_engine
 from lending.origination.infrastructure.postgres import metadata as origination_metadata
+from lending.servicing.infrastructure.postgres import metadata as servicing_metadata
 
 config = context.config
 
 # Metadata of every context's persistence adapter; used by `alembic revision --autogenerate`.
-target_metadata = [origination_metadata, identity_metadata, credit_metadata, loan_products_metadata]
-MANAGED_SCHEMAS = {"origination", "identity", "credit", "loan_products"}
+target_metadata = [
+    origination_metadata,
+    identity_metadata,
+    credit_metadata,
+    loan_products_metadata,
+    servicing_metadata,
+]
+MANAGED_SCHEMAS = {"origination", "identity", "credit", "loan_products", "servicing"}
 
 
 def _database_url() -> str:

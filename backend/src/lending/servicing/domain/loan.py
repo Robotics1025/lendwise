@@ -1,0 +1,425 @@
+"""Loan aggregate: payout, activation, repayments and closing (ADR 0004, ADR 0010).
+
+    awaiting_payout --payout succeeded--> active --fully repaid--> repaid
+          |  ^
+          |  +-- payout released again (after a failure, or when payouts were held)
+          +--payout failed--> payout_failed
+
+A loan is active only after its payout is verified, never on a provider acknowledgement.
+A payout whose outcome is unknown stays unknown until the provider confirms it; it is never
+retried blindly. Every money movement posts a balanced journal entry; nothing is deleted.
+Late charges are not applied: they need an approved policy first.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from uuid import UUID
+
+from lending.shared.domain.model import (
+    AggregateRoot,
+    DomainError,
+    DomainEvent,
+    StateConflict,
+    require_utc,
+)
+from lending.shared.domain.money import Money
+
+
+class InvalidLoan(DomainError):
+    pass
+
+
+class LoanStatus(StrEnum):
+    AWAITING_PAYOUT = "awaiting_payout"
+    PAYOUT_FAILED = "payout_failed"
+    ACTIVE = "active"
+    REPAID = "repaid"
+
+
+class AttemptStatus(StrEnum):
+    HELD = "held"  # payouts are switched off; nothing was sent
+    PENDING = "pending"  # the provider accepted the request; money has not moved yet
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    UNKNOWN = "unknown"  # a timeout or unclear answer: reconcile, never retry blindly
+
+
+FINAL = frozenset({AttemptStatus.SUCCEEDED, AttemptStatus.FAILED})
+
+
+class Outcome(StrEnum):
+    REPAID_ON_TIME = "repaid_on_time"
+    REPAID_LATE = "repaid_late"
+
+
+# Ledger accounts.
+RECEIVABLE = "loans_receivable"
+FLOAT = "mobile_money_float"
+FEE_INCOME = "fee_income"
+UNEARNED_INTEREST = "unearned_interest"
+
+
+@dataclass(frozen=True, slots=True)
+class Instalment:
+    number: int
+    due_date: date
+    amount: Money
+
+
+@dataclass(frozen=True, slots=True)
+class JournalLine:
+    account: str
+    debit: Money
+    credit: Money
+
+
+@dataclass(frozen=True, slots=True)
+class JournalEntry:
+    """A balanced posting. Corrections post a reversing entry; entries are never removed."""
+
+    id: str
+    posted_at: datetime
+    memo: str
+    lines: tuple[JournalLine, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "posted_at", require_utc(self.posted_at, "posted_at"))
+        if len(self.lines) < 2:
+            raise InvalidLoan("a journal entry needs at least two lines")
+        currencies = {line.debit.currency for line in self.lines} | {
+            line.credit.currency for line in self.lines
+        }
+        if len(currencies) != 1:
+            raise InvalidLoan("a journal entry uses one currency")
+        debits = sum((line.debit.amount for line in self.lines), start=0)
+        credits = sum((line.credit.amount for line in self.lines), start=0)
+        if debits != credits:
+            raise InvalidLoan(f"journal entry {self.id} is not balanced")
+
+
+@dataclass(slots=True)
+class PaymentAttempt:
+    """One request to the mobile money provider: a payout or a repayment collection."""
+
+    id: UUID
+    kind: str  # "payout" or "repayment"
+    amount: Money
+    msisdn: str
+    status: AttemptStatus
+    created_at: datetime
+    updated_at: datetime
+
+    @property
+    def open(self) -> bool:
+        return self.status not in FINAL
+
+
+@dataclass(frozen=True, kw_only=True)
+class LoanActivated(DomainEvent):
+    """The payout was verified with the provider (ADR 0004 `DisbursementVerified`)."""
+
+    loan_id: UUID
+    borrower_id: str
+    amount_sent: Money
+
+
+@dataclass(frozen=True, kw_only=True)
+class PayoutFailed(DomainEvent):
+    loan_id: UUID
+    borrower_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class RepaymentReceived(DomainEvent):
+    loan_id: UUID
+    borrower_id: str
+    amount: Money
+    balance: Money
+
+
+@dataclass(frozen=True, kw_only=True)
+class LoanRepaid(DomainEvent):
+    loan_id: UUID
+    borrower_id: str
+    outcome: Outcome
+
+
+@dataclass(slots=True)
+class LoanTerms:
+    """What the borrower accepted, copied from the offer and never changed afterwards."""
+
+    product_id: str
+    principal: Money
+    amount_received: Money
+    fees: Money
+    total_interest: Money
+    total_repayable: Money
+    accepted_at: datetime
+    instalments: tuple[Instalment, ...]
+
+    def __post_init__(self) -> None:
+        self.accepted_at = require_utc(self.accepted_at, "accepted_at")
+        currency = self.principal.currency
+        amounts = (self.amount_received, self.fees, self.total_interest, self.total_repayable)
+        if any(m.currency != currency for m in amounts) or any(
+            i.amount.currency != currency for i in self.instalments
+        ):
+            raise InvalidLoan("loan amounts must share one currency")
+        if not self.instalments:
+            raise InvalidLoan("a loan needs at least one instalment")
+        if self.amount_received.amount <= 0 or self.total_repayable.amount <= 0:
+            raise InvalidLoan("a loan sends and expects a positive amount")
+        if self.amount_received + self.fees != self.principal:
+            raise InvalidLoan("amount received plus fees must equal the principal")
+        if self.principal + self.total_interest != self.total_repayable:
+            raise InvalidLoan("principal plus interest must equal the total repayable")
+        scheduled = sum((i.amount.amount for i in self.instalments), start=0)
+        if scheduled != self.total_repayable.amount:
+            raise InvalidLoan("instalments must add up to the total repayable")
+
+
+class Loan(AggregateRoot):
+    def __init__(
+        self,
+        *,
+        id: UUID,
+        borrower_id: str,
+        terms: LoanTerms,
+        status: LoanStatus,
+        opened_at: datetime,
+        payouts: list[PaymentAttempt],
+        repayments: list[PaymentAttempt] | None = None,
+        journal: list[JournalEntry] | None = None,
+        activated_at: datetime | None = None,
+        closed_at: datetime | None = None,
+        version: int = 0,
+    ) -> None:
+        super().__init__()
+        if not borrower_id:
+            raise InvalidLoan("a loan needs a borrower")
+        if not payouts:
+            raise InvalidLoan("a loan has at least one payout attempt")
+        self.id = id
+        self.borrower_id = borrower_id
+        self.terms = terms
+        self.status = status
+        self.opened_at = require_utc(opened_at, "opened_at")
+        self.payouts = payouts
+        self.repayments = repayments if repayments is not None else []
+        self.journal = journal if journal is not None else []
+        self.activated_at = activated_at
+        self.closed_at = closed_at
+        self.version = version
+
+    @classmethod
+    def open(
+        cls,
+        *,
+        id: UUID,
+        borrower_id: str,
+        terms: LoanTerms,
+        payout_id: UUID,
+        msisdn: str,
+        payouts_enabled: bool,
+        at: datetime,
+    ) -> Loan:
+        at = require_utc(at, "at")
+        payout = PaymentAttempt(
+            id=payout_id,
+            kind="payout",
+            amount=terms.amount_received,
+            msisdn=msisdn,
+            status=AttemptStatus.PENDING if payouts_enabled else AttemptStatus.HELD,
+            created_at=at,
+            updated_at=at,
+        )
+        return cls(
+            id=id,
+            borrower_id=borrower_id,
+            terms=terms,
+            status=LoanStatus.AWAITING_PAYOUT,
+            opened_at=at,
+            payouts=[payout],
+        )
+
+    # --- Reads -------------------------------------------------------------------------
+
+    @property
+    def currency(self) -> str:
+        return self.terms.principal.currency
+
+    @property
+    def payout(self) -> PaymentAttempt:
+        return self.payouts[-1]
+
+    @property
+    def paid(self) -> Money:
+        total = sum(
+            (r.amount.amount for r in self.repayments if r.status is AttemptStatus.SUCCEEDED),
+            start=0,
+        )
+        return Money.of(total, self.currency)
+
+    @property
+    def balance(self) -> Money:
+        return self.terms.total_repayable - self.paid
+
+    @property
+    def open_repayment(self) -> PaymentAttempt | None:
+        return next((r for r in self.repayments if r.open), None)
+
+    def next_instalment(self) -> Instalment | None:
+        """The first instalment not yet covered by what was paid."""
+        covered = self.paid.amount
+        for instalment in self.terms.instalments:
+            if covered < instalment.amount.amount:
+                return instalment
+            covered -= instalment.amount.amount
+        return None
+
+    def amount_due_by(self, day: date) -> Money:
+        """What should have been paid by `day` and was not."""
+        due = sum((i.amount.amount for i in self.terms.instalments if i.due_date <= day), start=0)
+        return Money.of(max(Decimal(due) - self.paid.amount, Decimal(0)), self.currency)
+
+    def days_overdue(self, today: date) -> int:
+        if self.status is not LoanStatus.ACTIVE:
+            return 0
+        upcoming = self.next_instalment()
+        if upcoming is None or upcoming.due_date >= today:
+            return 0
+        return (today - upcoming.due_date).days
+
+    def attempt(self, attempt_id: UUID) -> PaymentAttempt:
+        for item in (*self.payouts, *self.repayments):
+            if item.id == attempt_id:
+                return item
+        raise InvalidLoan(f"payment {attempt_id} is not part of loan {self.id}")
+
+    # --- Payout --------------------------------------------------------------------------
+
+    def release_payout(self, payout_id: UUID, at: datetime) -> PaymentAttempt:
+        """Send (again) a payout that was held, or that the provider said failed."""
+        at = require_utc(at, "at")
+        current = self.payout
+        if current.status is AttemptStatus.HELD:
+            current.status, current.updated_at = AttemptStatus.PENDING, at
+            return current
+        if self.status is not LoanStatus.PAYOUT_FAILED:
+            raise StateConflict(f"loan is {self.status.value}; its payout cannot be sent again")
+        attempt = PaymentAttempt(
+            payout_id,
+            "payout",
+            self.terms.amount_received,
+            current.msisdn,
+            AttemptStatus.PENDING,
+            at,
+            at,
+        )
+        self.payouts.append(attempt)
+        self.status = LoanStatus.AWAITING_PAYOUT
+        return attempt
+
+    def payout_update(self, payout_id: UUID, status: AttemptStatus, at: datetime) -> None:
+        at = require_utc(at, "at")
+        payout = self.payout
+        if payout.id != payout_id or not payout.open or status is AttemptStatus.HELD:
+            return  # stale or repeated provider news changes nothing
+        payout.status, payout.updated_at = status, at
+        if status is AttemptStatus.SUCCEEDED:
+            self._activate(at)
+        elif status is AttemptStatus.FAILED:
+            self.status = LoanStatus.PAYOUT_FAILED
+            self._record(
+                PayoutFailed(occurred_at=at, loan_id=self.id, borrower_id=self.borrower_id)
+            )
+
+    def _activate(self, at: datetime) -> None:
+        t = self.terms
+        zero = Money.of(0, self.currency)
+        self._post(
+            f"{self.id}:disbursement",
+            at,
+            "Loan paid out",
+            (
+                JournalLine(RECEIVABLE, t.total_repayable, zero),
+                JournalLine(FLOAT, zero, t.amount_received),
+                JournalLine(FEE_INCOME, zero, t.fees),
+                JournalLine(UNEARNED_INTEREST, zero, t.total_interest),
+            ),
+        )
+        self.status, self.activated_at = LoanStatus.ACTIVE, at
+        self._record(
+            LoanActivated(
+                occurred_at=at,
+                loan_id=self.id,
+                borrower_id=self.borrower_id,
+                amount_sent=t.amount_received,
+            )
+        )
+
+    # --- Repayments ----------------------------------------------------------------------
+
+    def start_repayment(
+        self, attempt_id: UUID, amount: Money, msisdn: str, at: datetime
+    ) -> PaymentAttempt:
+        at = require_utc(at, "at")
+        if self.status is not LoanStatus.ACTIVE:
+            raise StateConflict(f"loan is {self.status.value}; it takes no repayments")
+        if self.open_repayment is not None:
+            raise StateConflict("a repayment is already waiting for your approval")
+        if amount.currency != self.currency or amount.amount <= 0:
+            raise InvalidLoan("repay a positive amount in the loan currency")
+        if amount > self.balance:
+            raise InvalidLoan(f"you owe {self.currency} {self.balance.amount}; pay at most that")
+        attempt = PaymentAttempt(
+            attempt_id, "repayment", amount, msisdn, AttemptStatus.PENDING, at, at
+        )
+        self.repayments.append(attempt)
+        return attempt
+
+    def repayment_update(self, attempt_id: UUID, status: AttemptStatus, at: datetime) -> None:
+        at = require_utc(at, "at")
+        attempt = self.attempt(attempt_id)
+        if attempt.kind != "repayment" or not attempt.open or status is AttemptStatus.HELD:
+            return
+        attempt.status, attempt.updated_at = status, at
+        if status is not AttemptStatus.SUCCEEDED:
+            return
+        zero = Money.of(0, self.currency)
+        self._post(
+            f"{attempt.id}:repayment",
+            at,
+            "Repayment received",
+            (
+                JournalLine(FLOAT, attempt.amount, zero),
+                JournalLine(RECEIVABLE, zero, attempt.amount),
+            ),
+        )
+        self._record(
+            RepaymentReceived(
+                occurred_at=at,
+                loan_id=self.id,
+                borrower_id=self.borrower_id,
+                amount=attempt.amount,
+                balance=self.balance,
+            )
+        )
+        if self.balance.amount == 0:
+            self.status, self.closed_at = LoanStatus.REPAID, at
+            last_due = self.terms.instalments[-1].due_date
+            outcome = Outcome.REPAID_ON_TIME if at.date() <= last_due else Outcome.REPAID_LATE
+            self._record(
+                LoanRepaid(
+                    occurred_at=at, loan_id=self.id, borrower_id=self.borrower_id, outcome=outcome
+                )
+            )
+
+    def _post(self, entry_id: str, at: datetime, memo: str, lines: tuple[JournalLine, ...]) -> None:
+        if any(entry.id == entry_id for entry in self.journal):
+            raise StateConflict(f"journal entry {entry_id} was already posted")
+        self.journal.append(JournalEntry(entry_id, at, memo, lines))

@@ -197,9 +197,61 @@ strings in `currency`.
 - `POST /v1/me/loans/{id}/repayments` (borrower session, `Idempotency-Key`) takes `{amount}` and
   returns the `Loan`. The provider asks the borrower to approve; only a confirmed payment lowers
   `balance`. A second request while one waits is `409`; more than the balance is `422`.
-- `GET /v1/loans?status=&limit=` (loan officer, credit manager, operations, auditor) lists loans.
+- `GET /v1/loans?status=&borrower_id=&limit=` (loan officer, credit manager, operations, auditor)
+  lists loans, newest first (`limit` 1-200, default 100).
 - `POST /v1/loans/{id}/payout` (operations) sends a held payout, or retries a failed one with a
   new reference. `422` while payouts are switched off, `409` for a loan already paid out.
+
+### Staff reads of the loan book (added 2026-11-11)
+
+Readers: loan officer, credit manager, operations, auditor. Anyone else (borrowers included) gets
+`403`; no session `401`. Mobile money numbers in staff responses (`pay_to`, `msisdn`) show only
+their last three digits, e.g. `**********456`, unless the reader has the `operations` role. These
+reads never call the provider. Offset pages are `{items, next_offset: number | null}`
+(`limit` 1-200, `offset` ≥ 0).
+
+- `GET /v1/loans/{id}` → `LoanDetail` `{loan: Loan, payments: StaffPayment[], journal:
+  JournalEntry[]}`; unknown id `404`.
+- `GET /v1/payments?status=&kind=&limit=&offset=` → offset page of `StaffPayment` `{id, loan_id,
+  borrower_id, kind: "payout" | "repayment", amount, currency, status, msisdn, created_at,
+  updated_at}` across all loans, newest first. Unknown `status` or `kind` is `422`.
+- `GET /v1/collections?limit=&offset=` → offset page of `CollectionItem` `{loan_id, borrower_id,
+  currency, days_overdue, bucket: "1-7" | "8-30" | "31+", amount_overdue, balance, next_due_date,
+  next_due_amount, pay_to}`: active loans with `days_overdue > 0`, most days overdue first.
+- `GET /v1/portfolio` → `Portfolio` `{as_of, loan_count, loans_by_status: {status: count},
+  currencies: {currency, disbursed_total, outstanding_balance, repaid_total, overdue_amount,
+  overdue_count, buckets: {bucket, count, amount}[]}[]}`. `disbursed_total` is the amount sent
+  on loans that were paid out; `outstanding_balance` and `overdue_amount` cover active loans.
+- `POST /v1/loans/{id}/payments/{payment_id}/reconcile` (operations only) asks the provider again
+  about the loan's open payments and records any final answer; returns `LoanDetail`. It never
+  sends a new reference: one the provider never saw is resent under the same reference, so money
+  cannot move twice. Unknown loan or payment `404`.
+
+`JournalEntry` is `{id, posted_at, memo, currency, lines: {account, debit, credit}[]}`; debits
+equal credits in every entry.
+
+## Customers and audit log (staff, added 2026-11-11)
+
+Responses carry `Cache-Control: no-store`. NINs show only their last four characters to every
+role; phone numbers show their last three digits unless the reader has the `operations` role.
+
+- `GET /v1/customers?query=&cursor=&limit=` (loan officer, credit manager, operations, auditor)
+  → `Page<CustomerSummary>` `{id, full_name, phone, identity_status, created_at}`: borrower
+  accounts only, newest first (`limit` 1-100, default 20). `query` (≤100 characters) matches part
+  of the name or email, part of a phone number when it has 3+ digits (`0772...`, `256...` and
+  `+256...` all work), or the end of the NIN when it has 4+ letters/digits including a digit.
+  A bad `cursor` is `422`.
+- `GET /v1/customers/{id}` (same readers) → `Customer` (Customer 360): `{id, full_name, email,
+  sign_in_phone, mobile_money_number, active, created_at, last_sign_in_at,
+  onboarding_completed_at, profile, identity: {status, nin_masked, card_number_masked,
+  submitted_at, decided_at, decided_by, reason_code}, identity_history: AuditLogEntry[],
+  consents: {kind, granted, recorded_at, notice_version}[], marketing_opt_in,
+  referral_code_used, referred: {id, phone, joined_at}[]}`. Staff accounts and unknown ids `404`.
+  The admin console reads the customer's loans with `GET /v1/loans?borrower_id=`.
+- `GET /v1/audit-log?account_id=&cursor=&limit=` (auditor, admin, credit manager) →
+  `Page<AuditLogEntry>` `{id, occurred_at, actor_id, action, account_id, detail}`, newest first
+  (`limit` 1-100, default 50). Covers identity and staff-account actions. A non-UUID
+  `account_id` or bad `cursor` is `422`.
 
 `Loan` is `{id, borrower_id, product_id, status: "awaiting_payout" | "payout_failed" | "active" |
 "repaid", currency, principal, amount_received, fees, total_interest, total_repayable, paid,

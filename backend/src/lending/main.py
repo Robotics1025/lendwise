@@ -37,6 +37,7 @@ from lending.credit.infrastructure.postgres import PostgresCreditStore
 from lending.credit.presentation.http import borrowers_router as borrower_limits_router
 from lending.credit.presentation.http import me_router as my_limit_router
 from lending.credit.presentation.http import policies_router as limit_policies_router
+from lending.identity.application.customer_service import CustomerService
 from lending.identity.application.ports import (
     DocumentStore,
     EmailSender,
@@ -80,6 +81,7 @@ from lending.identity.infrastructure.mail import (
 from lending.identity.infrastructure.passwords import Argon2PasswordHasher
 from lending.identity.infrastructure.postgres import PostgresIdentityStore
 from lending.identity.infrastructure.verifiers import ManualReviewVerifier
+from lending.identity.presentation.customer_http import router as customers_router
 from lending.identity.presentation.http import router as identity_router
 from lending.identity.presentation.staff_http import router as staff_router
 from lending.identity.presentation.verification_http import me_router as my_identity_router
@@ -135,6 +137,7 @@ from lending.servicing.infrastructure.in_memory import InMemoryServicingStore
 from lending.servicing.infrastructure.iotec import IotecMobileMoney, IotecSettings
 from lending.servicing.infrastructure.postgres import PostgresServicingStore
 from lending.servicing.presentation.http import me_router as my_loans_router
+from lending.servicing.presentation.http import reports_router as servicing_reports_router
 from lending.servicing.presentation.http import staff_router as loans_staff_router
 from lending.shared.application.errors import ApplicationError, NotFound
 from lending.shared.application.ports import Clock
@@ -370,6 +373,7 @@ def create_app(
     identity_service: IdentityService | None = None,
     identity_verification_service: IdentityVerificationService | None = None,
     staff_service: StaffService | None = None,
+    customer_service: CustomerService | None = None,
     credit_service: CreditService | None = None,
     servicing_service: ServicingService | None = None,
     readiness: Callable[[], str | None] | None = None,
@@ -377,8 +381,9 @@ def create_app(
     """Wire the HTTP app. Identity and its verification must share one store, so pass both
     or neither (neither: in-memory, with an ephemeral encryption key; tests only).
 
-    Staff administration also shares that store: it is built alongside the in-memory identity
-    services, and otherwise mounted only when `staff_service` is passed.
+    Staff administration and the staff customer reads also share that store: they are built
+    alongside the in-memory identity services, and otherwise mounted only when
+    `staff_service` / `customer_service` is passed.
 
     `readiness` backs `/readyz`: it returns `None` when the app can serve traffic, otherwise a
     short reason code. `/healthz` (and the older `/health`) never touch the database.
@@ -390,9 +395,9 @@ def create_app(
     if (identity_service is None) != (identity_verification_service is None):
         raise ValueError("pass identity_service and identity_verification_service together")
     if identity_service is None or identity_verification_service is None:
-        if staff_service is not None:
-            raise ValueError("staff_service needs the identity services it shares a store with")
-        identity_service, identity_verification_service, staff_service = (
+        if staff_service is not None or customer_service is not None:
+            raise ValueError("staff and customer services need the identity store they share")
+        identity_service, identity_verification_service, staff_service, customer_service = (
             in_memory_identity_services(SystemClock(), InMemoryEmailSender())
         )
     if credit_service is None:
@@ -423,6 +428,7 @@ def create_app(
     app.state.identity_service = identity_service
     app.state.identity_verification_service = identity_verification_service
     app.state.staff_service = staff_service
+    app.state.customer_service = customer_service
     install_error_handlers(app)
     app.include_router(quotes_router)
     app.include_router(loan_products_router)
@@ -437,8 +443,11 @@ def create_app(
     app.include_router(limit_policies_router)
     app.include_router(my_loans_router)
     app.include_router(loans_staff_router)
+    app.include_router(servicing_reports_router)
     if staff_service is not None:
         app.include_router(staff_router)
+    if customer_service is not None:
+        app.include_router(customers_router)
 
     @app.get("/health")
     @app.get("/healthz")
@@ -799,8 +808,9 @@ def identity_verification_service(
 
 def in_memory_identity_services(
     clock: Clock, email: EmailSender
-) -> tuple[IdentityService, IdentityVerificationService, StaffService]:
-    """Accounts, identity verification and staff in memory; images under a throwaway key."""
+) -> tuple[IdentityService, IdentityVerificationService, StaffService, CustomerService]:
+    """Accounts, identity verification, staff and customer reads in memory; images under a
+    throwaway key."""
     uow_factory = InMemoryIdentityStore().unit_of_work
     identity = IdentityService(
         uow_factory=uow_factory,
@@ -815,6 +825,7 @@ def in_memory_identity_services(
         identity,
         identity_verification_service(uow_factory, clock, documents),
         staff_service(uow_factory, clock, email),
+        CustomerService(uow_factory=uow_factory),
     )
 
 
@@ -1130,6 +1141,7 @@ def _compose(
         identity_service=identity,
         identity_verification_service=verification,
         staff_service=staff,
+        customer_service=CustomerService(uow_factory=identity_uow),
         credit_service=credit,
         servicing_service=servicing,
         readiness=None if engine is None else database_readiness(engine, migration_history()),

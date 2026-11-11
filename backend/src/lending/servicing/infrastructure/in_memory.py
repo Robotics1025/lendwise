@@ -65,13 +65,21 @@ class _Loans:
             if any(a.open for a in (*loan.payouts, *loan.repayments))
         ]
 
-    def list(self, status: str | None, limit: int) -> list[Loan]:
+    def all_loans(self, status: str | None = None) -> list[Loan]:
         found = [
             copy.deepcopy(loan)
             for loan in self._uow.store.state.loans.values()
             if status is None or loan.status.value == status
         ]
-        return sorted(found, key=lambda loan: loan.opened_at, reverse=True)[:limit]
+        return sorted(found, key=lambda loan: loan.opened_at, reverse=True)
+
+    def list(self, status: str | None, limit: int, borrower_id: str | None = None) -> list[Loan]:
+        found = [
+            loan
+            for loan in self.all_loans(status)
+            if borrower_id is None or loan.borrower_id == borrower_id
+        ]
+        return found[:limit]
 
 
 class _Idempotency:

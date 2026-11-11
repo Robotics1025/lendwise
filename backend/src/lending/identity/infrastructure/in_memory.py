@@ -15,8 +15,21 @@ from types import TracebackType
 from typing import Self
 from uuid import UUID
 
-from lending.identity.application.ports import AuditEntry, ReviewPosition, StaffPosition
-from lending.identity.domain.account import Account, Session, VerificationToken, with_used
+from lending.identity.application.ports import (
+    AuditEntry,
+    AuditRecord,
+    CustomerPosition,
+    ReviewPosition,
+    StaffPosition,
+)
+from lending.identity.domain.account import (
+    BORROWER_ROLE,
+    Account,
+    Session,
+    VerificationToken,
+    with_used,
+)
+from lending.identity.domain.customer_search import CustomerQuery
 from lending.identity.domain.verification import IdentityStatus, IdentityVerification
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
@@ -96,6 +109,38 @@ class _Accounts:
             key=lambda pair: pair[0],
         )
         return [a for position, a in rows if after is None or position > after][:limit]
+
+    def search_borrowers(
+        self, query: str | None, before: CustomerPosition | None, limit: int
+    ) -> list[Account]:
+        wanted = CustomerQuery.parse(query)
+        verifications = self._uow.work.verifications
+        found = []
+        for account in self._uow.work.accounts.values():
+            if BORROWER_ROLE not in account.roles:
+                continue
+            position = CustomerPosition(account.created_at, account.id)
+            if before is not None and not position < before:
+                continue
+            if wanted is not None:
+                verification = verifications.get(account.id)
+                details = None if verification is None else verification.details
+                onboarding = account.onboarding
+                if not wanted.matches(
+                    name=account.display_name
+                    or (None if onboarding is None else onboarding.full_name),
+                    email=account.email,
+                    phones=(
+                        account.login_phone,
+                        account.phone_verified_number,
+                        account.mobile_money_number,
+                    ),
+                    nin=None if details is None else details.nin,
+                ):
+                    continue
+            found.append((position, account))
+        found.sort(key=lambda pair: pair[0], reverse=True)
+        return [account for _, account in found[:limit]]
 
 
 class _Tokens:
@@ -188,6 +233,10 @@ class _Verifications:
         )
         return [v for position, v in rows if after is None or position > after][:limit]
 
+    def statuses(self, account_ids: Collection[UUID]) -> dict[UUID, IdentityStatus]:
+        stored = self._uow.work.verifications
+        return {i: stored[i].status for i in account_ids if i in stored}
+
 
 class _Audit:
     def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
@@ -198,6 +247,15 @@ class _Audit:
 
     def for_account(self, account_id: UUID) -> list[AuditEntry]:
         return [e for e in self._uow.work.audit if e.account_id == account_id]
+
+    def page(self, account_id: UUID | None, before: int | None, limit: int) -> list[AuditRecord]:
+        records = [
+            AuditRecord(position, entry)
+            for position, entry in enumerate(self._uow.work.audit, start=1)
+            if (account_id is None or entry.account_id == account_id)
+            and (before is None or position < before)
+        ]
+        return records[::-1][:limit]
 
 
 class _Idempotency:

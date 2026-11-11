@@ -30,8 +30,15 @@ class LoanRepository(Protocol):
         """Loans with a payout or repayment still waiting on the provider."""
         ...
 
-    def list(self, status: str | None, limit: int) -> list[Loan]:
-        """Loans for staff, newest first, optionally of one status."""
+    def all_loans(self, status: str | None = None) -> list[Loan]:
+        """Every loan (optionally of one status), newest first, for staff reports.
+
+        Loads whole loans; fine at MVP volumes. Move reports to SQL aggregates as the book grows.
+        """
+        ...
+
+    def list(self, status: str | None, limit: int, borrower_id: str | None = None) -> list[Loan]:
+        """Loans for staff, newest first, optionally of one status and/or one borrower."""
         ...
 
 

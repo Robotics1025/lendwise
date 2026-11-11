@@ -70,6 +70,12 @@ class _Loans:
             if any(a.open for a in (*loan.payouts, *loan.repayments))
         ]
 
+    def with_repayment(self, payment_id: UUID) -> UUID | None:
+        for loan in self._uow.store.state.loans.values():
+            if any(r.id == payment_id for r in loan.repayments):
+                return loan.id
+        return None
+
     def all_loans(self, status: str | None = None) -> list[Loan]:
         found = [
             copy.deepcopy(loan)

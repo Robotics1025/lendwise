@@ -41,6 +41,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
 from lending.servicing.domain.loan import (
+    MOBILE_MONEY,
     AttemptStatus,
     Instalment,
     JournalEntry,
@@ -130,6 +131,9 @@ def _attempt(a: PaymentAttempt) -> dict[str, Any]:
         "status": a.status.value,
         "created_at": a.created_at.isoformat(),
         "updated_at": a.updated_at.isoformat(),
+        "method": a.method,
+        "checkout_url": a.checkout_url,
+        "reason": a.reason,
     }
 
 
@@ -142,6 +146,10 @@ def _from_attempt(d: dict[str, Any]) -> PaymentAttempt:
         status=AttemptStatus(d["status"]),
         created_at=datetime.fromisoformat(d["created_at"]),
         updated_at=datetime.fromisoformat(d["updated_at"]),
+        # Attempts stored before card payments (ADR 0017) are mobile money.
+        method=d.get("method", MOBILE_MONEY),
+        checkout_url=d.get("checkout_url"),
+        reason=d.get("reason"),
     )
 
 
@@ -319,6 +327,12 @@ class _Loans:
         c = loans.c
         rows = self._session.get().execute(select(c.id).where(c.has_open_payments)).all()
         return [r.id for r in rows]
+
+    def with_repayment(self, payment_id: UUID) -> UUID | None:
+        c = loans.c
+        query = select(c.id).where(c.document["repayments"].contains([{"id": str(payment_id)}]))
+        row = self._session.get().execute(query).first()
+        return None if row is None else row.id
 
     def all_loans(self, status: str | None = None) -> list[Loan]:
         c = loans.c

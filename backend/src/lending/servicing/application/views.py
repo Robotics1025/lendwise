@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from lending.servicing.domain.loan import Loan, PaymentAttempt
+from lending.servicing.domain.loan import CARD, MOBILE_MONEY, Loan, PaymentAttempt
 from lending.shared.application.serialization import from_primitive, to_primitive
 
 
@@ -34,6 +34,10 @@ class PaymentView:
     # The number a repayment was collected from; None for payouts (and in responses stored
     # before this field existed).
     pay_from: str | None = None
+    # "mobile_money" or "card" (ADR 0017); older stored responses default to mobile money.
+    method: str = "mobile_money"
+    # The provider's hosted card page; None for mobile money.
+    checkout_url: str | None = None
 
     @classmethod
     def of(cls, attempt: PaymentAttempt) -> PaymentView:
@@ -44,7 +48,11 @@ class PaymentView:
             status=attempt.status.value,
             created_at=attempt.created_at.isoformat(),
             updated_at=attempt.updated_at.isoformat(),
-            pay_from=attempt.msisdn if attempt.kind == "repayment" else None,
+            pay_from=attempt.msisdn
+            if attempt.kind == "repayment" and attempt.method == MOBILE_MONEY
+            else None,
+            method=attempt.method,
+            checkout_url=attempt.checkout_url if attempt.method == CARD else None,
         )
 
 

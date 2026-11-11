@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 from lending.servicing.application.ports import AcceptedInstalment, AcceptedOffer, UnitOfWork
 from lending.servicing.application.service import ServicingService
+from lending.servicing.infrastructure.card_checkout import FakeCardCheckout
 from lending.servicing.infrastructure.fake_mobile_money import FakeMobileMoney
 from lending.servicing.infrastructure.in_memory import InMemoryServicingStore
 from tests.support import FixedClock
@@ -73,6 +74,7 @@ class Harness:
         self.numbers = Numbers()
         self.money = FakeMobileMoney()
         self.outcomes = Outcomes()
+        self.cards = FakeCardCheckout("https://api.example.test")
         self.service = ServicingService(
             uow_factory=uow_factory or InMemoryServicingStore().unit_of_work,
             clock=self.clock,
@@ -81,4 +83,5 @@ class Harness:
             money=self.money,
             outcomes=self.outcomes,
             payouts_enabled=payouts_enabled,
+            cards=self.cards,
         )

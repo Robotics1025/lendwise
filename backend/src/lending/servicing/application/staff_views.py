@@ -52,6 +52,8 @@ class StaffPaymentView:
     msisdn: str
     created_at: str
     updated_at: str
+    method: str = "mobile_money"
+    reason: str | None = None  # why it failed, when known (e.g. "checkout expired")
 
     @classmethod
     def of(cls, loan: Loan, attempt: PaymentAttempt, *, full_numbers: bool) -> StaffPaymentView:
@@ -66,6 +68,8 @@ class StaffPaymentView:
             msisdn=attempt.msisdn if full_numbers else mask_msisdn(attempt.msisdn),
             created_at=attempt.created_at.isoformat(),
             updated_at=attempt.updated_at.isoformat(),
+            method=attempt.method,
+            reason=attempt.reason,
         )
 
 

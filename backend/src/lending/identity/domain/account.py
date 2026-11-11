@@ -173,6 +173,18 @@ def normalise_referral_code(raw: str) -> str:
     return code
 
 
+def invite_codes(login_phone: str) -> frozenset[str]:
+    """Every form of a borrower's number that a friend may type as the invite code."""
+    local = login_phone.removeprefix("+256")
+    return frozenset({f"0{local}", f"256{local}", local})
+
+
+def mask_phone(login_phone: str) -> str:
+    """A friend's number with the middle hidden, such as 0772•••456."""
+    local = f"0{login_phone.removeprefix('+256')}"
+    return f"{local[:4]}\u2022\u2022\u2022{local[-3:]}"
+
+
 def normalise_login_phone(raw: str) -> str:
     """A Uganda mobile number in the forms people type, as +2567XXXXXXXX."""
     digits = re.sub(r"[\s-]", "", raw) if isinstance(raw, str) else ""

@@ -7,7 +7,7 @@ account updates use optimistic concurrency on `version`.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from types import TracebackType
@@ -130,6 +130,7 @@ accounts = Table(
     Column("marketing_opt_in", Boolean, nullable=False, server_default=false()),
     Column("credit_profile", JSONB(none_as_null=True), nullable=True),
     CheckConstraint("email IS NOT NULL OR login_phone IS NOT NULL", name="ck_accounts_sign_in"),
+    Index("ix_accounts_referral_code", "referral_code"),
     CheckConstraint(_EMAIL_CODE_TOGETHER, name="ck_accounts_email_code"),
     # A borrower or staff, never both (the domain enforces the same rule).
     CheckConstraint(
@@ -503,6 +504,16 @@ class _Accounts(_Repo):
 
     def record_sign_in(self, account_id: UUID, at: datetime) -> None:
         self._run(update(accounts).where(accounts.c.id == account_id).values(last_sign_in_at=at))
+
+    def list_referred(self, codes: Collection[str], limit: int) -> list[Account]:
+        a = accounts.c
+        query = (
+            select(accounts)
+            .where(a.referral_code.in_(sorted(codes)))
+            .order_by(a.created_at.desc(), a.id.desc())
+            .limit(limit)
+        )
+        return [_account_from(row) for row in self._run(query).all()]
 
     def list_staff(self, after: StaffPosition | None, limit: int) -> list[Account]:
         a = accounts.c

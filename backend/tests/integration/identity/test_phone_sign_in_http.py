@@ -266,3 +266,31 @@ def test_credit_profile_needs_a_borrower_session(client: TestClient) -> None:
     staff = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
     response = client.put("/v1/me/credit-profile", json=CREDIT_PROFILE, headers=staff)
     assert response.status_code == 403
+
+
+def test_invites_track_friends_who_used_my_number(client: TestClient) -> None:
+    me = sign_in(client).json()
+    for friend, code in (("+256701000001", "0772123456"), ("+256701000002", "256772123456")):
+        body = {"id_token": friend, "pin": PIN, "referral_code": code}
+        assert client.post("/v1/auth/phone", json=body).status_code == 200
+    other = {"id_token": "+256701000003", "pin": PIN, "referral_code": "0700999999"}
+    assert client.post("/v1/auth/phone", json=other).status_code == 200
+
+    response = client.get("/v1/me/referrals", headers=bearer(me))
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["invite_code"] == "0772123456"
+    assert (body["signed_up"], body["verified"]) == (2, 0)
+    assert {f["phone"] for f in body["friends"]} == {"0701•••001", "0701•••002"}
+    assert {f["stage"] for f in body["friends"]} == {"signed_up"}
+
+
+def test_my_own_number_as_code_is_not_counted(client: TestClient) -> None:
+    body = {"id_token": PHONE, "pin": PIN, "referral_code": "0772123456"}
+    token = client.post("/v1/auth/phone", json=body).json()
+    assert client.get("/v1/me/referrals", headers=bearer(token)).json()["signed_up"] == 0
+
+
+def test_invites_need_a_session(client: TestClient) -> None:
+    assert client.get("/v1/me/referrals").status_code == 401

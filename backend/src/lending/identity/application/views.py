@@ -55,6 +55,26 @@ class ProfileView:
 
 
 @dataclass(frozen=True, slots=True)
+class ReferralView:
+    """One friend who signed up with the borrower's invite code. `stage` is
+    `signed_up` until their identity is verified, then `verified`."""
+
+    phone: str
+    joined_at: datetime
+    stage: str
+
+
+@dataclass(frozen=True, slots=True)
+class ReferralsView:
+    """Contract type `Referrals`: the borrower's invite code and who used it."""
+
+    invite_code: str | None
+    signed_up: int
+    verified: int
+    friends: list[ReferralView]
+
+
+@dataclass(frozen=True, slots=True)
 class MeView:
     id: str
     roles: tuple[str, ...]

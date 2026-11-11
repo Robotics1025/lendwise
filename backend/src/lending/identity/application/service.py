@@ -49,6 +49,8 @@ from lending.identity.application.views import (
     MeView,
     PhoneStatusView,
     PhoneVerificationView,
+    ReferralsView,
+    ReferralView,
     ResetCodeView,
     SessionView,
 )
@@ -66,6 +68,8 @@ from lending.identity.domain.account import (
     check_pin_policy,
     digest,
     email_code_digest,
+    invite_codes,
+    mask_phone,
     normalise_email,
     normalise_login_phone,
     normalise_referral_code,
@@ -82,6 +86,9 @@ PIN_LOCKED_DETAIL = "Too many wrong PINs. Try again in 15 minutes, or reset your
 
 BORROWER_ROLES = frozenset({Role.BORROWER.value})
 _RATE_WINDOW = timedelta(hours=1)
+
+
+MAX_REFERRALS_SHOWN = 200
 
 
 def new_secret() -> str:
@@ -389,6 +396,39 @@ class IdentityService:
             status = identity_status(uow, account.id)
             uow.commit()
         return MeView.of_account(account, status)
+
+    def my_referrals(self, actor: Actor) -> ReferralsView:
+        """Friends who signed up with this borrower's invite code (their phone number).
+
+        Tracking only: nothing here pays or promises a reward.
+        """
+        if not actor.has(Role.BORROWER):
+            raise AccountRequired("invites are for borrower accounts")
+        with self._uow_factory() as uow:
+            account = self._load_account(uow, actor)
+            if account.login_phone is None:
+                return ReferralsView(invite_code=None, signed_up=0, verified=0, friends=[])
+            friends = [
+                ReferralView(
+                    phone=mask_phone(friend.login_phone),
+                    joined_at=friend.created_at,
+                    stage=(
+                        "verified"
+                        if identity_status(uow, friend.id) is IdentityStatus.VERIFIED
+                        else "signed_up"
+                    ),
+                )
+                for friend in uow.accounts.list_referred(
+                    invite_codes(account.login_phone), MAX_REFERRALS_SHOWN
+                )
+                if friend.id != account.id and friend.login_phone is not None
+            ]
+        return ReferralsView(
+            invite_code=f"0{account.login_phone.removeprefix('+256')}",
+            signed_up=len(friends),
+            verified=sum(friend.stage == "verified" for friend in friends),
+            friends=friends,
+        )
 
     def change_pin(self, actor: Actor, current_pin: str, new_pin: str) -> None:
         """A signed-in borrower replaces their PIN by giving the current one."""

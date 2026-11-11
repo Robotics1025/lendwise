@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from types import TracebackType
@@ -84,6 +84,10 @@ class Accounts(Protocol):
 
     def record_sign_in(self, account_id: UUID, at: datetime) -> None:
         """Store `last_sign_in_at` without a version bump, so parallel sign-ins never conflict."""
+        ...
+
+    def list_referred(self, codes: Collection[str], limit: int) -> list[Account]:
+        """Accounts that signed up with one of `codes`, newest first."""
         ...
 
     def list_staff(self, after: StaffPosition | None, limit: int) -> list[Account]:

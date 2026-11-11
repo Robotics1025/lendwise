@@ -13,6 +13,7 @@ from lending.identity.application.views import (
     MeView,
     PhoneStatusView,
     PhoneVerificationView,
+    ReferralsView,
     ResetCodeView,
     SessionView,
 )
@@ -247,6 +248,11 @@ def save_credit_profile(
 @router.post("/me/marketing", response_model=MeView)
 def set_marketing(body: MarketingRequest, actor: CurrentActor, service: Service) -> MeView:
     return service.set_marketing(actor, body.subscribed)
+
+
+@router.get("/me/referrals", response_model=ReferralsView)
+def my_referrals(actor: CurrentActor, service: Service) -> ReferralsView:
+    return service.my_referrals(actor)
 
 
 @router.post("/me/pin", status_code=status.HTTP_204_NO_CONTENT)

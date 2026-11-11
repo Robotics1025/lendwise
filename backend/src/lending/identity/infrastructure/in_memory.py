@@ -7,7 +7,7 @@ atomic and isolated (by serialising), and leaving without `commit()` changes not
 from __future__ import annotations
 
 import threading
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -80,6 +80,11 @@ class _Accounts:
         account = self._uow.work.accounts.get(account_id)
         if account is not None:
             account.last_sign_in_at = at
+
+    def list_referred(self, codes: Collection[str], limit: int) -> list[Account]:
+        wanted = set(codes)
+        found = [a for a in self._uow.work.accounts.values() if a.referral_code in wanted]
+        return sorted(found, key=lambda a: (a.created_at, a.id), reverse=True)[:limit]
 
     def list_staff(self, after: StaffPosition | None, limit: int) -> list[Account]:
         rows = sorted(

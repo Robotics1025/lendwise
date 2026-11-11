@@ -27,6 +27,10 @@ export interface ApplicationView { id: string; borrower_id: string; product_id: 
 export interface Page<T> { items: T[]; next_cursor: string | null }
 export interface ReasonCode { code: string; label: string; borrower_text: string; outcome: "approve" | "reject" }
 export interface ActivityItem { event_type: string; occurred_at: string; actor_id: string | null; summary: string }
+/** `GET /v1/me/referrals`: friends who signed up with the borrower's invite code. Tracking only. */
+export interface Referral { /** Masked, such as 0772•••456. */ phone: string; joined_at: string; stage: "signed_up" | "verified"; }
+export interface Referrals { invite_code: string | null; signed_up: number; verified: number; friends: Referral[]; }
+
 export interface Me { id: string; roles: Role[]; email: string | null; /** The number a borrower signs in with. */ phone_number: string | null; email_verified: boolean; display_name: string | null;
   mobile_money_number: string | null; onboarding_completed: boolean; identity_status: IdentityStatus;
   /** null before onboarding, and for accounts onboarded before profiles existed (send them back to onboarding). */

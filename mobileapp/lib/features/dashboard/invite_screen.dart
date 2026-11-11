@@ -20,9 +20,35 @@ String inviteMessage(String code) =>
     'I use LendWise for quick loans on my phone. '
     'Download the app and use my invite code $code when you sign up.';
 
-class InviteScreen extends StatelessWidget {
+class InviteScreen extends StatefulWidget {
   final AppState appState;
   const InviteScreen({super.key, required this.appState});
+
+  @override
+  State<InviteScreen> createState() => _InviteScreenState();
+}
+
+class _InviteScreenState extends State<InviteScreen> {
+  Map<String, dynamic>? _referrals;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final result = await widget.appState.api.request(
+        'GET',
+        '/v1/me/referrals',
+      );
+      if (mounted) setState(() => _referrals = result as Map<String, dynamic>);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
 
   static const _steps = [
     (LucideIcons300.userPlus, 'Step 1:', 'Invite your friends to LendWise.'),
@@ -41,7 +67,9 @@ class InviteScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final code = inviteCode(appState.phoneNumber);
+    final code =
+        (_referrals?['invite_code'] as String?) ??
+        inviteCode(widget.appState.phoneNumber);
     const onDark = Colors.white;
     return AnnotatedRegion(
       value: SystemUiOverlayStyle.light,
@@ -102,6 +130,8 @@ class InviteScreen extends StatelessWidget {
                       ],
                       const SizedBox(height: 30),
                       _CodeCard(code: code),
+                      const SizedBox(height: 18),
+                      _Tracking(referrals: _referrals, failed: _failed),
                     ],
                   ),
                 ),
@@ -222,4 +252,115 @@ class _CodeCard extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _Tracking extends StatelessWidget {
+  final Map<String, dynamic>? referrals;
+  final bool failed;
+  const _Tracking({required this.referrals, required this.failed});
+
+  Widget _count(String value, String label) => Expanded(
+    child: Column(
+      children: [
+        Text(
+          value,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 26,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white70, fontSize: 14),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final data = referrals;
+    if (data == null) {
+      return Padding(
+        padding: const EdgeInsets.all(12),
+        child: Center(
+          child: failed
+              ? const Text(
+                  'Could not load your invites. Try again later.',
+                  style: TextStyle(color: Colors.white70),
+                )
+              : const SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white70,
+                  ),
+                ),
+        ),
+      );
+    }
+    final friends = (data['friends'] as List? ?? const [])
+        .cast<Map<String, dynamic>>();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Your invites',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              _count('${data['signed_up'] ?? 0}', 'Friends joined'),
+              _count('${data['verified'] ?? 0}', 'ID verified'),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (friends.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'No friends have joined with your code yet.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70, fontSize: 14),
+              ),
+            ),
+          for (final friend in friends)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(
+                LucideIcons300.userRound,
+                color: Color(0xFF8EE5B5),
+              ),
+              title: Text(
+                '${friend['phone']}',
+                style: const TextStyle(color: Colors.white, fontSize: 16),
+              ),
+              trailing: Text(
+                friend['stage'] == 'verified' ? 'ID verified' : 'Joined',
+                style: TextStyle(
+                  color: friend['stage'] == 'verified'
+                      ? const Color(0xFF8EE5B5)
+                      : Colors.white70,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

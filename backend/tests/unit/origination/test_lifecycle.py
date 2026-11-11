@@ -142,12 +142,23 @@ def test_each_bad_profile_field_is_rejected_by_name(field: str, value: str) -> N
         profile(**{field: value})
 
 
-@pytest.mark.parametrize("field", list(profile_fields()))
+REQUIRED = ("nin", "date_of_birth", "mobile_money_number", "purpose")
+OPTIONAL = ("income_source", "monthly_income", "existing_loans", "weekly_affordable_repayment")
+
+
+@pytest.mark.parametrize("field", REQUIRED)
 def test_missing_profile_field_is_rejected_by_name(field: str) -> None:
     fields = profile_fields()
     del fields[field]
     with pytest.raises(InvalidApplication, match=field):
         ApplicantProfile.parse(fields, currency="UGX")
+
+
+def test_income_answers_are_optional() -> None:
+    """ADR 0014: the app asks only for the purpose; missing income answers mean not asked."""
+    fields = {k: v for k, v in profile_fields().items() if k not in OPTIONAL}
+    parsed = ApplicantProfile.parse(fields, currency="UGX")
+    assert all(getattr(parsed, name) is None for name in OPTIONAL)
 
 
 @pytest.mark.parametrize(

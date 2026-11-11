@@ -218,16 +218,24 @@ def _money_from(data: Mapping[str, str]) -> Money:
     return Money(Decimal(data["amount"]), data["currency"])
 
 
+def _optional_money_json(value: Money | None) -> dict[str, str] | None:
+    return None if value is None else _money_json(value)
+
+
+def _optional_money_from(data: Mapping[str, str] | None) -> Money | None:
+    return None if data is None else _money_from(data)
+
+
 def _applicant_json(profile: ApplicantProfile) -> dict[str, Any]:
     return {
         "nin": profile.nin,
         "date_of_birth": profile.date_of_birth.isoformat(),
         "mobile_money_number": profile.mobile_money_number,
-        "income_source": profile.income_source.value,
-        "monthly_income": _money_json(profile.monthly_income),
-        "existing_loans": _money_json(profile.existing_loans),
+        "income_source": None if profile.income_source is None else profile.income_source.value,
+        "monthly_income": _optional_money_json(profile.monthly_income),
+        "existing_loans": _optional_money_json(profile.existing_loans),
         "purpose": profile.purpose,
-        "weekly_affordable_repayment": _money_json(profile.weekly_affordable_repayment),
+        "weekly_affordable_repayment": _optional_money_json(profile.weekly_affordable_repayment),
     }
 
 
@@ -236,11 +244,13 @@ def _applicant_from(data: Mapping[str, Any]) -> ApplicantProfile:
         nin=data["nin"],
         date_of_birth=date.fromisoformat(data["date_of_birth"]),
         mobile_money_number=data["mobile_money_number"],
-        income_source=IncomeSource(data["income_source"]),
-        monthly_income=_money_from(data["monthly_income"]),
-        existing_loans=_money_from(data["existing_loans"]),
+        income_source=(
+            None if data.get("income_source") is None else IncomeSource(data["income_source"])
+        ),
+        monthly_income=_optional_money_from(data.get("monthly_income")),
+        existing_loans=_optional_money_from(data.get("existing_loans")),
         purpose=data["purpose"],
-        weekly_affordable_repayment=_money_from(data["weekly_affordable_repayment"]),
+        weekly_affordable_repayment=_optional_money_from(data.get("weekly_affordable_repayment")),
     )
 
 

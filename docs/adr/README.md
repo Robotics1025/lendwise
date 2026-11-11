@@ -12,5 +12,6 @@
 | [0011](0011-automatic-identity-review.md) | Automatic identity review through a national ID registry port | Proposed |
 | [0012](0012-notifications.md) | Borrower notifications and scheduled jobs | Proposed |
 | [0013](0013-data-rights-requests.md) | Data-rights requests in a small privacy context | Proposed |
+| [0014](0014-purpose-only-loan-application.md) | The loan application asks only why the borrower wants the loan | Proposed |
 
 An ADR moves from Proposed to Accepted only when the product owner approves it.

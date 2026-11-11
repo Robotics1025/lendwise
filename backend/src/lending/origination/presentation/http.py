@@ -42,11 +42,12 @@ class ApplicantRequest(_Strict):
     """Contract `ApplicantDetails`. NIN, date of birth and mobile money number come from the
     borrower's account, so they are not accepted here."""
 
-    income_source: Literal["salaried", "business", "farming", "casual", "other"]
-    monthly_income: str = Field(pattern=AMOUNT_PATTERN)
-    existing_loans: str = Field(pattern=AMOUNT_PATTERN)
     purpose: str = Field(max_length=200)
-    weekly_affordable_repayment: str = Field(pattern=AMOUNT_PATTERN)
+    # Optional since ADR 0014: the app asks only for the purpose.
+    income_source: Literal["salaried", "business", "farming", "casual", "other"] | None = None
+    monthly_income: str | None = Field(default=None, pattern=AMOUNT_PATTERN)
+    existing_loans: str | None = Field(default=None, pattern=AMOUNT_PATTERN)
+    weekly_affordable_repayment: str | None = Field(default=None, pattern=AMOUNT_PATTERN)
 
 
 class SubmitApplicationRequest(_Strict):

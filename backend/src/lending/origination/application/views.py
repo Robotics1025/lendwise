@@ -90,23 +90,26 @@ class ApplicantView:
     nin: str
     date_of_birth: str
     mobile_money_number: str
-    income_source: str
-    monthly_income: str
-    existing_loans: str
+    income_source: str | None  # None: not asked (ADR 0014)
+    monthly_income: str | None
+    existing_loans: str | None
     purpose: str
-    weekly_affordable_repayment: str
+    weekly_affordable_repayment: str | None
 
     @classmethod
     def of(cls, profile: ApplicantProfile) -> ApplicantView:
+        def amount(value: Money | None) -> str | None:
+            return None if value is None else money_str(value)
+
         return cls(
             nin=profile.nin,
             date_of_birth=profile.date_of_birth.isoformat(),
             mobile_money_number=profile.mobile_money_number,
-            income_source=profile.income_source.value,
-            monthly_income=money_str(profile.monthly_income),
-            existing_loans=money_str(profile.existing_loans),
+            income_source=None if profile.income_source is None else profile.income_source.value,
+            monthly_income=amount(profile.monthly_income),
+            existing_loans=amount(profile.existing_loans),
             purpose=profile.purpose,
-            weekly_affordable_repayment=money_str(profile.weekly_affordable_repayment),
+            weekly_affordable_repayment=amount(profile.weekly_affordable_repayment),
         )
 
 

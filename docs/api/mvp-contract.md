@@ -8,7 +8,7 @@ Types: `packages/api-types/src/index.ts`. Amounts are decimal strings in UGX; ti
 |---|---|---|
 | `GET /v1/loan-products/published` | public | → `PublishedProduct[]` (open for applications only) |
 | `POST /v1/loan-quotes` | public | `{product_id, product_version, amount, term_months}` → `Quote` |
-| `POST /v1/loan-applications` | borrower | existing + `applicant: ApplicantDetails` → `ApplicationView`; the backend copies `nin`, `date_of_birth` and `mobile_money_number` into the stored `ApplicantProfile` from the borrower's account; identity must be `pending` or `verified` (else `403 {error: "identity_not_submitted"}`) |
+| `POST /v1/loan-applications` | borrower | existing + `applicant: ApplicantDetails` → `ApplicationView`; the backend copies `nin`, `date_of_birth` and `mobile_money_number` into the stored `ApplicantProfile` from the borrower's account; only `applicant.purpose` is required, and `income_source`, `monthly_income`, `existing_loans` and `weekly_affordable_repayment` are optional and returned as `null` when not sent (ADR 0014); identity must be `pending` or `verified` (else `403 {error: "identity_not_submitted"}`) |
 | `GET /v1/me/loan-applications?cursor&limit` | borrower | → `Page<ApplicationView>` |
 | `GET /v1/loan-applications?status&assignee&cursor&limit` | loan_officer, credit_manager, auditor | → `Page<ApplicationView>` |
 | `POST /v1/loan-applications/{id}/assignment` | loan_officer (self), credit_manager (anyone) | `{assignee_id}` + Idempotency-Key → `ApplicationView` |

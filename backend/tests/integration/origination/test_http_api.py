@@ -379,6 +379,22 @@ def test_identity_fields_cannot_be_typed_in(client: TestClient, field: str) -> N
     assert response.status_code == 422
 
 
+def test_purpose_alone_is_enough_to_apply(client: TestClient) -> None:
+    """The app asks only why the borrower wants the loan (ADR 0014); income answers are optional."""
+    response = submit(client, applicant={"purpose": "business"})
+    assert response.status_code == 201, response.text
+    staff = client.get(f"{BASE}/{response.json()['id']}", headers=OFFICER).json()
+    applicant = staff["applicant"]
+    assert applicant["purpose"] == "business"
+    for field in (
+        "income_source",
+        "monthly_income",
+        "existing_loans",
+        "weekly_affordable_repayment",
+    ):
+        assert applicant[field] is None
+
+
 def test_numeric_profile_income_is_rejected(client: TestClient) -> None:
     assert submit(client, applicant={**APPLICANT, "monthly_income": 1500000}).status_code == 422
 

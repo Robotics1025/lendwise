@@ -549,7 +549,7 @@ void main() {
       for (final document in LegalDocument.values) {
         await show(tester, LegalScreen(document: document));
         expect(find.byType(MarkdownView), findsOneWidget);
-        expect(find.textContaining('Placeholder'), findsOneWidget);
+        expect(find.textContaining('DRAFT'), findsWidgets);
       }
     });
 

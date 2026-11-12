@@ -125,11 +125,6 @@ class _CreditUsageSheetState extends State<_CreditUsageSheet> {
                 ),
               ),
             ),
-            IconButton(
-              tooltip: 'Close',
-              icon: Icon(LucideIcons400.x, color: context.lw.text),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
           ],
         ),
         const SizedBox(height: 8),
@@ -206,14 +201,6 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Align(
-            alignment: Alignment.centerRight,
-            child: IconButton(
-              tooltip: 'Close',
-              icon: Icon(LucideIcons400.x, color: context.lw.text),
-              onPressed: () => Navigator.of(sheet).pop(),
-            ),
-          ),
           const LendwiseMark(size: 64),
           const SizedBox(height: 20),
           Text(

@@ -16,7 +16,7 @@ const PAGES: [string, string, string | RegExp][] = [
   ["products", "/products", "Products"],
   ["product-detail", "/products/salary-advance", "salary-advance"],
   ["staff", "/staff", "Staff"],
-  ["coming-soon", "/audit-log", "Audit log"],
+  ["coming-soon", "/portfolio", "Portfolio"],
 ];
 
 for (const [name, url, heading] of PAGES) {

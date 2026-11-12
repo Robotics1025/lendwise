@@ -101,7 +101,7 @@ export function DetailLayout({
 /** A titled card on a detail page. `action` sits top right (one small button or link). */
 export function DetailCard({ title, description, action, children, className }: { title: string; description?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <Card className={cn("gap-4 py-5 shadow-xs [--card-spacing:--spacing(5)]", className)}>
+    <Card className={cn("gap-4 py-5 [--card-spacing:--spacing(5)]", className)}>
       <CardHeader>
         <CardTitle className="text-base font-semibold">
           <h2>{title}</h2>

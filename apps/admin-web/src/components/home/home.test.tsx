@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { expectNoAxeViolations } from "@/test/axe";
-import { identityReview, page, staffMe } from "@/test/fixtures";
+import { application, identityReview, page, staffMe } from "@/test/fixtures";
 import { jsonResponse, renderAs } from "@/test/render";
 
 import { greeting, HomeView } from "./HomeView";
@@ -16,7 +16,11 @@ const METRICS: OriginationMetrics = {
   approval_rate_30d: "66.7",
   median_hours_to_decision_30d: "4.0",
   p90_hours_to_decision_30d: "24.8",
-  submitted_per_day: [],
+  submitted_per_day: [
+    { date: "2026-11-10", count: 3 },
+    { date: "2026-11-11", count: 5 },
+    { date: "2026-11-12", count: 9 },
+  ],
 };
 
 /** Test data only, not real lending figures. */
@@ -41,16 +45,24 @@ const PORTFOLIO: Portfolio = {
   ],
 };
 
-const TICKETS = { items: [{ staff_unread_count: 1 }, { staff_unread_count: 0 }, { staff_unread_count: 0 }], next_cursor: null };
+const ticket = (id: string, unread: number) => ({ id, reference: `LW-${id}`, subject: `Question ${id}`, status: "open", staff_unread_count: unread, updated_at: "2026-11-12T07:00:00Z" });
+const TICKETS = { items: [ticket("A1", 1), ticket("A2", 0), ticket("A3", 0)], next_cursor: null };
+const APPS = page([
+  application({ id: "app-1", product_id: "quick-loan", sla_due_at: "2026-11-12T12:00:00Z", submitted_at: "2026-11-12T06:00:00Z" }),
+  application({ id: "app-2", amount: "2500000", status: "in_review", sla_due_at: "2026-11-12T09:00:00Z" }),
+  application({ id: "app-3", sla_due_at: "2026-11-13T09:00:00Z" }),
+  application({ id: "app-4", sla_due_at: "2026-11-14T09:00:00Z" }),
+]);
 
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   fetchMock = vi.fn(async (url: string) => {
     const u = String(url);
-    if (u.startsWith("/api/identity-reviews?status=pending")) return jsonResponse(200, page([identityReview(), identityReview()], "next"));
+    if (u.startsWith("/api/identity-reviews?status=pending")) return jsonResponse(200, page([identityReview({ submitted_at: "2026-11-12T05:00:00Z" }), identityReview({ account_id: "acc-2" })], "next"));
     if (u.startsWith("/api/portfolio")) return jsonResponse(200, PORTFOLIO);
     if (u.startsWith("/api/support/tickets")) return jsonResponse(200, TICKETS);
     if (u.startsWith("/api/origination/metrics")) return jsonResponse(200, METRICS);
+    if (u.startsWith("/api/applications?")) return jsonResponse(200, APPS);
     return jsonResponse(404, { error: "not_found" });
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -58,13 +70,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const needs = () => screen.getByRole("region", { name: "Needs you now" });
-const card = (title: string) => within(needs()).getByRole("heading", { name: title }).closest<HTMLElement>('[data-slot="stat-card"]')!;
+const card = (title: string) => screen.getByRole("heading", { name: title }).closest<HTMLElement>('[data-slot="stat-card"]')!;
 const called = (part: string) => fetchMock.mock.calls.some((c) => String(c[0]).includes(part));
 
 describe("HomeView", () => {
-  it("greets by first name", async () => {
+  it("welcomes by first name", () => {
     renderAs(<HomeView />, staffMe(["credit_manager"]));
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Good (morning|afternoon|evening), Ann$/);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Welcome, Ann");
     expect(greeting(new Date("2026-11-12T05:00:00Z"))).toBe("Good morning"); // 08:00 in Kampala
     expect(greeting(new Date("2026-11-12T12:00:00Z"))).toBe("Good afternoon");
     expect(greeting(new Date("2026-11-12T16:00:00Z"))).toBe("Good evening");
@@ -83,6 +95,31 @@ describe("HomeView", () => {
     expect(within(needs()).queryByRole("heading", { name: "Money not sent" })).not.toBeInTheDocument();
   });
 
+  it("lists the four requests waiting longest as cards with a status pill", async () => {
+    renderAs(<HomeView />, staffMe(["credit_manager"]));
+    const first = await screen.findByRole("link", { name: /Salary advance\s*app-2/ });
+    expect(first).toHaveAttribute("href", "/applications/app-2");
+    expect(within(first).getByText("Being reviewed")).toBeInTheDocument();
+    expect(within(first).getByText("UGX 2,500,000")).toBeInTheDocument();
+    const cards = Array.from(document.querySelectorAll('[data-slot="work-card"]')).map((c) => c.getAttribute("href"));
+    expect(cards).toEqual(["/applications/app-2", "/applications/app-1", "/applications/app-3", "/applications/app-4"]);
+  });
+
+  it("shows the latest requests, ID checks and chats as a timeline", async () => {
+    renderAs(<HomeView />, staffMe(["credit_manager"]));
+    expect(await screen.findByRole("heading", { name: "Latest" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /New chat message\s*Question A1/ })).toHaveAttribute("href", "/support/A1");
+    expect(screen.getAllByRole("link", { name: /New loan request/ }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: /ID sent for checking\s*Sarah Namutebi/ })).toHaveAttribute("href", "/id-checks/acc-sarah");
+  });
+
+  it("charts new requests per day with the latest day highlighted and a summary", async () => {
+    renderAs(<HomeView />, staffMe(["auditor"]));
+    const chart = await screen.findByRole("img", { name: /^New loan requests per day, 10 Nov 3, 11 Nov 5, 12 Nov 9\.$/ });
+    expect(chart).toBeInTheDocument();
+    expect(screen.getByText("17 in the last 3 days")).toBeInTheDocument();
+  });
+
   it("operations see money not sent and chats, not loans or IDs", async () => {
     renderAs(<HomeView />, staffMe(["operations"]));
     expect(await within(card("Money not sent")).findByText("1")).toBeInTheDocument();
@@ -93,33 +130,35 @@ describe("HomeView", () => {
     expect(called("/api/identity-reviews")).toBe(false);
   });
 
-  it("shows four money figures in plain words, with the number of people late", async () => {
+  it("shows the money: Lent out in the hero card, then paid back, still owed and late", async () => {
     renderAs(<HomeView />, staffMe(["auditor"]));
-    const money = screen.getByRole("region", { name: "Money" });
-    const figure = (label: string) => within(money).getByRole("heading", { name: label }).closest<HTMLElement>('[data-slot="stat-card"]')!;
-    expect(await within(figure("Lent out")).findByText("UGX 125,000,000")).toBeInTheDocument();
-    expect(within(figure("Paid back")).getByText("UGX 70,250,000")).toBeInTheDocument();
-    expect(within(figure("Still owed")).getByText("UGX 61,500,000")).toBeInTheDocument();
-    expect(within(figure("Late")).getByText("UGX 4,200,000")).toBeInTheDocument();
-    expect(within(figure("Late")).getByText("5 people are late")).toBeInTheDocument();
-    expect(within(figure("Late")).getByRole("link", { name: "See late payers" })).toHaveAttribute("href", "/collections");
+    const hero = await screen.findByRole("region", { name: "Lent out" });
+    expect(await within(hero).findByText("UGX 125,000,000")).toBeInTheDocument();
+    expect(within(hero).getByText("30")).toBeInTheDocument();
+    expect(within(hero).getByRole("link", { name: "See all loans" })).toHaveAttribute("href", "/loans");
+    expect(within(card("Paid back")).getByText("UGX 70,250,000")).toBeInTheDocument();
+    expect(within(card("Paid back")).getByText("56% of lent")).toBeInTheDocument();
+    expect(within(card("Still owed")).getByText("UGX 61,500,000")).toBeInTheDocument();
+    expect(within(card("Late")).getByText("UGX 4,200,000")).toBeInTheDocument();
+    expect(within(card("Late")).getByText("5 people")).toBeInTheDocument();
+    expect(within(card("Late")).getByRole("link", { name: "See late payers" })).toHaveAttribute("href", "/collections");
     // Auditors read but do not act: no "Needs you now".
     expect(screen.queryByRole("region", { name: "Needs you now" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 
   it("a money failure stays in its section with Retry", async () => {
     const user = userEvent.setup();
     let fail = true;
     fetchMock.mockImplementation(async (url: string) => {
-      if (String(url).startsWith("/api/portfolio")) {
+      const u = String(url);
+      if (u.startsWith("/api/portfolio")) {
         if (fail) {
           fail = false;
           return jsonResponse(502, { error: "backend_unavailable" });
         }
         return jsonResponse(200, PORTFOLIO);
       }
-      return jsonResponse(200, METRICS);
+      return u.startsWith("/api/applications?") ? jsonResponse(200, APPS) : jsonResponse(200, METRICS);
     });
     renderAs(<HomeView />, staffMe(["auditor"]));
     expect(await screen.findByText("Couldn't load the money figures")).toBeInTheDocument();
@@ -138,7 +177,7 @@ describe("HomeView", () => {
     expect(within(card("Loans to approve")).getByRole("link", { name: "Review requests" })).toBeInTheDocument();
   });
 
-  it("product managers see no queue and no money, and are pointed to their pages", async () => {
+  it("product managers see no queue and no money, and are pointed to their pages", () => {
     renderAs(<HomeView />, staffMe(["product_manager"]));
     expect(screen.getByRole("heading", { name: "Nothing needs you right now" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Products" })).toHaveAttribute("href", "/products");
@@ -148,6 +187,7 @@ describe("HomeView", () => {
   it("is axe clean", async () => {
     const { container } = renderAs(<HomeView />, staffMe(["credit_manager", "operations"]));
     await screen.findByText("UGX 125,000,000");
+    await screen.findByRole("link", { name: /Salary advance\s*app-2/ });
     await expectNoAxeViolations(container);
   });
 });

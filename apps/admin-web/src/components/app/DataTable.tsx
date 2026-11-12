@@ -13,12 +13,15 @@ import {
   type RowData,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ListFilter, Search, type LucideIcon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -88,8 +91,10 @@ export interface DataTableProps<T> {
 const ALL = "__all__";
 
 /**
- * The one list pattern (shadcn Table + TanStack Table): search, dropdown filters, sortable
- * headers, paging, and designed loading, empty and error states.
+ * The one list pattern (shadcn Table + TanStack Table): search, a "Filter" button that opens the
+ * dropdown filters, sortable headers, paging, and designed loading, empty and error states. Rows
+ * have thin dividers and small grey headers; right-align amounts with
+ * `meta: { className: "text-right" }` and show people with PersonCell.
  *
  * Client mode: pass every loaded row; search, filters, sorting and paging run in the browser.
  * Server mode: pass one page; search and filters are controlled (`value`/`onChange`) and the
@@ -128,6 +133,7 @@ export function DataTable<T>({ caption, columns, data, getRowId, loading = false
     if (server) return f.value ?? "";
     return (table.getColumn(f.id)?.getFilterValue() as string | undefined) ?? "";
   }
+  const activeFilters = filters.filter((f) => filterValue(f) !== "").length;
   function setFilter(f: DataTableFilter, value: string) {
     if (server) f.onChange?.(value);
     else table.getColumn(f.id)?.setFilterValue(value || undefined);
@@ -160,22 +166,49 @@ export function DataTable<T>({ caption, columns, data, getRowId, loading = false
               />
             </div>
           ) : null}
-          {filters.map((f) => (
-            <Select key={f.id} value={filterValue(f) || ALL} onValueChange={(v) => setFilter(f, v === ALL ? "" : v)}>
-              <SelectTrigger aria-label={f.label} className="w-full bg-card sm:w-auto sm:min-w-40">
-                <span className="text-muted-foreground">{f.label}:</span>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>All</SelectItem>
-                {f.options.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
+          {filters.length ? (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" className="bg-card sm:w-auto">
+                  <ListFilter aria-hidden="true" />
+                  Filter
+                  {activeFilters > 0 ? (
+                    <span className="rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground tabular-nums">
+                      {activeFilters}
+                      <span className="sr-only"> active</span>
+                    </span>
+                  ) : null}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="grid w-72 gap-4">
+                {filters.map((f) => (
+                  <div key={f.id} className="grid gap-1.5">
+                    <Label htmlFor={`${searchId}-${f.id}`} className="text-xs text-muted-foreground">
+                      {f.label}
+                    </Label>
+                    <Select value={filterValue(f) || ALL} onValueChange={(v) => setFilter(f, v === ALL ? "" : v)}>
+                      <SelectTrigger id={`${searchId}-${f.id}`} aria-label={f.label} className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={ALL}>All</SelectItem>
+                        {f.options.map((o) => (
+                          <SelectItem key={o.value} value={o.value}>
+                            {o.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 ))}
-              </SelectContent>
-            </Select>
-          ))}
+                {activeFilters > 0 ? (
+                  <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => filters.forEach((f) => setFilter(f, ""))}>
+                    Clear filters
+                  </Button>
+                ) : null}
+              </PopoverContent>
+            </Popover>
+          ) : null}
           {toolbar ? <div className="flex flex-wrap items-center gap-2 sm:ml-auto">{toolbar}</div> : null}
         </div>
       ) : null}
@@ -183,10 +216,10 @@ export function DataTable<T>({ caption, columns, data, getRowId, loading = false
       {error ? (
         <ErrorState error={error} onRetry={onRetry} title={`Couldn't load ${caption.toLowerCase()}`} />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
           <Table aria-busy={loading || undefined}>
             <TableCaption className="sr-only">{caption}</TableCaption>
-            <TableHeader className="bg-muted/60">
+            <TableHeader>
               {table.getHeaderGroups().map((group) => (
                 <TableRow key={group.id} className="hover:bg-transparent">
                   {group.headers.map((header) => {
@@ -196,7 +229,7 @@ export function DataTable<T>({ caption, columns, data, getRowId, loading = false
                       <TableHead
                         key={header.id}
                         aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : sortable ? "none" : undefined}
-                        className={cn("h-11 px-4 text-xs font-semibold text-muted-foreground", header.column.columnDef.meta?.className)}
+                        className={cn("h-11 px-4 text-xs font-medium text-muted-foreground", header.column.columnDef.meta?.className)}
                       >
                         {header.isPlaceholder ? null : sortable ? (
                           <button
@@ -257,7 +290,7 @@ export function DataTable<T>({ caption, columns, data, getRowId, loading = false
                 rows.map((row) => (
                   <TableRow key={row.id} onClick={rowHref ? (e) => openRow(e, row) : undefined} className={cn(rowHref && "cursor-pointer")}>
                     {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id} className={cn("h-14 px-4", cell.column.columnDef.meta?.className)}>
+                      <TableCell key={cell.id} className={cn("h-16 px-4", cell.column.columnDef.meta?.className)}>
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </TableCell>
                     ))}
@@ -338,4 +371,35 @@ export function statusOptions(kind: StatusKind, only?: readonly string[]): { val
   return Object.keys(STATUS_LABELS[kind])
     .filter((value) => !only || only.includes(value))
     .map((value) => ({ value, label: statusStyle(kind, value).label }));
+}
+
+/**
+ * A person in a table row: initials in a circle, the name, and a grey line under it (a phone
+ * number, a reference). Pass `href` to make the name the row's link.
+ */
+export function PersonCell({ name, detail, href }: { name: string; detail?: string; href?: string }) {
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("");
+  return (
+    <span className="flex min-w-0 items-center gap-3">
+      <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">
+        {initials || "?"}
+      </span>
+      <span className="min-w-0">
+        {href ? (
+          <Link href={href} className="block truncate font-medium text-foreground hover:underline">
+            {name}
+          </Link>
+        ) : (
+          <span className="block truncate font-medium text-foreground">{name}</span>
+        )}
+        {detail ? <span className="block truncate text-xs text-muted-foreground">{detail}</span> : null}
+      </span>
+    </span>
+  );
 }

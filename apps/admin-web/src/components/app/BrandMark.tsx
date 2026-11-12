@@ -1,16 +1,30 @@
+import Image from "next/image";
+
 import { cn } from "@/lib/utils";
 
+const NAVY = "/brand/lendwise_light_transparent.svg";
+const GREEN = "/brand/lendwise_dark_transparent.svg";
+
 /**
- * The LendWise leaf mark: a mint leaf with a navy vein. `tone="navy"` swaps the colours for use on
- * mint. Decorative: the brand name always sits next to it as text.
+ * The LendWise logo mark (public/brand, copied from mobileapp/assets/brand).
+ *
+ * - `tone="green"` for navy surfaces (sidebar, sign-in brand panel);
+ * - `tone="navy"` for light surfaces;
+ * - `tone="auto"` (default) follows the theme: navy in light, green in dark.
+ *
+ * Decorative: the brand name always sits next to it as text. The artwork has wide margins, so it
+ * is scaled up inside a clipped box to fill `className`'s size.
  */
-export function BrandMark({ className, tone = "mint" }: { className?: string; tone?: "mint" | "navy" }) {
-  const leaf = tone === "mint" ? "var(--color-brand-mint)" : "var(--color-brand-navy)";
-  const vein = tone === "mint" ? "var(--color-brand-navy)" : "var(--color-brand-mint)";
+export function BrandMark({ className, tone = "auto" }: { className?: string; tone?: "auto" | "navy" | "green" }) {
+  const mark = (src: string, extra?: string) => <Image src={src} alt="" width={64} height={64} unoptimized className={cn("size-full scale-[1.4] object-contain", extra)} />;
   return (
-    <svg aria-hidden="true" viewBox="0 0 32 32" className={cn("size-7 shrink-0", className)}>
-      <path d="M5 27C5 14 13 5 27 5c0 14-9 22-22 22Z" fill={leaf} />
-      <path d="M9 23c4-5 8-8.5 13-11" fill="none" stroke={vein} strokeWidth="2.2" strokeLinecap="round" />
-    </svg>
+    <span aria-hidden="true" className={cn("inline-flex size-7 shrink-0 items-center justify-center overflow-hidden", className)}>
+      {tone === "navy" ? mark(NAVY) : tone === "green" ? mark(GREEN) : (
+        <>
+          {mark(NAVY, "dark:hidden")}
+          {mark(GREEN, "hidden dark:block")}
+        </>
+      )}
+    </span>
   );
 }

@@ -72,6 +72,7 @@ describe("DataTable (client mode)", () => {
     expect(within(table).getByText("Sarah Namubiru")).toBeInTheDocument();
     await user.clear(screen.getByRole("searchbox", { name: "Search loans" }));
 
+    await user.click(screen.getByRole("button", { name: "Filter" }));
     await user.click(screen.getByRole("combobox", { name: "Status" }));
     await user.click(await screen.findByRole("option", { name: "Money not sent" }));
     await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(6));

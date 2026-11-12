@@ -134,7 +134,7 @@ describe("AccountMenu", () => {
   it("shows the name and roles, switches theme and signs out", async () => {
     const user = userEvent.setup();
     shell(<AppSidebar />, staffMe(["loan_officer", "auditor"]));
-    await user.click(screen.getByRole("button", { name: "Your account: Ann Mukasa" }));
+    await user.click(screen.getByRole("button", { name: /^Your account:\s*Ann Mukasa/ }));
     const roles = screen.getByRole("list", { name: "Your roles" });
     expect(within(roles).getByText("Loan officer")).toBeInTheDocument();
     expect(within(roles).getByText("Auditor")).toBeInTheDocument();

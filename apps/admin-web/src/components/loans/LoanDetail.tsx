@@ -183,7 +183,7 @@ export function LoanDetail({ loanId }: { loanId: string }) {
           ]}
         />
         <div className="grid gap-4 sm:grid-cols-2">
-          <StatCard label="Customer received" icon={Send} value={money(loan.amount_received)} hint={loan.pay_to ? `To ${loan.pay_to}` : undefined} />
+          <StatCard label="Money sent" icon={Send} value={money(loan.amount_received)} hint={loan.pay_to ? `To ${loan.pay_to}` : undefined} />
           <StatCard label="Paid so far" icon={CircleCheck} value={money(loan.paid)} />
           <StatCard label="Next payment" icon={CalendarCheck} value={loan.next_due_date ? money(loan.next_due_amount) : "Nothing due"} hint={loan.next_due_date ? `Due ${formatDay(loan.next_due_date)}` : undefined} />
           <StatCard

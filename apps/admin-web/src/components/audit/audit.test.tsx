@@ -72,7 +72,8 @@ describe("AuditLog", () => {
     await user.type(box, `${ACCOUNT}{Enter}`);
     await waitFor(() => expect(urls()).toContain(`/api/audit-log?account_id=${ACCOUNT}&limit=50`));
     await waitFor(() => expect(rows()).toHaveLength(2));
-  });
+    // Many typed keys and two menus: slow when the whole suite runs in parallel.
+  }, 30_000);
 
   it("opens filtered by ?account= and pages by cursor", async () => {
     const user = userEvent.setup();

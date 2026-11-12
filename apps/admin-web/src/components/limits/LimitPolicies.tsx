@@ -162,24 +162,25 @@ function PolicyCard({ policy, meId, canDraft, canApprove, onEdit, onPublish }: {
               Maker-checker: you drafted this version, so a different product approver must publish it.
             </p>
           ) : null}
-          <div className="overflow-x-auto rounded-xl border border-border">
+          <div className="overflow-hidden rounded-xl border border-border">
             <Table>
               <TableCaption className="sr-only">Levels of policy version {policy.version}</TableCaption>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="px-4 text-xs text-muted-foreground">Level</TableHead>
-                  <TableHead className="px-4 text-right text-xs text-muted-foreground">Can borrow up to</TableHead>
-                  <TableHead className="px-4 text-xs text-muted-foreground">
-                    <span className="sr-only">Notes</span>
-                  </TableHead>
+                  <TableHead className="px-3 text-xs text-muted-foreground sm:px-4">Level</TableHead>
+                  <TableHead className="px-3 text-right text-xs text-muted-foreground sm:px-4">Can borrow up to</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {levels.map((l) => (
                   <TableRow key={l.level}>
-                    <TableCell className="px-4 font-medium">Level {l.level}</TableCell>
-                    <TableCell className="px-4 text-right font-semibold tabular-nums">{money(l.limit)}</TableCell>
-                    <TableCell className="px-4">{l.level === policy.start_level ? <StatusBadge tone="info" label="Start level" /> : null}</TableCell>
+                    <TableCell className="px-3 font-medium sm:px-4">
+                      <span className="flex flex-wrap items-center gap-2">
+                        Level {l.level}
+                        {l.level === policy.start_level ? <StatusBadge tone="info" label="Start" /> : null}
+                      </span>
+                    </TableCell>
+                    <TableCell className="px-3 text-right font-semibold tabular-nums sm:px-4">{money(l.limit)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

@@ -295,7 +295,7 @@ describe("Loan detail", () => {
     expect(screen.getByText("Late, 9 days")).toBeInTheDocument();
     const figures = screen.getByRole("region", { name: "Loan figures" });
     expect(within(figures).getByRole("region", { name: "Still owed" })).toHaveTextContent("UGX 420,000");
-    expect(figures).toHaveTextContent("Customer receivedUGX 490,000");
+    expect(figures).toHaveTextContent("Money sentUGX 490,000");
     expect(figures).toHaveTextContent("Paid so farUGX 140,000");
     expect(figures).toHaveTextContent("9 days behind");
     expect(await screen.findByRole("link", { name: "Sarah Namutebi" })).toHaveAttribute("href", "/customers/acc-sarah");

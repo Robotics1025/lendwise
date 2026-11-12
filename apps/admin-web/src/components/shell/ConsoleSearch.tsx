@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { listApplications } from "@/lib/client-api";
-import { can } from "@/lib/roles";
-import { search, type SearchResult } from "@/lib/search";
+import { can, hasAny } from "@/lib/roles";
+import { CUSTOMER_READERS, search, type SearchResult } from "@/lib/search";
 
 import { Icon } from "../Icon";
 import { useMe } from "./MeContext";
@@ -26,8 +26,9 @@ export function ConsoleSearch({ className = "" }: { className?: string }) {
   const [active, setActive] = useState(0);
   const [apps, setApps] = useState<ApplicationView[] | null>(null);
   const canApps = can(me.roles, "applications");
+  const canCustomers = hasAny(me.roles, CUSTOMER_READERS);
 
-  const results = search(query, me.roles, apps ?? [], canApps);
+  const results = search(query, me.roles, apps ?? [], canApps, canCustomers);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -88,9 +89,9 @@ export function ConsoleSearch({ className = "" }: { className?: string }) {
   return (
     <div ref={boxRef} className={`relative ${className}`}>
       <label htmlFor={`${listId}-input`} className="sr-only">
-        {canApps ? "Search applications by id, or pages" : "Search pages"}
+        {canCustomers ? "Search customers, applications by id, or pages" : canApps ? "Search applications by id, or pages" : "Search pages"}
       </label>
-      <Icon name="search" size={20} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-white/70" />
+      <Icon name="search" size={19} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted" />
       <input
         ref={inputRef}
         id={`${listId}-input`}
@@ -101,7 +102,7 @@ export function ConsoleSearch({ className = "" }: { className?: string }) {
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={showList && results[active] ? `${listId}-${active}` : undefined}
-        placeholder={canApps ? "Search here… applications by id, or pages" : "Search pages…"}
+        placeholder={canCustomers ? "Search customers, applications, pages…" : canApps ? "Search applications by id, or pages…" : "Search pages…"}
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
@@ -113,18 +114,18 @@ export function ConsoleSearch({ className = "" }: { className?: string }) {
           void loadApplications();
         }}
         onKeyDown={onKeyDown}
-        className="h-12 w-full rounded-[6px] border border-white/20 bg-white/5 pl-11 pr-24 text-[0.95rem] text-white placeholder:text-white/70 hover:bg-white/15 focus:border-brand-mint focus:bg-white/15 [&::-webkit-search-cancel-button]:hidden"
+        className="h-11 w-full rounded-full border border-line bg-surface-raised pl-11 pr-24 text-[0.95rem] text-text shadow-[inset_0_1px_2px_rgb(7_33_60/0.04)] transition-[border-color,background-color,box-shadow] duration-200 placeholder:text-text-muted hover:border-text-muted/50 focus:border-brand-green-text focus:bg-surface focus:shadow-[0_0_0_4px_var(--mint-wash)] [&::-webkit-search-cancel-button]:hidden"
       />
-      <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 items-center gap-1 text-xs text-white/75 sm:flex">
-        <kbd className="rounded-[3px] bg-white/15 px-1.5 py-0.5 font-sans">Ctrl</kbd>
-        <kbd className="rounded-[3px] bg-white/15 px-1.5 py-0.5 font-sans">K</kbd>
+      <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 items-center gap-1 text-xs text-text-muted sm:flex">
+        <kbd className="rounded-[5px] bg-surface px-1.5 py-0.5 font-sans ring-1 ring-line">Ctrl</kbd>
+        <kbd className="rounded-[5px] bg-surface px-1.5 py-0.5 font-sans ring-1 ring-line">K</kbd>
       </span>
       <ul
         id={listId}
         role="listbox"
         aria-label="Search results"
         hidden={!showList}
-        className="absolute left-0 right-0 top-full z-40 mt-2 max-h-[70dvh] overflow-auto rounded-card border border-line bg-surface p-2 text-text shadow-3"
+        className="menu-pop absolute left-0 right-0 top-full z-40 mt-2 max-h-[70dvh] overflow-auto rounded-[14px] border border-line bg-surface p-2 text-text shadow-3"
       >
         {showList && results.length === 0 ? (
           <li role="option" aria-selected="false" aria-disabled="true" className="px-3 py-4 text-sm text-text-muted">

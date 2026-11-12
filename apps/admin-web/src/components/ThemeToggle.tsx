@@ -2,18 +2,11 @@
 
 import { useEffect, useState } from "react";
 
+import { THEME_KEY } from "@/lib/theme";
+
 import { Icon } from "./Icon";
 
-/** localStorage key, the same as the borrower portal and website. */
-export const THEME_KEY = "lw-theme";
-
 type Theme = "light" | "dark";
-
-/**
- * Runs in <head> before first paint so the page never flashes the wrong theme.
- * Order: saved choice, then the operating-system setting.
- */
-export const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("${THEME_KEY}");if(t!=="light"&&t!=="dark"){t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}document.documentElement.classList.toggle("dark",t==="dark")}catch(e){}})();`;
 
 export function ThemeToggle({ className = "" }: { className?: string }) {
   const [theme, setTheme] = useState<Theme | null>(null);

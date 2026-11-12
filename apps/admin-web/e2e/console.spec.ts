@@ -7,7 +7,7 @@ test.beforeEach(async ({ context, baseURL }) => {
 });
 
 const PAGES: [string, string, string | RegExp][] = [
-  ["home", "/", "Dashboard"],
+  ["home", "/", /^Good (morning|afternoon|evening), Grace$/],
   ["applications", "/applications", "Applications"],
   ["application-review", "/applications/app-1001", /Application app-1001/],
   ["application-decided", "/applications/app-0990", /Application app-0990/],
@@ -16,7 +16,9 @@ const PAGES: [string, string, string | RegExp][] = [
   ["products", "/products", "Products"],
   ["product-detail", "/products/salary-advance", "salary-advance"],
   ["staff", "/staff", "Staff"],
-  ["coming-soon", "/portfolio", "Portfolio"],
+  ["portfolio", "/portfolio", "Portfolio"],
+  ["support", "/support", "Support"],
+  ["support-thread", "/support/t-1", "Paid but the app still shows overdue"],
 ];
 
 for (const [name, url, heading] of PAGES) {

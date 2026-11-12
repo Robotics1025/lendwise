@@ -2,13 +2,16 @@ import type { Role } from "@lendwise/api-types";
 
 import type { IconName } from "@/components/Icon";
 
+import { PORTFOLIO_READERS } from "./portfolio";
 import { ACCESS, hasAny } from "./roles";
+import { AUDIT_READERS, CUSTOMER_READERS, LOAN_READERS } from "./servicing";
+import { SUPPORT_READERS } from "./support";
 
 export interface NavItem {
   href: string;
   label: string;
   icon: IconName;
-  /** "mvp" items work today; phase 2/3 items render a Coming soon page. */
+  /** "mvp" items work today; a later phase is marked "Soon" in the menu. */
   phase: "mvp" | 2 | 3;
   roles: readonly Role[];
   /** Words the top-bar search also matches. */
@@ -16,7 +19,7 @@ export interface NavItem {
   /** Sub-pages shown in an accordion under the item. */
   children?: NavChild[];
   /** Which pending-work count to badge the item with. */
-  badge?: "applications" | "identity";
+  badge?: "applications" | "identity" | "support";
 }
 
 export interface NavChild {
@@ -82,21 +85,29 @@ export const NAV_GROUPS: NavGroup[] = [
         roles: ACCESS.limitPolicies,
         keywords: "limit policy levels ladder borrower credit",
       },
+      { href: "/portfolio", label: "Portfolio", icon: "pie-chart", phase: "mvp", roles: PORTFOLIO_READERS, keywords: "loan book outstanding overdue repaid" },
+    ],
+  },
+  {
+    title: "Servicing",
+    items: [
+      { href: "/loans", label: "Loans", icon: "wallet", phase: "mvp", roles: LOAN_READERS, keywords: "loan book balances schedules payout" },
+      { href: "/payments", label: "Payments", icon: "banknote", phase: "mvp", roles: LOAN_READERS, keywords: "payouts repayments mobile money card reconcile" },
+      { href: "/collections", label: "Collections", icon: "calendar-check", phase: "mvp", roles: LOAN_READERS, keywords: "overdue arrears late days" },
+    ],
+  },
+  {
+    title: "Service",
+    items: [
+      { href: "/customers", label: "Customers", icon: "user", phase: "mvp", roles: CUSTOMER_READERS, keywords: "borrowers customer 360 phone nin" },
+      { href: "/support", label: "Support", icon: "life-buoy", phase: "mvp", roles: SUPPORT_READERS, keywords: "help tickets chat borrower questions inbox", badge: "support" },
     ],
   },
   {
     title: "Admin",
-    items: [{ href: "/staff", label: "Staff", icon: "users", phase: "mvp", roles: ACCESS.staff, keywords: "team invite roles accounts" }],
-  },
-  {
-    title: "Coming soon",
     items: [
-      { href: "/loans", label: "Loans", icon: "wallet", phase: 2, roles: ["loan_officer", "credit_manager", "operations", "auditor"] },
-      { href: "/collections", label: "Collections", icon: "calendar-check", phase: 2, roles: ["credit_manager", "operations", "auditor"] },
-      { href: "/payments", label: "Payments", icon: "banknote", phase: 2, roles: ["operations", "credit_manager", "auditor"] },
-      { href: "/portfolio", label: "Portfolio", icon: "pie-chart", phase: 2, roles: ["credit_manager", "auditor", "admin"] },
-      { href: "/customers", label: "Customers", icon: "user", phase: 3, roles: ["loan_officer", "credit_manager", "operations", "auditor"] },
-      { href: "/audit-log", label: "Audit log", icon: "history", phase: 3, roles: ["auditor", "credit_manager", "admin"] },
+      { href: "/staff", label: "Staff", icon: "users", phase: "mvp", roles: ACCESS.staff, keywords: "team invite roles accounts" },
+      { href: "/audit-log", label: "Audit log", icon: "history", phase: "mvp", roles: AUDIT_READERS, keywords: "audit trail actions history" },
     ],
   },
 ];
@@ -129,8 +140,8 @@ export function isActive(item: NavItem, pathname: string): boolean {
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
-export function comingSoon(href: string): NavItem {
-  const item = NAV_ITEMS.find((i) => i.href === href && i.phase !== "mvp");
-  if (!item) throw new Error(`no coming-soon nav item for ${href}`);
-  return item;
+/** The nav label for the current page, shown in the top bar ("Console" when nothing matches). */
+export function pageTitle(pathname: string): string {
+  const item = NAV_ITEMS.filter((i) => isActive(i, pathname)).sort((a, b) => b.href.length - a.href.length)[0];
+  return item?.label ?? "Console";
 }

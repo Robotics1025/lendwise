@@ -54,16 +54,33 @@ browser ──► /api/* (route handlers) ──► BACKEND_URL/v1/...  Authoriz
 
 The console uses the client's chosen loan-admin layout in LendWise colours:
 
-- a fixed navy sidebar with accordion submenus, a solid mint active block and mint count badges;
-- a navy top bar with Ctrl/Cmd+K search, notifications, settings and an account menu;
-- a grey canvas;
-- KPI cards with tinted icon tiles;
-- tables with a green header row;
-- solid stat blocks on detail pages.
+- a navy gradient sidebar in sections (Origination, Credit, Servicing, Service, Admin) that
+  collapses to an 80 px icon rail (remembered in `localStorage` `lw-sidebar`, applied before
+  first paint), with a mint pill that slides to the current page and mint count badges;
+- a frosted top bar with the page name, a search box (Ctrl/Cmd+K: pages, applications by id and
+  "Search customers", which opens `/customers?query=`), a day/night switch, notifications,
+  settings and an account menu;
+- a grey canvas; pages fade up on arrival (`(console)/template.tsx`);
+- Home: count-up KPI cards for the loan book, "Today's queue" and charts; `/portfolio` shows the
+  loan book on its own;
+- Support (`/support`, `/support/{id}`): an inbox by status and a chat-style thread that polls
+  every 5 seconds while open;
+- tables with a green header row; solid stat blocks on detail pages.
 
 Every colour is a token in `src/app/globals.css` (`--shell*`, `--tone-*`, `--table-head`,
-`--block-*`, `--badge`). Re-branding means editing those tokens. Shared pieces live in
+`--block-*`, `--badge`, and at the end of the file `--sidebar-w`, `--shell-gradient`, `--topbar`,
+`--chat-*`). Re-branding means editing those tokens. Shared pieces live in
 `src/components/{Stats,ListParts,Chips,StateViews,Modal}.tsx` and `src/components/shell/`.
+
+**Motion.** Sidebar, tab pills, list entrances and count-ups use [Motion](https://motion.dev)
+(`motion` 14.7.1, MIT) under `MotionConfig reducedMotion="user"`; CSS animations stop under the
+`prefers-reduced-motion` rule in `globals.css`. Count-ups print the exact figure from the API's
+decimal string for screen readers and on the last frame.
+
+**Credits.** The day/night switch (`components/shell/ThemeSwitch.tsx`) and the paper-plane send
+button (`components/support/SendButton.tsx`) adapt ideas from [Uiverse.io](https://uiverse.io)
+elements (MIT licence), rewritten with the console's tokens; each file carries an attribution
+comment. Nothing is copied from Forge UI or other libraries whose licence was not verified.
 
 ## Contract notes
 

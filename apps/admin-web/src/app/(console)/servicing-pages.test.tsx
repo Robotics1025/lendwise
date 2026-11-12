@@ -28,9 +28,9 @@ describe("servicing pages: role gates (the backend enforces the same sets)", () 
   it.each([
     ["Loans", () => LoansPage(none)],
     ["Loans", () => LoanDetailPage(id)],
-    ["Payments", () => PaymentsPage()],
+    ["Payments", () => PaymentsPage(none)],
     ["Collections", () => CollectionsPage()],
-    ["Customers", () => CustomersPage()],
+    ["Customers", () => CustomersPage(none)],
     ["Customers", () => CustomerPage(id)],
   ] as const)("%s is closed to product managers and admins", async (area, make) => {
     render(await pageFor(["product_manager", "admin"], make));
@@ -45,9 +45,9 @@ describe("servicing pages: role gates (the backend enforces the same sets)", () 
   it("opens each page for the roles that may read it", async () => {
     for (const [roles, make] of [
       [["loan_officer"], () => LoansPage({ searchParams: Promise.resolve({ status: "overdue" }) })],
-      [["operations"], () => PaymentsPage()],
+      [["operations"], () => PaymentsPage(none)],
       [["auditor"], () => CollectionsPage()],
-      [["credit_manager"], () => CustomersPage()],
+      [["credit_manager"], () => CustomersPage(none)],
       [["admin"], () => AuditLogPage(none)],
     ] as const) {
       const element = await pageFor([...roles], make);
@@ -56,6 +56,10 @@ describe("servicing pages: role gates (the backend enforces the same sets)", () 
     }
     const loans = await pageFor(["loan_officer"], () => LoansPage({ searchParams: Promise.resolve({ status: "overdue" }) }));
     expect((loans.props as { initialFilter: string }).initialFilter).toBe("overdue");
+    const payouts = await pageFor(["operations"], () => PaymentsPage({ searchParams: Promise.resolve({ kind: "payout" }) }));
+    expect((payouts.props as { initialKind: string }).initialKind).toBe("payout");
+    const found = await pageFor(["auditor"], () => CustomersPage({ searchParams: Promise.resolve({ query: "  Sarah  " }) }));
+    expect((found.props as { initialQuery: string }).initialQuery).toBe("Sarah");
     const bad = await pageFor(["loan_officer"], () => LoansPage({ searchParams: Promise.resolve({ status: "nope" }) }));
     expect((bad.props as { initialFilter: string }).initialFilter).toBe("all");
   });

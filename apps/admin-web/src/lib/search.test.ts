@@ -22,4 +22,12 @@ describe("console search", () => {
   it("never offers applications to roles without access", () => {
     expect(search("app-1001", ["product_manager"], apps, false)).toEqual([]);
   });
+  it("offers a customer search to roles that can read customers, after real matches", () => {
+    const r = search("0772 123", ["loan_officer"], apps, true, true);
+    expect(r[0]).toMatchObject({ group: "Customers", href: "/customers?query=0772%20123" });
+    const byId = search("1001", ["loan_officer"], apps, true, true);
+    expect(byId.map((x) => x.group)).toEqual(["Applications", "Customers", "Applications"]);
+    expect(search("Sarah", ["admin"], [], false, false).some((x) => x.group === "Customers")).toBe(false);
+    expect(search("x".repeat(101), ["auditor"], [], false, true).some((x) => x.group === "Customers")).toBe(false);
+  });
 });

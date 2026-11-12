@@ -3,6 +3,7 @@ import type { Role } from "@lendwise/api-types";
 import type { IconName } from "@/components/Icon";
 
 import { ACCESS, hasAny } from "./roles";
+import { SUPPORT_READERS } from "./support";
 
 export interface NavItem {
   href: string;
@@ -16,7 +17,7 @@ export interface NavItem {
   /** Sub-pages shown in an accordion under the item. */
   children?: NavChild[];
   /** Which pending-work count to badge the item with. */
-  badge?: "applications" | "identity";
+  badge?: "applications" | "identity" | "support";
 }
 
 export interface NavChild {
@@ -85,6 +86,10 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    title: "Service",
+    items: [{ href: "/support", label: "Support", icon: "life-buoy", phase: "mvp", roles: SUPPORT_READERS, keywords: "help tickets chat borrower questions inbox", badge: "support" }],
+  },
+  {
     title: "Admin",
     items: [{ href: "/staff", label: "Staff", icon: "users", phase: "mvp", roles: ACCESS.staff, keywords: "team invite roles accounts" }],
   },
@@ -133,4 +138,10 @@ export function comingSoon(href: string): NavItem {
   const item = NAV_ITEMS.find((i) => i.href === href && i.phase !== "mvp");
   if (!item) throw new Error(`no coming-soon nav item for ${href}`);
   return item;
+}
+
+/** The nav label for the current page, shown in the top bar ("Console" when nothing matches). */
+export function pageTitle(pathname: string): string {
+  const item = NAV_ITEMS.filter((i) => isActive(i, pathname)).sort((a, b) => b.href.length - a.href.length)[0];
+  return item?.label ?? "Console";
 }

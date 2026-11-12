@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { AuthCard } from "@/components/auth/AuthCard";
 import { Icon } from "@/components/Icon";
+import { MotionProvider } from "@/components/motion/MotionProvider";
 import { MeProvider } from "@/components/shell/MeContext";
 import { NavCountsProvider } from "@/components/shell/NavCounts";
 import { Sidebar } from "@/components/shell/Sidebar";
@@ -31,18 +32,20 @@ export default async function ConsoleLayout({ children }: Readonly<{ children: R
   }
   if (staffRolesOf(account.me.roles).length === 0) return <NotStaff email={account.me.email} />;
 
-  // Fixed navy sidebar (250 px from 1024 px), navy top bar, grey canvas for the cards.
+  // Navy sidebar (from 1024 px; `--sidebar-w` wide, collapsible), frosted top bar, grey canvas.
   return (
     <MeProvider me={account.me}>
-      <NavCountsProvider>
-        <Sidebar />
-        <div className="min-h-dvh bg-canvas lg:pl-[250px]">
-          <TopBar />
-          <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 outline-none sm:px-6 lg:px-8 lg:pt-8">
-            {children}
-          </main>
-        </div>
-      </NavCountsProvider>
+      <MotionProvider>
+        <NavCountsProvider>
+          <Sidebar />
+          <div className="min-h-dvh bg-canvas transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] lg:pl-[var(--sidebar-w)]">
+            <TopBar />
+            <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 outline-none sm:px-6 lg:px-8 lg:pt-8">
+              {children}
+            </main>
+          </div>
+        </NavCountsProvider>
+      </MotionProvider>
     </MeProvider>
   );
 }

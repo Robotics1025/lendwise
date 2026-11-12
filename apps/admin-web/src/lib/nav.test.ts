@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isActive, navFor, NAV_ITEMS } from "./nav";
+import { isActive, navFor, NAV_ITEMS, pageTitle } from "./nav";
 import { can } from "./roles";
 
 const labels = (roles: Parameters<typeof navFor>[0]) => navFor(roles).flatMap((g) => g.items.map((i) => i.label));
@@ -37,6 +37,18 @@ describe("role-aware navigation", () => {
     expect(can(["loan_officer"], "adjustLimits")).toBe(false);
     expect(can(["loan_officer"], "borrowerLimits")).toBe(true);
     expect(can(["product_manager"], "approveLimitPolicies")).toBe(false);
+  });
+  it("Support sits under Service for every support reader, auditors included", () => {
+    for (const role of ["operations", "loan_officer", "credit_manager", "admin", "auditor"] as const) {
+      expect(navFor([role]).find((g) => g.title === "Service")?.items.map((i) => i.href)).toEqual(["/support"]);
+    }
+    expect(labels(["product_manager"])).not.toContain("Support");
+  });
+  it("the top bar title follows the deepest matching nav item", () => {
+    expect(pageTitle("/")).toBe("Home");
+    expect(pageTitle("/support/t-1")).toBe("Support");
+    expect(pageTitle("/applications/app-1")).toBe("Applications");
+    expect(pageTitle("/nowhere")).toBe("Console");
   });
   it("borrowers see nothing", () => {
     expect(navFor(["borrower"])).toEqual([]);

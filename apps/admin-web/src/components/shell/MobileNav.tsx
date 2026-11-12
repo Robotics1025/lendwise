@@ -16,7 +16,7 @@ export function MobileNav() {
         onClick={() => setOpen(true)}
         aria-label="Open menu"
         aria-haspopup="dialog"
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-[6px] text-white hover:bg-shell-hover lg:hidden"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-text transition-colors hover:bg-surface-raised lg:hidden"
       >
         <Icon name="menu" size={24} />
       </button>

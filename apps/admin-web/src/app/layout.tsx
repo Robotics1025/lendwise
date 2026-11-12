@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans } from "next/font/google";
 
+import { SIDEBAR_INIT_SCRIPT } from "@/components/shell/sidebar-state";
 import { THEME_INIT_SCRIPT } from "@/components/ThemeToggle";
 import { BRAND } from "@/lib/brand";
 
@@ -27,7 +28,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     // suppressHydrationWarning: the theme script adds `dark` to <html> before React hydrates.
     <html lang="en-UG" className={plex.variable} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT + SIDEBAR_INIT_SCRIPT }} />
       </head>
       <body className="min-h-dvh">
         <a href="#main" className="skip-link">

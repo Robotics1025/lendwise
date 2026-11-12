@@ -1,51 +1,53 @@
-import { headers } from "next/headers";
+import { Lock } from "lucide-react";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { AuthCard } from "@/components/auth/AuthCard";
-import { Icon } from "@/components/Icon";
+import { AuthShell } from "@/components/auth/AuthShell";
 import { MotionProvider } from "@/components/motion/MotionProvider";
+import { AppHeader } from "@/components/shell/AppHeader";
+import { AppSidebar } from "@/components/shell/AppSidebar";
 import { MeProvider } from "@/components/shell/MeContext";
 import { NavCountsProvider } from "@/components/shell/NavCounts";
-import { Sidebar } from "@/components/shell/Sidebar";
 import { SignOutButton } from "@/components/shell/SignOutButton";
-import { TopBar } from "@/components/shell/TopBar";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { BRAND } from "@/lib/brand";
 import { staffRolesOf } from "@/lib/roles";
 import { getAccount } from "@/lib/server/session";
+import { SIDEBAR_COOKIE, sidebarOpenFrom } from "@/lib/sidebar";
 import { safeNext } from "@/lib/validation";
 
 // Session-dependent: always render per request.
 export const dynamic = "force-dynamic";
 
 export default async function ConsoleLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const account = await getAccount();
+  const [account, cookieStore, headerList] = await Promise.all([getAccount(), cookies(), headers()]);
   if (account.status === "anonymous") {
-    const here = safeNext((await headers()).get("x-lw-path"));
+    const here = safeNext(headerList.get("x-lw-path"));
     redirect(here === "/" ? "/signin" : `/signin?next=${encodeURIComponent(here)}`);
   }
   if (account.status === "unavailable") {
     return (
-      <AuthCard heading="Service unavailable">
-        <p className="text-center text-text-muted">We can&apos;t reach the lending service right now. Nothing has been lost; refresh this page in a minute.</p>
-      </AuthCard>
+      <AuthShell title="Service unavailable">
+        <p className="text-muted-foreground">We can&apos;t reach the lending service right now. Nothing has been lost; refresh this page in a minute.</p>
+      </AuthShell>
     );
   }
   if (staffRolesOf(account.me.roles).length === 0) return <NotStaff email={account.me.email} />;
 
-  // Navy sidebar (from 1024 px; `--sidebar-w` wide, collapsible), frosted top bar, grey canvas.
   return (
     <MeProvider me={account.me}>
-      <MotionProvider>
-        <NavCountsProvider>
-          <Sidebar />
-          <div className="min-h-dvh bg-canvas transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] lg:pl-[var(--sidebar-w)]">
-            <TopBar />
-            <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 outline-none sm:px-6 lg:px-8 lg:pt-8">
-              {children}
+      <NavCountsProvider>
+        {/* The sidebar's open state comes from its cookie, so the first paint has the right width. */}
+        <SidebarProvider defaultOpen={sidebarOpenFrom(cookieStore.get(SIDEBAR_COOKIE)?.value)}>
+          <AppSidebar />
+          <SidebarInset>
+            <AppHeader />
+            <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 pt-6 outline-none md:px-6 lg:px-8 lg:pt-8">
+              <MotionProvider>{children}</MotionProvider>
             </main>
-          </div>
-        </NavCountsProvider>
-      </MotionProvider>
+          </SidebarInset>
+        </SidebarProvider>
+      </NavCountsProvider>
     </MeProvider>
   );
 }
@@ -53,23 +55,25 @@ export default async function ConsoleLayout({ children }: Readonly<{ children: R
 /** The contract's 403 page: a borrower (or any non-staff account) signed in here by mistake. */
 function NotStaff({ email }: { email: string | null }) {
   return (
-    <AuthCard heading={`This portal is for ${BRAND.name} staff`}>
-      <div className="flex flex-col items-center gap-4 text-center">
-        <span className="flex size-14 items-center justify-center rounded-[6px] bg-tone-pending-wash text-tone-pending-icon">
-          <Icon name="lock" size={28} />
-        </span>
-        <p className="text-text-muted">
+    <AuthShell
+      title={`This portal is for ${BRAND.name} staff`}
+      description={
+        <>
           {email ? (
             <>
-              You&apos;re signed in as <strong className="text-text">{email}</strong>, which isn&apos;t a staff account.{" "}
+              You&apos;re signed in as <strong className="text-foreground">{email}</strong>, which isn&apos;t a staff account.{" "}
             </>
           ) : null}
           Borrowers manage their loans in the {BRAND.name} app. If you work at {BRAND.name}, ask an admin to invite you.
-        </p>
-        <div className="w-full">
-          <SignOutButton label="Log out" />
-        </div>
+        </>
+      }
+    >
+      <div className="grid gap-6">
+        <span className="flex size-12 items-center justify-center rounded-xl bg-status-warning-bg text-status-warning">
+          <Lock aria-hidden="true" className="size-6" />
+        </span>
+        <SignOutButton />
       </div>
-    </AuthCard>
+    </AuthShell>
   );
 }

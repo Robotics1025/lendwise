@@ -1,147 +1,155 @@
 import type { Role } from "@lendwise/api-types";
-
-import type { IconName } from "@/components/Icon";
+import { Banknote, House, Inbox, MessagesSquare, Settings, UsersRound, type LucideIcon } from "lucide-react";
 
 import { PORTFOLIO_READERS } from "./portfolio";
 import { ACCESS, hasAny } from "./roles";
 import { AUDIT_READERS, CUSTOMER_READERS, LOAN_READERS } from "./servicing";
 import { SUPPORT_READERS } from "./support";
 
-export interface NavItem {
+/** Which pending-work count badges a link (from NavCounts). */
+export type NavBadge = "applications" | "identity" | "support";
+
+/** One page in the menu. */
+export interface NavLink {
   href: string;
   label: string;
-  icon: IconName;
-  /** "mvp" items work today; a later phase is marked "Soon" in the menu. */
-  phase: "mvp" | 2 | 3;
   roles: readonly Role[];
-  /** Words the top-bar search also matches. */
+  /** Words the header search also matches. */
   keywords?: string;
-  /** Sub-pages shown in an accordion under the item. */
-  children?: NavChild[];
-  /** Which pending-work count to badge the item with. */
-  badge?: "applications" | "identity" | "support";
+  badge?: NavBadge;
 }
 
-export interface NavChild {
-  href: string;
+/**
+ * A top-level menu entry: either one page (`link`) or a group of pages (`items`). The console has
+ * exactly six (docs/design/admin-redesign-plan.md, "Navigation").
+ */
+export interface NavSection {
+  key: string;
   label: string;
-  roles?: readonly Role[];
+  /** Which labelled block of the menu it sits in. */
+  group: "main" | "others";
+  icon: LucideIcon;
+  link?: NavLink;
+  items?: NavLink[];
 }
 
-export interface NavGroup {
-  title: string | null;
-  items: NavItem[];
-}
-
-export const NAV_GROUPS: NavGroup[] = [
+export const NAV: NavSection[] = [
   {
-    title: null,
-    items: [{ href: "/", label: "Home", icon: "house", phase: "mvp", roles: ACCESS.metrics, keywords: "dashboard metrics overview" }],
+    key: "home",
+    group: "main",
+    label: "Home",
+    icon: House,
+    link: { href: "/", label: "Home", roles: ACCESS.metrics, keywords: "dashboard overview today" },
   },
   {
-    title: "Origination",
+    key: "requests",
+    group: "main",
+    label: "Requests",
+    icon: Inbox,
     items: [
-      {
-        href: "/applications",
-        label: "Applications",
-        icon: "inbox",
-        phase: "mvp",
-        roles: ACCESS.applications,
-        keywords: "queue loans review decide",
-        badge: "applications",
-        children: [
-          { href: "/applications?view=open", label: "All open" },
-          { href: "/applications?view=mine", label: "My queue", roles: ACCESS.decideApplications },
-          { href: "/applications?view=unassigned", label: "Unassigned" },
-          { href: "/applications?view=due", label: "Due today" },
-          { href: "/applications?view=decided", label: "Decided" },
-        ],
-      },
-      {
-        href: "/id-checks",
-        label: "ID checks",
-        icon: "id-card",
-        phase: "mvp",
-        roles: ACCESS.identityReviews,
-        keywords: "identity kyc verify nin",
-        badge: "identity",
-        children: [
-          { href: "/id-checks?status=pending", label: "Pending" },
-          { href: "/id-checks?status=verified", label: "Verified" },
-          { href: "/id-checks?status=rejected", label: "Rejected" },
-        ],
-      },
-      { href: "/products", label: "Products", icon: "package", phase: "mvp", roles: ACCESS.products, keywords: "loan products terms rates publish" },
+      { href: "/applications", label: "Applications", roles: ACCESS.applications, keywords: "loan requests queue review approve decide", badge: "applications" },
+      { href: "/id-checks", label: "ID checks", roles: ACCESS.identityReviews, keywords: "identity kyc verify nin national id", badge: "identity" },
     ],
   },
   {
-    title: "Credit",
+    key: "loans",
+    group: "main",
+    label: "Loans",
+    icon: Banknote,
     items: [
-      {
-        href: "/limits",
-        label: "Borrowing limits",
-        icon: "trending-up",
-        phase: "mvp",
-        roles: ACCESS.limitPolicies,
-        keywords: "limit policy levels ladder borrower credit",
-      },
-      { href: "/portfolio", label: "Portfolio", icon: "pie-chart", phase: "mvp", roles: PORTFOLIO_READERS, keywords: "loan book outstanding overdue repaid" },
+      { href: "/loans", label: "All loans", roles: LOAN_READERS, keywords: "loan book balances schedules payout" },
+      { href: "/payments", label: "Payments", roles: LOAN_READERS, keywords: "payouts repayments mobile money card money not sent" },
+      { href: "/collections", label: "Late payers", roles: LOAN_READERS, keywords: "overdue arrears late days collections" },
     ],
   },
   {
-    title: "Servicing",
-    items: [
-      { href: "/loans", label: "Loans", icon: "wallet", phase: "mvp", roles: LOAN_READERS, keywords: "loan book balances schedules payout" },
-      { href: "/payments", label: "Payments", icon: "banknote", phase: "mvp", roles: LOAN_READERS, keywords: "payouts repayments mobile money card reconcile" },
-      { href: "/collections", label: "Collections", icon: "calendar-check", phase: "mvp", roles: LOAN_READERS, keywords: "overdue arrears late days" },
-    ],
+    key: "customers",
+    group: "main",
+    label: "Customers",
+    icon: UsersRound,
+    link: { href: "/customers", label: "Customers", roles: CUSTOMER_READERS, keywords: "borrowers phone nin email" },
   },
   {
-    title: "Service",
-    items: [
-      { href: "/customers", label: "Customers", icon: "user", phase: "mvp", roles: CUSTOMER_READERS, keywords: "borrowers customer 360 phone nin" },
-      { href: "/support", label: "Support", icon: "life-buoy", phase: "mvp", roles: SUPPORT_READERS, keywords: "help tickets chat borrower questions inbox", badge: "support" },
-    ],
+    key: "chats",
+    group: "main",
+    label: "Chats",
+    icon: MessagesSquare,
+    link: { href: "/support", label: "Chats", roles: SUPPORT_READERS, keywords: "support help messages borrower questions inbox", badge: "support" },
   },
   {
-    title: "Admin",
+    key: "settings",
+    group: "others",
+    label: "Settings",
+    icon: Settings,
     items: [
-      { href: "/staff", label: "Staff", icon: "users", phase: "mvp", roles: ACCESS.staff, keywords: "team invite roles accounts" },
-      { href: "/audit-log", label: "Audit log", icon: "history", phase: "mvp", roles: AUDIT_READERS, keywords: "audit trail actions history" },
+      { href: "/products", label: "Products", roles: ACCESS.products, keywords: "loan products terms rates publish" },
+      { href: "/limits", label: "Borrowing limits", roles: ACCESS.limitPolicies, keywords: "limit policy levels borrower credit" },
+      { href: "/staff", label: "Staff", roles: ACCESS.staff, keywords: "team invite roles accounts" },
+      { href: "/audit-log", label: "Audit log", roles: AUDIT_READERS, keywords: "audit trail actions history" },
+      { href: "/portfolio", label: "Reports", roles: PORTFOLIO_READERS, keywords: "portfolio loan book lent paid back owed late" },
     ],
   },
 ];
 
-export const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
-
-/** The nav groups this person may use; empty groups are dropped. */
-export function navFor(roles: readonly Role[]): NavGroup[] {
-  return NAV_GROUPS.map((g) => ({
-    ...g,
-    items: g.items
-      .filter((i) => hasAny(roles, i.roles))
-      .map((i) => (i.children ? { ...i, children: i.children.filter((c) => !c.roles || hasAny(roles, c.roles)) } : i)),
-  })).filter((g) => g.items.length > 0);
+/** The menu this person may use: links they cannot open are dropped, then empty groups. */
+export function navFor(roles: readonly Role[]): NavSection[] {
+  return NAV.flatMap((section) => {
+    if (section.link) return hasAny(roles, section.link.roles) ? [section] : [];
+    const items = (section.items ?? []).filter((i) => hasAny(roles, i.roles));
+    return items.length ? [{ ...section, items }] : [];
+  });
 }
 
-/** Default value of each list page's filter parameter, so "/applications" counts as "All open". */
-const DEFAULT_QUERY: Record<string, [string, string]> = { "/applications": ["view", "open"], "/id-checks": ["status", "pending"] };
+type SectionLink = NavLink & { section: string };
 
-/** Whether a submenu link is the current page (path and its one filter parameter). */
-export function isChildActive(child: NavChild, pathname: string, search: URLSearchParams): boolean {
-  const url = new URL(child.href, "http://x");
-  if (url.pathname !== pathname) return false;
-  const [key, fallback] = DEFAULT_QUERY[url.pathname] ?? ["", ""];
-  return (search.get(key) ?? fallback) === url.searchParams.get(key);
+function flatten(sections: NavSection[]): SectionLink[] {
+  return sections.flatMap((s) => (s.link ? [{ ...s.link, section: s.label }] : (s.items ?? []).map((i) => ({ ...i, section: s.label }))));
 }
 
-export function isActive(item: NavItem, pathname: string): boolean {
-  if (item.href === "/") return pathname === "/";
-  return pathname === item.href || pathname.startsWith(`${item.href}/`);
+/** Every page this person may open, with the menu section it sits in. */
+export function linksFor(roles: readonly Role[]): SectionLink[] {
+  return flatten(navFor(roles));
 }
 
-/** The nav label for the current page, shown in the top bar ("Console" when nothing matches). */
+const ALL_LINKS = flatten(NAV);
+
+/** Whether a link is the current page or one of its detail pages. Home matches only "/". */
+export function isLinkActive(href: string, pathname: string): boolean {
+  if (href === "/") return pathname === "/";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function currentLink(pathname: string): SectionLink | undefined {
+  return ALL_LINKS.filter((l) => isLinkActive(l.href, pathname)).sort((a, b) => b.href.length - a.href.length)[0];
+}
+
+/** The page name for the current path ("Console" when nothing matches). */
 export function pageTitle(pathname: string): string {
-  const item = NAV_ITEMS.filter((i) => isActive(i, pathname)).sort((a, b) => b.href.length - a.href.length)[0];
-  return item?.label ?? "Console";
+  return currentLink(pathname)?.label ?? "Console";
+}
+
+export interface Crumb {
+  label: string;
+  /** Absent for the current page and for group names, which are not pages. */
+  href?: string;
+}
+
+/**
+ * Breadcrumbs for the header: group, page, then the record on a detail page.
+ * "/applications/app-7" gives Requests › Applications › app-7; "/customers" gives Customers.
+ */
+export function breadcrumbsFor(pathname: string): Crumb[] {
+  const link = currentLink(pathname);
+  if (!link) return [{ label: "Console" }];
+  const trail: Crumb[] = link.section === link.label ? [] : [{ label: link.section }];
+  const rest = link.href === "/" ? "" : pathname.slice(link.href.length + 1);
+  const detail = rest.split("/")[0];
+  if (!detail) return [...trail, { label: link.label }];
+  let record = detail;
+  try {
+    record = decodeURIComponent(detail);
+  } catch {
+    // A malformed escape: show it as typed.
+  }
+  return [...trail, { label: link.label, href: link.href }, { label: record }];
 }

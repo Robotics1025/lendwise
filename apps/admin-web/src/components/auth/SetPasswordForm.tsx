@@ -1,11 +1,13 @@
 "use client";
 
+import { CircleAlert } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { navigateHard } from "@/lib/navigate";
 import { PASSWORD_MIN, confirmError, passwordError } from "@/lib/validation";
 
-import { Icon } from "../Icon";
 import { AuthField } from "./AuthField";
 
 type Problem = { kind: "expired" | "unavailable" } | { kind: "rejected"; detail?: string };
@@ -69,20 +71,20 @@ export function SetPasswordForm({ token }: { token: string }) {
       />
       <AuthField ref={confirmRef} label="Confirm password" type="password" name="confirm-password" autoComplete="new-password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} error={confirmProblem} />
       {problem ? (
-        <div role="alert" className="flex gap-2 rounded-button bg-danger-wash px-4 py-3 text-sm text-text">
-          <Icon name="circle-alert" size={18} className="mt-0.5 shrink-0 text-danger" />
-          <span>
+        <Alert variant="destructive">
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription>
             {problem.kind === "expired"
               ? "This invite link has expired or was already used. Ask a LendWise admin to send you a new invite."
               : problem.kind === "rejected"
                 ? `That password wasn't accepted.${problem.detail ? ` ${problem.detail}` : ""}`
                 : "We couldn't save your password just now. Please try again in a moment."}
-          </span>
-        </div>
+          </AlertDescription>
+        </Alert>
       ) : null}
-      <button type="submit" className="btn-primary min-h-12 w-full" disabled={pending}>
+      <Button type="submit" size="lg" className="mt-2 h-11 w-full" disabled={pending}>
         {pending ? "Saving…" : "Set password and sign in"}
-      </button>
+      </Button>
     </form>
   );
 }

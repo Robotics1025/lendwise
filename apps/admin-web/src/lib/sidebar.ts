@@ -1,9 +1,11 @@
-/** localStorage key for the desktop sidebar's collapsed state. */
-export const SIDEBAR_KEY = "lw-sidebar";
-
 /**
- * Runs in <head> before first paint: `data-sidebar="collapsed"` on <html> sets the sidebar width
- * (`--sidebar-w` in globals.css) so the page never jumps when it hydrates. A plain module, so the
- * root layout (a server component) gets the string itself.
+ * Cookie that remembers whether the desktop sidebar is expanded ("true") or collapsed to icons
+ * ("false"). The shadcn SidebarProvider writes it; the (console) layout reads it on the server, so
+ * the first HTML already has the right width and nothing jumps when the page hydrates.
  */
-export const SIDEBAR_INIT_SCRIPT = `(function(){try{if(localStorage.getItem("${SIDEBAR_KEY}")==="collapsed")document.documentElement.dataset.sidebar="collapsed"}catch(e){}})();`;
+export const SIDEBAR_COOKIE = "lw_sidebar";
+
+/** Expanded unless the cookie says "false" (a first visit gets the full menu). */
+export function sidebarOpenFrom(value: string | undefined): boolean {
+  return value !== "false";
+}

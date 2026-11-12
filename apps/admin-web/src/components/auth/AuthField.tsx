@@ -1,8 +1,11 @@
 "use client";
 
+import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import { forwardRef, useId, useState } from "react";
 
-import { Icon } from "../Icon";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
 interface AuthFieldProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "id"> {
   label: string;
@@ -11,27 +14,22 @@ interface AuthFieldProps extends Omit<React.InputHTMLAttributes<HTMLInputElement
 }
 
 /** Labelled input with its error directly below (WCAG 3.3.1) and a show/hide toggle for passwords. */
-export const AuthField = forwardRef<HTMLInputElement, AuthFieldProps>(function AuthField(
-  { label, error, hint, type = "text", ...input },
-  ref,
-) {
+export const AuthField = forwardRef<HTMLInputElement, AuthFieldProps>(function AuthField({ label, error, hint, type = "text", className, ...input }, ref) {
   const id = useId();
   const [revealed, setRevealed] = useState(false);
   const isPassword = type === "password";
   const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-semibold">
-        {label}
-      </label>
+    <div className="grid gap-2">
+      <Label htmlFor={id}>{label}</Label>
       <div className="relative">
-        <input
+        <Input
           ref={ref}
           id={id}
           type={isPassword && revealed ? "text" : type}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={`auth-input ${isPassword ? "pr-12" : ""}`}
+          className={cn("h-11 bg-card text-base", isPassword && "pr-11", className)}
           {...input}
         />
         {isPassword ? (
@@ -39,20 +37,20 @@ export const AuthField = forwardRef<HTMLInputElement, AuthFieldProps>(function A
             type="button"
             onClick={() => setRevealed((v) => !v)}
             aria-label={revealed ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
-            className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-text-muted hover:text-text"
+            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring"
           >
-            <Icon name={revealed ? "eye-off" : "eye"} size={20} />
+            {revealed ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
           </button>
         ) : null}
       </div>
       {hint ? (
-        <p id={`${id}-hint`} className="text-xs text-text-muted">
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
           {hint}
         </p>
       ) : null}
       {error ? (
-        <p id={`${id}-error`} className="flex items-center gap-1.5 text-sm text-danger">
-          <Icon name="circle-alert" size={16} />
+        <p id={`${id}-error`} className="flex items-center gap-1.5 text-sm font-medium text-destructive">
+          <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
           {error}
         </p>
       ) : null}

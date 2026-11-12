@@ -1,7 +1,7 @@
 import type { ApplicationView, Role, StaffRole } from "@lendwise/api-types";
 
 import { money } from "./format";
-import { navFor } from "./nav";
+import { linksFor } from "./nav";
 
 export interface SearchResult {
   group: "Pages" | "Applications" | "Customers";
@@ -33,10 +33,9 @@ export function search(
 ): SearchResult[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  const pages: SearchResult[] = navFor(roles)
-    .flatMap((g) => g.items)
-    .filter((i) => `${i.label} ${i.keywords ?? ""}`.toLowerCase().includes(q))
-    .map((i) => ({ group: "Pages", title: i.label, detail: i.phase === "mvp" ? undefined : "Coming soon", href: i.href }));
+  const pages: SearchResult[] = linksFor(roles)
+    .filter((i) => `${i.label} ${i.section} ${i.keywords ?? ""}`.toLowerCase().includes(q))
+    .map((i) => ({ group: "Pages", title: i.label, detail: i.section === i.label ? undefined : i.section, href: i.href }));
   const raw = query.trim();
   const customers: SearchResult[] =
     canSearchCustomers && raw.length <= CUSTOMER_QUERY_MAX

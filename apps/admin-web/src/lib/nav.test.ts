@@ -1,76 +1,113 @@
+import type { Role } from "@lendwise/api-types";
 import { describe, expect, it } from "vitest";
 
-import { isActive, navFor, NAV_GROUPS, NAV_ITEMS, pageTitle } from "./nav";
+import { breadcrumbsFor, isLinkActive, linksFor, NAV, navFor, pageTitle } from "./nav";
 import { can } from "./roles";
 
-const labels = (roles: Parameters<typeof navFor>[0]) => navFor(roles).flatMap((g) => g.items.map((i) => i.label));
+const sections = (roles: readonly Role[]) => navFor(roles).map((s) => s.label);
+const pages = (roles: readonly Role[]) => linksFor(roles).map((l) => l.label);
+const itemsOf = (roles: readonly Role[], section: string) => navFor(roles).find((s) => s.label === section)?.items?.map((i) => [i.label, i.href]);
 
-describe("role-aware navigation", () => {
-  it("loan officers see origination, not Staff", () => {
-    const l = labels(["loan_officer"]);
-    expect(l).toEqual(expect.arrayContaining(["Home", "Applications", "ID checks", "Products", "Loans", "Customers"]));
-    expect(l).not.toContain("Staff");
-    expect(l).not.toContain("Audit log");
+describe("the six-item menu", () => {
+  it("has exactly Home, Requests, Loans, Customers, Chats and Settings in that order", () => {
+    expect(NAV.map((s) => s.label)).toEqual(["Home", "Requests", "Loans", "Customers", "Chats", "Settings"]);
   });
-  it("auditors see Applications, ID checks and Audit log, and cannot draft products", () => {
-    const l = labels(["auditor"]);
-    expect(l).toEqual(expect.arrayContaining(["Applications", "ID checks", "Audit log", "Products"]));
+
+  it("maps every page to today's routes", () => {
+    expect(linksFor(["loan_officer", "credit_manager", "operations", "auditor", "admin", "product_manager", "product_approver"]).map((l) => [l.label, l.href])).toEqual([
+      ["Home", "/"],
+      ["Applications", "/applications"],
+      ["ID checks", "/id-checks"],
+      ["All loans", "/loans"],
+      ["Payments", "/payments"],
+      ["Late payers", "/collections"],
+      ["Customers", "/customers"],
+      ["Chats", "/support"],
+      ["Products", "/products"],
+      ["Borrowing limits", "/limits"],
+      ["Staff", "/staff"],
+      ["Audit log", "/audit-log"],
+      ["Reports", "/portfolio"],
+    ]);
+  });
+
+  it("loan officers get requests, loans, customers and chats, but not Staff or the audit log", () => {
+    expect(sections(["loan_officer"])).toEqual(["Home", "Requests", "Loans", "Customers", "Chats", "Settings"]);
+    expect(itemsOf(["loan_officer"], "Settings")).toEqual([
+      ["Products", "/products"],
+      ["Reports", "/portfolio"],
+    ]);
+    expect(pages(["loan_officer"])).not.toContain("Staff");
+    expect(pages(["loan_officer"])).not.toContain("Audit log");
+    expect(pages(["loan_officer"])).not.toContain("Borrowing limits");
+  });
+
+  it("auditors read requests and the audit log but cannot act", () => {
+    expect(pages(["auditor"])).toEqual(expect.arrayContaining(["Applications", "ID checks", "Audit log", "Products", "Chats"]));
     expect(can(["auditor"], "draftProducts")).toBe(false);
     expect(can(["auditor"], "decideApplications")).toBe(false);
     expect(can(["auditor"], "identityDocuments")).toBe(false);
   });
-  it("only admins see Staff", () => {
-    expect(labels(["admin"])).toContain("Staff");
-    expect(labels(["credit_manager", "product_approver"])).not.toContain("Staff");
+
+  it("only admins see Staff; admins see no loans", () => {
+    expect(pages(["admin"])).toEqual(expect.arrayContaining(["Staff", "Audit log", "Chats"]));
+    expect(sections(["admin"])).not.toContain("Loans");
+    expect(pages(["credit_manager", "product_approver"])).not.toContain("Staff");
   });
-  it("product people see Products but not Applications", () => {
-    const l = labels(["product_manager"]);
-    expect(l).toContain("Products");
-    expect(l).not.toContain("Applications");
-  });
-  it("Borrowing limits sits under Credit for policy and credit roles only", () => {
-    const credit = navFor(["credit_manager"]).find((g) => g.title === "Credit");
-    expect(credit?.items.map((i) => [i.label, i.href])).toEqual([
+
+  it("product people get Settings only (plus Home), with Borrowing limits", () => {
+    expect(sections(["product_manager"])).toEqual(["Home", "Settings"]);
+    expect(itemsOf(["product_approver"], "Settings")).toEqual([
+      ["Products", "/products"],
       ["Borrowing limits", "/limits"],
-      ["Portfolio", "/portfolio"],
     ]);
-    expect(navFor(["product_approver"]).find((g) => g.title === "Credit")?.items.map((i) => i.label)).toEqual(["Borrowing limits"]);
-    expect(labels(["product_approver"])).toContain("Borrowing limits");
-    expect(labels(["loan_officer"])).not.toContain("Borrowing limits");
+    expect(can(["product_manager"], "approveLimitPolicies")).toBe(false);
     expect(can(["credit_manager"], "adjustLimits")).toBe(true);
     expect(can(["loan_officer"], "adjustLimits")).toBe(false);
     expect(can(["loan_officer"], "borrowerLimits")).toBe(true);
-    expect(can(["product_manager"], "approveLimitPolicies")).toBe(false);
   });
-  it("Support sits under Service for every support reader, auditors included", () => {
+
+  it("Chats reach every support reader, auditors included, and no product role", () => {
     for (const role of ["operations", "loan_officer", "credit_manager", "admin", "auditor"] as const) {
-      expect(navFor([role]).find((g) => g.title === "Service")?.items.map((i) => i.href)).toContain("/support");
+      expect(pages([role])).toContain("Chats");
     }
-    expect(labels(["product_manager"])).not.toContain("Support");
+    expect(pages(["product_manager"])).not.toContain("Chats");
   });
-  it("the top bar title follows the deepest matching nav item", () => {
-    expect(pageTitle("/")).toBe("Home");
-    expect(pageTitle("/support/t-1")).toBe("Support");
-    expect(pageTitle("/applications/app-1")).toBe("Applications");
-    expect(pageTitle("/nowhere")).toBe("Console");
+
+  it("operations get every loan page, labelled in plain words", () => {
+    expect(itemsOf(["operations"], "Loans")).toEqual([
+      ["All loans", "/loans"],
+      ["Payments", "/payments"],
+      ["Late payers", "/collections"],
+    ]);
   });
+
   it("borrowers see nothing", () => {
     expect(navFor(["borrower"])).toEqual([]);
   });
-  it("every area is live: nothing is left under Coming soon", () => {
-    expect(NAV_ITEMS.filter((i) => i.phase !== "mvp")).toEqual([]);
-    expect(NAV_GROUPS.map((g) => g.title)).not.toContain("Coming soon");
+});
+
+describe("where am I", () => {
+  it("Home is active only on /, a list stays active on its detail pages", () => {
+    expect(isLinkActive("/", "/")).toBe(true);
+    expect(isLinkActive("/", "/applications")).toBe(false);
+    expect(isLinkActive("/applications", "/applications/app-1")).toBe(true);
+    expect(isLinkActive("/loans", "/loans-report")).toBe(false);
   });
-  it("loan officers see Loans, Payments and Collections like the backend's loan readers", () => {
-    const servicing = navFor(["loan_officer"]).find((g) => g.title === "Servicing");
-    expect(servicing?.items.map((i) => i.href)).toEqual(["/loans", "/payments", "/collections"]);
-    expect(labels(["admin"])).toEqual(expect.arrayContaining(["Staff", "Audit log", "Support"]));
-    expect(labels(["admin"])).not.toContain("Loans");
+
+  it("names the page", () => {
+    expect(pageTitle("/")).toBe("Home");
+    expect(pageTitle("/support/t-1")).toBe("Chats");
+    expect(pageTitle("/collections")).toBe("Late payers");
+    expect(pageTitle("/nowhere")).toBe("Console");
   });
-  it("Home is only active on /", () => {
-    const home = NAV_ITEMS[0];
-    expect(isActive(home, "/")).toBe(true);
-    expect(isActive(home, "/applications")).toBe(false);
-    expect(isActive(NAV_ITEMS[1], "/applications/app-1")).toBe(true);
+
+  it("builds breadcrumbs: group, page, record", () => {
+    expect(breadcrumbsFor("/")).toEqual([{ label: "Home" }]);
+    expect(breadcrumbsFor("/customers")).toEqual([{ label: "Customers" }]);
+    expect(breadcrumbsFor("/id-checks")).toEqual([{ label: "Requests" }, { label: "ID checks" }]);
+    expect(breadcrumbsFor("/applications/app%207")).toEqual([{ label: "Requests" }, { label: "Applications", href: "/applications" }, { label: "app 7" }]);
+    expect(breadcrumbsFor("/portfolio")).toEqual([{ label: "Settings" }, { label: "Reports" }]);
+    expect(breadcrumbsFor("/nowhere")).toEqual([{ label: "Console" }]);
   });
 });

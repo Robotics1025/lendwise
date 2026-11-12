@@ -1,61 +1,62 @@
 "use client";
 
+import { Bell, Clock, IdCard, MessagesSquare } from "lucide-react";
 import Link from "next/link";
 
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { can } from "@/lib/roles";
 import { canReadSupport } from "@/lib/support";
 
-import { Icon } from "../Icon";
 import { useMe } from "./MeContext";
 import { badgeText, useNavCounts } from "./NavCounts";
 
-/** Bell with a count of work that needs attention (pending ID checks + applications past SLA). */
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+/** Bell with a count of work waiting for this person: ID checks, requests waiting too long, unread chats. */
 export function Notifications() {
   const me = useMe();
   const counts = useNavCounts();
   const ids = counts.pendingIdentities?.count ?? 0;
   const late = counts.slaBreaches ?? 0;
-  const support = counts.supportUnread ?? 0;
-  const total = ids + late + support;
+  const chats = counts.supportUnread ?? 0;
   const items = [
     can(me.roles, "identityReviews") && ids > 0
-      ? { href: "/id-checks?status=pending", text: `${badgeText(ids, counts.pendingIdentities?.more)} ID check${ids === 1 ? "" : "s"} waiting for review`, icon: "id-card" as const }
+      ? { href: "/id-checks?status=pending", icon: IdCard, count: ids, text: `${badgeText(ids, counts.pendingIdentities?.more)} ${plural(ids, "ID check", "ID checks")} to review` }
       : null,
-    can(me.roles, "applications") && late > 0 ? { href: "/applications?view=open", text: `${late} application${late === 1 ? "" : "s"} past the SLA`, icon: "triangle-alert" as const } : null,
-    canReadSupport(me.roles) && support > 0
-      ? { href: "/support?status=open", text: `${support} support conversation${support === 1 ? "" : "s"} with unread messages`, icon: "message-circle" as const }
-      : null,
+    can(me.roles, "applications") && late > 0 ? { href: "/applications?view=open", icon: Clock, count: late, text: `${late} ${plural(late, "application has", "applications have")} been waiting too long` } : null,
+    canReadSupport(me.roles) && chats > 0 ? { href: "/support?status=open", icon: MessagesSquare, count: chats, text: `${chats} ${plural(chats, "chat has", "chats have")} unread messages` } : null,
   ].filter((i) => i !== null);
+  const total = items.reduce((sum, i) => sum + i.count, 0);
 
   return (
-    <details className="relative">
-      <summary className="relative flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raised hover:text-text [&::-webkit-details-marker]:hidden">
-        <Icon name="bell" size={22} />
-        <span className="sr-only">Notifications{total > 0 ? `, ${total} need attention` : ""}</span>
-        {total > 0 ? (
-          <span aria-hidden="true" className="absolute right-1 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[0.65rem] font-bold text-white ring-2 ring-surface dark:text-brand-navy">
-            {total > 9 ? "9+" : total}
-          </span>
-        ) : null}
-      </summary>
-      <div className="menu-pop absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-[14px] border border-line bg-surface p-2 text-text shadow-3">
-        <p className="px-2 py-1.5 text-xs font-semibold uppercase tracking-wide text-text-muted">Needs attention</p>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" className="relative" aria-label={total > 0 ? `Notifications, ${total} need attention` : "Notifications"}>
+          <Bell aria-hidden="true" />
+          {total > 0 ? (
+            <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.65rem] font-bold text-primary-foreground ring-2 ring-background">
+              {total > 9 ? "9+" : total}
+            </span>
+          ) : null}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
+        <DropdownMenuLabel>Needs your attention</DropdownMenuLabel>
+        <DropdownMenuSeparator />
         {items.length === 0 ? (
-          <p className="px-2 py-3 text-sm text-text-muted">You&apos;re all caught up.</p>
+          <p className="px-2 py-3 text-sm text-muted-foreground">Nothing is waiting for you.</p>
         ) : (
-          <ul>
-            {items.map((i) => (
-              <li key={i.href}>
-                <Link href={i.href} className="flex min-h-11 items-center gap-3 rounded-[6px] px-2 py-2 text-sm hover:bg-surface-raised">
-                  <Icon name={i.icon} size={18} className="shrink-0 text-tone-pending-icon" />
-                  {i.text}
-                  <Icon name="chevron-right" size={16} className="ml-auto shrink-0 text-text-muted" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          items.map(({ href, icon: Icon, text }) => (
+            <DropdownMenuItem key={href} asChild className="py-2.5">
+              <Link href={href}>
+                <Icon aria-hidden="true" className="text-muted-foreground" />
+                {text}
+              </Link>
+            </DropdownMenuItem>
+          ))
         )}
-      </div>
-    </details>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

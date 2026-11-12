@@ -270,12 +270,7 @@
   --tone-info-wash: #eaf1fe;
   --chart-bar: #0e7a43;
   --shell-gradient: linear-gradient(180deg, #07213c 0%, #0b2a4a 55%, #1a2e44 100%);
-  --glow-mint: 0 8px 22px -10px rgb(34 209 114 / 0.75);
   --card-glow: 0 1px 2px rgb(7 33 60 / 0.04), 0 8px 24px -12px rgb(7 33 60 / 0.14);
-  --chat-staff: var(--color-brand-navy);
-  --chat-staff-text: #ffffff;
-  --chat-borrower: var(--color-surface-raised);
-  --chat-borrower-text: var(--color-text);
 }
 .dark {
   --table-head: var(--muted);
@@ -295,9 +290,6 @@
   --chart-bar: #1aa85c;
   --shell-gradient: linear-gradient(180deg, #050e18 0%, #081828 60%, #0b1f33 100%);
   --card-glow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px -14px rgb(0 0 0 / 0.6);
-  --chat-staff: var(--color-brand-mint);
-  --chat-staff-text: var(--color-brand-navy);
-  --chat-borrower: var(--color-surface-raised);
 }
 
 @theme inline {
@@ -329,14 +321,6 @@
   0%, 100% { opacity: 0.55; }
   50% { opacity: 1; }
 }
-/* The support send button's paper plane (components/support/SendButton.tsx). */
-@keyframes lw-fly {
-  0% { transform: translate(0, 0) rotate(0); opacity: 1; }
-  45% { transform: translate(14px, -10px) rotate(20deg); opacity: 0; }
-  55% { transform: translate(-14px, 10px) rotate(0); opacity: 0; }
-  100% { transform: translate(0, 0) rotate(0); opacity: 1; }
-}
-
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

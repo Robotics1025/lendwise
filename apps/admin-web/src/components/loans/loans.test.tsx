@@ -13,6 +13,9 @@ import { collectionItem, customer, customerSummary, loan, loanDetail, staffPayme
 import { clearBorrowerNames } from "../BorrowerName";
 import { LoanDetail, mergePayments } from "./LoanDetail";
 import { LoansView, type LoansViewState } from "./LoansView";
+import { celebrate } from "@/components/app/SuccessOverlay";
+
+vi.mock("@/components/app/SuccessOverlay", async (real) => ({ ...(await real<object>()), celebrate: vi.fn() }));
 
 type Handler = (url: URL, init?: RequestInit) => Response | Promise<Response>;
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -358,7 +361,6 @@ describe("Loan detail", () => {
 
   it("sends failed money again and reuses the key after a network error", async () => {
     const user = userEvent.setup();
-    const toast = vi.spyOn(notify, "success");
     const failed = loanDetail(loan({ id: "loan-b", status: "payout_failed", payout_status: "failed" }));
     let n = 0;
     stub((url, init) => {
@@ -374,7 +376,7 @@ describe("Loan detail", () => {
     await user.click(within(dialog).getByRole("button", { name: "Send again" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Confirming again is safe");
     await user.click(within(dialog).getByRole("button", { name: "Send again" }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Money sent again", expect.stringContaining("new reference")));
+    await waitFor(() => expect(celebrate).toHaveBeenCalledWith(expect.objectContaining({ title: "Money sent again", description: expect.stringContaining("new reference") })));
     const keys = writes().map((c) => c[1].headers["Idempotency-Key"]);
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBe(keys[1]);

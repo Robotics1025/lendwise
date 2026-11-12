@@ -30,6 +30,7 @@ import { useMe } from "../shell/MeContext";
 import { DetailSkeleton } from "./ApplicationDetail";
 import { DocumentImage } from "./DocumentImage";
 import { PersonAvatar } from "./parts";
+import { celebrate } from "@/components/app/SuccessOverlay";
 
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; review: IdentityReview };
 type Notice = { tone: "warning" | "error"; text: string; retry?: boolean } | null;
@@ -256,7 +257,7 @@ function IdentityDecision({
     setSubmitting(false);
     if (result.ok) {
       setAttempt(null);
-      if (result.data.status === "verified") notify.success("Identity verified", "The borrower's applications can now be approved.");
+      if (result.data.status === "verified") celebrate({ title: "Identity verified", description: "The borrower can now be offered loans." });
       else notify.success("Identity rejected", "The borrower sees the reason and can send their ID again.");
       onDone(result.data);
     } else if (result.status === 409) {

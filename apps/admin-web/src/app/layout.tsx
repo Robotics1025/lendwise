@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans } from "next/font/google";
 
 import { Toaster } from "@/components/ui/sonner";
+import { SuccessOverlayHost } from "@/components/app/SuccessOverlay";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BRAND } from "@/lib/brand";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
@@ -36,7 +37,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           Skip to main content
         </a>
         <TooltipProvider delayDuration={300}>{children}</TooltipProvider>
-        <Toaster position="bottom-right" closeButton />
+        <Toaster position="top-center" closeButton />
+        <SuccessOverlayHost />
       </body>
     </html>
   );

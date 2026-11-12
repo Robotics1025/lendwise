@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 
 import { useMe } from "../shell/MeContext";
 import { idCheckHref } from "./IdentityList";
+import { celebrate } from "@/components/app/SuccessOverlay";
 
 export const NOTE_MAX = 1000;
 export const MAX_CODES = 4;
@@ -113,7 +114,8 @@ export function DecisionForm({
     setSubmitting(false);
     if (result.ok) {
       setAttempt(null);
-      notify.success(result.data.status === "rejected" ? "Application turned down" : "Application approved", "The decision is recorded.");
+      if (result.data.status === "rejected") notify.success("Application turned down", "The decision is recorded and the borrower is told why.");
+      else celebrate({ title: "Loan approved", description: "The offer is ready. The borrower can accept it in the app and the money is then sent." });
       onDecided(result.data);
       return;
     }

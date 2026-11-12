@@ -13,6 +13,7 @@ import { isTransient, newIdempotencyKey, resolveAttempt, type Attempt } from "@/
 import { KIND_WORDS } from "@/lib/loans";
 import { shortId, type LoanDetailView, type PaymentKind } from "@/lib/servicing";
 import { reconcilePayment, releasePayout } from "@/lib/servicing-api";
+import { celebrate } from "@/components/app/SuccessOverlay";
 
 /** An operations command waiting for confirmation (both are `operations`-only in the backend). */
 export type OpsCommand =
@@ -66,7 +67,7 @@ export function OperationsDialog({ command, onClose, onDone }: { command: OpsCom
     attempt.current = null;
     if (command.kind === "payout") {
       const message = command.mode === "retry" ? "Money sent again" : "Money on its way";
-      notify.success(message, command.mode === "retry" ? "Sent under a new reference. The status updates when the provider answers." : "The status updates when the provider answers.");
+      celebrate({ title: message, description: command.mode === "retry" ? "Sent under a new reference. The status updates when the provider answers." : "The status updates when the provider answers." });
       onDone({ command, detail: null, message });
     } else {
       const detail = result.data as LoanDetailView;

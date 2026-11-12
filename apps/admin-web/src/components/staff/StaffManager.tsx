@@ -25,6 +25,7 @@ import { ROLE_LABELS } from "@/lib/roles";
 import { emailError, fullNameError, normaliseEmail } from "@/lib/validation";
 
 import { RolePicker } from "./RolePicker";
+import { celebrate } from "@/components/app/SuccessOverlay";
 
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; items: StaffMember[]; next: string | null };
 type Edit = { kind: "roles"; member: StaffMember } | { kind: "active"; member: StaffMember } | null;
@@ -171,7 +172,7 @@ export function StaffManager() {
           onClose={() => setInviting(false)}
           onInvited={(m) => {
             replace(m);
-            notify.success(`Invite sent to ${m.email}`, "The link to set a password is valid for 72 hours.");
+            celebrate({ title: "Invite sent", description: `${m.email} has a link to set a password. It is valid for 72 hours.` });
           }}
         />
       ) : null}

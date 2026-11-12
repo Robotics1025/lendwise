@@ -8,6 +8,9 @@ import { page, staffMe, staffMember } from "@/test/fixtures";
 import { jsonResponse, renderAs } from "@/test/render";
 
 import { SELF_MESSAGE, StaffManager } from "./StaffManager";
+import { celebrate } from "@/components/app/SuccessOverlay";
+
+vi.mock("@/components/app/SuccessOverlay", async (real) => ({ ...(await real<object>()), celebrate: vi.fn() }));
 
 const admin = staffMe(["admin"], { id: "staff-ann" });
 const members = [
@@ -55,7 +58,6 @@ describe("StaffManager", () => {
 
   it("invites with an Idempotency-Key and a normalised email", async () => {
     const user = userEvent.setup();
-    const toast = vi.spyOn(notify, "success");
     renderAs(<StaffManager />, admin);
     await user.click(await screen.findByRole("button", { name: "Invite staff" }));
     const dialog = screen.getByRole("dialog", { name: "Invite staff" });
@@ -66,7 +68,7 @@ describe("StaffManager", () => {
     await user.click(within(dialog).getByRole("checkbox", { name: /Credit manager/ }));
     await user.click(within(dialog).getByRole("checkbox", { name: /Loan officer/ }));
     await user.click(within(dialog).getByRole("button", { name: "Send invite" }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Invite sent to dan@lendwise.ug", expect.any(String)));
+    await waitFor(() => expect(celebrate).toHaveBeenCalledWith(expect.objectContaining({ title: "Invite sent", description: expect.stringContaining("dan@lendwise.ug") })));
     const [url, init] = writes()[0];
     expect(url).toBe("/api/staff");
     expect(JSON.parse(init.body)).toEqual({ email: "dan@lendwise.ug", full_name: "Dan Kato", roles: ["loan_officer", "credit_manager"] });

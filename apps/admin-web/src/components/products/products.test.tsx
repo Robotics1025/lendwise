@@ -2,12 +2,14 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { notify } from "@/components/app/notify";
 import { expectNoAxeViolations } from "@/test/axe";
 import { product, staffMe, version } from "@/test/fixtures";
 import { jsonResponse, renderAs } from "@/test/render";
 
 import { ProductDetail, ProductList } from "./Products";
+import { celebrate } from "@/components/app/SuccessOverlay";
+
+vi.mock("@/components/app/SuccessOverlay", async (real) => ({ ...(await real<object>()), celebrate: vi.fn() }));
 
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -65,7 +67,6 @@ describe("ProductDetail", () => {
 
   it("a different approver publishes with an approval reference and an Idempotency-Key, then a toast", async () => {
     const user = userEvent.setup();
-    const toast = vi.spyOn(notify, "success");
     renderAs(<ProductDetail productId="salary-advance" />, staffMe(["product_approver"], { id: "staff-checker" }));
     await user.click(await screen.findByRole("button", { name: "Publish version 2" }));
     const dialog = screen.getByRole("alertdialog");
@@ -77,7 +78,7 @@ describe("ProductDetail", () => {
     expect(url).toBe("/api/loan-products/salary-advance/versions/2/publication");
     expect(JSON.parse(init.body)).toEqual({ approval_reference: "CRC-2026-15" });
     expect(init.headers["Idempotency-Key"]).toMatch(/^.{8,128}$/);
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Version published", expect.stringContaining("open for applications")));
+    await waitFor(() => expect(celebrate).toHaveBeenCalledWith(expect.objectContaining({ title: "Product published", description: expect.stringContaining("open for applications") })));
   });
 
   it("approvers retire a published version with a reason", async () => {

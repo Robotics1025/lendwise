@@ -5,7 +5,6 @@ import { Lock, TriangleAlert } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/app/ConfirmDialog";
-import { notify } from "@/components/app/notify";
 import { MakerChecker } from "@/components/products/VersionActions";
 import { Problem } from "@/components/settings/FormDialog";
 import { useMe } from "@/components/shell/MeContext";
@@ -13,6 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { publishLimitPolicy } from "@/lib/client-api";
 import { isTransient, newIdempotencyKey, resolveAttempt, type Attempt } from "@/lib/idempotency";
 import { isSeedPlaceholder } from "@/lib/limits";
+import { celebrate } from "@/components/app/SuccessOverlay";
 
 /** Maker-checker publication of a limit policy; blocked for the author (the backend enforces it too). */
 export function PolicyPublishDialog({ policy, onClose, onDone }: { policy: LimitPolicyView; onClose: () => void; onDone: (p: LimitPolicyView) => void }) {
@@ -31,7 +31,7 @@ export function PolicyPublishDialog({ policy, onClose, onDone }: { policy: Limit
     setBusy(false);
     if (result.ok) {
       attempt.current = null;
-      notify.success("Limit policy published", `Version ${result.data.version} is live. The previous version was retired.`);
+      celebrate({ title: "Limit policy published", description: `Version ${result.data.version} is live. The previous version was retired.` });
       onDone(result.data);
       onClose();
       return;

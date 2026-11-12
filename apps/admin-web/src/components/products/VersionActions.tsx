@@ -16,6 +16,7 @@ import { isTransient, newIdempotencyKey, resolveAttempt, type Attempt } from "@/
 import { MONTHLY_CAP, aboveMonthlyCap, type VersionView } from "@/lib/products";
 
 import { rateAboveCapMessage } from "./TermsForm";
+import { celebrate } from "@/components/app/SuccessOverlay";
 
 /** Maker and checker side by side, so the approver sees they are two different people. */
 export function MakerChecker({ maker, checker }: { maker: string; checker: string }) {
@@ -52,7 +53,7 @@ export function PublishDialog({ version, onClose, onDone }: { version: VersionVi
     setBusy(false);
     if (result.ok) {
       attempt.current = null;
-      notify.success("Version published", `Version ${result.data.version} is open for applications.`);
+      celebrate({ title: "Product published", description: `Version ${result.data.version} is open for applications.` });
       onDone(result.data);
       onClose();
       return;

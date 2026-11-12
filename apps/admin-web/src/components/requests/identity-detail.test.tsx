@@ -9,6 +9,9 @@ import { identityReview, staffMe } from "@/test/fixtures";
 import { jsonResponse, renderAs } from "@/test/render";
 
 import { IdentityDetail } from "./IdentityDetail";
+import { celebrate } from "@/components/app/SuccessOverlay";
+
+vi.mock("@/components/app/SuccessOverlay", async (real) => ({ ...(await real<object>()), celebrate: vi.fn() }));
 
 vi.mock("@/components/app/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
@@ -99,7 +102,7 @@ describe("IdentityDetail", () => {
     expect(within(dialog).getByText("ID_OK")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Verify ID" }));
     expect(await screen.findByRole("heading", { name: "Identity verified" })).toBeInTheDocument();
-    expect(notify.success).toHaveBeenCalledWith("Identity verified", expect.any(String));
+    expect(celebrate).toHaveBeenCalledWith(expect.objectContaining({ title: "Identity verified" }));
     const [url, init] = decisionCalls()[0]!;
     expect(url).toBe("/api/identity-reviews/acc-sarah/decision");
     expect(JSON.parse(init.body)).toEqual({ outcome: "verify", reason_code: "ID_OK", note: "All good" });

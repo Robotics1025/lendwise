@@ -2,12 +2,14 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { notify } from "@/components/app/notify";
 import { expectNoAxeViolations } from "@/test/axe";
 import { limitPolicy, staffMe } from "@/test/fixtures";
 import { jsonResponse, renderAs } from "@/test/render";
 
 import { LimitPolicies } from "./LimitPolicies";
+import { celebrate } from "@/components/app/SuccessOverlay";
+
+vi.mock("@/components/app/SuccessOverlay", async (real) => ({ ...(await real<object>()), celebrate: vi.fn() }));
 
 let fetchMock: ReturnType<typeof vi.fn>;
 const writes = () => fetchMock.mock.calls.filter((c) => c[1]?.method === "POST" || c[1]?.method === "PATCH");
@@ -51,7 +53,6 @@ describe("LimitPolicies", () => {
 
   it("a different approver publishes with an Idempotency-Key", async () => {
     const user = userEvent.setup();
-    const toast = vi.spyOn(notify, "success");
     renderAs(<LimitPolicies />, staffMe(["product_approver"], { id: "staff-checker" }));
     await user.click(within(await screen.findByTestId("policy-2")).getByRole("button", { name: "Publish…" }));
     const dialog = screen.getByRole("alertdialog", { name: "Publish limit policy 2?" });
@@ -61,7 +62,7 @@ describe("LimitPolicies", () => {
     const [url, init] = writes()[0];
     expect(url).toBe("/api/limit-policies/2/publication");
     expect(init.headers["Idempotency-Key"]).toMatch(/^limit-publish-/);
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Limit policy published", expect.stringContaining("previous version was retired")));
+    await waitFor(() => expect(celebrate).toHaveBeenCalledWith(expect.objectContaining({ title: "Limit policy published", description: expect.stringContaining("previous version was retired") })));
   });
 
   it("a product manager drafts a policy: levels, start level and default days", async () => {

@@ -11,6 +11,9 @@ import { customer } from "@/test/servicing-fixtures";
 
 import { clearBorrowerNames } from "../BorrowerName";
 import { ApplicationDetail } from "./ApplicationDetail";
+import { celebrate } from "@/components/app/SuccessOverlay";
+
+vi.mock("@/components/app/SuccessOverlay", async (real) => ({ ...(await real<object>()), celebrate: vi.fn() }));
 
 vi.mock("@/components/app/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
@@ -157,7 +160,7 @@ describe("ApplicationDetail", () => {
     await decide(user, "Approve", ["A01"], "  ok  ");
     expect(await screen.findByRole("heading", { name: /decision recorded: approved/i })).toBeInTheDocument();
     expect(JSON.parse(String((decisionCalls()[0]![1] as RequestInit).body))).toEqual({ outcome: "approve", reason_codes: ["A01"], note: "ok" });
-    expect(notify.success).toHaveBeenCalledWith("Application approved", expect.any(String));
+    expect(celebrate).toHaveBeenCalledWith(expect.objectContaining({ title: "Loan approved" }));
     expect(screen.getByText("UGX 1,089,300")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /approve…|turn down…/i })).not.toBeInTheDocument();
   });

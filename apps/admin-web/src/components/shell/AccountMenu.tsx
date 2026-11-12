@@ -61,12 +61,12 @@ export function AccountMenu() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground" aria-label={`Your account: ${name}`}>
-              <Avatar className="size-8 rounded-lg">
-                <AvatarFallback className="rounded-lg bg-sidebar-primary text-xs font-bold text-sidebar-primary-foreground">{initialsOf(me.display_name) || "?"}</AvatarFallback>
+              <Avatar className="size-9 rounded-full">
+                <AvatarFallback className="rounded-full bg-brand-deep text-xs font-bold text-brand-deep-foreground">{initialsOf(me.display_name) || "?"}</AvatarFallback>
               </Avatar>
               <span className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-semibold text-white">{name}</span>
-                <span className="truncate text-xs text-sidebar-foreground/80">{roles.map((r) => ROLE_LABELS[r]).join(", ")}</span>
+                <span className="truncate font-semibold text-foreground">{name}</span>
+                <span className="truncate text-xs text-muted-foreground">{roles.map((r) => ROLE_LABELS[r]).join(", ")}</span>
               </span>
               <ChevronsUpDown aria-hidden="true" className="ml-auto size-4" />
             </SidebarMenuButton>

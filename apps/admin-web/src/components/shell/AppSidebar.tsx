@@ -13,6 +13,7 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuBadge,
@@ -41,7 +42,7 @@ function CountPill({ badge, className }: { badge: Badge; className?: string }) {
   );
 }
 
-const PILL = "ml-auto rounded-full bg-sidebar-primary px-1.5 text-[0.7rem] leading-5 font-semibold text-sidebar-primary-foreground tabular-nums";
+const PILL = "ml-auto rounded-full bg-primary px-1.5 text-[0.7rem] leading-5 font-semibold text-primary-foreground tabular-nums";
 
 function useCloseOnNavigate(): () => void {
   const { isMobile, setOpenMobile } = useSidebar();
@@ -65,10 +66,11 @@ function SingleItem({ section, link }: { section: NavSection; link: NavLink }) {
           <Icon />
           <span>{section.label}</span>
           {badge ? <span className="sr-only">, {badge.label}</span> : null}
+          {badge ? <span aria-hidden="true" className="absolute right-1 top-1 hidden size-2 rounded-full bg-primary ring-2 ring-sidebar group-data-[collapsible=icon]:block" /> : null}
         </Link>
       </SidebarMenuButton>
       {badge ? (
-        <SidebarMenuBadge className={active ? "text-sidebar-primary-foreground" : "bg-sidebar-primary/15 text-sidebar-primary"} aria-hidden="true">
+        <SidebarMenuBadge className={active ? "text-sidebar-primary-foreground" : "rounded-full bg-primary px-1.5 font-semibold text-primary-foreground"} aria-hidden="true">
           {badge.text}
         </SidebarMenuBadge>
       ) : null}
@@ -98,7 +100,7 @@ function GroupItem({ section, items }: { section: NavSection; items: NavLink[] }
             <SidebarMenuButton isActive={within} aria-label={section.label}>
               <Icon />
               <span>{section.label}</span>
-              {pending ? <span aria-hidden="true" className="absolute right-1 top-1 size-2 rounded-full bg-sidebar-primary ring-2 ring-sidebar" /> : null}
+              {pending ? <span aria-hidden="true" className="absolute right-1 top-1 size-2 rounded-full bg-primary ring-2 ring-sidebar" /> : null}
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="right" align="start" sideOffset={8} className="min-w-52">
@@ -155,26 +157,31 @@ function GroupItem({ section, items }: { section: NavSection; items: NavLink[] }
   );
 }
 
+const GROUPS = [
+  { key: "main", label: "Main menu" },
+  { key: "others", label: "Others" },
+] as const;
+
 /**
- * The console menu: navy, collapsible to icons on desktop (remembered in a cookie), a sheet on
- * phones. Brand at the top, the six sections (filtered by role), the account menu at the foot.
+ * The console menu: white, collapsible to icons on desktop (remembered in a cookie), a sheet on
+ * phones. Brand at the top, the six sections in two labelled blocks (filtered by role), the
+ * account menu at the foot. The current page is a filled deep-green pill.
  */
 export function AppSidebar() {
   const me = useMe();
   const close = useCloseOnNavigate();
+  const sections = navFor(me.roles);
   return (
-    <Sidebar collapsible="icon" variant="inset">
-      <SidebarHeader>
+    <Sidebar collapsible="icon">
+      <SidebarHeader className="px-3 pt-4">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild className="hover:bg-transparent active:bg-transparent">
               <Link href="/" onClick={close}>
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] ring-1 ring-white/10">
-                  <BrandMark className="size-5" />
-                </span>
+                <BrandMark className="size-8" />
                 <span className="grid flex-1 text-left leading-tight">
-                  <span className="truncate text-[0.95rem] font-semibold tracking-tight text-white">{BRAND.name}</span>
-                  <span className="truncate text-xs text-sidebar-foreground/80">Staff console</span>
+                  <span className="truncate text-base font-bold tracking-tight text-foreground">{BRAND.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">Staff console</span>
                 </span>
                 <span className="sr-only">, go to Home</span>
               </Link>
@@ -182,18 +189,25 @@ export function AppSidebar() {
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup>
-          <nav aria-label="Main">
-            <SidebarMenu>
-              {navFor(me.roles).map((section) =>
-                section.link ? <SingleItem key={section.key} section={section} link={section.link} /> : <GroupItem key={section.key} section={section} items={section.items ?? []} />,
-              )}
-            </SidebarMenu>
-          </nav>
-        </SidebarGroup>
+      <SidebarContent className="px-1">
+        <nav aria-label="Main">
+          {GROUPS.map((group) => {
+            const inGroup = sections.filter((s) => s.group === group.key);
+            if (!inGroup.length) return null;
+            return (
+              <SidebarGroup key={group.key}>
+                <SidebarGroupLabel className="text-[0.7rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{group.label}</SidebarGroupLabel>
+                <SidebarMenu className="gap-1">
+                  {inGroup.map((section) =>
+                    section.link ? <SingleItem key={section.key} section={section} link={section.link} /> : <GroupItem key={section.key} section={section} items={section.items ?? []} />,
+                  )}
+                </SidebarMenu>
+              </SidebarGroup>
+            );
+          })}
+        </nav>
       </SidebarContent>
-      <SidebarFooter>
+      <SidebarFooter className="border-t border-sidebar-border p-3">
         <AccountMenu />
       </SidebarFooter>
       <SidebarRail />

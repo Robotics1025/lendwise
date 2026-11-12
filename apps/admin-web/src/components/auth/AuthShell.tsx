@@ -37,12 +37,12 @@ export function AuthShell({ title, description, children, footer }: { title: str
 }
 
 /**
- * The navy half: the leaf mark large, on a faint grid of leaf veins, with one plain line about
+ * The deep-green half: the LendWise mark large, on faint diagonal lines, with one plain line about
  * what the console is for. Decorative except for the line itself.
  */
 function BrandPanel() {
   return (
-    <aside aria-label={`About the ${BRAND.name} console`} className="relative hidden overflow-hidden bg-brand-navy text-white lg:flex lg:flex-col lg:justify-end">
+    <aside aria-label={`About the ${BRAND.name} console`} className="relative isolate m-3 hidden overflow-hidden rounded-3xl bg-[linear-gradient(140deg,var(--brand-deep)_0%,var(--brand-deep-2)_55%,#07213c_100%)] text-white lg:flex lg:flex-col lg:justify-between">
       <svg aria-hidden="true" className="absolute inset-0 size-full text-white/[0.05]" preserveAspectRatio="xMidYMid slice" viewBox="0 0 600 800">
         <defs>
           <pattern id="lw-veins" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)">
@@ -51,11 +51,15 @@ function BrandPanel() {
         </defs>
         <rect width="600" height="800" fill="url(#lw-veins)" />
       </svg>
-      <BrandMark className="absolute -right-24 -top-16 size-[30rem] opacity-[0.95]" />
-      <div className="absolute -right-24 -top-16 size-[30rem] bg-gradient-to-br from-transparent via-transparent to-brand-navy" aria-hidden="true" />
+      <BrandMark tone="green" className="absolute -right-20 -top-16 size-[26rem] opacity-[0.16]" />
+      <span className="relative flex items-center gap-2 self-start p-12 pb-0 text-lg font-semibold tracking-tight">
+        <BrandMark tone="green" className="size-8" />
+        {BRAND.name}
+      </span>
+      
       <div className="relative max-w-md p-12">
         <p className="text-3xl font-semibold leading-tight tracking-tight">Every loan request, ID check and repayment in one place.</p>
-        <p className="mt-4 text-sm text-text-on-dark-muted">The {BRAND.name} staff console.</p>
+        <p className="mt-4 text-sm text-white/80">The {BRAND.name} staff console.</p>
       </div>
     </aside>
   );

@@ -35,7 +35,7 @@ export function Notifications() {
         <Button variant="ghost" size="icon" className="relative" aria-label={total > 0 ? `Notifications, ${total} need attention` : "Notifications"}>
           <Bell aria-hidden="true" />
           {total > 0 ? (
-            <span aria-hidden="true" className="absolute right-1 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.65rem] font-bold text-primary-foreground ring-2 ring-background">
+            <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.65rem] font-bold text-primary-foreground ring-2 ring-background">
               {total > 9 ? "9+" : total}
             </span>
           ) : null}

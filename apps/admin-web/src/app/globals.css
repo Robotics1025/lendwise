@@ -10,13 +10,14 @@
 
 /*
  * ONE place for the console palette. shadcn/ui components read the semantic variables below
- * (--background, --primary, --sidebar, ...); they are mapped to the LendWise colours:
- * navy #07213C / #1A2E44 for the sidebar and text, mint #22D172 for primary actions and the
- * current page. Every text pair meets WCAG AA (4.5:1) in both themes; input borders and the focus
- * ring meet 3:1 against the surfaces they sit on.
+ * (--background, --primary, --sidebar, ...); they are mapped to the LendWise colours: navy
+ * #07213C / #1A2E44 for text, mint #22D172 for primary actions, and a deep green derived from
+ * mint (--brand-deep) for the current page and the hero card. A light canvas with a white
+ * sidebar and white cards (docs/design/references). Every text pair meets WCAG AA (4.5:1) in
+ * both themes; input borders and the focus ring meet 3:1 against the surfaces they sit on.
  */
 :root {
-  --background: #f4f6f9;
+  --background: #f5f7f6;
   --foreground: #07213c;
   --card: #ffffff;
   --card-foreground: #07213c;
@@ -26,15 +27,21 @@
   --primary-foreground: #07213c;
   --secondary: #e9eef3;
   --secondary-foreground: #07213c;
-  --muted: #eef2f6;
+  --muted: #eff3f1;
   --muted-foreground: #4b5a6b;
   --accent: #e6f7ee;
   --accent-foreground: #07213c;
   --destructive: #b91c1c;
-  --border: #dde3ea;
+  --border: #e3e8e6;
   --input: #8a98a9;
   --ring: #0e7a43;
-  --radius: 0.625rem;
+  --radius: 0.75rem;
+
+  /* Deep green from the mint: current page, hero card. White text on it is 8:1. */
+  --brand-deep: #0b5a3c;
+  --brand-deep-2: #073a2a;
+  --brand-deep-foreground: #ffffff;
+  --soft-shadow: 0 1px 2px rgb(16 40 32 / 0.04), 0 6px 20px -8px rgb(16 40 32 / 0.1);
 
   /* Status colours (StatusBadge, StatCard, alerts): text colour + wash behind it. */
   --status-success: #0e7a43;
@@ -48,26 +55,27 @@
   --status-neutral: #4b5a6b;
   --status-neutral-bg: #edf1f5;
 
-  /* Charts (Reports only; Home has no charts). */
+  /* Charts. Home's bar chart uses --chart-muted for the bars and --chart-1 for the highlight. */
   --chart-1: #0e7a43;
   --chart-2: #07213c;
   --chart-3: #f59565;
   --chart-4: #2563eb;
   --chart-5: #8a98a9;
+  --chart-muted: #d5e6dd;
 
-  /* Sidebar: navy in both themes, the current page in a mint pill. */
-  --sidebar: #07213c;
-  --sidebar-foreground: #dce4ec;
-  --sidebar-primary: #22d172;
-  --sidebar-primary-foreground: #07213c;
-  --sidebar-accent: rgb(255 255 255 / 0.08);
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgb(255 255 255 / 0.1);
-  --sidebar-ring: #22d172;
+  /* Sidebar: white, grey items, the current page in a filled deep-green pill. */
+  --sidebar: #ffffff;
+  --sidebar-foreground: #4b5a6b;
+  --sidebar-primary: var(--brand-deep);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eff3f1;
+  --sidebar-accent-foreground: #07213c;
+  --sidebar-border: #e3e8e6;
+  --sidebar-ring: #0e7a43;
 }
 
 .dark {
-  --background: #0b1724;
+  --background: #0a1520;
   --foreground: #e8edf2;
   --card: #102033;
   --card-foreground: #e8edf2;
@@ -103,10 +111,20 @@
   --chart-4: #c7d0da;
   --chart-5: #5b6f86;
 
-  --sidebar: #06111d;
-  --sidebar-foreground: #c7d0da;
-  --sidebar-accent: rgb(255 255 255 / 0.07);
-  --sidebar-border: rgb(255 255 255 / 0.08);
+  --chart-muted: #1d3a30;
+  --brand-deep: #0d6b47;
+  --brand-deep-2: #08402f;
+  --soft-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+
+  /* Dark sidebar: a card-coloured panel; the current page in mint with navy text. */
+  --sidebar: #0f1e2c;
+  --sidebar-foreground: #b4c1cf;
+  --sidebar-primary: #22d172;
+  --sidebar-primary-foreground: #07213c;
+  --sidebar-accent: rgb(255 255 255 / 0.06);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #1f3246;
+  --sidebar-ring: #22d172;
 }
 
 @theme inline {
@@ -147,6 +165,11 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-chart-muted: var(--chart-muted);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-deep-2: var(--brand-deep-2);
+  --color-brand-deep-foreground: var(--brand-deep-foreground);
+  --shadow-soft: var(--soft-shadow);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -229,8 +252,8 @@
   --shell-active-text: var(--color-brand-navy);
   --badge: var(--color-brand-mint);
   --badge-text: var(--color-brand-navy);
-  --table-head: var(--color-brand-green-text);
-  --table-head-text: #ffffff;
+  --table-head: var(--muted);
+  --table-head-text: var(--muted-foreground);
   --block-navy: var(--color-brand-navy);
   --block-green: #0e7a43;
   --block-coral: #a6461a;
@@ -255,7 +278,7 @@
   --chat-borrower-text: var(--color-text);
 }
 .dark {
-  --table-head: #0e7a43;
+  --table-head: var(--muted);
   --line: #2a3b50;
   --mint-wash: #10301f;
   --info-wash: #15243d;

@@ -90,7 +90,7 @@ export const ConsoleSearch = forwardRef<{ focus: () => void }, { className?: str
   }
 
   const showList = open && query.trim().length > 0;
-  const placeholder = canCustomers ? "Search customers, applications, pages" : canApps ? "Search applications by id, or pages" : "Search pages";
+  const placeholder = canCustomers ? "Search customers, applications" : canApps ? "Search applications, pages" : "Search pages";
 
   return (
     <div ref={boxRef} className={cn("relative", className)}>

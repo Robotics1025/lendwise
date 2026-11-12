@@ -25,10 +25,10 @@ export function AppHeader() {
   const phoneSearch = useRef<{ focus: () => void }>(null);
 
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75 md:rounded-t-xl">
+    <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75">
       <div className="flex h-14 items-center gap-2 px-3 md:px-4 lg:px-6">
         <SidebarTrigger className="-ml-1 size-9 pointer-coarse:size-11" />
-        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+        <Separator orientation="vertical" className="mx-1 data-vertical:h-5 data-vertical:self-center" />
         <Breadcrumb className="min-w-0 flex-1">
           <BreadcrumbList className="flex-nowrap">
             {crumbs.map((crumb, i) => {

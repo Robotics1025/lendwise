@@ -26,6 +26,8 @@ export interface NavLink {
 export interface NavSection {
   key: string;
   label: string;
+  /** Which labelled block of the menu it sits in. */
+  group: "main" | "others";
   icon: LucideIcon;
   link?: NavLink;
   items?: NavLink[];
@@ -34,12 +36,14 @@ export interface NavSection {
 export const NAV: NavSection[] = [
   {
     key: "home",
+    group: "main",
     label: "Home",
     icon: House,
     link: { href: "/", label: "Home", roles: ACCESS.metrics, keywords: "dashboard overview today" },
   },
   {
     key: "requests",
+    group: "main",
     label: "Requests",
     icon: Inbox,
     items: [
@@ -49,6 +53,7 @@ export const NAV: NavSection[] = [
   },
   {
     key: "loans",
+    group: "main",
     label: "Loans",
     icon: Banknote,
     items: [
@@ -59,18 +64,21 @@ export const NAV: NavSection[] = [
   },
   {
     key: "customers",
+    group: "main",
     label: "Customers",
     icon: UsersRound,
     link: { href: "/customers", label: "Customers", roles: CUSTOMER_READERS, keywords: "borrowers phone nin email" },
   },
   {
     key: "chats",
+    group: "main",
     label: "Chats",
     icon: MessagesSquare,
     link: { href: "/support", label: "Chats", roles: SUPPORT_READERS, keywords: "support help messages borrower questions inbox", badge: "support" },
   },
   {
     key: "settings",
+    group: "others",
     label: "Settings",
     icon: Settings,
     items: [

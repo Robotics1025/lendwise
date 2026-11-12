@@ -6,7 +6,6 @@ import '../../core/widgets/brand_icons.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/models/user_model.dart';
 import '../../providers/app_state.dart';
-import 'home_screen.dart';
 
 class MenuScreen extends StatelessWidget {
   final AppState appState;
@@ -33,7 +32,7 @@ class MenuScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               TextButton.icon(
-                onPressed: () => context.push('/profile/help'),
+                onPressed: () => context.go('/dashboard/help'),
                 icon: Icon(
                   LucideIcons400.messageCircleQuestion,
                   color: context.lw.brandGreenText,
@@ -133,13 +132,7 @@ class MenuScreen extends StatelessWidget {
   Widget _verified(BuildContext context) => ListView(
     padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
     children: [
-      _section(context, 'Shortcuts', [
-        _tile(
-          context,
-          PhosphorIconsDuotone.handCoins,
-          'Credit',
-          () => startBorrowing(context, appState),
-        ),
+      _section(context, 'Your loans', [
         _tile(
           context,
           PhosphorIconsDuotone.wallet,
@@ -155,11 +148,11 @@ class MenuScreen extends StatelessWidget {
         _tile(
           context,
           PhosphorIconsDuotone.fileText,
-          'My applications',
+          'Applications',
           () => context.go('/dashboard/menu/applications'),
         ),
       ]),
-      _section(context, 'Get higher amounts', [
+      _section(context, 'More', [
         _tile(
           context,
           PhosphorIconsDuotone.trendUp,
@@ -169,32 +162,9 @@ class MenuScreen extends StatelessWidget {
         ),
         _tile(
           context,
-          PhosphorIconsDuotone.identificationCard,
-          'My documents',
-          () => context.push('/kyc/documents'),
-          tone: IconTone.teal,
-        ),
-      ]),
-      _section(context, 'LendWise & You', [
-        _tile(
-          context,
-          PhosphorIconsDuotone.bell,
-          'Notifications',
-          () => context.push('/notifications'),
-          tone: IconTone.navy,
-        ),
-        _tile(
-          context,
           PhosphorIconsDuotone.userPlus,
           'Invite friends',
           () => context.push('/invite'),
-          tone: IconTone.navy,
-        ),
-        _tile(
-          context,
-          PhosphorIconsDuotone.chatCircleText,
-          'Help',
-          () => context.push('/profile/help'),
           tone: IconTone.navy,
         ),
         _tile(

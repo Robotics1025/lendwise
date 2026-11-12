@@ -6,9 +6,6 @@ export const NAV_LINKS = [
   { href: "#about", label: "About Us" },
 ] as const;
 
-/** Honesty-first secondary call to action: every fee is published before anyone applies. */
-export const COST_CTA = { href: "#fees", label: "See all our fees" } as const;
-
 /**
  * Borrowing happens in the mobile app; the website only informs. Every call to action
  * opens the app's store listing (placeholder until the app is published on Google Play).

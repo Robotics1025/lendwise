@@ -10,8 +10,6 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/widgets/brand_icons.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/models/user_model.dart';
-import '../../core/config/support_contacts.dart';
-import '../../core/widgets/detail_page.dart';
 import '../../providers/app_state.dart';
 
 /// +256772123456 as people read it: 077-212-3456.
@@ -234,17 +232,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   () => context.push('/profile/security'),
                 ),
                 _divider(),
-                _heading('About us'),
-                _row(
-                  PhosphorIconsDuotone.chatCircleText,
-                  'Help center',
-                  () => context.push('/profile/help'),
-                ),
-                _row(
-                  PhosphorIconsDuotone.thumbsUp,
-                  'Rate us',
-                  () => openOrExplain(context, AppListing.playStore),
-                ),
+                _heading('Legal'),
                 _row(
                   PhosphorIconsDuotone.shieldCheck,
                   'Privacy policy',

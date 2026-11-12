@@ -748,26 +748,38 @@ void main() {
   });
 
   group('menu', () {
-    testWidgets('a verified borrower sees every destination', (tester) async {
+    testWidgets('a verified borrower sees only working destinations', (
+      tester,
+    ) async {
       final backend = FakeBackend();
       final state = await verified(backend);
       await show(tester, Scaffold(body: MenuScreen(appState: state)));
+      // Only destinations that open a working page; duplicates of Home and Help are gone.
       for (final label in [
-        'Credit',
         'My loans',
         'Transactions',
-        'My applications',
+        'Applications',
         'Credit level',
-        'Notifications',
         'Invite friends',
-        'Help',
         'Legal',
       ]) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
-      await tester.tap(find.text('Transactions'));
-      await settle(tester);
-      expect(find.text('at /transactions'), findsOneWidget);
+      for (final gone in ['Credit', 'Notifications', 'Help', 'My documents']) {
+        expect(find.text(gone), findsNothing, reason: gone);
+      }
+      for (final (label, route) in [
+        ('My loans', '/loans'),
+        ('Transactions', '/transactions'),
+        ('Credit level', '/credit/level'),
+        ('Invite friends', '/invite'),
+        ('Legal', '/legal'),
+      ]) {
+        await show(tester, Scaffold(body: MenuScreen(appState: state)));
+        await tester.tap(find.text(label));
+        await settle(tester);
+        expect(find.text('at $route'), findsOneWidget, reason: label);
+      }
     });
   });
 

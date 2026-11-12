@@ -26,8 +26,6 @@ export const canAnswerSupport = (roles: readonly Role[]) => hasAny(roles, SUPPOR
 
 export const SUPPORT_STATUSES = ["open", "answered", "closed"] as const satisfies readonly SupportTicketStatus[];
 
-export const STATUS_LABELS: Record<SupportTicketStatus, string> = { open: "Open", answered: "Answered", closed: "Closed" };
-
 export const CATEGORY_LABELS: Record<SupportCategory, string> = {
   loan: "Loan",
   repayment: "Repayment",

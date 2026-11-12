@@ -79,6 +79,14 @@ export function badgeFor(kind: NavBadge, counts: NavCounts): Badge | null {
     const text = badgeText(counts.pendingIdentities.count, counts.pendingIdentities.more);
     return { text, label: `${text} waiting` };
   }
+  if (kind === "requests") {
+    // Both kinds of work waiting on the one Requests page; only the counts this person can see.
+    const apps = counts.openApplications ?? 0;
+    const ids = counts.pendingIdentities?.count ?? 0;
+    if (apps + ids === 0) return null;
+    const text = badgeText(apps + ids, counts.pendingIdentities?.more);
+    return { text, label: `${text} waiting` };
+  }
   if (kind === "support" && counts.supportUnread) {
     return { text: badgeText(counts.supportUnread), label: `${counts.supportUnread} unread` };
   }

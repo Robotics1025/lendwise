@@ -22,10 +22,10 @@ export function Notifications() {
   const chats = counts.supportUnread ?? 0;
   const items = [
     can(me.roles, "identityReviews") && ids > 0
-      ? { href: "/id-checks?status=pending", icon: IdCard, count: ids, text: `${badgeText(ids, counts.pendingIdentities?.more)} ${plural(ids, "ID check", "ID checks")} to review` }
+      ? { href: "/requests?tab=id-checks&status=pending", icon: IdCard, count: ids, text: `${badgeText(ids, counts.pendingIdentities?.more)} ${plural(ids, "ID check", "ID checks")} to review` }
       : null,
-    can(me.roles, "applications") && late > 0 ? { href: "/applications?view=open", icon: Clock, count: late, text: `${late} ${plural(late, "application has", "applications have")} been waiting too long` } : null,
-    canReadSupport(me.roles) && chats > 0 ? { href: "/support?status=open", icon: MessagesSquare, count: chats, text: `${chats} ${plural(chats, "chat has", "chats have")} unread messages` } : null,
+    can(me.roles, "applications") && late > 0 ? { href: "/requests?view=open", icon: Clock, count: late, text: `${late} ${plural(late, "application has", "applications have")} been waiting too long` } : null,
+    canReadSupport(me.roles) && chats > 0 ? { href: "/chats?status=open", icon: MessagesSquare, count: chats, text: `${chats} ${plural(chats, "chat has", "chats have")} unread messages` } : null,
   ].filter((i) => i !== null);
   const total = items.reduce((sum, i) => sum + i.count, 0);
 

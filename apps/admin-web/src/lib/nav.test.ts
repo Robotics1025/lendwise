@@ -16,13 +16,12 @@ describe("the six-item menu", () => {
   it("maps every page to today's routes", () => {
     expect(linksFor(["loan_officer", "credit_manager", "operations", "auditor", "admin", "product_manager", "product_approver"]).map((l) => [l.label, l.href])).toEqual([
       ["Home", "/"],
-      ["Applications", "/applications"],
-      ["ID checks", "/id-checks"],
+      ["Requests", "/requests"],
       ["All loans", "/loans"],
       ["Payments", "/payments"],
       ["Late payers", "/collections"],
       ["Customers", "/customers"],
-      ["Chats", "/support"],
+      ["Chats", "/chats"],
       ["Products", "/products"],
       ["Borrowing limits", "/limits"],
       ["Staff", "/staff"],
@@ -43,7 +42,7 @@ describe("the six-item menu", () => {
   });
 
   it("auditors read requests and the audit log but cannot act", () => {
-    expect(pages(["auditor"])).toEqual(expect.arrayContaining(["Applications", "ID checks", "Audit log", "Products", "Chats"]));
+    expect(pages(["auditor"])).toEqual(expect.arrayContaining(["Requests", "Audit log", "Products", "Chats"]));
     expect(can(["auditor"], "draftProducts")).toBe(false);
     expect(can(["auditor"], "decideApplications")).toBe(false);
     expect(can(["auditor"], "identityDocuments")).toBe(false);
@@ -90,14 +89,14 @@ describe("the six-item menu", () => {
 describe("where am I", () => {
   it("Home is active only on /, a list stays active on its detail pages", () => {
     expect(isLinkActive("/", "/")).toBe(true);
-    expect(isLinkActive("/", "/applications")).toBe(false);
-    expect(isLinkActive("/applications", "/applications/app-1")).toBe(true);
+    expect(isLinkActive("/", "/requests")).toBe(false);
+    expect(isLinkActive("/requests", "/requests/applications/app-1")).toBe(true);
     expect(isLinkActive("/loans", "/loans-report")).toBe(false);
   });
 
   it("names the page", () => {
     expect(pageTitle("/")).toBe("Home");
-    expect(pageTitle("/support/t-1")).toBe("Chats");
+    expect(pageTitle("/chats/t-1")).toBe("Chats");
     expect(pageTitle("/collections")).toBe("Late payers");
     expect(pageTitle("/nowhere")).toBe("Console");
   });
@@ -105,8 +104,19 @@ describe("where am I", () => {
   it("builds breadcrumbs: group, page, record", () => {
     expect(breadcrumbsFor("/")).toEqual([{ label: "Home" }]);
     expect(breadcrumbsFor("/customers")).toEqual([{ label: "Customers" }]);
-    expect(breadcrumbsFor("/id-checks")).toEqual([{ label: "Requests" }, { label: "ID checks" }]);
-    expect(breadcrumbsFor("/applications/app%207")).toEqual([{ label: "Requests" }, { label: "Applications", href: "/applications" }, { label: "app 7" }]);
+    expect(breadcrumbsFor("/requests")).toEqual([{ label: "Requests" }]);
+    expect(breadcrumbsFor("/requests/applications/app%207")).toEqual([
+      { label: "Requests", href: "/requests" },
+      { label: "Loan applications", href: "/requests" },
+      { label: "app 7" },
+    ]);
+    expect(breadcrumbsFor("/requests/id-checks/acc-1")).toEqual([
+      { label: "Requests", href: "/requests" },
+      { label: "ID checks", href: "/requests?tab=id-checks" },
+      { label: "acc-1" },
+    ]);
+    expect(breadcrumbsFor("/chats/t-1")).toEqual([{ label: "Chats", href: "/chats" }, { label: "t-1" }]);
+    expect(breadcrumbsFor("/loans/l%207")).toEqual([{ label: "Loans" }, { label: "All loans", href: "/loans" }, { label: "l 7" }]);
     expect(breadcrumbsFor("/portfolio")).toEqual([{ label: "Settings" }, { label: "Reports" }]);
     expect(breadcrumbsFor("/nowhere")).toEqual([{ label: "Console" }]);
   });

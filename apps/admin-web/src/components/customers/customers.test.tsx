@@ -21,14 +21,15 @@ afterEach(() => vi.unstubAllGlobals());
 describe("CustomerList", () => {
   const people = [customerSummary(), customerSummary({ id: "acc-james", full_name: "James Okello", identity_status: "pending", phone: "**********321" })];
 
-  it("lists customers with phone, identity and joined date, axe clean", async () => {
+  it("lists customers with avatar, phone, identity and joined date, axe clean", async () => {
     stub(() => jsonResponse(200, { items: people, next_cursor: null }));
     const { container } = renderAs(<CustomerList />, staffMe(["loan_officer"]));
     const table = await screen.findByRole("table", { name: "Customers" });
+    await within(table).findByRole("link", { name: "Sarah Namutebi" });
     expect(within(table).getAllByRole("row")).toHaveLength(3);
-    expect(within(table).getByRole("link", { name: /Sarah Namutebi/ })).toHaveAttribute("href", "/customers/acc-sarah");
-    expect(within(table).getByText("ID check pending")).toBeInTheDocument();
-    expect(within(table).getByText("**********321")).toBeInTheDocument();
+    expect(within(table).getByRole("link", { name: "Sarah Namutebi" })).toHaveAttribute("href", "/customers/acc-sarah");
+    expect(within(table).getByText("To check")).toBeInTheDocument();
+    expect(within(table).getAllByText("**********321").length).toBeGreaterThan(0);
     await expectNoAxeViolations(container);
   });
 
@@ -41,22 +42,24 @@ describe("CustomerList", () => {
       return jsonResponse(200, { items: people, next_cursor: null });
     });
     renderAs(<CustomerList />, staffMe(["operations"]));
-    await screen.findByRole("table");
-    await user.type(screen.getByRole("searchbox", { name: "Find a customer" }), "0772{Enter}");
-    await waitFor(() => expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2));
+    await screen.findByRole("link", { name: "James Okello" });
+    await user.type(screen.getByRole("searchbox", { name: "Find a customer" }), "0772");
+    await waitFor(() => expect(screen.queryByRole("link", { name: "James Okello" })).not.toBeInTheDocument());
     expect(called("/api/customers?query=0772&limit=20")).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Load more" }));
-    expect(await screen.findByText("Old Timer")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByRole("link", { name: "Old Timer" })).toBeInTheDocument();
     expect(called("/api/customers?query=0772&cursor=c2&limit=20")).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByRole("link", { name: "Sarah Namutebi" })).toBeInTheDocument();
     await user.clear(screen.getByRole("searchbox", { name: "Find a customer" }));
-    await user.type(screen.getByRole("searchbox", { name: "Find a customer" }), "zzz{Enter}");
+    await user.type(screen.getByRole("searchbox", { name: "Find a customer" }), "zzz");
     expect(await screen.findByText("No customer matches")).toBeInTheDocument();
   });
 
   it("explains a rejected search and other errors", async () => {
     stub(() => jsonResponse(422, { error: "invalid_request", detail: "bad cursor" }));
     renderAs(<CustomerList />, staffMe(["loan_officer"]));
-    expect(await screen.findByText("That search wasn't accepted")).toBeInTheDocument();
+    expect(await screen.findByText(/That search wasn't accepted/)).toBeInTheDocument();
   });
 });
 
@@ -81,24 +84,29 @@ describe("CustomerProfile", () => {
     expect(repaymentNumbers(loans, "**********789")).toEqual(["**********999"]);
   });
 
-  it("shows identity, contact and payment methods with the current loan and limit, axe clean", async () => {
+  it("shows the header, figures, identity and payment methods, axe clean", async () => {
+    const user = userEvent.setup();
     stub(handler());
     const { container } = renderAs(<CustomerProfile customerId="acc-sarah" />, staffMe(["credit_manager"]));
     expect(await screen.findByRole("heading", { level: 1, name: "Sarah Namutebi" })).toBeInTheDocument();
+    expect(screen.getAllByText("sarah@example.com").length).toBeGreaterThan(0);
     const figures = screen.getByRole("region", { name: "Customer figures" });
-    await waitFor(() => expect(figures).toHaveTextContent("Current loan balanceUGX 420,000"));
-    await waitFor(() => expect(figures).not.toHaveTextContent("Borrowing limit…"));
-    expect(figures).toHaveTextContent("2 total");
+    await waitFor(() => expect(figures).toHaveTextContent("Owes nowUGX 420,000"));
+    await waitFor(() => expect(figures).toHaveTextContent("Borrowing limitUGX 400,000"));
+    expect(figures).toHaveTextContent("2 in total");
     expect(screen.getByText("**********67AB")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open ID check" })).toHaveAttribute("href", "/requests/id-checks/acc-sarah");
+    await expectNoAxeViolations(container);
+    await user.click(screen.getByRole("tab", { name: "Payment methods" }));
     const methods = screen.getByTestId("payment-methods");
-    expect(methods).toHaveTextContent("Primary · payouts and repayments");
+    expect(methods).toHaveTextContent("Primary");
+    expect(methods).toHaveTextContent("payouts and repayments");
     expect(methods).toHaveTextContent("**********999");
     expect(methods).toHaveTextContent("Has paid by card");
     expect(called("/api/loans?borrower_id=acc-sarah")).toBe(true);
     // Credit managers don't read data requests (admin, operations, auditor do).
     expect(screen.queryByRole("tab", { name: /Data requests/ })).not.toBeInTheDocument();
     expect(called("/api/data-requests")).toBe(false);
-    await expectNoAxeViolations(container);
   });
 
   it("shows loans with links, the limit panel and a merged timeline", async () => {
@@ -106,13 +114,15 @@ describe("CustomerProfile", () => {
     stub(handler());
     renderAs(<CustomerProfile customerId="acc-sarah" />, staffMe(["credit_manager"]));
     await screen.findByRole("heading", { level: 1 });
-    await user.click(await screen.findByRole("tab", { name: "Loans (2)" }));
+    await user.click(await screen.findByRole("tab", { name: /^Loans\s*2$/ }));
     expect(screen.getByRole("link", { name: "Loan loan-now" })).toHaveAttribute("href", "/loans/loan-now");
-    expect(screen.getByRole("link", { name: "Application loan-now" })).toHaveAttribute("href", "/applications/loan-now");
+    expect(screen.getByText("UGX 420,000", { selector: "td span" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Applications" }));
+    expect(screen.getByRole("link", { name: "Application loan-now" })).toHaveAttribute("href", "/requests/applications/loan-now");
     await user.click(screen.getByRole("tab", { name: "Borrowing limit" }));
     expect(await screen.findByTestId("limit-panel")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Timeline" }));
-    const timeline = screen.getByRole("list", { name: "Customer timeline, newest first" });
+    const timeline = screen.getByRole("group", { name: "Customer timeline, newest first" });
     expect(timeline).toHaveTextContent("Account created");
     expect(timeline).toHaveTextContent("Identity verified");
     expect(timeline).toHaveTextContent("Repayment failed");
@@ -125,7 +135,8 @@ describe("CustomerProfile", () => {
     renderAs(<CustomerProfile customerId="acc-sarah" />, staffMe(["operations"]));
     await screen.findByRole("heading", { level: 1 });
     expect(screen.queryByRole("tab", { name: "Borrowing limit" })).not.toBeInTheDocument();
-    await user.click(await screen.findByRole("tab", { name: "Data requests (1)" }));
+    expect(screen.queryByRole("tab", { name: "Applications" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("tab", { name: /^Data requests\s*1$/ }));
     expect(screen.getByTestId("data-request-dr-1")).toHaveTextContent("Copy of my data");
     expect(screen.queryByTestId("data-request-dr-other")).not.toBeInTheDocument();
   });

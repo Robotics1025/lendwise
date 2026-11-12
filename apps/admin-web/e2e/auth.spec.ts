@@ -3,8 +3,8 @@ import { expect, test } from "@playwright/test";
 import { checkBothThemes, signIn } from "./helpers";
 
 test("signed-out visitors go to /signin?next= and land back after signing in", async ({ page }) => {
-  await page.goto("/applications?view=mine");
-  await expect(page).toHaveURL(/\/signin\?next=%2Fapplications%3Fview%3Dmine$/);
+  await page.goto("/requests?view=mine");
+  await expect(page).toHaveURL(/\/signin\?next=%2Frequests%3Fview%3Dmine$/);
   await expect(page.getByRole("heading", { name: "Staff sign-in" })).toBeVisible();
   await expect(page.getByText(/google/i)).toHaveCount(0);
   await expect(page.getByRole("link", { name: /sign up/i })).toHaveCount(0);
@@ -17,7 +17,7 @@ test("signed-out visitors go to /signin?next= and land back after signing in", a
 
   await page.getByLabel("Password", { exact: true }).fill("correct-horse-1");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/applications\?view=mine$/);
+  await expect(page).toHaveURL(/\/requests\?view=mine$/);
   await expect(page.getByRole("heading", { name: "Applications" })).toBeVisible();
   const cookie = (await page.context().cookies()).find((c) => c.name === "lw_staff_session");
   expect(cookie?.httpOnly).toBe(true);
@@ -75,6 +75,6 @@ test("log out clears the session", async ({ page, context, baseURL }) => {
   await page.locator("summary").filter({ hasText: "Your account" }).click();
   await page.locator("details[open]").getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL(/\/signin$/);
-  await page.goto("/applications");
-  await expect(page).toHaveURL(/\/signin\?next=%2Fapplications$/);
+  await page.goto("/requests");
+  await expect(page).toHaveURL(/\/signin\?next=%2Frequests$/);
 });

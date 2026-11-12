@@ -50,11 +50,11 @@ export function search(
       group: "Applications",
       title: a.id,
       detail: `${money(a.amount)} · ${a.status.replace("_", " ")}`,
-      href: `/applications/${encodeURIComponent(a.id)}`,
+      href: `/requests/applications/${encodeURIComponent(a.id)}`,
     }));
   const jump: SearchResult[] = [];
   if (APPLICATION_ID.test(raw) && !matches.some((m) => m.title === raw)) {
-    jump.push({ group: "Applications", title: `Open application “${raw}”`, detail: "Go to this id", href: `/applications/${encodeURIComponent(raw)}` });
+    jump.push({ group: "Applications", title: `Open application “${raw}”`, detail: "Go to this id", href: `/requests/applications/${encodeURIComponent(raw)}` });
   }
   return [...pages, ...matches, ...customers, ...jump];
 }

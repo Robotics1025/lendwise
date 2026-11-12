@@ -7,7 +7,7 @@ import { AUDIT_READERS, CUSTOMER_READERS, LOAN_READERS } from "./servicing";
 import { SUPPORT_READERS } from "./support";
 
 /** Which pending-work count badges a link (from NavCounts). */
-export type NavBadge = "applications" | "identity" | "support";
+export type NavBadge = "applications" | "identity" | "requests" | "support";
 
 /** One page in the menu. */
 export interface NavLink {
@@ -17,6 +17,11 @@ export interface NavLink {
   /** Words the header search also matches. */
   keywords?: string;
   badge?: NavBadge;
+  /**
+   * Record pages that live under this page by kind, keyed by the first path segment after
+   * `href`: "/requests/id-checks/acc-1" shows Requests › ID checks › acc-1.
+   */
+  kinds?: Record<string, { label: string; href: string }>;
 }
 
 /**
@@ -46,10 +51,18 @@ export const NAV: NavSection[] = [
     group: "main",
     label: "Requests",
     icon: Inbox,
-    items: [
-      { href: "/applications", label: "Applications", roles: ACCESS.applications, keywords: "loan requests queue review approve decide", badge: "applications" },
-      { href: "/id-checks", label: "ID checks", roles: ACCESS.identityReviews, keywords: "identity kyc verify nin national id", badge: "identity" },
-    ],
+    link: {
+      href: "/requests",
+      label: "Requests",
+      // One page for both kinds of work; its tabs filter by role.
+      roles: [...new Set([...ACCESS.applications, ...ACCESS.identityReviews])],
+      keywords: "loan applications queue review approve decide id checks identity kyc verify nin national id",
+      badge: "requests",
+      kinds: {
+        applications: { label: "Loan applications", href: "/requests" },
+        "id-checks": { label: "ID checks", href: "/requests?tab=id-checks" },
+      },
+    },
   },
   {
     key: "loans",
@@ -74,7 +87,7 @@ export const NAV: NavSection[] = [
     group: "main",
     label: "Chats",
     icon: MessagesSquare,
-    link: { href: "/support", label: "Chats", roles: SUPPORT_READERS, keywords: "support help messages borrower questions inbox", badge: "support" },
+    link: { href: "/chats", label: "Chats", roles: SUPPORT_READERS, keywords: "support help messages borrower questions inbox", badge: "support" },
   },
   {
     key: "settings",
@@ -136,20 +149,29 @@ export interface Crumb {
 
 /**
  * Breadcrumbs for the header: group, page, then the record on a detail page.
- * "/applications/app-7" gives Requests › Applications › app-7; "/customers" gives Customers.
+ * "/loans/l-7" gives Loans › All loans › l-7; "/customers" gives Customers; a page with `kinds`
+ * adds the kind: "/requests/applications/app-7" gives Requests › Loan applications › app-7.
  */
 export function breadcrumbsFor(pathname: string): Crumb[] {
   const link = currentLink(pathname);
   if (!link) return [{ label: "Console" }];
   const trail: Crumb[] = link.section === link.label ? [] : [{ label: link.section }];
   const rest = link.href === "/" ? "" : pathname.slice(link.href.length + 1);
-  const detail = rest.split("/")[0];
-  if (!detail) return [...trail, { label: link.label }];
-  let record = detail;
+  const [first, second] = rest.split("/");
+  if (!first) return [...trail, { label: link.label }];
+  const kind = link.kinds && Object.hasOwn(link.kinds, first) ? link.kinds[first] : undefined;
+  if (kind) {
+    const crumbs: Crumb[] = [...trail, { label: link.label, href: link.href }];
+    return second ? [...crumbs, { label: kind.label, href: kind.href }, { label: decoded(second) }] : [...crumbs, { label: kind.label }];
+  }
+  return [...trail, { label: link.label, href: link.href }, { label: decoded(first) }];
+}
+
+function decoded(segment: string): string {
   try {
-    record = decodeURIComponent(detail);
+    return decodeURIComponent(segment);
   } catch {
     // A malformed escape: show it as typed.
+    return segment;
   }
-  return [...trail, { label: link.label, href: link.href }, { label: record }];
 }

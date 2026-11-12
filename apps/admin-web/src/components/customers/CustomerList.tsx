@@ -1,128 +1,132 @@
 "use client";
 
 import type { CustomerSummary } from "@lendwise/api-types";
-import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { UsersRound } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { DataTable, PersonCell } from "@/components/app/DataTable";
+import { PageHeader } from "@/components/app/PageHeader";
+import { StatusBadge } from "@/components/app/StatusBadge";
 import type { ApiFailure } from "@/lib/client-api";
 import { formatDay } from "@/lib/format";
 import { listCustomers } from "@/lib/servicing-api";
 
-import { IdentityStatusChip } from "../Chips";
-import { Icon } from "../Icon";
-import { ListFooter, SearchBox } from "../ListParts";
-import { EmptyState, ErrorState, LoadingState } from "../StateViews";
-
 const PAGE = 20;
+const QUERY_MAX = 100;
+const DEBOUNCE_MS = 350;
+
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; items: CustomerSummary[]; next: string | null };
 
-function initials(name: string | null): string {
-  if (!name) return "?";
-  const parts = name.trim().split(/\s+/);
-  return `${parts[0]?.[0] ?? ""}${parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : ""}`.toUpperCase() || "?";
-}
+export const customerHref = (id: string) => `/customers/${encodeURIComponent(id)}`;
 
-/** Borrower accounts, newest first, searchable by name, email, phone or the end of the NIN. */
+const COLUMNS: ColumnDef<CustomerSummary, unknown>[] = [
+  {
+    id: "customer",
+    header: "Customer",
+    accessorFn: (c) => c.full_name ?? "",
+    cell: ({ row: { original: c } }) => <PersonCell name={c.full_name ?? "Name not given yet"} detail={c.phone ?? undefined} href={customerHref(c.id)} />,
+  },
+  {
+    id: "phone",
+    header: "Phone",
+    accessorFn: (c) => c.phone ?? "",
+    meta: { className: "hidden lg:table-cell" },
+    cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue()) || "—"}</span>,
+  },
+  {
+    id: "identity",
+    header: "Identity",
+    accessorFn: (c) => c.identity_status,
+    cell: ({ row: { original: c } }) => <StatusBadge kind="identity" status={c.identity_status} />,
+  },
+  {
+    id: "joined",
+    header: "Joined",
+    accessorFn: (c) => c.created_at,
+    meta: { className: "hidden sm:table-cell" },
+    cell: ({ row: { original: c } }) => <time dateTime={c.created_at}>{formatDay(c.created_at)}</time>,
+  },
+];
+
+/**
+ * Borrower accounts, newest first. The backend searches (name, email, phone, or the last
+ * characters of the NIN) and pages by cursor; the table shows one page at a time.
+ */
 export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
-  // The top-bar search opens /customers?query=…; the page keys this list by that query.
-  const [query, setQuery] = useState(initialQuery.slice(0, 100));
+  // The header search opens /customers?query=…; the page keys this list by that query.
+  const [typed, setTyped] = useState(initialQuery.slice(0, QUERY_MAX));
+  const [query, setQuery] = useState(() => initialQuery.slice(0, QUERY_MAX).trim());
+  // cursors[i] opens page i; page 0 has none.
+  const [cursors, setCursors] = useState<(string | null)[]>([null]);
+  const [pageIndex, setPageIndex] = useState(0);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
-  const [more, setMore] = useState<{ busy: boolean; error: ApiFailure | null }>({ busy: false, error: null });
-
-  const fetchFirst = useCallback(async () => {
-    setLoad({ kind: "loading" });
-    const result = await listCustomers({ query, limit: PAGE });
-    setLoad(result.ok ? { kind: "loaded", items: result.data.items, next: result.data.next_cursor } : { kind: "error", error: result });
-  }, [query]);
 
   useEffect(() => {
-    void fetchFirst();
-  }, [fetchFirst]);
+    const timer = setTimeout(() => {
+      const next = typed.trim();
+      if (next === query) return;
+      setQuery(next);
+      setCursors([null]);
+      setPageIndex(0);
+    }, DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [typed, query]);
 
-  async function loadMore() {
-    if (load.kind !== "loaded" || !load.next) return;
-    setMore({ busy: true, error: null });
-    const result = await listCustomers({ query, cursor: load.next, limit: PAGE });
-    if (result.ok) {
-      setLoad({ kind: "loaded", items: [...load.items, ...result.data.items], next: result.data.next_cursor });
-      setMore({ busy: false, error: null });
-    } else setMore({ busy: false, error: result });
-  }
+  const cursor = cursors[pageIndex] ?? null;
+  const fetchPage = useCallback(async () => {
+    setLoad({ kind: "loading" });
+    const result = await listCustomers({ query, cursor, limit: PAGE });
+    setLoad(result.ok ? { kind: "loaded", items: result.data.items, next: result.data.next_cursor } : { kind: "error", error: result });
+  }, [query, cursor]);
+
+  useEffect(() => {
+    void fetchPage();
+  }, [fetchPage]);
+
+  const next = load.kind === "loaded" ? load.next : null;
+  const error = useMemo<ApiFailure | null>(() => {
+    if (load.kind !== "error") return null;
+    // A 422 is a search the backend can't run (too short a phone or NIN fragment): say so.
+    return load.error.status === 422
+      ? { ...load.error, message: "That search wasn't accepted. Phone searches need at least 3 digits; NIN searches need the last 4 characters, including a digit." }
+      : load.error;
+  }, [load]);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-        <div className="min-w-0">
-          <h1 className="page-title">Customers</h1>
-          <p className="page-lead text-sm">Borrower accounts, newest first. NINs show only their last four characters.</p>
-        </div>
-        <div className="flex w-full xl:w-auto xl:min-w-[26rem]">
-          <SearchBox label="Find a customer" placeholder="Name, email, phone or last 4 of NIN" onSearch={(v) => setQuery(v.slice(0, 100))} />
-        </div>
-      </div>
-
-      {query ? (
-        <p className="flex items-center gap-2 text-sm text-text-muted" role="status">
-          <Icon name="search" size={16} />
-          Results for “{query}”
-        </p>
-      ) : null}
-
-      {load.kind === "loading" ? <LoadingState label="Loading customers…" /> : null}
-      {load.kind === "error" ? (
-        <ErrorState
-          error={load.error}
-          onRetry={() => void fetchFirst()}
-          title={load.error.status === 422 ? "That search wasn't accepted" : "Couldn't load customers"}
-        />
-      ) : null}
-      {load.kind === "loaded" && load.items.length === 0 ? (
-        <EmptyState icon="user" title={query ? "No customer matches" : "No customers yet"}>
-          {query ? "Phone searches need at least 3 digits; NIN searches need the last 4 characters including a digit." : "Borrowers appear here when they create an account."}
-        </EmptyState>
-      ) : null}
-
-      {load.kind === "loaded" && load.items.length > 0 ? (
-        <div className="md:overflow-hidden md:rounded-[6px] md:border md:border-line md:bg-surface">
-          <div className="md:overflow-x-auto">
-            <table className="rtable w-full border-collapse text-sm">
-              <caption className="sr-only">Customers</caption>
-              <thead>
-                <tr>
-                  <th scope="col" className="th">Customer</th>
-                  <th scope="col" className="th">Phone</th>
-                  <th scope="col" className="th">Identity</th>
-                  <th scope="col" className="th">Joined</th>
-                </tr>
-              </thead>
-              <tbody>
-                {load.items.map((c, i) => (
-                  <tr key={c.id} className="transition-colors motion-safe:animate-[lw-fade_.25s_ease-out_both] md:hover:bg-surface-raised" style={{ animationDelay: `${Math.min(i, 10) * 25}ms` }}>
-                    <td className="td" data-label="Customer">
-                      <Link href={`/customers/${encodeURIComponent(c.id)}`} className="group inline-flex min-h-11 items-center gap-3 text-text">
-                        <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-navy text-xs font-bold text-white ring-2 ring-brand-mint/60">
-                          {initials(c.full_name)}
-                        </span>
-                        <span className="font-semibold group-hover:underline">{c.full_name ?? "Name not given yet"}</span>
-                      </Link>
-                    </td>
-                    <td className="td font-mono text-xs" data-label="Phone">
-                      {c.phone ?? "—"}
-                    </td>
-                    <td className="td" data-label="Identity">
-                      <IdentityStatusChip status={c.identity_status} />
-                    </td>
-                    <td className="td" data-label="Joined">
-                      {formatDay(c.created_at)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <ListFooter shown={load.items.length} loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} />
-        </div>
-      ) : null}
-    </div>
+    <>
+      <PageHeader title="Customers" description="Borrower accounts, newest first. NINs show only their last four characters." />
+      <DataTable
+        caption="Customers"
+        columns={COLUMNS}
+        data={load.kind === "loaded" ? load.items : []}
+        getRowId={(c) => c.id}
+        loading={load.kind === "loading"}
+        error={error}
+        onRetry={() => void fetchPage()}
+        rowHref={(c) => customerHref(c.id)}
+        search={{
+          placeholder: "Name, email, phone or last 4 of NIN",
+          label: "Find a customer",
+          value: typed,
+          onChange: (v) => setTyped(v.slice(0, QUERY_MAX)),
+        }}
+        paging={{
+          mode: "server",
+          pageIndex,
+          pageSize: PAGE,
+          hasNextPage: next !== null,
+          onPageChange: (index) => {
+            if (index > pageIndex && next) setCursors((c) => [...c.slice(0, index), next]);
+            setPageIndex(index);
+          },
+        }}
+        empty={
+          query
+            ? { icon: UsersRound, title: "No customer matches", description: "Phone searches need at least 3 digits; NIN searches need the last 4 characters, including a digit." }
+            : { icon: UsersRound, title: "No customers yet", description: "Borrowers appear here when they create an account." }
+        }
+      />
+    </>
   );
 }

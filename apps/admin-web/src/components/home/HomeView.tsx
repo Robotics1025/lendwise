@@ -202,7 +202,7 @@ export function HomeView() {
                 <div className="grid gap-3">
                   <div className="flex items-baseline justify-between gap-3">
                     <h3 className="text-sm font-semibold text-foreground">Waiting the longest</h3>
-                    <Link href="/applications?view=open" className="text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                    <Link href="/requests?view=open" className="text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
                       See all requests
                     </Link>
                   </div>
@@ -210,7 +210,7 @@ export function HomeView() {
                     {waiting.map((a) => (
                       <WorkCard
                         key={a.id}
-                        href={`/applications/${encodeURIComponent(a.id)}`}
+                        href={`/requests/applications/${encodeURIComponent(a.id)}`}
                         title={productName(a.product_id)}
                         reference={a.id}
                         date={formatDay(a.submitted_at)}
@@ -301,7 +301,7 @@ function needsYouNow(o: {
       icon: Inbox,
       count: countFrom(o.metrics, (m) => ({ value: m.open_applications, extra: m.sla_breaches })),
       hint: (n, late = 0) => (n === 0 ? "No requests waiting." : late > 0 ? `${late} waiting too long. Start with those.` : "None waiting too long."),
-      action: { href: "/applications?view=open", label: "Review requests" },
+      action: { href: "/requests?view=open", label: "Review requests" },
     });
   }
   if (o.checksIds) {
@@ -311,7 +311,7 @@ function needsYouNow(o: {
       icon: IdCard,
       count: countFrom(o.ids, (l) => ({ value: l.items.length, more: l.more })),
       hint: (n) => (n === 0 ? "No ID checks waiting." : "National IDs waiting for a check."),
-      action: { href: "/id-checks?status=pending", label: "Check IDs" },
+      action: { href: "/requests?tab=id-checks&status=pending", label: "Check IDs" },
     });
   }
   if (o.answersChats) {
@@ -321,7 +321,7 @@ function needsYouNow(o: {
       icon: MessagesSquare,
       count: countFrom(o.chats, (l) => ({ value: l.items.length, more: l.more })),
       hint: (n) => (n === 0 ? "No customer is waiting for a reply." : "Customers waiting for a reply."),
-      action: { href: "/support?status=open", label: "Answer chats" },
+      action: { href: "/chats?status=open", label: "Answer chats" },
     });
   }
   if (o.sendsMoney) {
@@ -342,19 +342,19 @@ function latest(o: { apps: Load<Listed<ApplicationView>>; ids: Load<Listed<Ident
   const items: ActivityItem[] = [];
   if (o.apps.kind === "loaded") {
     for (const a of o.apps.data.items) {
-      items.push({ id: `app-${a.id}`, at: a.submitted_at, title: "New loan request", detail: `${a.id}, ${money(a.amount)}`, href: `/applications/${encodeURIComponent(a.id)}`, icon: Inbox, tone: "info" });
+      items.push({ id: `app-${a.id}`, at: a.submitted_at, title: "New loan request", detail: `${a.id}, ${money(a.amount)}`, href: `/requests/applications/${encodeURIComponent(a.id)}`, icon: Inbox, tone: "info" });
     }
   }
   if (o.ids.kind === "loaded") {
     for (const r of o.ids.data.items) {
       if (!r.submitted_at) continue;
-      items.push({ id: `id-${r.account_id}`, at: r.submitted_at, title: "ID sent for checking", detail: r.full_name ?? undefined, href: `/id-checks/${encodeURIComponent(r.account_id)}`, icon: IdCard, tone: "warning" });
+      items.push({ id: `id-${r.account_id}`, at: r.submitted_at, title: "ID sent for checking", detail: r.full_name ?? undefined, href: `/requests/id-checks/${encodeURIComponent(r.account_id)}`, icon: IdCard, tone: "warning" });
     }
   }
   if (o.chats.kind === "loaded") {
     for (const t of o.chats.data.items) {
       if (!t.updated_at) continue;
-      items.push({ id: `chat-${t.id}`, at: t.updated_at, title: t.staff_unread_count > 0 ? "New chat message" : "Chat waiting", detail: t.subject, href: `/support/${encodeURIComponent(t.id)}`, icon: MessagesSquare, tone: t.staff_unread_count > 0 ? "success" : "neutral" });
+      items.push({ id: `chat-${t.id}`, at: t.updated_at, title: t.staff_unread_count > 0 ? "New chat message" : "Chat waiting", detail: t.subject, href: `/chats/${encodeURIComponent(t.id)}`, icon: MessagesSquare, tone: t.staff_unread_count > 0 ? "success" : "neutral" });
     }
   }
   return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);

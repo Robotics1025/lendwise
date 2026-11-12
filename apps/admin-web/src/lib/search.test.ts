@@ -12,12 +12,12 @@ describe("console search", () => {
   });
   it("matches loaded applications by id with formatted money", () => {
     const r = search("2002", ["loan_officer"], apps, true);
-    expect(r[0]).toMatchObject({ group: "Applications", title: "app-2002", href: "/applications/app-2002" });
+    expect(r[0]).toMatchObject({ group: "Applications", title: "app-2002", href: "/requests/applications/app-2002" });
     expect(r[0].detail).toContain("UGX 2,500,000");
   });
   it("always offers to open an id-shaped query directly", () => {
     const r = search("app-9999", ["credit_manager"], apps, true);
-    expect(r.at(-1)).toMatchObject({ href: "/applications/app-9999" });
+    expect(r.at(-1)).toMatchObject({ href: "/requests/applications/app-9999" });
   });
   it("never offers applications to roles without access", () => {
     expect(search("app-1001", ["product_manager"], apps, false)).toEqual([]);

@@ -76,6 +76,21 @@ export function mergeMessages(current: readonly SupportMessage[], incoming: read
   return [...byId.values()].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
 }
 
+const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Kampala", hour: "2-digit", minute: "2-digit", hour12: false });
+const kampalaDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Kampala", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** "14:05" in Kampala time, for a chat bubble. */
+export function timeOf(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : clock.format(d);
+}
+
+/** "2026-11-12": the Kampala calendar day, to group a thread by day. */
+export function dayKey(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : kampalaDay.format(d);
+}
+
 /** "now", "5 min", "3 h", "2 d" since an instant; for list rows. */
 export function ago(iso: string, now: Date): string {
   const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);

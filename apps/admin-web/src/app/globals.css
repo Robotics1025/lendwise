@@ -357,6 +357,13 @@ details[open] > .menu-pop,
 .menu-pop:not([hidden]) {
   animation: lw-pop 160ms ease-out;
 }
+/* The support send button's paper plane (components/support/SendButton.tsx). */
+@keyframes lw-fly {
+  0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+  45% { transform: translate(14px, -10px) rotate(20deg); opacity: 0; }
+  55% { transform: translate(-14px, 10px) rotate(0); opacity: 0; }
+  100% { transform: translate(0, 0) rotate(0); opacity: 1; }
+}
 /* Subtle lift for interactive cards. */
 .lift {
   box-shadow: var(--card-glow);

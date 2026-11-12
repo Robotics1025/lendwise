@@ -60,7 +60,50 @@ Future<T?> showBlurSheet<T>(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       child: Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
-        child: SafeArea(top: false, child: builder(sheet)),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Every sheet gets a grab handle and a close button.
+              SizedBox(
+                height: 48,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: sheet.lw.textMuted.withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    if (dismissible)
+                      Positioned(
+                        right: 8,
+                        child: IconButton(
+                          key: const ValueKey('sheet-close'),
+                          tooltip: 'Close',
+                          style: IconButton.styleFrom(
+                            backgroundColor: sheet.lw.surfaceRaised,
+                          ),
+                          icon: Icon(
+                            LucideIcons400.x,
+                            size: 20,
+                            color: sheet.lw.text,
+                          ),
+                          onPressed: () => Navigator.of(sheet).pop(),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Flexible(child: builder(sheet)),
+            ],
+          ),
+        ),
       ),
     ),
   ),

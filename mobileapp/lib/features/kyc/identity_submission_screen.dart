@@ -1254,11 +1254,6 @@ class _SearchSheetState extends State<_SearchSheet> {
                     ),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Close',
-                  icon: Icon(LucideIcons400.x, color: context.lw.text),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
               ],
             ),
             const SizedBox(height: 10),

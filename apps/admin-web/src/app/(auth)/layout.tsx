@@ -1,4 +1,4 @@
-/** Sign-in pages render their own AuthCard on the navy backdrop. */
+/** Sign-in pages render their own split-screen AuthShell. */
 export default function AuthLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return children;
 }

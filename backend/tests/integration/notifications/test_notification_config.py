@@ -9,6 +9,7 @@ from lending.main import (
     check_production_settings,
     notification_senders_from_env,
 )
+from lending.notifications.infrastructure.africastalking import AfricasTalkingSms
 from lending.notifications.infrastructure.fakes import (
     FakeEmailSender,
     FakePushSender,
@@ -25,6 +26,9 @@ NOTIFY_ENV = (
     "FCM_SERVICE_ACCOUNT_JSON",
     "FCM_SERVICE_ACCOUNT_FILE",
     "SMTP_PASSWORD",
+    "AFRICASTALKING_USERNAME",
+    "AFRICASTALKING_API_KEY",
+    "AFRICASTALKING_SENDER_ID",
 )
 
 
@@ -92,3 +96,26 @@ def test_fcm_is_used_when_its_key_is_configured(monkeypatch: pytest.MonkeyPatch)
     )
     senders = notification_senders_from_env(fake_allowed=False)
     assert isinstance(senders.push, FcmPushSender)
+
+
+def test_africastalking_sandbox_in_development(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NOTIFY_SMS", "africastalking")
+    monkeypatch.setenv("AFRICASTALKING_USERNAME", "sandbox")
+    monkeypatch.setenv("AFRICASTALKING_API_KEY", "sandbox-key")
+    assert isinstance(notification_senders_from_env(fake_allowed=True).sms, AfricasTalkingSms)
+
+
+def test_development_never_sends_live_sms(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NOTIFY_SMS", "africastalking")
+    monkeypatch.setenv("AFRICASTALKING_USERNAME", "lendwise")
+    monkeypatch.setenv("AFRICASTALKING_API_KEY", "live-key")
+    with pytest.raises(ConfigurationError, match="only use the Africa's Talking sandbox"):
+        notification_senders_from_env(fake_allowed=True)
+
+
+def test_africastalking_needs_its_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NOTIFY_SMS", "africastalking")
+    with pytest.raises(
+        ConfigurationError, match="AFRICASTALKING_USERNAME and AFRICASTALKING_API_KEY"
+    ):
+        notification_senders_from_env(fake_allowed=False)

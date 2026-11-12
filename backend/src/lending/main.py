@@ -117,6 +117,10 @@ from lending.notifications.application.relay import OutboxRelay
 from lending.notifications.application.reminders import ReminderJob
 from lending.notifications.application.service import NotificationService
 from lending.notifications.domain.notification import Contact
+from lending.notifications.infrastructure.africastalking import (
+    AfricasTalkingSettings,
+    AfricasTalkingSms,
+)
 from lending.notifications.infrastructure.fakes import (
     FakeEmailSender,
     FakePushSender,
@@ -520,7 +524,7 @@ class OriginationExpiringOffers:
 
 NOTIFY_CHOICES = {
     "NOTIFY_PUSH": ("fcm", "fake", "off"),
-    "NOTIFY_SMS": ("fake", "off"),
+    "NOTIFY_SMS": ("africastalking", "fake", "off"),
     "NOTIFY_EMAIL": ("smtp", "fake", "off"),
 }
 
@@ -544,7 +548,9 @@ def notification_senders_from_env(fake_allowed: bool) -> Senders:
     """The push, SMS and email channels for notifications (ADR 0012).
 
     `NOTIFY_PUSH`: `fcm` (needs `FCM_SERVICE_ACCOUNT_JSON` or `FCM_SERVICE_ACCOUNT_FILE`),
-    `fake` or `off`. `NOTIFY_SMS`: `fake` or `off` (no SMS provider is chosen yet).
+    `fake` or `off`. `NOTIFY_SMS`: `africastalking` (needs `AFRICASTALKING_USERNAME` and
+    `AFRICASTALKING_API_KEY`, optional `AFRICASTALKING_SENDER_ID`; development may only use the
+    `sandbox` username), `fake` or `off`.
     `NOTIFY_EMAIL`: `smtp` (the `SMTP_*` settings), `fake` or `off`. Defaults: in development
     push and SMS are fake and email is SMTP when `SMTP_PASSWORD` is set, else fake; elsewhere
     push is FCM when configured, SMS is off and email is SMTP. Fakes are development only.
@@ -579,6 +585,23 @@ def notification_senders_from_env(fake_allowed: bool) -> Senders:
     elif push_choice == "fake":
         push = FakePushSender()
     sms: SmsSender | None = FakeSmsSender() if sms_choice == "fake" else None
+    if sms_choice == "africastalking":
+        username = env.get("AFRICASTALKING_USERNAME", "").strip()
+        api_key = env.get("AFRICASTALKING_API_KEY", "").strip()
+        if not (username and api_key):
+            raise ConfigurationError(
+                "NOTIFY_SMS=africastalking needs AFRICASTALKING_USERNAME and AFRICASTALKING_API_KEY"
+            )
+        if fake_allowed and username != "sandbox":
+            # The development server must never text real people.
+            raise ConfigurationError("development may only use the Africa's Talking sandbox")
+        sms = AfricasTalkingSms(
+            AfricasTalkingSettings(
+                username=username,
+                api_key=api_key,
+                sender_id=env.get("AFRICASTALKING_SENDER_ID", "").strip() or None,
+            )
+        )
     email: NotifyEmailSender | None = None
     if email_choice == "fake":
         email = FakeEmailSender()

@@ -606,18 +606,109 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
     } catch (_) {}
   }
 
+  static const _mineLight = Color(0xFFD7F5E3);
+  static const _mineDark = Color(0xFF1C4A35);
+
+  /// "TODAY", "YESTERDAY" or "12 NOV", for the separators between days.
+  String _day(Object? iso) {
+    final at = DateTime.tryParse('$iso')?.toLocal();
+    if (at == null) return '';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(at.year, at.month, at.day);
+    final days = today.difference(day).inDays;
+    if (days == 0) return 'TODAY';
+    if (days == 1) return 'YESTERDAY';
+    return shortDate(at.toIso8601String()).toUpperCase();
+  }
+
+  Widget _daySeparator(String label) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 14),
+    child: Center(
+      child: Text(
+        label,
+        style: TextStyle(
+          color: context.lw.textMuted,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.6,
+        ),
+      ),
+    ),
+  );
+
+  /// The request this chat is about, pinned at the top like a shared card.
+  Widget _contextCard(Map<String, dynamic> ticket) {
+    final lw = context.lw;
+    final category = supportCategories
+        .where((c) => c.$1 == ticket['category'])
+        .firstOrNull;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.isDark ? lw.surfaceRaised : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: softShadow(context),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: lw.brandMint.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(
+              category?.$3 ?? LucideIcons400.messageCircle,
+              color: lw.brandGreenText,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${ticket['subject']}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: lw.text,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${category?.$2 ?? 'Help request'} · ${ticket['reference']}',
+                  style: TextStyle(color: lw.textMuted, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+          StatusChip(
+            ticketStatus(ticket['status']).$1,
+            tone: ticketStatus(ticket['status']).$2,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _bubble(Map<String, dynamic> message) {
     final mine = message['author'] == 'borrower';
     final system = message['author'] == 'system';
     final lw = context.lw;
     if (system) {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Center(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
-              color: lw.surfaceRaised,
+              color: lw.brandMint.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Text(
@@ -629,32 +720,33 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
         ),
       );
     }
+    final background = mine
+        ? (context.isDark ? _mineDark : _mineLight)
+        : (context.isDark ? lw.surfaceRaised : Colors.white);
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+          maxWidth: MediaQuery.sizeOf(context).width * 0.76,
         ),
         child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+          margin: const EdgeInsets.symmetric(vertical: 5),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
           decoration: BoxDecoration(
-            color: mine ? const Color(0xFF123B52) : lw.surfaceRaised,
-            borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(18),
-              topRight: const Radius.circular(18),
-              bottomLeft: Radius.circular(mine ? 18 : 4),
-              bottomRight: Radius.circular(mine ? 4 : 18),
-            ),
+            color: background,
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: mine ? null : softShadow(context),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: mine
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
             children: [
-              if (!mine)
+              if (!mine && message['author_name'] != null)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 2),
+                  padding: const EdgeInsets.only(bottom: 3),
                   child: Text(
-                    '${message['author_name'] ?? 'LendWise support'}',
+                    '${message['author_name']}',
                     style: TextStyle(
                       color: lw.brandGreenText,
                       fontSize: 13,
@@ -664,22 +756,12 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
                 ),
               Text(
                 '${message['body']}',
-                style: TextStyle(
-                  color: mine ? Colors.white : lw.text,
-                  fontSize: 15,
-                  height: 1.35,
-                ),
+                style: TextStyle(color: lw.text, fontSize: 15, height: 1.4),
               ),
-              const SizedBox(height: 4),
-              Align(
-                alignment: Alignment.bottomRight,
-                child: Text(
-                  chatTime(message['created_at']),
-                  style: TextStyle(
-                    color: mine ? const Color(0xFFB9C6D3) : lw.textMuted,
-                    fontSize: 11,
-                  ),
-                ),
+              const SizedBox(height: 6),
+              Text(
+                chatTime(message['created_at']),
+                style: TextStyle(color: lw.textMuted, fontSize: 11),
               ),
             ],
           ),
@@ -688,16 +770,34 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
     );
   }
 
+  /// Messages with a day separator whenever the day changes.
+  List<Widget> _thread(Map<String, dynamic> ticket) {
+    final items = <Widget>[_contextCard(ticket)];
+    String? lastDay;
+    for (final message in _messages) {
+      final day = _day(message['created_at']);
+      if (day.isNotEmpty && day != lastDay) {
+        items.add(_daySeparator(day));
+        lastDay = day;
+      }
+      items.add(_bubble(message));
+    }
+    return items;
+  }
+
   @override
   Widget build(BuildContext context) {
     final ticket = _ticket;
     final lw = context.lw;
     final closed = ticket?['status'] == 'closed';
-    final (label, tone) = ticketStatus(ticket?['status']);
+    final thread = ticket == null ? const <Widget>[] : _thread(ticket);
+    final chatBackground = context.isDark
+        ? lw.surface
+        : const Color(0xFFF6F4EF);
     return Scaffold(
-      backgroundColor: lw.surface,
+      backgroundColor: chatBackground,
       appBar: AppBar(
-        backgroundColor: lw.surface,
+        backgroundColor: chatBackground,
         surfaceTintColor: Colors.transparent,
         titleSpacing: 0,
         leading: IconButton(
@@ -707,36 +807,64 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
         ),
         title: Row(
           children: [
-            CircleAvatar(
-              radius: 19,
-              backgroundColor: lw.brandNavy,
-              child: const LendwiseMark(size: 18, color: Colors.white),
+            Container(
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: lw.brandMint.withValues(alpha: 0.22),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: const LendwiseMark(size: 22),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    ticket == null ? 'Support' : '${ticket['subject']}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: lw.text,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (ticket != null)
-                    Text(
-                      '${ticket['reference']} · $label',
-                      style: TextStyle(
-                        color: tone == Tone.positive
-                            ? lw.brandGreenText
-                            : lw.textMuted,
-                        fontSize: 12,
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'LendWise Support',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: lw.text,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        LucideIcons400.badgeCheck,
+                        size: 16,
+                        color: lw.brandGreenText,
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: closed ? lw.textMuted : lw.brandMint,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          closed
+                              ? 'Conversation closed'
+                              : 'Replies in a few hours',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: lw.textMuted, fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -744,12 +872,24 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
         ),
         actions: [
           if (ticket != null && !closed)
-            TextButton(onPressed: _close, child: const Text('Solved')),
+            IconButton(
+              tooltip: 'Mark as solved',
+              icon: Icon(LucideIcons400.circleCheckBig, color: lw.text),
+              onPressed: _close,
+            ),
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: IconButton.filled(
+              tooltip: 'Call support',
+              style: IconButton.styleFrom(
+                backgroundColor: lw.brandMint,
+                foregroundColor: lw.brandNavy,
+              ),
+              onPressed: () => openOrExplain(context, SupportContacts.callUri),
+              icon: const Icon(LucideIcons400.phone, size: 20),
+            ),
+          ),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, color: lw.surfaceRaised),
-        ),
       ),
       body: SafeArea(
         child: Column(
@@ -759,11 +899,10 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
                   ? (_error == null
                         ? const LoadingView()
                         : Center(child: ErrorLine(_error)))
-                  : ListView.builder(
+                  : ListView(
                       controller: _scroll,
-                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-                      itemCount: _messages.length,
-                      itemBuilder: (_, index) => _bubble(_messages[index]),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      children: thread,
                     ),
             ),
             if (closed)
@@ -779,10 +918,13 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
               )
             else
               Container(
-                padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                 decoration: BoxDecoration(
-                  color: lw.surface,
-                  border: Border(top: BorderSide(color: lw.surfaceRaised)),
+                  color: context.isDark ? lw.surfaceRaised : Colors.white,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24),
+                  ),
+                  boxShadow: softShadow(context),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -796,31 +938,47 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
                         textCapitalization: TextCapitalization.sentences,
                         style: TextStyle(color: lw.text),
                         decoration: InputDecoration(
-                          hintText: 'Write a message',
+                          hintText: 'Type a message…',
                           filled: true,
-                          fillColor: lw.surfaceRaised,
+                          fillColor: context.isDark
+                              ? lw.surface
+                              : const Color(0xFFF6F4EF),
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 16,
                             vertical: 12,
                           ),
                           border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(24),
-                            borderSide: BorderSide.none,
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide(
+                              color: lw.textMuted.withValues(alpha: 0.15),
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide(
+                              color: lw.textMuted.withValues(alpha: 0.15),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    IconButton.filled(
-                      key: const ValueKey('chat-send'),
-                      tooltip: 'Send',
-                      style: IconButton.styleFrom(
-                        backgroundColor: lw.brandMint,
-                        foregroundColor: lw.brandNavy,
-                        fixedSize: const Size(48, 48),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 50,
+                      height: 50,
+                      child: IconButton.filled(
+                        key: const ValueKey('chat-send'),
+                        tooltip: 'Send',
+                        style: IconButton.styleFrom(
+                          backgroundColor: lw.brandMint,
+                          foregroundColor: lw.brandNavy,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                        onPressed: _sending ? null : _send,
+                        icon: const Icon(LucideIcons400.send),
                       ),
-                      onPressed: _sending ? null : _send,
-                      icon: const Icon(LucideIcons400.sendHorizontal),
                     ),
                   ],
                 ),

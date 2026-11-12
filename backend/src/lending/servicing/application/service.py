@@ -15,9 +15,14 @@ from datetime import date, datetime
 from uuid import UUID, uuid4
 
 from lending.servicing.application.contracts import DueLoanFacts
+from lending.servicing.application.errors import CardCheckoutFailed
 from lending.servicing.application.ports import (
     AcceptedOffer,
     AcceptedOffers,
+    CardCheckout,
+    CardCustomer,
+    CheckoutRefused,
+    CheckoutUnavailable,
     LoanOutcomes,
     MobileMoney,
     PayoutNumbers,
@@ -35,6 +40,9 @@ from lending.servicing.application.staff_views import (
 )
 from lending.servicing.application.views import LoanView
 from lending.servicing.domain.loan import (
+    CARD,
+    MOBILE_MONEY,
+    PAYMENT_METHODS,
     AttemptStatus,
     Instalment,
     InvalidLoan,
@@ -65,6 +73,8 @@ RECONCILERS = (Role.OPERATIONS,)
 FULL_NUMBER_READERS = (Role.OPERATIONS,)
 MAX_PAGE = 200
 PAYMENT_KINDS = frozenset({"payout", "repayment"})
+# Flutterwave asks for a name on the hosted page; no borrower's name is shared.
+CARD_CUSTOMER_NAME = "LendWise borrower"
 # Reminders read at most this many active loans per run; more needs a paged query.
 ACTIVE_LOANS_SCANNED = 10_000
 
@@ -120,6 +130,7 @@ class ServicingService:
         money: MobileMoney,
         outcomes: LoanOutcomes,
         payouts_enabled: bool,
+        cards: CardCheckout | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
@@ -128,6 +139,7 @@ class ServicingService:
         self._money = money
         self._outcomes = outcomes
         self._payouts_enabled = payouts_enabled
+        self._cards = cards
 
     @property
     def payouts_enabled(self) -> bool:
@@ -163,17 +175,31 @@ class ServicingService:
         amount: str,
         idempotency_key: str,
         pay_from: str | None = None,
+        method: str = MOBILE_MONEY,
     ) -> LoanView:
-        """Ask the provider to collect `amount` (the payer approves it on their phone).
+        """Ask the provider to collect `amount`.
 
-        The collection goes to `pay_from` when given (any MTN or Airtel number: its holder
-        approves with their own PIN), otherwise to the number the loan was paid out to.
+        Mobile money: the payer approves it on their phone. The collection goes to `pay_from`
+        when given (any MTN or Airtel number: its holder approves with their own PIN),
+        otherwise to the number the loan was paid out to.
+
+        Card (ADR 0017): the attempt is committed first, then the provider makes a hosted
+        checkout page whose link is returned on the payment. Card numbers never reach us. If
+        no page can be made, `CardCheckoutFailed` (502) is raised; nothing was paid.
         """
         require_role(actor, Role.BORROWER)
+        if method not in PAYMENT_METHODS:
+            raise InvalidRequest(f"method must be one of {sorted(PAYMENT_METHODS)}")
+        if method == CARD and pay_from is not None:
+            raise InvalidRequest("pay_from is only allowed with mobile_money")
         number = None if pay_from is None else normalise_mobile_money_number(pay_from)
         scope = f"servicing.repay:{actor.id}"
-        request = {"loan_id": loan_id, "amount": amount}
-        print_ = fingerprint(request if number is None else {**request, "pay_from": number})
+        request: dict[str, str] = {"loan_id": loan_id, "amount": amount}
+        if number is not None:
+            request["pay_from"] = number
+        if method == CARD:
+            request["method"] = CARD
+        print_ = fingerprint(request)
         attempt_id = uuid4()
 
         def attempt(uow: UnitOfWork) -> tuple[Loan, PaymentAttempt]:
@@ -184,16 +210,42 @@ class ServicingService:
                 money = Money.of(amount, loan.currency)
             except InvalidMoney as error:
                 raise InvalidRequest(str(error)) from error
-            msisdn = loan.payout.msisdn if number is None else number
-            payment = loan.start_repayment(attempt_id, money, msisdn, self._now())
+            msisdn = "" if method == CARD else loan.payout.msisdn if number is None else number
+            payment = loan.start_repayment(attempt_id, money, msisdn, self._now(), method)
             uow.loans.update(loan)
             return loan, payment
 
         replay = self._idempotent(scope, idempotency_key, print_, attempt)
         if replay is not None:
             return self.my_loan(actor, loan_id)
+        if method == CARD:
+            if not self._start_checkout(UUID(loan_id), attempt_id):
+                raise CardCheckoutFailed(
+                    "card payment could not be started; nothing was paid. Try again later."
+                )
+            return self.my_loan(actor, loan_id)
         self._call_provider(UUID(loan_id), attempt_id, "repayment")
         return self.my_loan(actor, loan_id)
+
+    def card_returned(self, reference: str) -> bool:
+        """The borrower came back from the hosted card page. Asks the provider at once.
+
+        Never trusts what the return link says: only the provider's answer counts. True when
+        the card repayment `reference` is confirmed.
+        """
+        try:
+            payment_id = UUID(reference)
+        except ValueError:
+            return False
+        with self._uow_factory() as uow:
+            loan_id = uow.loans.with_repayment(payment_id)
+        if loan_id is None:
+            return False
+        self.process(loan_id)
+        with self._uow_factory() as uow:
+            loan = self._load(uow, str(loan_id))
+        attempt = loan.attempt(payment_id)
+        return attempt.method == CARD and attempt.status is AttemptStatus.SUCCEEDED
 
     # --- Staff ---------------------------------------------------------------------------
 
@@ -391,6 +443,9 @@ class ServicingService:
         for attempt in [a for a in (*loan.payouts, *loan.repayments) if a.open]:
             if attempt.status is AttemptStatus.HELD:
                 continue
+            if attempt.method == CARD:
+                changed += self._check_card(loan_id, attempt)
+                continue
             try:
                 status = self._money.status(str(attempt.id), attempt.kind)
             except Exception:
@@ -420,6 +475,71 @@ class ServicingService:
             log.exception("mobile money call for %s gave no clear answer", reference)
             return AttemptStatus.UNKNOWN
 
+    def _start_checkout(self, loan_id: UUID, attempt_id: UUID) -> bool:
+        """Ask the provider for the hosted card page; True when the attempt has its link."""
+        with self._uow_factory() as uow:
+            loan = self._load(uow, str(loan_id))
+        attempt = loan.attempt(attempt_id)
+        if attempt.checkout_url is not None:
+            return True
+        if not attempt.open:
+            return False
+        customer = CardCustomer(name=CARD_CUSTOMER_NAME, phone=loan.payout.msisdn)
+        try:
+            if self._cards is None:
+                raise CheckoutUnavailable("no card provider is configured")
+            url = self._cards.start(str(attempt.id), attempt.amount, customer)
+        except CheckoutUnavailable:
+            log.warning("card payment %s refused: no card provider is configured", attempt.id)
+            self._record(loan_id, attempt_id, AttemptStatus.FAILED, "card payments unavailable")
+            return False
+        except CheckoutRefused:
+            log.warning("the provider refused card checkout %s", attempt.id)
+            self._record(loan_id, attempt_id, AttemptStatus.FAILED, "checkout refused")
+            return False
+        except Exception:
+            log.exception("card checkout %s gave no clear answer; will ask again", attempt.id)
+            self._record(loan_id, attempt_id, AttemptStatus.UNKNOWN)
+            return False
+        try:
+            with self._uow_factory() as uow:
+                loan = self._load(uow, str(loan_id))
+                loan.checkout_ready(attempt_id, url, self._now())
+                uow.loans.update(loan)
+                uow.commit()
+        except Conflict:
+            with self._uow_factory() as uow:
+                loan = self._load(uow, str(loan_id))
+            return loan.attempt(attempt_id).checkout_url is not None
+        return True
+
+    def _check_card(self, loan_id: UUID, attempt: PaymentAttempt) -> int:
+        """Ask the provider about one open card repayment and record what it says.
+
+        Credits only the exact amount and currency we asked for; anything else is failed and
+        flagged. A checkout unpaid 30 minutes after it was made is failed ("checkout expired").
+        """
+        if self._cards is None:
+            return 0
+        try:
+            status, reported = self._cards.status(str(attempt.id))
+        except Exception:
+            log.exception("could not ask the provider about card payment %s", attempt.id)
+            return 0
+        if status is AttemptStatus.SUCCEEDED and reported != attempt.amount:
+            log.error(
+                "card payment %s: provider reported %s, expected %s; not credited",
+                attempt.id,
+                reported,
+                attempt.amount,
+            )
+            return self._record(loan_id, attempt.id, status, "amount mismatch", flag=True)
+        if status in (AttemptStatus.SUCCEEDED, AttemptStatus.FAILED):
+            return self._record(loan_id, attempt.id, status)
+        if attempt.checkout_expired(self._now()):
+            return self._record(loan_id, attempt.id, AttemptStatus.FAILED, "checkout expired")
+        return 0  # still waiting for the borrower (or, with no page made, for expiry)
+
     def _call_provider(self, loan_id: UUID, attempt_id: UUID, kind: str) -> None:
         with self._uow_factory() as uow:
             loan = self._load(uow, str(loan_id))
@@ -428,8 +548,19 @@ class ServicingService:
             return
         self._record(loan_id, attempt_id, self._send(attempt))
 
-    def _record(self, loan_id: UUID, attempt_id: UUID, status: AttemptStatus) -> int:
-        """Store the provider's answer on a fresh copy of the loan."""
+    def _record(
+        self,
+        loan_id: UUID,
+        attempt_id: UUID,
+        status: AttemptStatus,
+        reason: str | None = None,
+        *,
+        flag: bool = False,
+    ) -> int:
+        """Store the provider's answer on a fresh copy of the loan.
+
+        `flag` fails the repayment as one we cannot credit, with `reason` (RepaymentFlagged).
+        """
         try:
             with self._uow_factory() as uow:
                 loan = self._load(uow, str(loan_id))
@@ -437,8 +568,10 @@ class ServicingService:
                 before = attempt.status
                 if attempt.kind == "payout":
                     loan.payout_update(attempt_id, status, self._now())
+                elif flag:
+                    loan.flag_repayment(attempt_id, reason or "flagged", self._now())
                 else:
-                    loan.repayment_update(attempt_id, status, self._now())
+                    loan.repayment_update(attempt_id, status, self._now(), reason)
                 if attempt.status is before:
                     return 0
                 events = loan.pull_events()

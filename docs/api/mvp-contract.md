@@ -224,9 +224,28 @@ strings in `currency`.
   `2567XXXXXXXX` or `+2567XXXXXXXX`; the collection goes there instead of to `pay_to`. Another
   network or a malformed number is `422` ("only MTN and Airtel mobile money numbers are
   supported"). `pay_from` is part of the idempotency fingerprint.
-- Each `Loan.payments[]` item is `{id, kind: "payout" | "repayment", amount, status, created_at,
-  updated_at, pay_from: string | null}`. `pay_from` is the `+256...` number a repayment was
-  collected from (the loan's `pay_to` when none was chosen); `null` for payouts.
+- Card repayments (ADR 0017): send `{amount, method: "card"}` (`method` defaults to
+  `"mobile_money"`; `pay_from` with `"card"` is `422`). The answer is the `Loan`; the new payment
+  has `method: "card"`, `status: "pending"`, `pay_from: null` and `checkout_url`, the provider's
+  hosted card page. Open it in an in-app browser, then poll `GET /v1/me/loans/{id}`: the payment
+  becomes `succeeded` (balance lowered), or `failed` if declined, if the provider reports a
+  different amount or currency, or if it is unpaid 30 minutes after it was made. If no checkout
+  page can be made, the answer is `502` `{error: "card_checkout_unavailable", detail}` and
+  nothing was paid; the attempt shows as `unknown` (provider timeout, settled later) or `failed`.
+  `method` is part of the idempotency fingerprint; a replayed key returns the same checkout.
+- `GET /v1/payments/card/return?tx_ref=&status=` (public, no session) is where the hosted page
+  sends the browser back. It asks the provider about `tx_ref` at once (the `status` in the link
+  is ignored) and answers a small HTML page: "Payment received. You can return to the LendWise
+  app." or "Payment not completed. Return to the app to try again." The app does not need it.
+- Each `Loan.payments[]` item is `{id, kind: "payout" | "repayment", method: "mobile_money" |
+  "card", amount, status, created_at, updated_at, pay_from: string | null, checkout_url: string |
+  null}`. `pay_from` is the `+256...` number a mobile money repayment was collected from (the
+  loan's `pay_to` when none was chosen); `null` for payouts and card payments. `checkout_url` is
+  set on card payments only.
+- Development app only: `GET /dev/card-checkout/{reference}` is a test checkout page (the fake
+  card provider's `checkout_url`) with "Pay with test card" and "Decline"; `POST` with form field
+  `outcome=success|decline` settles it and redirects to the return page. No card is charged.
+  The production app never serves it.
 - `GET /v1/loans?status=&borrower_id=&limit=` (loan officer, credit manager, operations, auditor)
   lists loans, newest first (`limit` 1-200, default 100).
 - `POST /v1/loans/{id}/payout` (operations) sends a held payout, or retries a failed one with a
@@ -244,7 +263,12 @@ reads never call the provider. Offset pages are `{items, next_offset: number | n
   JournalEntry[]}`; unknown id `404`.
 - `GET /v1/payments?status=&kind=&limit=&offset=` → offset page of `StaffPayment` `{id, loan_id,
   borrower_id, kind: "payout" | "repayment", amount, currency, status, msisdn, created_at,
-  updated_at}` across all loans, newest first. Unknown `status` or `kind` is `422`.
+  updated_at, method: "mobile_money" | "card", reason: string | null}` across all loans, newest
+  first. `msisdn` is empty for card payments. `reason` says why a payment failed when we know
+  more than "failed" (`"checkout expired"`, `"checkout refused"`, `"card payments unavailable"`,
+  or `"amount mismatch"`: the provider reported a different amount or currency, nothing was
+  credited and a `RepaymentFlagged` event was recorded for staff). Unknown `status` or `kind` is
+  `422`.
 - `GET /v1/collections?limit=&offset=` → offset page of `CollectionItem` `{loan_id, borrower_id,
   currency, days_overdue, bucket: "1-7" | "8-30" | "31+", amount_overdue, balance, next_due_date,
   next_due_amount, pay_to}`: active loans with `days_overdue > 0`, most days overdue first.

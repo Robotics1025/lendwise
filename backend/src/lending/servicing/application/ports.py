@@ -30,6 +30,10 @@ class LoanRepository(Protocol):
         """Loans with a payout or repayment still waiting on the provider."""
         ...
 
+    def with_repayment(self, payment_id: UUID) -> UUID | None:
+        """The loan holding repayment attempt `payment_id`, if any."""
+        ...
+
     def all_loans(self, status: str | None = None) -> list[Loan]:
         """Every loan (optionally of one status), newest first, for staff reports.
 
@@ -80,6 +84,38 @@ class MobileMoney(Protocol):
     def collect(self, reference: str, msisdn: str, amount: Money) -> AttemptStatus: ...
 
     def status(self, reference: str, kind: str) -> AttemptStatus | None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CardCustomer:
+    """Who pays on the hosted card page. `email` None: the adapter's fixed LendWise address."""
+
+    name: str
+    phone: str
+    email: str | None = None
+
+
+class CheckoutRefused(Exception):
+    """The provider refused to create the checkout (a 4xx): nothing can be paid on it."""
+
+
+class CheckoutUnavailable(Exception):
+    """No card provider is configured; nothing was sent."""
+
+
+class CardCheckout(Protocol):
+    """A provider's hosted card checkout (ADR 0017). Card numbers never reach LendWise.
+
+    `reference` is our attempt id (the provider's `tx_ref`). `start` returns the page to send
+    the borrower to; it raises `CheckoutRefused` on a refusal, `CheckoutUnavailable` when no
+    provider is configured, and anything else when the outcome is unclear (a timeout or 5xx).
+    `status` returns what the provider says and the amount it reports, if any. A reference the
+    provider has no transaction for yet is `PENDING`.
+    """
+
+    def start(self, reference: str, amount: Money, customer: CardCustomer) -> str: ...
+
+    def status(self, reference: str) -> tuple[AttemptStatus, Money | None]: ...
 
 
 @dataclass(frozen=True, slots=True)

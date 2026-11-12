@@ -13,20 +13,25 @@ transfer `reference`; collections are `mobile_money_uganda` charges with our att
 - A timeout, a 5xx or a refused key raises, which the service records as unknown (ADR 0004). A
   4xx answer to a new request means Flutterwave refused it before money moved: failed.
 
-Flutterwave requires an email on charges. `customer_email` is a fixed LendWise address, so no
-borrower's personal email is shared.
+Card repayments use Flutterwave Standard, the hosted checkout (`FlutterwaveCardCheckout`,
+ADR 0017), so card numbers never reach LendWise.
+
+Flutterwave requires an email on charges and checkouts. `customer_email` is a fixed LendWise
+address, so no borrower's personal email is shared.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import httpx
 
+from lending.servicing.application.ports import CardCustomer, CheckoutRefused
 from lending.servicing.domain.loan import AttemptStatus
 from lending.shared.domain.mobile_money import network_for
-from lending.shared.domain.money import Money
+from lending.shared.domain.money import InvalidMoney, Money
 
 API_URL = "https://api.flutterwave.com/v3"
 
@@ -145,15 +150,102 @@ class FlutterwaveMobileMoney:
 
     @staticmethod
     def _raise_for_unknown(response: httpx.Response) -> None:
-        if response.status_code >= 300:
-            raise FlutterwaveError(f"Flutterwave answered HTTP {response.status_code}")
+        raise_for_unknown(response)
 
     def _call(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
-        headers = {"Authorization": f"Bearer {self._settings.secret_key}"}
-        try:
-            response = self._http.request(method, f"{API_URL}{path}", headers=headers, **kwargs)
-        except httpx.HTTPError as error:
-            raise FlutterwaveError(f"Flutterwave did not answer: {type(error).__name__}") from error
-        if response.status_code == 401:
-            raise FlutterwaveError("Flutterwave refused the key (HTTP 401)")
-        return response
+        return call(self._http, self._settings, method, path, **kwargs)
+
+
+def raise_for_unknown(response: httpx.Response) -> None:
+    if response.status_code >= 300:
+        raise FlutterwaveError(f"Flutterwave answered HTTP {response.status_code}")
+
+
+def call(
+    http: httpx.Client, settings: FlutterwaveSettings, method: str, path: str, **kwargs: Any
+) -> httpx.Response:
+    """One Flutterwave API call. No answer, or a refused key, raises `FlutterwaveError`."""
+    headers = {"Authorization": f"Bearer {settings.secret_key}"}
+    try:
+        response = http.request(method, f"{API_URL}{path}", headers=headers, **kwargs)
+    except httpx.HTTPError as error:
+        raise FlutterwaveError(f"Flutterwave did not answer: {type(error).__name__}") from error
+    if response.status_code == 401:
+        raise FlutterwaveError("Flutterwave refused the key (HTTP 401)")
+    return response
+
+
+class FlutterwaveCardCheckout:
+    """Card repayments on Flutterwave Standard, the hosted checkout (ADR 0017).
+
+    `start` asks `POST /v3/payments` for a payment link with our attempt id as `tx_ref`; the
+    borrower types card details on Flutterwave's page, never ours. `status` verifies with
+    `GET /v3/transactions/verify_by_reference` and reports the amount and currency Flutterwave
+    says it charged, so the service credits only what it asked for.
+
+    A 4xx answer to `start` raises `CheckoutRefused`; a timeout, 5xx or an answer without a
+    link raises `FlutterwaveError` (the outcome is unknown). "Not found" on `status` is
+    pending: the borrower has not paid yet.
+    """
+
+    def __init__(
+        self,
+        settings: FlutterwaveSettings,
+        redirect_url: str,
+        client: httpx.Client | None = None,
+    ) -> None:
+        self._settings = settings
+        self._redirect_url = redirect_url
+        self._http = client or httpx.Client(timeout=httpx.Timeout(30.0, connect=10.0))
+
+    def start(self, reference: str, amount: Money, customer: CardCustomer) -> str:
+        response = call(
+            self._http,
+            self._settings,
+            "POST",
+            "/payments",
+            json={
+                "tx_ref": reference,
+                "amount": whole_amount(amount),
+                "currency": amount.currency,
+                "redirect_url": self._redirect_url,
+                "payment_options": "card",
+                "customer": {
+                    "email": customer.email or self._settings.customer_email,
+                    "phone_number": customer.phone.lstrip("+"),
+                    "name": customer.name,
+                },
+                "customizations": {"title": "LendWise repayment"},
+            },
+        )
+        if 400 <= response.status_code < 500:
+            raise CheckoutRefused(f"Flutterwave refused the checkout (HTTP {response.status_code})")
+        raise_for_unknown(response)
+        link = (response.json().get("data") or {}).get("link")
+        if not isinstance(link, str) or not link.startswith("https://"):
+            raise FlutterwaveError("Flutterwave answered without a checkout link")
+        return link
+
+    def status(self, reference: str) -> tuple[AttemptStatus, Money | None]:
+        response = call(
+            self._http,
+            self._settings,
+            "GET",
+            "/transactions/verify_by_reference",
+            params={"tx_ref": reference},
+        )
+        if response.status_code in (400, 404):
+            return AttemptStatus.PENDING, None  # not paid yet, so no transaction exists
+        raise_for_unknown(response)
+        data = response.json(parse_float=Decimal).get("data") or {}
+        if data.get("tx_ref") not in (None, reference):
+            raise FlutterwaveError("Flutterwave answered about another transaction")
+        return charge_status(data.get("status")), reported_amount(data)
+
+
+def reported_amount(data: dict[str, Any]) -> Money | None:
+    """The amount and currency Flutterwave says it charged; None if it did not say clearly."""
+    try:
+        return Money.of(str(data["amount"]), str(data["currency"]))
+    except (KeyError, InvalidMoney, InvalidOperation, ValueError, TypeError):
+        return None

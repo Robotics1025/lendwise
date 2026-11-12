@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:lendwise_mobile/features/support/help_chat.dart';
 import 'package:lendwise_mobile/features/support/support_screens.dart';
 
 import 'support/fake_backend.dart';
@@ -43,19 +44,16 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   }
 
-  testWidgets('Help lists conversations with unread replies', (tester) async {
+  testWidgets('past conversations list unread replies', (tester) async {
     phone(tester);
     final backend = FakeBackend()
       ..json('GET /v1/me/support/tickets', {
         'items': [ticket()],
       });
     await tester.pumpWidget(
-      routed(
-        probeRouter(Scaffold(body: SupportTab(appState: backend.state()))),
-      ),
+      routed(probeRouter(SupportHistoryScreen(appState: backend.state()))),
     );
     await settle(tester);
-    expect(find.text('Start a chat'), findsOneWidget);
     expect(find.text('Repayment not showing'), findsOneWidget);
     expect(find.text('We are checking it now.'), findsOneWidget);
     await tester.tap(find.text('Repayment not showing'));
@@ -63,40 +61,66 @@ void main() {
     expect(find.text('at /support/tickets/t-1'), findsOneWidget);
   });
 
-  testWidgets('a new request needs a topic, then opens its chat', (
-    tester,
-  ) async {
-    phone(tester);
-    Map<String, dynamic>? sent;
-    final backend = FakeBackend()
-      ..on('POST /v1/me/support/tickets', (http.Request request) {
-        sent = jsonDecode(request.body) as Map<String, dynamic>;
-        return http.Response(jsonEncode(ticket(status: 'open')), 201);
+  testWidgets(
+    'the assistant asks the topic, offers an answer, then opens a request',
+    (tester) async {
+      phone(tester);
+      Map<String, dynamic>? sent;
+      final backend = FakeBackend()
+        ..json('GET /v1/me/support/tickets', {'items': []})
+        ..on('POST /v1/me/support/tickets', (http.Request request) {
+          sent = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(jsonEncode(ticket(status: 'open')), 201);
+        })
+        ..on('GET /v1/me/support/tickets/t-1', (_) => ticket(status: 'open'));
+      await tester.pumpWidget(
+        routed(
+          probeRouter(Scaffold(body: SupportTab(appState: backend.state()))),
+        ),
+      );
+      await settle(tester);
+      expect(
+        find.textContaining('What do you need help with?'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('topic-1')));
+      await settle(tester);
+      expect(find.textContaining('Tap Repay on Home'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('answer-person')));
+      await settle(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('assistant-input')),
+        'I paid 5,000 today and it is not showing.',
+      );
+      await tester.tap(find.byKey(const ValueKey('assistant-send')));
+      await settle(tester);
+      expect(sent, {
+        'category': 'repayment',
+        'subject': 'Repayment problem',
+        'message': 'I paid 5,000 today and it is not showing.',
       });
+      expect(find.text('LendWise Support'), findsOneWidget);
+      expect(find.text('Repayment not showing'), findsOneWidget);
+      await close(tester);
+    },
+  );
+
+  testWidgets('Help opens an open conversation straight away', (tester) async {
+    phone(tester);
+    final backend = FakeBackend()
+      ..json('GET /v1/me/support/tickets', {
+        'items': [ticket()],
+      })
+      ..on('GET /v1/me/support/tickets/t-1', (_) => ticket());
     await tester.pumpWidget(
-      routed(probeRouter(NewTicketScreen(appState: backend.state()))),
+      routed(
+        probeRouter(Scaffold(body: SupportTab(appState: backend.state()))),
+      ),
     );
     await settle(tester);
-    await tester.tap(find.text('Send'));
-    await settle(tester);
-    expect(find.text('Choose what your question is about.'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('category-repayment')));
-    await tester.enterText(
-      find.byKey(const ValueKey('ticket-subject')),
-      'Repayment not showing',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('ticket-message')),
-      'I paid 5,000 today.',
-    );
-    await tester.tap(find.text('Send'));
-    await settle(tester);
-    expect(sent, {
-      'category': 'repayment',
-      'subject': 'Repayment not showing',
-      'message': 'I paid 5,000 today.',
-    });
-    expect(find.text('at /support/tickets/t-1'), findsOneWidget);
+    expect(find.textContaining('What do you need help with?'), findsNothing);
+    expect(find.text('Repayment not showing'), findsOneWidget);
+    await close(tester);
   });
 
   testWidgets('chat shows both sides and sends a message', (tester) async {

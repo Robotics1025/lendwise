@@ -27,6 +27,7 @@ import '../../features/loans/loan_screens.dart';
 import '../../features/notifications/notifications_screen.dart';
 import '../../features/repayment/repay_flow_screen.dart';
 import '../../features/repayment/repayment_screens.dart';
+import '../../features/support/help_chat.dart';
 import '../../features/support/support_screens.dart';
 
 /// Paths that need a signed-in borrower. `/loan` also covers `/loans`.
@@ -128,7 +129,11 @@ class AppRouter {
         ),
         GoRoute(
           path: '/support/new',
-          builder: (context, state) => NewTicketScreen(appState: appState),
+          redirect: (context, state) => '/dashboard/help',
+        ),
+        GoRoute(
+          path: '/support/history',
+          builder: (context, state) => SupportHistoryScreen(appState: appState),
         ),
         GoRoute(
           path: '/support/tickets/:id',

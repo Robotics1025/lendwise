@@ -40,16 +40,16 @@ String chatTime(Object? iso) {
   return shortDate(at.toIso8601String()).replaceAll(RegExp(r' \d{4}$'), '');
 }
 
-/// The Help tab: start a chat, follow your requests, quick answers and contacts.
-class SupportTab extends StatefulWidget {
+/// Past and open help conversations, other ways to reach us and quick answers.
+class SupportHistoryScreen extends StatefulWidget {
   final AppState appState;
-  const SupportTab({super.key, required this.appState});
+  const SupportHistoryScreen({super.key, required this.appState});
 
   @override
-  State<SupportTab> createState() => _SupportTabState();
+  State<SupportHistoryScreen> createState() => _SupportHistoryScreenState();
 }
 
-class _SupportTabState extends State<SupportTab> {
+class _SupportHistoryScreenState extends State<SupportHistoryScreen> {
   List<Map<String, dynamic>>? _tickets;
   bool _failed = false;
 
@@ -76,10 +76,7 @@ class _SupportTabState extends State<SupportTab> {
     }
   }
 
-  Future<void> _newRequest() async {
-    await context.push('/support/new');
-    await _load();
-  }
+  void _newRequest() => context.go('/dashboard/help');
 
   Widget _heading(String text) => Padding(
     padding: const EdgeInsets.fromLTRB(4, 28, 4, 12),
@@ -133,7 +130,7 @@ class _SupportTabState extends State<SupportTab> {
             ),
             onPressed: _newRequest,
             icon: const Icon(LucideIcons400.messageCirclePlus),
-            label: const Text('Start a chat'),
+            label: const Text('Open chat'),
           ),
         ),
       ],
@@ -262,224 +259,115 @@ class _SupportTabState extends State<SupportTab> {
   @override
   Widget build(BuildContext context) {
     final tickets = _tickets;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const TabHeader(title: 'Help'),
-        Expanded(
-          child: RefreshIndicator(
-            color: context.lwPrimary,
-            onRefresh: _load,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-              children: [
-                Appear(child: _chatCard()),
-                if (tickets != null && tickets.isNotEmpty) ...[
-                  _heading('Your conversations'),
-                  for (final (index, ticket) in tickets.indexed)
-                    Appear(delay: 60 * index, child: _ticket(ticket)),
-                ] else if (_failed)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 18),
-                    child: Text(
-                      'Chat is not available right now. Call or WhatsApp us below.',
-                      style: TextStyle(color: context.lw.textMuted),
-                    ),
-                  ),
-                _heading('Other ways to reach us'),
-                Row(
-                  children: [
-                    _contact(
-                      PhosphorIconsDuotone.deviceMobile,
-                      'Call',
-                      SupportContacts.callUri,
-                    ),
-                    _contact(
-                      PhosphorIconsDuotone.chatCircleText,
-                      'WhatsApp',
-                      SupportContacts.whatsappUri,
-                    ),
-                    _contact(
-                      PhosphorIconsDuotone.fileText,
-                      'Email',
-                      SupportContacts.emailUri(),
-                    ),
-                  ],
+    return Scaffold(
+      backgroundColor: context.lw.surface,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppBar(
+              backgroundColor: context.lw.surface,
+              surfaceTintColor: Colors.transparent,
+              leading: IconButton(
+                tooltip: 'Back',
+                icon: Icon(LucideIcons400.arrowLeft, color: context.lw.text),
+                onPressed: () => context.pop(),
+              ),
+              title: Text(
+                'Conversations',
+                style: TextStyle(
+                  color: context.lw.text,
+                  fontWeight: FontWeight.w700,
                 ),
-                _heading('Quick answers'),
-                for (final (question, answer) in helpFaq)
-                  Theme(
-                    data: Theme.of(context)
-                        .copyWith(dividerColor: Colors.transparent),
-                    child: ExpansionTile(
-                      tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-                      childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
-                      iconColor: context.lw.text,
-                      collapsedIconColor: context.lw.textMuted,
-                      title: Text(
-                        question,
-                        style: TextStyle(
-                          color: context.lw.text,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
+              ),
+            ),
+            Expanded(
+              child: RefreshIndicator(
+                color: context.lwPrimary,
+                onRefresh: _load,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+                  children: [
+                    Appear(child: _chatCard()),
+                    if (tickets != null && tickets.isNotEmpty) ...[
+                      _heading('Your conversations'),
+                      for (final (index, ticket) in tickets.indexed)
+                        Appear(delay: 60 * index, child: _ticket(ticket)),
+                    ] else if (_failed)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 18),
+                        child: Text(
+                          'Chat is not available right now. Call or WhatsApp us below.',
+                          style: TextStyle(color: context.lw.textMuted),
                         ),
                       ),
+                    _heading('Other ways to reach us'),
+                    Row(
                       children: [
-                        Text(
-                          answer,
-                          style: TextStyle(
-                            color: context.lw.textMuted,
-                            fontSize: 15,
-                            height: 1.45,
-                          ),
+                        _contact(
+                          PhosphorIconsDuotone.deviceMobile,
+                          'Call',
+                          SupportContacts.callUri,
+                        ),
+                        _contact(
+                          PhosphorIconsDuotone.chatCircleText,
+                          'WhatsApp',
+                          SupportContacts.whatsappUri,
+                        ),
+                        _contact(
+                          PhosphorIconsDuotone.fileText,
+                          'Email',
+                          SupportContacts.emailUri(),
                         ),
                       ],
                     ),
-                  ),
-              ],
+                    _heading('Quick answers'),
+                    for (final (question, answer) in helpFaq)
+                      Theme(
+                        data: Theme.of(context)
+                            .copyWith(dividerColor: Colors.transparent),
+                        child: ExpansionTile(
+                          tilePadding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                          ),
+                          childrenPadding: const EdgeInsets.fromLTRB(
+                            4,
+                            0,
+                            4,
+                            14,
+                          ),
+                          iconColor: context.lw.text,
+                          collapsedIconColor: context.lw.textMuted,
+                          title: Text(
+                            question,
+                            style: TextStyle(
+                              color: context.lw.text,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          children: [
+                            Text(
+                              answer,
+                              style: TextStyle(
+                                color: context.lw.textMuted,
+                                fontSize: 15,
+                                height: 1.45,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
-}
-
-/// Start a help request: what it is about and what happened.
-class NewTicketScreen extends StatefulWidget {
-  final AppState appState;
-  const NewTicketScreen({super.key, required this.appState});
-
-  @override
-  State<NewTicketScreen> createState() => _NewTicketScreenState();
-}
-
-class _NewTicketScreenState extends State<NewTicketScreen> {
-  final _subject = TextEditingController();
-  final _message = TextEditingController();
-  String? _category;
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _subject.dispose();
-    _message.dispose();
-    super.dispose();
-  }
-
-  Future<void> _send() async {
-    final subject = _subject.text.trim();
-    final message = _message.text.trim();
-    if (_category == null) {
-      setState(() => _error = 'Choose what your question is about.');
-      return;
-    }
-    if (subject.length < 3 || message.isEmpty) {
-      setState(() => _error = 'Add a short title and tell us what happened.');
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final ticket = await widget.appState.api.request(
-        'POST',
-        '/v1/me/support/tickets',
-        idempotent: true,
-        body: {'category': _category, 'subject': subject, 'message': message},
-      );
-      if (mounted) {
-        context.pushReplacement('/support/tickets/${(ticket as Map)['id']}');
-      }
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
-    } catch (_) {
-      if (mounted) {
-        setState(() => _error = 'Check your connection and try again.');
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  InputDecoration _field(String label, {String? hint}) => InputDecoration(
-    labelText: label,
-    hintText: hint,
-    alignLabelWithHint: true,
-    filled: true,
-    fillColor: context.lw.surfaceRaised,
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide.none,
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) => DetailPage(
-    title: 'New request',
-    subtitle: 'Our team replies here, usually within a few hours.',
-    bottom: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ErrorLine(_error),
-        PrimaryButton(label: 'Send', busy: _busy, onPressed: _send),
-      ],
-    ),
-    children: [
-      Text(
-        'What is it about?',
-        style: TextStyle(
-          color: context.lw.text,
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      const SizedBox(height: 12),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final (key, label, icon) in supportCategories)
-            ChoiceChip(
-              key: ValueKey('category-$key'),
-              avatar: Icon(icon, size: 18),
-              label: Text(label),
-              selected: _category == key,
-              onSelected: (_) => setState(() {
-                _category = key;
-                _error = null;
-              }),
-            ),
-        ],
-      ),
-      const SizedBox(height: 22),
-      TextField(
-        key: const ValueKey('ticket-subject'),
-        controller: _subject,
-        maxLength: 80,
-        textCapitalization: TextCapitalization.sentences,
-        style: TextStyle(color: context.lw.text),
-        decoration: _field('Title', hint: 'My repayment is not showing'),
-      ),
-      const SizedBox(height: 12),
-      TextField(
-        key: const ValueKey('ticket-message'),
-        controller: _message,
-        minLines: 5,
-        maxLines: 8,
-        maxLength: 2000,
-        textCapitalization: TextCapitalization.sentences,
-        style: TextStyle(color: context.lw.text),
-        decoration: _field(
-          'What happened?',
-          hint: 'Tell us the date, amount and number used.',
-        ),
-      ),
-    ],
-  );
 }
 
 /// One help request as a chat with our team. Checks for replies every few seconds.
@@ -487,11 +375,17 @@ class TicketChatScreen extends StatefulWidget {
   final AppState appState;
   final String ticketId;
   final Duration interval;
+
+  /// Shown inside the Help tab: no back button, and a link to past conversations.
+  final bool embedded;
+  final VoidCallback? onClosed;
   const TicketChatScreen({
     super.key,
     required this.appState,
     required this.ticketId,
     this.interval = const Duration(seconds: 4),
+    this.embedded = false,
+    this.onClosed,
   });
 
   @override
@@ -603,6 +497,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
         '/v1/me/support/tickets/${widget.ticketId}/close',
       );
       await _load();
+      widget.onClosed?.call();
     } catch (_) {}
   }
 
@@ -799,12 +694,15 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
       appBar: AppBar(
         backgroundColor: chatBackground,
         surfaceTintColor: Colors.transparent,
-        titleSpacing: 0,
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: Icon(LucideIcons400.arrowLeft, color: lw.text),
-          onPressed: () => context.pop(),
-        ),
+        titleSpacing: widget.embedded ? 16 : 0,
+        automaticallyImplyLeading: false,
+        leading: widget.embedded
+            ? null
+            : IconButton(
+                tooltip: 'Back',
+                icon: Icon(LucideIcons400.arrowLeft, color: lw.text),
+                onPressed: () => context.pop(),
+              ),
         title: Row(
           children: [
             Container(
@@ -871,6 +769,12 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
           ],
         ),
         actions: [
+          if (widget.embedded)
+            IconButton(
+              tooltip: 'Past conversations',
+              icon: Icon(LucideIcons400.history, color: lw.text),
+              onPressed: () => context.push('/support/history'),
+            ),
           if (ticket != null && !closed)
             IconButton(
               tooltip: 'Mark as solved',

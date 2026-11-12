@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 
-import { ComingSoon } from "@/components/shell/ComingSoon";
-import { comingSoon } from "@/lib/nav";
+import { PaymentList } from "@/components/payments/PaymentList";
+import { NoAccess } from "@/components/StateViews";
+import { canReadLoans } from "@/lib/servicing";
+import { currentMe } from "@/lib/server/page";
 
 export const metadata: Metadata = { title: "Payments" };
 
-export default function Page() {
-  return <ComingSoon item={comingSoon("/payments")} />;
+export default async function PaymentsPage() {
+  const me = await currentMe();
+  if (!canReadLoans(me.roles)) return <NoAccess area="Payments" />;
+  return <PaymentList />;
 }

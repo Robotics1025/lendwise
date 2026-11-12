@@ -1,6 +1,6 @@
 # admin-web: LendWise staff console
 
-Next.js 15 (App Router), TypeScript and Tailwind v4. The staff portal for applications, ID checks
+Next.js 16 (App Router), TypeScript, Tailwind v4 and shadcn/ui. The staff portal for applications, ID checks
 (ADR 0006), loan products and staff accounts. It follows `docs/api/mvp-contract.md`. The dev server
 runs on **port 3001**.
 
@@ -52,35 +52,68 @@ browser ──► /api/* (route handlers) ──► BACKEND_URL/v1/...  Authoriz
 
 ## Design
 
-The console uses the client's chosen loan-admin layout in LendWise colours:
+The console is being rebuilt on [shadcn/ui](https://ui.shadcn.com) (MIT; the components are
+copied into `src/components/ui/`) following `docs/design/admin-redesign-plan.md`, in the style
+of the references in `docs/design/references/`: a light canvas, a white sidebar whose current page
+is a filled deep-green pill, white cards with 16 px radii and soft shadows, small grey labels and
+bold numbers. Phase 1 rebuilt sign-in, the shell, Home and the shared blocks below; the feature
+pages still use the older components (`src/components/{Stats,ListParts,Chips,StateViews,Modal}.tsx`)
+until phase 2 rebuilds them.
 
-- a navy gradient sidebar in sections (Origination, Credit, Servicing, Service, Admin) that
-  collapses to an 80 px icon rail (remembered in `localStorage` `lw-sidebar`, applied before
-  first paint), with a mint pill that slides to the current page and mint count badges;
-- a frosted top bar with the page name, a search box (Ctrl/Cmd+K: pages, applications by id and
-  "Search customers", which opens `/customers?query=`), a day/night switch, notifications,
-  settings and an account menu;
-- a grey canvas; pages fade up on arrival (`(console)/template.tsx`);
-- Home: count-up KPI cards for the loan book, "Today's queue" and charts; `/portfolio` shows the
-  loan book on its own;
-- Support (`/support`, `/support/{id}`): an inbox by status and a chat-style thread that polls
-  every 5 seconds while open;
-- tables with a green header row; solid stat blocks on detail pages.
+- **Colours.** Every colour is a CSS variable in `src/app/globals.css`: the shadcn set
+  (`--background`, `--primary`, `--sidebar`, ...) mapped to navy `#07213C` / `#1A2E44` and mint
+  `#22D172`, plus `--brand-deep` (a deep green from the mint, for the current page and the hero
+  card) and `--status-*` (five status tones). Light and dark follow the `dark` class that
+  `lib/theme.ts` sets before first paint; the theme is chosen in the account menu
+  (`lib/use-theme.ts`). The legacy tokens at the end of the file go once phase 2 is done.
+- **Logo.** `public/brand/` holds the LendWise mark from `mobileapp/assets/brand` (navy for light
+  surfaces, green for dark ones); `components/app/BrandMark.tsx` picks the right one, and
+  `src/app/icon.svg` is the favicon.
+- **Shell.** `components/shell/AppSidebar.tsx` (shadcn `sidebar`: six sections from `lib/nav.ts`
+  filtered by role, collapsible to icons with Ctrl/Cmd+B, remembered in the `lw_sidebar` cookie
+  that the `(console)` layout reads on the server, a sheet below 768 px) and
+  `components/shell/AppHeader.tsx` (menu toggle, breadcrumbs from `lib/nav.ts`, search with
+  Ctrl/Cmd+K, notifications). The account menu (name, roles, theme, sign out) is in the sidebar
+  footer.
+- **Fonts and icons.** IBM Plex Sans via `next/font`; [Lucide](https://lucide.dev) icons (ISC).
+- **Adding a shadcn component.** `npx shadcn@4.23.0 add <name>` from this folder. The CLI's
+  `radix-nova` style imports `cn` from the `cn` package and may add it to `package.json`: change
+  the import to `@/lib/utils` and drop the dependency (we keep `clsx` + `tailwind-merge`). Pin any
+  new dependency exactly.
+- **Motion.** Only the support inbox and Reports still use [Motion](https://motion.dev) (under
+  `MotionConfig reducedMotion="user"`); the shell has none.
 
-Every colour is a token in `src/app/globals.css` (`--shell*`, `--tone-*`, `--table-head`,
-`--block-*`, `--badge`, and at the end of the file `--sidebar-w`, `--shell-gradient`, `--topbar`,
-`--chat-*`). Re-branding means editing those tokens. Shared pieces live in
-`src/components/{Stats,ListParts,Chips,StateViews,Modal}.tsx` and `src/components/shell/`.
+**Credits.** The paper-plane send button (`components/support/SendButton.tsx`) adapts an idea from
+[Uiverse.io](https://uiverse.io) (MIT licence); the file carries an attribution comment.
 
-**Motion.** Sidebar, tab pills, list entrances and count-ups use [Motion](https://motion.dev)
-(`motion` 14.7.1, MIT) under `MotionConfig reducedMotion="user"`; CSS animations stop under the
-`prefers-reduced-motion` rule in `globals.css`. Count-ups print the exact figure from the API's
-decimal string for screen readers and on the last frame.
+## Building pages
 
-**Credits.** The day/night switch (`components/shell/ThemeSwitch.tsx`) and the paper-plane send
-button (`components/support/SendButton.tsx`) adapt ideas from [Uiverse.io](https://uiverse.io)
-elements (MIT licence), rewritten with the console's tokens; each file carries an attribution
-comment. Nothing is copied from Forge UI or other libraries whose licence was not verified.
+Build every page from these blocks in `src/components/app/` (each in its own file) and the shadcn
+components in `src/components/ui/`. Use plain words ("Late payers", "Money not sent", "Waiting too
+long") and show only what the person's roles allow (`lib/roles.ts`, `lib/servicing.ts`); the
+backend still enforces every rule.
+
+| Block | Use it for |
+| --- | --- |
+| `PageHeader` | The top of a list or settings page: one `h1`, a sentence saying what the page is for, actions on the right (one primary). |
+| `DataTable` | Every list. shadcn Table + TanStack Table: search, a "Filter" button with dropdown filters, sortable headers (`aria-sort`), client paging (`paging={{ mode: "client" }}`) or server paging (`mode: "server"`, cursor APIs pass `hasNextPage`), skeleton rows while `loading`, `error` with Retry, a designed empty state and "Clear search and filters" when nothing matches. `statusColumn()` and `statusOptions()` add a status column and its filter; `PersonCell` shows initials + name + a grey line; right-align money with `meta: { className: "text-right" }`; hide minor columns on phones with `meta: { className: "hidden md:table-cell" }`; `rowHref` makes the whole row clickable (keep a real link in the first cell). |
+| `StatusBadge` | Any status pill. `kind` + `status` for application, identity, loan, payment and chat statuses (plain labels in `STATUS_LABELS`), or `tone` + `label` for anything else. Five tones, AA in both themes; the label always says what the colour means. |
+| `StatCard` | One figure: small grey label, bold number, optional icon, a small badge the data supports (never an invented change), a hint line and one action button. `value={null}` shows a skeleton. |
+| `HeroCard` | The one dark deep-green card on a page for its most important figure (Home's "Lent out"). |
+| `WorkCard` | One piece of work as a compact card: title, reference and date, amount, status pill; the card is a link. |
+| `ActivityTimeline` | A dated list of what happened, grouped by Today / Yesterday / date (Kampala time). |
+| `BarChart` | A soft bar chart (pale bars, one highlighted in brand green) with a summary and a hidden table for screen readers. Keep charts rare. |
+| `ConfirmDialog` | Every action that changes something: shadcn AlertDialog with the action named in the title and on the button; `onConfirm` may be async (spinner, stays open until done); `destructive` for actions that cannot be undone; focus goes back to the opener. |
+| `EmptyState` | "Nothing here" with one next step. |
+| `ErrorState` | A failed load: the message, Retry, or "Sign in again" after a 401. |
+| `DetailLayout` | A record page: back link, title + status, grey meta line, actions, then tabs (`tabs=[{ value, label, count, content }]`) of `DetailCard`s with `DetailList` label/value pairs. |
+| `notify` | Toasts (sonner) for action results: `notify.success("Application approved")`, `notify.error("Couldn't approve", failure)`. Use the button's verb; a form error also shows next to its field. |
+
+Layout rules: pages sit in the shell's `<main>` (max 80 rem wide, 16 px gutters on phones); use
+`grid gap-4`/`gap-6` between cards and `gap-8` between sections; one density per page; 360 px
+wide must work without sideways scrolling. Tests live next to the code (`*.test.tsx`, Testing
+Library + axe via `src/test/axe.ts`); `src/test/render.tsx` wraps components in the signed-in
+staff member and the tooltip provider.
 
 ## Contract notes
 

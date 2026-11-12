@@ -1,39 +1,43 @@
 "use client";
 
 import type { Customer, StaffSupportTicketDetail, SupportMessage, SupportTicketStatus } from "@lendwise/api-types";
-import { Archive, Eye, Loader2, RotateCcw, Send } from "lucide-react";
-import Link from "next/link";
+import { Archive, ArrowLeft, Check, CheckCheck, CircleCheck, Eye, Loader2, MoreVertical, PanelRight, RotateCcw, SendHorizontal } from "lucide-react";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
-import { DetailCard, DetailLayout, DetailList } from "@/components/app/DetailLayout";
 import { ErrorState } from "@/components/app/ErrorState";
 import { notify } from "@/components/app/notify";
 import { StatusBadge } from "@/components/app/StatusBadge";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { celebrate } from "@/components/app/SuccessOverlay";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import type { ApiFailure } from "@/lib/client-api";
-import { formatDateTime, formatDay, formatIsoDate } from "@/lib/format";
 import { isTransient, newIdempotencyKey, resolveAttempt, type Attempt } from "@/lib/idempotency";
 import { canReadCustomers } from "@/lib/servicing";
 import { getCustomer } from "@/lib/servicing-api";
-import { canAnswerSupport, CATEGORY_LABELS, changeStatus, dayKey, getTicket, MAX_MESSAGE, mergeMessages, postReply, SUPPORT_STATUSES, THREAD_POLL_MS, timeOf } from "@/lib/support";
+import { canAnswerSupport, CATEGORY_LABELS, changeStatus, dayKey, dayLabel, getTicket, MAX_MESSAGE, mergeMessages, postReply, THREAD_POLL_MS, timeOf } from "@/lib/support";
 import { cn } from "@/lib/utils";
 
-import { DetailSkeleton } from "../requests/ApplicationDetail";
 import { PersonAvatar } from "../requests/parts";
 import { useMe } from "../shell/MeContext";
-import { CHAT_TABS } from "./ChatInbox";
+import { ChatDetails } from "./ChatDetails";
+import { STATUS_WORDS } from "./ChatInbox";
 
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; ticket: StaffSupportTicketDetail };
 
 const CLOSED_MESSAGE = "This conversation is closed, so the reply was not sent. Reopen it to reply.";
 
-const STATUS_DONE: Record<SupportTicketStatus, string> = { open: "Conversation reopened", answered: "Marked as answered", closed: "Conversation closed" };
+const STATUS_DONE: Record<SupportTicketStatus, string> = { open: "Conversation reopened", answered: "Marked as answered", closed: "Conversation solved" };
 
-function Bubble({ m, borrower }: { m: SupportMessage; borrower: string }) {
+/** Where the details pane sits beside the thread instead of opening as a sheet. */
+export const WIDE_QUERY = "(min-width: 1280px)";
+const isWide = () => typeof window !== "undefined" && window.matchMedia(WIDE_QUERY).matches;
+
+const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+
+function Bubble({ m, borrower, read }: { m: SupportMessage; borrower: string; read: boolean }) {
   if (m.author === "system") {
     return (
       <div className="flex justify-center px-2">
@@ -48,42 +52,67 @@ function Bubble({ m, borrower }: { m: SupportMessage; borrower: string }) {
   const staff = m.author === "staff";
   const who = staff ? (m.author_name ?? "LendWise support") : borrower;
   return (
-    <div className={cn("flex items-end gap-2", staff && "flex-row-reverse")}>
-      <PersonAvatar name={who} size="sm" className="mb-5" />
-      <div className={cn("flex max-w-[min(34rem,82%)] flex-col", staff ? "items-end" : "items-start")}>
-        <span className="mb-1 px-1 text-xs font-medium text-muted-foreground">{who}</span>
+    <div className={cn("flex items-end gap-2.5", staff && "flex-row-reverse")}>
+      <PersonAvatar name={who} size="sm" className="mb-5 size-7" />
+      <div className={cn("flex max-w-[min(32rem,85%)] min-w-0 flex-col", staff ? "items-end" : "items-start")}>
+        <span className="mb-1 px-1 text-xs font-medium text-muted-foreground">{firstName(who)}</span>
         <div
           className={cn(
-            "whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5 text-sm leading-relaxed",
-            staff ? "rounded-br-md bg-brand-deep text-brand-deep-foreground" : "rounded-bl-md bg-muted text-foreground",
+            "whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed text-foreground",
+            staff ? "rounded-br-md bg-primary/15 dark:bg-primary/20" : "rounded-bl-md border border-border bg-card",
           )}
         >
           {m.body}
         </div>
-        <time dateTime={m.created_at} className="mt-1 px-1 text-xs tabular-nums text-muted-foreground">
-          {timeOf(m.created_at)}
-        </time>
+        <span className="mt-1 flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
+          <time dateTime={m.created_at} className="tabular-nums">
+            {timeOf(m.created_at)}
+          </time>
+          {staff ? (
+            read ? (
+              <CheckCheck role="img" aria-label="Read" className="size-3.5 text-brand-deep dark:text-primary" />
+            ) : (
+              <Check role="img" aria-label="Sent" className="size-3.5" />
+            )
+          ) : null}
+        </span>
       </div>
     </div>
   );
 }
 
+export interface ChatThreadProps {
+  ticketId: string;
+  pollMs?: number;
+  /** Phones: back to the inbox. */
+  onBack?: () => void;
+  /** The conversation was read (it now has no unread borrower messages for this person). */
+  onRead?: (ticketId: string, updatedAt: string) => void;
+  /** A reply or a status change: the inbox should refresh. */
+  onChanged?: () => void;
+}
+
 /**
- * One conversation (ADR 0016) as a chat: the borrower on the left, staff on the right, automatic
- * notes in the middle, and the borrower beside it. It asks for new messages every `pollMs` while
- * the conversation is not closed and the browser tab is visible. Replies carry an Idempotency-Key
- * that is reused when a send is retried; auditors only read.
+ * The help desk's thread pane (ADR 0016) and its details pane: the borrower on the left, staff on
+ * the right with read ticks, automatic notes centred, a day separator per Kampala day and the
+ * composer docked at the bottom. It asks for new messages every `pollMs` while the conversation is
+ * not closed and the browser tab is visible. Replies carry an Idempotency-Key that is reused when
+ * a send is retried; auditors only read.
  */
-export function ChatThread({ ticketId, pollMs = THREAD_POLL_MS }: { ticketId: string; pollMs?: number }) {
+export function ChatThread({ ticketId, pollMs = THREAD_POLL_MS, onBack, onRead, onChanged }: ChatThreadProps) {
   const me = useMe();
   const canAnswer = canAnswerSupport(me.roles);
   const replyId = useId();
+  const detailsId = useId();
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [statusBusy, setStatusBusy] = useState<SupportTicketStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [now, setNow] = useState(() => new Date());
   // undefined while loading, null when it could not be read.
   const [borrower, setBorrower] = useState<Customer | null | undefined>(undefined);
   const attempt = useRef<Attempt<{ ticketId: string; body: string }> | null>(null);
@@ -94,13 +123,18 @@ export function ChatThread({ ticketId, pollMs = THREAD_POLL_MS }: { ticketId: st
     async (quiet = false) => {
       if (!quiet) setLoad({ kind: "loading" });
       const result = await getTicket(ticketId);
+      setNow(new Date());
       if (result.ok) {
         setLoad((current) =>
           current.kind === "loaded" ? { kind: "loaded", ticket: { ...result.data, messages: mergeMessages(current.ticket.messages, result.data.messages) } } : { kind: "loaded", ticket: result.data },
         );
+        // Reading a conversation marks its borrower messages read (auditors only look).
+        if (canAnswer) onRead?.(ticketId, result.data.updated_at);
       } else if (!quiet) setLoad({ kind: "error", error: result });
     },
-    [ticketId],
+    // onRead is a stable setter from the help desk.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ticketId, canAnswer],
   );
 
   useEffect(() => {
@@ -153,7 +187,13 @@ export function ChatThread({ ticketId, pollMs = THREAD_POLL_MS }: { ticketId: st
       attempt.current = null;
       setDraft("");
       stickToBottom.current = true;
-      setLoad((l) => (l.kind === "loaded" ? { kind: "loaded", ticket: { ...l.ticket, status: "answered", messages: mergeMessages(l.ticket.messages, [result.data]) } } : l));
+      setLoad((l) =>
+        l.kind === "loaded"
+          ? { kind: "loaded", ticket: { ...l.ticket, status: "answered", unread_count: l.ticket.unread_count + 1, updated_at: result.data.created_at, messages: mergeMessages(l.ticket.messages, [result.data]) } }
+          : l,
+      );
+      notify.success("Reply sent", "The borrower is told in the app.");
+      onChanged?.();
       return;
     }
     if (!isTransient(result.status)) attempt.current = null;
@@ -172,7 +212,9 @@ export function ChatThread({ ticketId, pollMs = THREAD_POLL_MS }: { ticketId: st
     if (result.ok) {
       setLoad((l) => (l.kind === "loaded" ? { kind: "loaded", ticket: { ...l.ticket, ...result.data, messages: l.ticket.messages } } : l));
       setSendError(null);
-      notify.success(STATUS_DONE[next]);
+      if (next === "closed") celebrate({ title: "Conversation solved", description: "It moves to Closed. Reopen it any time the borrower needs more help." });
+      else notify.success(STATUS_DONE[next]);
+      onChanged?.();
       void fetchTicket(true);
     } else {
       setStatusError(result.message);
@@ -180,210 +222,231 @@ export function ChatThread({ ticketId, pollMs = THREAD_POLL_MS }: { ticketId: st
     }
   }
 
-  if (load.kind === "loading") return <DetailSkeleton />;
+  function toggleDetails() {
+    if (isWide()) setDetailsOpen((open) => !open);
+    else setSheetOpen(true);
+  }
+
+  if (load.kind === "loading") {
+    return (
+      <section aria-label="Conversation" className="flex min-h-0 flex-1 flex-col" role="status">
+        <span className="sr-only">Loading the conversation…</span>
+        <div className="flex h-16 items-center gap-3 border-b border-border px-4">
+          <Skeleton className="size-10 rounded-full" />
+          <Skeleton className="h-4 w-40" />
+        </div>
+        <div className="grid flex-1 content-end gap-4 p-6">
+          <Skeleton className="h-12 w-2/3" />
+          <Skeleton className="ml-auto h-12 w-1/2" />
+        </div>
+      </section>
+    );
+  }
   if (load.kind === "error") {
     return (
-      <DetailLayout back={{ href: "/chats", label: "All conversations" }} title="Conversation">
-        <ErrorState error={load.error} onRetry={() => void fetchTicket()} title={load.error.status === 404 ? "We couldn't find that conversation" : "Couldn't load this conversation"} />
-      </DetailLayout>
+      <section aria-label="Conversation" className="flex min-h-0 flex-1 flex-col">
+        {onBack ? <BackBar onBack={onBack} /> : null}
+        <div className="p-4 sm:p-6">
+          <ErrorState error={load.error} onRetry={() => void fetchTicket()} title={load.error.status === 404 ? "We couldn't find that conversation" : "Couldn't load this conversation"} />
+        </div>
+      </section>
     );
   }
 
   const t = load.ticket;
   const remaining = MAX_MESSAGE - draft.trim().length;
   const borrowerName = borrower?.full_name ?? "Borrower";
+  // The borrower has read every staff message except the newest `unread_count` ones.
+  const staffIds = t.messages.filter((m) => m.author === "staff").map((m) => m.id);
+  const unreadStaff = new Set(staffIds.slice(staffIds.length - t.unread_count));
+  const otherStatuses = (["open", "answered"] as const).filter((s) => s !== t.status);
 
   return (
-    <DetailLayout
-      back={{ href: "/chats", label: "All conversations" }}
-      title={t.subject}
-      status={<StatusBadge kind="ticket" status={t.status} />}
-      meta={
-        <span className="flex flex-wrap gap-x-3 gap-y-1">
-          <span className="font-mono">{t.reference}</span>
-          <span>{CATEGORY_LABELS[t.category] ?? t.category}</span>
-          <span>Started {formatDateTime(t.created_at)}</span>
-        </span>
-      }
-      actions={
-        canAnswer ? (
-          <div className="grid gap-1">
-            <div role="group" aria-label="Conversation status" className="inline-flex gap-1 rounded-full bg-card p-1 shadow-soft ring-1 ring-border">
-              {SUPPORT_STATUSES.map((s) => {
-                const current = t.status === s;
-                return (
-                  <Button
-                    key={s}
-                    size="sm"
-                    variant="ghost"
-                    aria-pressed={current}
-                    disabled={statusBusy !== null}
-                    onClick={() => void setStatus(s)}
-                    className={cn("rounded-full px-3", current && "bg-brand-deep text-brand-deep-foreground hover:bg-brand-deep hover:text-brand-deep-foreground")}
-                  >
-                    {statusBusy === s ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
-                    {CHAT_TABS[s]}
-                  </Button>
-                );
-              })}
-            </div>
-            {statusError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {statusError}
-              </p>
-            ) : null}
+    <>
+      <section aria-labelledby={`${detailsId}-title`} className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex min-h-16 shrink-0 items-center gap-2 border-b border-border px-2 py-2 sm:px-4">
+          {onBack ? (
+            <Button variant="ghost" size="icon" onClick={onBack} aria-label="Back to inbox" className="lg:hidden">
+              <ArrowLeft aria-hidden="true" />
+            </Button>
+          ) : null}
+          <PersonAvatar name={borrower?.full_name ?? null} size="lg" />
+          <div className="grid min-w-0 flex-1">
+            <h2 id={`${detailsId}-title`} className="flex min-w-0 items-center gap-2">
+              <span className="truncate text-sm font-semibold text-foreground">{borrowerName}</span>
+              <span className="sr-only">: </span>
+              <StatusBadge kind="ticket" status={t.status} />
+            </h2>
+            <p className="truncate text-xs text-muted-foreground">
+              <span className="font-medium text-foreground/80">{t.subject}</span>
+              <span aria-hidden="true"> · </span>
+              <span className="font-mono">{t.reference}</span>
+              <span className="hidden sm:inline">
+                <span aria-hidden="true"> · </span>
+                {CATEGORY_LABELS[t.category] ?? t.category}
+              </span>
+            </p>
           </div>
-        ) : null
-      }
-    >
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <Card className="gap-0 py-0">
-          <div
-            ref={logRef}
-            role="log"
-            aria-label={`Messages in ${t.reference}`}
-            tabIndex={0}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-            }}
-            className="grid max-h-[min(62dvh,40rem)] min-h-72 content-start gap-4 overflow-y-auto px-3 py-5 outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring sm:px-6"
-          >
-            {t.messages.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">No messages in this conversation yet.</p> : null}
-            {t.messages.map((m, i) => {
-              const day = dayKey(m.created_at);
-              const newDay = i === 0 || dayKey(t.messages[i - 1]!.created_at) !== day;
-              return (
-                <Fragment key={m.id}>
-                  {newDay ? (
-                    <div className="flex items-center gap-3 py-1 text-xs font-medium text-muted-foreground">
-                      <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                      <span>{formatIsoDate(day)}</span>
-                      <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                    </div>
-                  ) : null}
-                  <Bubble m={m} borrower={borrowerName} />
-                </Fragment>
-              );
-            })}
-          </div>
-
-          <div className="border-t border-border p-3 sm:p-4">
-            {!canAnswer ? (
-              <Alert variant="info" role="note">
-                <Eye aria-hidden="true" />
-                <AlertDescription>Read-only: auditors can read conversations but can&apos;t reply or change their status.</AlertDescription>
-              </Alert>
-            ) : t.status === "closed" ? (
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Archive aria-hidden="true" className="size-4 shrink-0" />
-                  This conversation is closed. Reopen it to reply.
-                </p>
-                <Button variant="outline" disabled={statusBusy !== null} onClick={() => void setStatus("open")}>
+          <div className="flex shrink-0 items-center gap-1">
+            {canAnswer ? (
+              t.status === "closed" ? (
+                <Button variant="outline" size="sm" className="bg-card" disabled={statusBusy !== null} onClick={() => void setStatus("open")}>
                   {statusBusy === "open" ? <Loader2 aria-hidden="true" className="animate-spin" /> : <RotateCcw aria-hidden="true" />}
-                  Reopen conversation
+                  Reopen
+                </Button>
+              ) : (
+                <Button variant="outline" size="sm" className="bg-card" disabled={statusBusy !== null} onClick={() => void setStatus("closed")}>
+                  {statusBusy === "closed" ? <Loader2 aria-hidden="true" className="animate-spin" /> : <CircleCheck aria-hidden="true" />}
+                  <span className="max-sm:sr-only">Solved</span>
+                </Button>
+              )
+            ) : null}
+            {canAnswer && t.status !== "closed" ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" aria-label="More actions" disabled={statusBusy !== null}>
+                    <MoreVertical aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {otherStatuses.map((s) => (
+                    <DropdownMenuItem key={s} onSelect={() => void setStatus(s)}>
+                      Mark as {STATUS_WORDS[s].toLowerCase()}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={toggleDetails}
+              aria-label="Show or hide details"
+              title="Show or hide details"
+            >
+              <PanelRight aria-hidden="true" />
+            </Button>
+          </div>
+        </header>
+        {statusError ? (
+          <p role="alert" className="border-b border-border bg-destructive/5 px-4 py-2 text-sm text-destructive">
+            {statusError}
+          </p>
+        ) : null}
+
+        <div
+          ref={logRef}
+          role="log"
+          aria-label={`Messages in ${t.reference}`}
+          tabIndex={0}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          }}
+          className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto bg-muted/40 px-3 py-5 outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring sm:px-6 dark:bg-background/40"
+        >
+          {t.messages.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">No messages in this conversation yet.</p> : null}
+          {t.messages.map((m, i) => {
+            const day = dayKey(m.created_at);
+            const newDay = i === 0 || dayKey(t.messages[i - 1]!.created_at) !== day;
+            return (
+              <Fragment key={m.id}>
+                {newDay ? (
+                  <div className="flex justify-center py-1">
+                    <span className="rounded-full bg-card px-3 py-1 text-xs font-medium text-muted-foreground ring-1 ring-border">{dayLabel(day, now)}</span>
+                  </div>
+                ) : null}
+                <Bubble m={m} borrower={borrowerName} read={!unreadStaff.has(m.id)} />
+              </Fragment>
+            );
+          })}
+        </div>
+
+        <div className="shrink-0 border-t border-border bg-card p-3 sm:px-4">
+          {!canAnswer ? (
+            <p role="note" className="flex items-center gap-2 py-1 text-sm text-muted-foreground">
+              <Eye aria-hidden="true" className="size-4 shrink-0" />
+              Read-only: auditors can read conversations but can&apos;t reply or change their status.
+            </p>
+          ) : t.status === "closed" ? (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Archive aria-hidden="true" className="size-4 shrink-0" />
+                This conversation is closed. Reopen it to reply.
+              </p>
+              <Button variant="outline" className="bg-card" disabled={statusBusy !== null} onClick={() => void setStatus("open")}>
+                {statusBusy === "open" ? <Loader2 aria-hidden="true" className="animate-spin" /> : <RotateCcw aria-hidden="true" />}
+                Reopen conversation
+              </Button>
+            </div>
+          ) : (
+            <form onSubmit={(e) => void send(e)} className="grid gap-1.5" noValidate>
+              <label htmlFor={replyId} className="sr-only">
+                Reply to the borrower
+              </label>
+              <div className="flex items-end gap-2">
+                <Textarea
+                  id={replyId}
+                  value={draft}
+                  rows={1}
+                  maxLength={MAX_MESSAGE + 200}
+                  placeholder={`Message ${firstName(borrowerName)}… (Ctrl+Enter sends)`}
+                  aria-describedby={`${replyId}-hint${sendError ? ` ${replyId}-error` : ""}`}
+                  aria-invalid={sendError && sendError !== CLOSED_MESSAGE ? true : undefined}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    if (sendError) setSendError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                      e.preventDefault();
+                      e.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                  className="max-h-40 min-h-11 flex-1 resize-none border-0 bg-transparent px-1 py-2.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
+                />
+                <Button type="submit" size="icon" disabled={sending} aria-label="Send" className="size-11 shrink-0 rounded-full">
+                  {sending ? <Loader2 aria-hidden="true" className="animate-spin" /> : <SendHorizontal aria-hidden="true" />}
                 </Button>
               </div>
-            ) : (
-              <form onSubmit={(e) => void send(e)} className="grid gap-2" noValidate>
-                <label htmlFor={replyId} className="sr-only">
-                  Reply to the borrower
-                </label>
-                <div className="flex items-end gap-2 rounded-2xl border border-input bg-background p-1.5 pl-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/40">
-                  <Textarea
-                    id={replyId}
-                    value={draft}
-                    rows={2}
-                    maxLength={MAX_MESSAGE + 200}
-                    placeholder="Write a reply… (Ctrl+Enter sends)"
-                    aria-describedby={`${replyId}-hint${sendError ? ` ${replyId}-error` : ""}`}
-                    aria-invalid={sendError && sendError !== CLOSED_MESSAGE ? true : undefined}
-                    onChange={(e) => {
-                      setDraft(e.target.value);
-                      if (sendError) setSendError(null);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                        e.preventDefault();
-                        e.currentTarget.form?.requestSubmit();
-                      }
-                    }}
-                    className="max-h-48 min-h-11 flex-1 resize-y border-0 bg-transparent px-1 shadow-none focus-visible:ring-0 dark:bg-transparent"
-                  />
-                  <Button type="submit" disabled={sending} className="rounded-xl">
-                    {sending ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Send aria-hidden="true" />}
-                    Send
-                  </Button>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                  <p id={`${replyId}-hint`} className={cn("text-xs tabular-nums", remaining < 0 ? "font-semibold text-destructive" : "text-muted-foreground")}>
-                    {remaining < 0 ? `${-remaining} characters over the limit` : `${remaining} characters left`}. The borrower is told in the app.
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <p id={`${replyId}-hint`} className={cn("text-xs tabular-nums", remaining < 0 ? "font-semibold text-destructive" : "text-muted-foreground")}>
+                  {remaining < 0 ? `${-remaining} characters over the limit` : `${remaining} characters left`}. The borrower is told in the app.
+                </p>
+                {sendError ? (
+                  <p id={`${replyId}-error`} role="alert" className="text-sm text-destructive">
+                    {sendError}
                   </p>
-                  {sendError ? (
-                    <p id={`${replyId}-error`} role="alert" className="text-sm text-destructive">
-                      {sendError}
-                    </p>
-                  ) : null}
-                </div>
-              </form>
-            )}
-          </div>
-        </Card>
+                ) : null}
+              </div>
+            </form>
+          )}
+        </div>
+      </section>
 
-        <aside aria-label="Borrower" className="grid gap-4 lg:sticky lg:top-20">
-          <BorrowerCard borrowerId={t.borrower_id} customer={borrower} canOpen={readsCustomers} />
-          <DetailCard title="About this chat">
-            <DetailList
-              className="sm:grid-cols-1"
-              items={[
-                { label: "Reference", value: <span className="font-mono">{t.reference}</span> },
-                { label: "Topic", value: CATEGORY_LABELS[t.category] ?? t.category },
-                { label: "Started", value: formatDateTime(t.created_at) },
-                { label: "Last activity", value: formatDateTime(t.updated_at) },
-              ]}
-            />
-          </DetailCard>
+      {detailsOpen ? (
+        <aside aria-labelledby={`${detailsId}-details`} className="hidden w-72 shrink-0 flex-col border-l border-border bg-card xl:flex">
+          <ChatDetails ticket={t} customer={readsCustomers ? borrower : null} onClose={() => setDetailsOpen(false)} headingId={`${detailsId}-details`} />
         </aside>
-      </div>
-    </DetailLayout>
+      ) : null}
+      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+        <SheetContent side="right" className="flex w-[min(22rem,100vw)] flex-col gap-0 p-0 sm:max-w-sm" showCloseButton={false}>
+          <SheetTitle className="sr-only">Customer details</SheetTitle>
+          <SheetDescription className="sr-only">Who {borrowerName} is, their loans and this chat.</SheetDescription>
+          <ChatDetails ticket={t} customer={readsCustomers ? borrower : null} onClose={() => setSheetOpen(false)} headingId={`${detailsId}-sheet`} />
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }
 
-function BorrowerCard({ borrowerId, customer, canOpen }: { borrowerId: string; customer: Customer | null | undefined; canOpen: boolean }) {
+function BackBar({ onBack }: { onBack: () => void }) {
   return (
-    <DetailCard title="Borrower">
-      <div className="grid gap-4">
-        {canOpen && customer === undefined ? (
-          <div className="flex items-center gap-3">
-            <Skeleton className="size-10 rounded-full" />
-            <Skeleton className="h-4 w-32" />
-          </div>
-        ) : (
-          <div className="flex min-w-0 items-center gap-3">
-            <PersonAvatar name={customer?.full_name ?? null} size="lg" />
-            <div className="grid min-w-0">
-              <span className="truncate font-medium text-foreground">{customer?.full_name ?? "Borrower"}</span>
-              <span className="truncate font-mono text-xs text-muted-foreground">{customer?.sign_in_phone ?? borrowerId}</span>
-            </div>
-          </div>
-        )}
-        {customer ? (
-          <DetailList
-            className="sm:grid-cols-1"
-            items={[
-              { label: "Identity", value: <StatusBadge kind="identity" status={customer.identity.status} /> },
-              { label: "Email", value: <span className="break-all">{customer.email ?? "—"}</span> },
-              { label: "Joined", value: formatDay(customer.created_at) },
-            ]}
-          />
-        ) : null}
-        {canOpen ? (
-          <Button asChild variant="outline" className="bg-card">
-            <Link href={`/customers/${encodeURIComponent(borrowerId)}`}>Open customer profile</Link>
-          </Button>
-        ) : null}
-      </div>
-    </DetailCard>
+    <div className="flex h-14 items-center border-b border-border px-2 lg:hidden">
+      <Button variant="ghost" size="sm" onClick={onBack}>
+        <ArrowLeft aria-hidden="true" />
+        Back to inbox
+      </Button>
+    </div>
   );
 }

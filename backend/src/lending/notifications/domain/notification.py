@@ -47,6 +47,7 @@ class NotificationKind(StrEnum):
     LOAN_REPAID = "loan_repaid"
     LIMIT_INCREASED = "limit_increased"
     REFERRAL_JOINED = "referral_joined"
+    SUPPORT_REPLY = "support_reply"
 
 
 class Channel(StrEnum):
@@ -227,11 +228,18 @@ def render(kind: NotificationKind, params: Mapping[str, str]) -> Message:
                 "Someone you invited has joined LendWise. Thank you for sharing.",
                 "/invite",
             )
+        case K.SUPPORT_REPLY:
+            preview = params.get("preview", "").strip()[:100]
+            return Message(
+                "LendWise support replied",
+                preview or "We replied to your help request.",
+                f"/support/tickets/{params.get('ticket_id', '')}",
+            )
     raise InvalidNotification(f"unknown notification kind {kind!r}")  # pragma: no cover
 
 
 # Identifiers copied from the params into `data`, so the app can open the right screen.
-_DATA_KEYS = ("loan_id", "application_id")
+_DATA_KEYS = ("loan_id", "application_id", "ticket_id")
 
 
 @dataclass(slots=True)

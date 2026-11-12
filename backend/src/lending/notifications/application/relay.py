@@ -100,6 +100,11 @@ def _referral(p: Mapping[str, Any]) -> Planned:
     return Planned(str(p["referrer_id"]), K.REFERRAL_JOINED, {})
 
 
+def _support_reply(p: Mapping[str, Any]) -> Planned:
+    params = {"ticket_id": str(p["ticket_id"]), "preview": str(p.get("preview", ""))}
+    return Planned(str(p["borrower_id"]), K.SUPPORT_REPLY, params)
+
+
 EVENT_PLANS: dict[tuple[str, str], Callable[[Mapping[str, Any]], Planned | None]] = {
     ("origination", "ApplicationSubmitted"): _application(K.APPLICATION_RECEIVED),
     ("origination", "LoanApproved"): _application(K.LOAN_APPROVED),
@@ -112,6 +117,7 @@ EVENT_PLANS: dict[tuple[str, str], Callable[[Mapping[str, Any]], Planned | None]
     ("identity", "IdentityVerified"): _identity(K.IDENTITY_VERIFIED),
     ("identity", "IdentityRejected"): _identity(K.IDENTITY_REJECTED),
     ("identity", "ReferralJoined"): _referral,
+    ("support", "StaffReplied"): _support_reply,
 }
 
 

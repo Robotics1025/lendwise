@@ -193,8 +193,8 @@ export type NotificationKind =
   | "identity_verified" | "identity_rejected" | "application_received" | "loan_approved"
   | "application_rejected" | "offer_expiring" | "money_sent" | "payout_failed"
   | "repayment_due_3d" | "repayment_due_today" | "repayment_overdue" | "repayment_received"
-  | "loan_repaid" | "limit_increased" | "referral_joined";
-export interface NotificationData { route: string; kind: NotificationKind; loan_id?: string; application_id?: string; [key: string]: string | undefined; }
+  | "loan_repaid" | "limit_increased" | "referral_joined" | "support_reply";
+export interface NotificationData { route: string; kind: NotificationKind; loan_id?: string; application_id?: string; ticket_id?: string; [key: string]: string | undefined; }
 export interface Notification {
   id: string; kind: NotificationKind; title: string; body: string; data: NotificationData;
   created_at: string; read_at: string | null;
@@ -229,3 +229,34 @@ export interface StaffDataRequest extends DataRequest { borrower_id: string; dec
 /** POST /v1/data-requests/{id}/decision body (admin, operations). `note` (1–1000 chars) is shown to the borrower. */
 export interface DataRequestDecision { outcome: "completed" | "refused"; note: string }
 
+/** Support tickets (ADR 0016). The app polls for new messages for now. */
+export type SupportCategory = "loan" | "repayment" | "payout" | "account" | "id_check" | "other";
+export type SupportTicketStatus = "open" | "answered" | "closed";
+export type SupportAuthor = "borrower" | "staff" | "system";
+/** POST /v1/me/support/tickets body (subject 3–80, message 1–2000, trimmed) → 201 SupportTicket.
+ * 409 `support_ticket_limit` with three tickets not closed. */
+export interface SupportTicketCreate { category: SupportCategory; subject: string; message: string }
+export interface SupportLastMessage { author: SupportAuthor; /** First 120 characters. */ body: string; created_at: string }
+export interface SupportMessage {
+  id: string; author: SupportAuthor; author_name: string | null; body: string; created_at: string;
+}
+export interface SupportTicket {
+  id: string; /** "LW-" and six uppercase letters or digits. */ reference: string;
+  category: SupportCategory; subject: string; status: SupportTicketStatus;
+  created_at: string; updated_at: string; last_message: SupportLastMessage | null;
+  /** Staff messages the borrower has not read. */ unread_count: number;
+}
+/** GET /v1/me/support/tickets/{id}: messages oldest first. Reading marks staff messages read. */
+export interface SupportTicketDetail extends SupportTicket { messages: SupportMessage[] }
+export interface SupportTicketList { items: SupportTicket[] }
+/** POST /v1/me/support/tickets/{id}/messages and POST /v1/support/tickets/{id}/messages body.
+ * 409 `support_ticket_closed` on a closed ticket. */
+export interface SupportMessageCreate { body: string }
+/** GET /v1/support/tickets (operations, loan officer, credit manager, admin, auditor). */
+export interface StaffSupportTicket extends SupportTicket {
+  borrower_id: string; /** Borrower messages staff have not read. */ staff_unread_count: number;
+}
+export interface StaffSupportTicketDetail extends StaffSupportTicket { messages: SupportMessage[] }
+export interface StaffSupportTicketPage { items: StaffSupportTicket[]; next_cursor: string | null }
+/** POST /v1/support/tickets/{id}/status body (not auditors). */
+export interface SupportStatusChange { status: SupportTicketStatus }

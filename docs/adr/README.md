@@ -14,6 +14,7 @@
 | [0013](0013-data-rights-requests.md) | Data-rights requests in a small privacy context | Proposed |
 | [0014](0014-purpose-only-loan-application.md) | The loan application asks only why the borrower wants the loan | Proposed |
 | [0015](0015-payment-methods-and-repay-from.md) | Payment methods and repaying from a chosen number | Proposed |
+| [0016](0016-support-tickets.md) | Support tickets with a staff chat thread | Proposed |
 | [0017](0017-card-repayments-hosted-checkout.md) | Card repayments through a hosted checkout | Proposed |
 
 An ADR moves from Proposed to Accepted only when the product owner approves it.

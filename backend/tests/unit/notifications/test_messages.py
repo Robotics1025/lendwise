@@ -197,3 +197,15 @@ def test_marketing_kinds_need_opt_in_outside_the_inbox() -> None:
 def test_unknown_contact_gets_push_only() -> None:
     prefs = Preferences.default(marketing=False)
     assert _planned(NotificationKind.MONEY_SENT, prefs, None) == {Channel.PUSH: True}
+
+
+def test_a_support_reply_shows_the_reply_and_links_to_the_ticket() -> None:
+    ticket = "00000000-0000-4000-8000-00000000c0de"
+    message = render(NotificationKind.SUPPORT_REPLY, {"ticket_id": ticket, "preview": "z" * 150})
+    assert message.title == "LendWise support replied"
+    assert message.body == "z" * 100
+    assert message.route == f"/support/tickets/{ticket}"
+    assert render(NotificationKind.SUPPORT_REPLY, {}).body  # never empty
+    assert _planned(NotificationKind.SUPPORT_REPLY, Preferences.default(marketing=False), CONTACT)[
+        Channel.PUSH
+    ]

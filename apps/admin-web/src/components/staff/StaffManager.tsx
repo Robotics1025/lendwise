@@ -1,21 +1,29 @@
 "use client";
 
 import type { StaffMember, StaffRole } from "@lendwise/api-types";
+import type { ColumnDef } from "@tanstack/react-table";
+import { TriangleAlert, UserPlus, Users } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { ConfirmDialog } from "@/components/app/ConfirmDialog";
+import { DataTable, PersonCell } from "@/components/app/DataTable";
+import { DetailList } from "@/components/app/DetailLayout";
+import { notify } from "@/components/app/notify";
+import { PageHeader } from "@/components/app/PageHeader";
+import { StatusBadge } from "@/components/app/StatusBadge";
+import { LoadMore } from "@/components/lists/LoadMore";
+import { describedBy, Field, FormDialog, Problem } from "@/components/settings/FormDialog";
+import { useMe } from "@/components/shell/MeContext";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { inviteStaff, listStaff, updateStaff, type ApiFailure } from "@/lib/client-api";
 import { formatDateTime } from "@/lib/format";
 import { isTransient, newIdempotencyKey, resolveAttempt, type Attempt } from "@/lib/idempotency";
 import { ROLE_LABELS } from "@/lib/roles";
 import { emailError, fullNameError, normaliseEmail } from "@/lib/validation";
 
-import { MemberStatusChip, RoleTag } from "../Chips";
-import { ConfirmDialog } from "../ConfirmDialog";
-import { Icon } from "../Icon";
-import { Modal } from "../Modal";
-import { useMe } from "../shell/MeContext";
-import { ListFooter, ListHeader, SearchBox } from "../ListParts";
-import { EmptyState, ErrorState, LoadingState } from "../StateViews";
 import { RolePicker } from "./RolePicker";
 
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; items: StaffMember[]; next: string | null };
@@ -33,19 +41,77 @@ function updateProblem(error: ApiFailure): string {
   return error.detail ?? error.message;
 }
 
-/** Staff management (admins): list, invite, edit roles, deactivate and reactivate. */
+function memberStatus(m: StaffMember) {
+  if (!m.active) return <StatusBadge tone="neutral" label="Deactivated" />;
+  if (m.activated_at === null) return <StatusBadge tone="info" label="Invite sent" />;
+  return <StatusBadge tone="success" label="Active" />;
+}
+
+function columns(meId: string, edit: (e: Edit) => void): ColumnDef<StaffMember, unknown>[] {
+  return [
+    {
+      id: "name",
+      header: "Name",
+      accessorFn: (m) => `${m.full_name} ${m.email}`,
+      cell: ({ row }) => (
+        <span className="flex items-center gap-2">
+          <PersonCell name={row.original.full_name} detail={row.original.email} />
+          {row.original.id === meId ? <Badge variant="outline">You</Badge> : null}
+        </span>
+      ),
+    },
+    {
+      id: "roles",
+      header: "Roles",
+      enableSorting: false,
+      meta: { className: "hidden md:table-cell" },
+      cell: ({ row }) => (
+        <span className="flex flex-wrap gap-1">
+          {row.original.roles.map((r) => (
+            <Badge key={r} variant="secondary">
+              {ROLE_LABELS[r] ?? r}
+            </Badge>
+          ))}
+        </span>
+      ),
+    },
+    { id: "status", header: "Status", accessorFn: (m) => (!m.active ? "Deactivated" : m.activated_at === null ? "Invite sent" : "Active"), cell: ({ row }) => memberStatus(row.original) },
+    {
+      id: "signin",
+      header: "Last signed in",
+      accessorFn: (m) => m.last_sign_in_at ?? "",
+      meta: { className: "hidden lg:table-cell" },
+      cell: ({ row }) => (row.original.last_sign_in_at ? <span className="whitespace-nowrap text-sm">{formatDateTime(row.original.last_sign_in_at)}</span> : <span className="text-muted-foreground">Never</span>),
+    },
+    {
+      id: "actions",
+      header: () => <span className="sr-only">Actions</span>,
+      enableSorting: false,
+      meta: { className: "text-right" },
+      cell: ({ row }) => {
+        const m = row.original;
+        return (
+          <span className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => edit({ kind: "roles", member: m })} aria-label={`Edit roles for ${m.full_name}`}>
+              Edit roles
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => edit({ kind: "active", member: m })} aria-label={`${m.active ? "Deactivate" : "Reactivate"} ${m.full_name}`}>
+              {m.active ? "Deactivate" : "Reactivate"}
+            </Button>
+          </span>
+        );
+      },
+    },
+  ];
+}
+
+/** Settings › Staff (admins): who can use the console and what they can do. */
 export function StaffManager() {
   const me = useMe();
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [more, setMore] = useState<{ busy: boolean; error: ApiFailure | null }>({ busy: false, error: null });
   const [inviting, setInviting] = useState(false);
   const [edit, setEdit] = useState<Edit>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const rows = useMemo(
-    () => (load.kind === "loaded" ? load.items.filter((m) => `${m.full_name} ${m.email}`.toLowerCase().includes(query.toLowerCase())) : []),
-    [load, query],
-  );
 
   const fetchFirst = useCallback(async () => {
     setLoad({ kind: "loading" });
@@ -66,96 +132,67 @@ export function StaffManager() {
     } else setMore({ busy: false, error: result });
   }
 
-  function replace(member: StaffMember, text: string) {
+  function replace(member: StaffMember) {
     setLoad((l) => (l.kind === "loaded" ? { ...l, items: l.items.some((m) => m.id === member.id) ? l.items.map((m) => (m.id === member.id ? member : m)) : [member, ...l.items] } : l));
-    setNotice(text);
   }
+
+  const cols = useMemo(() => columns(me.id, setEdit), [me.id]);
 
   return (
     <>
-      <ListHeader title="Staff" lead="Who can use the console and what they can do. Invites email a set-password link valid for 72 hours.">
-        <SearchBox label="Find staff by name or email" placeholder="Name or email" onSearch={setQuery} />
-        <button type="button" className="btn-primary shrink-0" onClick={() => setInviting(true)}>
-          <Icon name="user-plus" size={18} />
-          Invite staff
-        </button>
-      </ListHeader>
-      <div role="status" className={notice ? "alert-success mb-4 flex items-center gap-2" : "sr-only"}>
-        {notice ? <Icon name="circle-check" size={18} className="shrink-0 text-brand-green-text" /> : null}
-        {notice}
+      <PageHeader
+        title="Staff"
+        description="Who can use the console and what they can do. An invite emails a link to set a password, valid for 72 hours."
+        actions={
+          <Button onClick={() => setInviting(true)}>
+            <UserPlus aria-hidden="true" />
+            Invite staff
+          </Button>
+        }
+      />
+      <div className="grid gap-3">
+        <DataTable
+          caption="Staff members"
+          columns={cols}
+          data={load.kind === "loaded" ? load.items : []}
+          getRowId={(m) => m.id}
+          loading={load.kind === "loading"}
+          error={load.kind === "error" ? load.error : null}
+          onRetry={() => void fetchFirst()}
+          search={{ placeholder: "Name or email", label: "Find staff by name or email" }}
+          paging={{ mode: "client", pageSize: 25 }}
+          empty={{ icon: Users, title: "No staff yet", description: "Invite the first colleague." }}
+        />
+        {load.kind === "loaded" ? <LoadMore noun="staff members" loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} /> : null}
       </div>
-      {load.kind === "loading" ? <LoadingState label="Loading staff…" /> : null}
-      {load.kind === "error" ? <ErrorState error={load.error} onRetry={() => void fetchFirst()} title="Couldn't load staff" /> : null}
-      {load.kind === "loaded" && rows.length === 0 ? (
-        <EmptyState icon="users" title={load.items.length ? "No match" : "No staff yet"}>
-          {load.items.length ? "No loaded staff member matches that name or email." : "Invite the first colleague."}
-        </EmptyState>
-      ) : null}
-      {load.kind === "loaded" && rows.length > 0 ? (
-        <div className="md:overflow-x-auto md:rounded-[6px] md:border md:border-line md:bg-surface">
-          <table className="rtable w-full border-collapse text-sm">
-            <caption className="sr-only">Staff members</caption>
-            <thead>
-              <tr>
-                <th scope="col" className="th">Name</th>
-                <th scope="col" className="th">Roles</th>
-                <th scope="col" className="th">Status</th>
-                <th scope="col" className="th">Last sign-in</th>
-                <th scope="col" className="th">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((m) => (
-                <tr key={m.id}>
-                  <td className="td" data-label="Name">
-                    <span className="text-right md:text-left">
-                      <span className="font-semibold">
-                        {m.full_name}
-                        {m.id === me.id ? <span className="ml-2 rounded-chip bg-surface-raised px-2 py-0.5 text-xs ring-1 ring-line">You</span> : null}
-                      </span>
-                      <span className="block break-all text-xs text-text-muted">{m.email}</span>
-                    </span>
-                  </td>
-                  <td className="td" data-label="Roles">
-                    <span className="flex flex-wrap justify-end gap-1 md:justify-start">
-                      {m.roles.map((r) => (
-                        <RoleTag key={r} role={r} />
-                      ))}
-                    </span>
-                  </td>
-                  <td className="td" data-label="Status">
-                    <MemberStatusChip active={m.active} activated={m.activated_at !== null} />
-                  </td>
-                  <td className="td" data-label="Last sign-in">
-                    {m.last_sign_in_at ? formatDateTime(m.last_sign_in_at) : <span className="text-text-muted">Never</span>}
-                  </td>
-                  <td className="td" data-label="Actions">
-                    <span className="flex flex-wrap justify-end gap-2 md:justify-start">
-                      <button type="button" className="btn-secondary btn-sm" onClick={() => setEdit({ kind: "roles", member: m })} aria-label={`Edit roles for ${m.full_name}`}>
-                        Edit roles
-                      </button>
-                      <button type="button" className="btn-secondary btn-sm" onClick={() => setEdit({ kind: "active", member: m })} aria-label={`${m.active ? "Deactivate" : "Reactivate"} ${m.full_name}`}>
-                        {m.active ? "Deactivate" : "Reactivate"}
-                      </button>
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <ListFooter shown={rows.length} loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} />
-        </div>
-      ) : null}
 
-      {inviting ? <InviteDialog onClose={() => setInviting(false)} onInvited={(m) => replace(m, `Invite sent to ${m.email}. The set-password link is valid for 72 hours.`)} /> : null}
-      {edit?.kind === "roles" ? <RolesDialog member={edit.member} onClose={() => setEdit(null)} onSaved={(m) => replace(m, `Roles updated for ${m.full_name}.`)} /> : null}
+      {inviting ? (
+        <InviteDialog
+          onClose={() => setInviting(false)}
+          onInvited={(m) => {
+            replace(m);
+            notify.success(`Invite sent to ${m.email}`, "The link to set a password is valid for 72 hours.");
+          }}
+        />
+      ) : null}
+      {edit?.kind === "roles" ? (
+        <RolesDialog
+          member={edit.member}
+          onClose={() => setEdit(null)}
+          onSaved={(m) => {
+            replace(m);
+            notify.success(`Roles updated for ${m.full_name}`);
+          }}
+        />
+      ) : null}
       {edit?.kind === "active" ? (
         <ActiveDialog
           member={edit.member}
           onClose={() => setEdit(null)}
-          onSaved={(m) => replace(m, m.active ? `${m.full_name} can sign in again.` : `${m.full_name} is deactivated and signed out everywhere.`)}
+          onSaved={(m) => {
+            replace(m);
+            notify.success(m.active ? `${m.full_name} can sign in again` : `${m.full_name} is deactivated`, m.active ? undefined : "They are signed out everywhere.");
+          }}
         />
       ) : null}
     </>
@@ -196,71 +233,34 @@ export function InviteDialog({ onClose, onInvited }: { onClose: () => void; onIn
   }
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      title="Invite staff"
-      size="lg"
-      footer={
-        <>
-          <button type="button" className="btn-secondary" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="button" className="btn-primary" onClick={() => void submit()} disabled={busy}>
-            {busy ? "Sending…" : "Send invite"}
-          </button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <div>
-          <label htmlFor={`${id}-email`} className="label">
-            Work email
-          </label>
-          <input
+    <FormDialog wide onClose={onClose} title="Invite staff" description="They get an email with a link to set their password." submitLabel="Send invite" busy={busy} onSubmit={() => void submit()}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id={`${id}-email`} label="Work email" error={errors.email}>
+          <Input
             ref={emailRef}
             id={`${id}-email`}
             type="email"
-            className="input"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             autoComplete="off"
             aria-invalid={errors.email ? true : undefined}
-            aria-describedby={errors.email ? `${id}-email-error` : undefined}
+            aria-describedby={describedBy(`${id}-email`, false, errors.email)}
           />
-          {errors.email ? (
-            <p id={`${id}-email-error`} className="field-error">
-              {errors.email}
-            </p>
-          ) : null}
-        </div>
-        <div>
-          <label htmlFor={`${id}-name`} className="label">
-            Full name
-          </label>
-          <input
+        </Field>
+        <Field id={`${id}-name`} label="Full name" error={errors.name}>
+          <Input
             id={`${id}-name`}
-            className="input"
             value={name}
             onChange={(e) => setName(e.target.value)}
             autoComplete="off"
             aria-invalid={errors.name ? true : undefined}
-            aria-describedby={errors.name ? `${id}-name-error` : undefined}
+            aria-describedby={describedBy(`${id}-name`, false, errors.name)}
           />
-          {errors.name ? (
-            <p id={`${id}-name-error`} className="field-error">
-              {errors.name}
-            </p>
-          ) : null}
-        </div>
-        <RolePicker value={roles} onChange={setRoles} error={errors.roles} disabled={busy} />
-        {problem ? (
-          <p role="alert" className="alert-error">
-            {problem}
-          </p>
-        ) : null}
+        </Field>
       </div>
-    </Modal>
+      <RolePicker value={roles} onChange={setRoles} error={errors.roles} disabled={busy} />
+      {problem ? <Problem>{problem}</Problem> : null}
+    </FormDialog>
   );
 }
 
@@ -273,6 +273,8 @@ function RolesDialog({ member, onClose, onSaved }: { member: StaffMember; onClos
   const [busy, setBusy] = useState(false);
   const attempt = useRef<Attempt<{ roles: StaffRole[] }> | null>(null);
   const removingOwnAdmin = member.id === me.id && member.roles.includes("admin") && !roles.includes("admin");
+  const added = roles.filter((r) => !member.roles.includes(r));
+  const removed = member.roles.filter((r) => !roles.includes(r));
 
   async function save() {
     attempt.current = resolveAttempt(attempt.current, { roles }, () => newIdempotencyKey("staff"));
@@ -290,65 +292,47 @@ function RolesDialog({ member, onClose, onSaved }: { member: StaffMember; onClos
     setProblem(updateProblem(result));
   }
 
-  const added = roles.filter((r) => !member.roles.includes(r));
-  const removed = member.roles.filter((r) => !roles.includes(r));
-
   return (
     <>
-      <Modal
+      <FormDialog
+        wide
         open={!confirming}
         onClose={onClose}
         title={`Roles for ${member.full_name}`}
-        size="lg"
-        footer={
-          <>
-            <button type="button" className="btn-secondary" onClick={onClose}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={busy}
-              onClick={() => {
-                if (roles.length === 0) return setError("Choose at least one role.");
-                if (added.length === 0 && removed.length === 0) return setError("Nothing has changed.");
-                setError(null);
-                setConfirming(true);
-              }}
-            >
-              Review change…
-            </button>
-          </>
-        }
+        description={member.email}
+        submitLabel="Review change…"
+        onSubmit={() => {
+          if (roles.length === 0) return setError("Choose at least one role.");
+          if (added.length === 0 && removed.length === 0) return setError("Nothing has changed.");
+          setError(null);
+          setConfirming(true);
+        }}
       >
-        <div className="space-y-4">
-          {problem ? (
-            <p role="alert" className="alert-error flex gap-2">
-              <Icon name="circle-alert" size={18} className="mt-0.5 shrink-0 text-danger" />
-              {problem}
-            </p>
-          ) : null}
-          <RolePicker value={roles} onChange={setRoles} error={error} disabled={busy} />
-          {removingOwnAdmin ? <p className="notice-warning">You are removing your own Admin role. The lending service will refuse this; another admin must do it.</p> : null}
-        </div>
-      </Modal>
-      <ConfirmDialog open={confirming} title="Confirm role change" confirmLabel="Save roles" busy={busy} onConfirm={() => void save()} onCancel={() => setConfirming(false)}>
-        <dl className="space-y-2">
-          <div>
-            <dt className="font-semibold">Member</dt>
-            <dd>
-              {member.full_name} · {member.email}
-            </dd>
-          </div>
-          <div>
-            <dt className="font-semibold">Adds</dt>
-            <dd>{added.length ? added.map((r) => ROLE_LABELS[r]).join(", ") : "Nothing"}</dd>
-          </div>
-          <div>
-            <dt className="font-semibold">Removes</dt>
-            <dd>{removed.length ? removed.map((r) => ROLE_LABELS[r]).join(", ") : "Nothing"}</dd>
-          </div>
-        </dl>
+        {problem ? <Problem>{problem}</Problem> : null}
+        <RolePicker value={roles} onChange={setRoles} error={error} disabled={busy} />
+        {removingOwnAdmin ? (
+          <Alert variant="warning" role="note">
+            <TriangleAlert aria-hidden="true" />
+            <AlertDescription>You are removing your own Admin role. The lending service will refuse this; another admin must do it.</AlertDescription>
+          </Alert>
+        ) : null}
+      </FormDialog>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={(open) => (open ? undefined : setConfirming(false))}
+        title="Save the role change?"
+        description={`${member.full_name}, ${member.email}`}
+        confirmLabel="Save roles"
+        busy={busy}
+        onConfirm={save}
+      >
+        <DetailList
+          className="sm:grid-cols-1"
+          items={[
+            { label: "Adds", value: added.length ? added.map((r) => ROLE_LABELS[r]).join(", ") : "Nothing" },
+            { label: "Removes", value: removed.length ? removed.map((r) => ROLE_LABELS[r]).join(", ") : "Nothing" },
+          ]}
+        />
       </ConfirmDialog>
     </>
   );
@@ -378,26 +362,19 @@ function ActiveDialog({ member, onClose, onSaved }: { member: StaffMember; onClo
   return (
     <ConfirmDialog
       open
+      onOpenChange={(open) => (open ? undefined : onClose())}
       title={next ? `Reactivate ${member.full_name}?` : `Deactivate ${member.full_name}?`}
+      description={
+        next
+          ? `${member.email} will be able to sign in again with their existing password and roles.`
+          : `${member.email} will be signed out everywhere at once and cannot sign in until reactivated. An unused invite link is cancelled. Their past decisions stay in the record.`
+      }
       confirmLabel={next ? "Reactivate" : "Deactivate"}
-      confirmTone={next ? "primary" : "danger"}
+      destructive={!next}
       busy={busy}
-      onConfirm={() => void save()}
-      onCancel={onClose}
+      onConfirm={save}
     >
-      {next ? (
-        <p>{member.email} will be able to sign in again with their existing password and roles.</p>
-      ) : (
-        <p>
-          {member.email} will be signed out everywhere at once and cannot sign in until reactivated. An unused invite link is cancelled. Their past decisions stay in the record.
-        </p>
-      )}
-      {problem ? (
-        <p role="alert" className="alert-error mt-3 flex gap-2">
-          <Icon name="circle-alert" size={18} className="mt-0.5 shrink-0 text-danger" />
-          {problem}
-        </p>
-      ) : null}
+      {problem ? <Problem>{problem}</Problem> : null}
     </ConfirmDialog>
   );
 }

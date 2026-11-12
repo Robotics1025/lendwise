@@ -28,13 +28,11 @@ export default defineConfig({
       timeout: 30_000,
     },
     {
-      // The production Worker build, served by workerd (`wrangler dev`, local only, no login), so
-      // the tests run on the same runtime as Cloudflare. BACKEND_URL is a Worker var, as deployed.
-      command:
-        `npx vite build && npx wrangler dev --config dist/server/wrangler.json --port ${PORT} ` +
-        `--inspector-port 0 --var BACKEND_URL:http://localhost:${MOCK_BACKEND_PORT}`,
+      // The production Next.js build (ADR 0019), served by `next start` against the mock backend.
+      // BACKEND_URL is read at request time by the /api proxies and the server pages.
+      command: `npx next build && npx next start --port ${PORT}`,
       url: `${baseURL}/signin`,
-      env: { WRANGLER_SEND_METRICS: "false" },
+      env: { BACKEND_URL: `http://localhost:${MOCK_BACKEND_PORT}`, NEXT_TELEMETRY_DISABLED: "1" },
       reuseExistingServer: false,
       timeout: 400_000,
     },

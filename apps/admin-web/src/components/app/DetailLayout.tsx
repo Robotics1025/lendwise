@@ -54,7 +54,7 @@ export function DetailLayout({
   children?: ReactNode;
 }) {
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 grid-cols-1 gap-6">
       <header className="grid gap-3">
         {back ? (
           <Button asChild variant="ghost" size="sm" className="-ml-2 justify-self-start text-muted-foreground">
@@ -76,12 +76,12 @@ export function DetailLayout({
         </div>
       </header>
       {tabs?.length ? (
-        <Tabs value={tab} defaultValue={tab === undefined ? (defaultTab ?? tabs[0].value) : undefined} onValueChange={onTabChange} className="gap-6">
+        <Tabs value={tab} defaultValue={tab === undefined ? (defaultTab ?? tabs[0].value) : undefined} onValueChange={onTabChange} className="min-w-0 gap-6">
           <TabsList className="max-w-full justify-start overflow-x-auto">
             {tabs.map((t) => (
               <TabsTrigger key={t.value} value={t.value} className="px-3">
                 {t.label}
-                {t.count !== undefined ? <span className="ml-1 rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">{t.count}</span> : null}
+                {t.count !== undefined ? <span className="ml-1 rounded-full bg-foreground/10 px-1.5 text-xs tabular-nums text-foreground">{t.count}</span> : null}
               </TabsTrigger>
             ))}
           </TabsList>

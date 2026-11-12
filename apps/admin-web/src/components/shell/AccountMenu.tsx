@@ -60,8 +60,9 @@ export function AccountMenu() {
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground" aria-label={`Your account: ${name}`}>
-              <Avatar className="size-9 rounded-full">
+            <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
+              <span className="sr-only">Your account: </span>
+              <Avatar aria-hidden="true" className="size-9 rounded-full">
                 <AvatarFallback className="rounded-full bg-brand-deep text-xs font-bold text-brand-deep-foreground">{initialsOf(me.display_name) || "?"}</AvatarFallback>
               </Avatar>
               <span className="grid flex-1 text-left text-sm leading-tight">

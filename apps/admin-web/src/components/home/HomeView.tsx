@@ -159,7 +159,7 @@ export function HomeView() {
                       // borrower has an open loan, so it is also the number of people.
                       badge={figures ? { text: figures.overdue_count === 1 ? "1 person" : `${figures.overdue_count} people`, tone: figures.overdue_count > 0 ? "danger" : "success" } : undefined}
                       hint={figures && figures.overdue_count > 0 ? (
-                        <Link href="/collections" className="font-medium text-foreground underline underline-offset-4 hover:no-underline">
+                        <Link href="/loans?tab=late" className="font-medium text-foreground underline underline-offset-4 hover:no-underline">
                           See late payers
                         </Link>
                       ) : figures ? "Nobody is late" : undefined}
@@ -170,7 +170,7 @@ export function HomeView() {
               {figures && book.kind === "loaded" && book.data.currencies.length > 1 ? (
                 <p className="text-sm text-muted-foreground">
                   Figures in {figures.currency}.{" "}
-                  <Link href="/portfolio" className="font-medium text-foreground underline underline-offset-4 hover:no-underline">
+                  <Link href="/settings/reports" className="font-medium text-foreground underline underline-offset-4 hover:no-underline">
                     Other currencies are in Reports
                   </Link>
                   .

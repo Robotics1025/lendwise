@@ -1,15 +1,7 @@
-import type { Metadata } from "next";
+import { permanentRedirect } from "next/navigation";
 
-import { AuditLog } from "@/components/audit/AuditLog";
-import { NoAccess } from "@/components/StateViews";
-import { canReadAuditLog } from "@/lib/servicing";
-import { currentMe } from "@/lib/server/page";
-
-export const metadata: Metadata = { title: "Audit log" };
-
+/** The audit log moved under Settings; a link to one account's entries keeps its filter. */
 export default async function AuditLogPage({ searchParams }: { searchParams: Promise<{ account?: string }> }) {
-  const me = await currentMe();
-  if (!canReadAuditLog(me.roles)) return <NoAccess area="Audit log" />;
-  const account = (await searchParams).account;
-  return <AuditLog initialAccount={typeof account === "string" ? account.slice(0, 64) : ""} />;
+  const { account } = await searchParams;
+  permanentRedirect(typeof account === "string" && account ? `/settings/audit-log?account=${encodeURIComponent(account.slice(0, 64))}` : "/settings/audit-log");
 }

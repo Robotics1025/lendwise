@@ -2,6 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { notify } from "@/components/app/notify";
+import { expectNoAxeViolations } from "@/test/axe";
 import { product, staffMe, version } from "@/test/fixtures";
 import { jsonResponse, renderAs } from "@/test/render";
 
@@ -18,41 +20,55 @@ beforeEach(() => {
   });
   vi.stubGlobal("fetch", fetchMock);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 const writes = () => fetchMock.mock.calls.filter((c) => c[1]?.method === "POST" || c[1]?.method === "PATCH");
+const card = (v: number) => screen.getByTestId(`version-${v}`);
+
+async function choose(user: ReturnType<typeof userEvent.setup>, label: string, option: string) {
+  await user.click(screen.getByRole("combobox", { name: label }));
+  await user.click(await screen.findByRole("option", { name: option }));
+}
 
 describe("ProductDetail", () => {
-  it("shows status chips with icons and the Open for applications marker", async () => {
-    renderAs(<ProductDetail productId="salary-advance" />, staffMe(["auditor"]));
-    expect(await screen.findByText("Open for applications")).toBeInTheDocument();
-    for (const label of ["Published", "Draft"]) expect(screen.getByText(label).closest("[data-tone]")!.querySelector("svg")).not.toBeNull();
-    expect(screen.getAllByText("UGX 100,000 – UGX 5,000,000").length).toBe(2);
-    expect(screen.queryByRole("button", { name: /publish|revise|retire|new draft/i })).not.toBeInTheDocument();
+  it("shows each version's terms and status, read-only for auditors, axe clean", async () => {
+    const { container } = renderAs(<ProductDetail productId="salary-advance" />, staffMe(["auditor"]));
+    expect(await screen.findByRole("heading", { level: 1, name: "Salary advance" })).toBeInTheDocument();
+    expect(within(card(1)).getByText("Published")).toBeInTheDocument();
+    expect(within(card(1)).getAllByText("Open for applications").length).toBeGreaterThan(0);
+    expect(within(card(2)).getByText("Draft")).toBeInTheDocument();
+    expect(screen.getAllByText("UGX 100,000 – UGX 5,000,000")).toHaveLength(2);
+    expect(card(2).compareDocumentPosition(card(1)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /publish|change|retire|new draft/i })).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
   });
 
-  it("a product manager without the approver role sees Revise but no Publish", async () => {
+  it("a product manager without the approver role can change a draft but not publish", async () => {
     renderAs(<ProductDetail productId="salary-advance" />, staffMe(["product_manager"], { id: "staff-pm" }));
-    expect(await screen.findByRole("button", { name: "Revise" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Change draft version 2" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /publish/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /retire/i })).not.toBeInTheDocument();
   });
 
-  it("the publish dialog shows maker vs checker and is blocked when they match", async () => {
+  it("the publish dialog shows maker and checker and is blocked when they are the same person", async () => {
     const user = userEvent.setup();
     renderAs(<ProductDetail productId="salary-advance" />, staffMe(["product_manager", "product_approver"], { id: "staff-pm" }));
-    await user.click(await screen.findByRole("button", { name: "Publish…" }));
-    const dialog = screen.getByRole("dialog", { name: "Publish salary-advance v2" });
+    await user.click(await screen.findByRole("button", { name: "Publish version 2" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Publish salary-advance version 2?" });
     expect(within(dialog).getByText("Checker (you)")).toBeInTheDocument();
     expect(within(dialog).getAllByText("staff-pm")).toHaveLength(2);
     expect(within(dialog).getByRole("alert")).toHaveTextContent(/a different product approver must publish/);
     expect(within(dialog).getByRole("button", { name: "Publish version" })).toBeDisabled();
   });
 
-  it("a different approver publishes with an approval reference and an Idempotency-Key", async () => {
+  it("a different approver publishes with an approval reference and an Idempotency-Key, then a toast", async () => {
     const user = userEvent.setup();
+    const toast = vi.spyOn(notify, "success");
     renderAs(<ProductDetail productId="salary-advance" />, staffMe(["product_approver"], { id: "staff-checker" }));
-    await user.click(await screen.findByRole("button", { name: "Publish…" }));
-    const dialog = screen.getByRole("dialog");
+    await user.click(await screen.findByRole("button", { name: "Publish version 2" }));
+    const dialog = screen.getByRole("alertdialog");
     expect(within(dialog).getByRole("button", { name: "Publish version" })).toBeDisabled();
     await user.type(within(dialog).getByLabelText("Approval reference"), "CRC-2026-15");
     await user.click(within(dialog).getByRole("button", { name: "Publish version" }));
@@ -61,27 +77,30 @@ describe("ProductDetail", () => {
     expect(url).toBe("/api/loan-products/salary-advance/versions/2/publication");
     expect(JSON.parse(init.body)).toEqual({ approval_reference: "CRC-2026-15" });
     expect(init.headers["Idempotency-Key"]).toMatch(/^.{8,128}$/);
-    expect(await screen.findByText(/published and open for applications/)).toBeInTheDocument();
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Version published", expect.stringContaining("open for applications")));
   });
 
   it("approvers retire a published version with a reason", async () => {
     const user = userEvent.setup();
     renderAs(<ProductDetail productId="salary-advance" />, staffMe(["product_approver"], { id: "staff-checker" }));
-    await user.click(await screen.findByRole("button", { name: "Retire…" }));
-    await user.type(screen.getByLabelText("Reason"), "Replaced by v2");
-    await user.click(screen.getByRole("button", { name: "Retire version" }));
+    await user.click(await screen.findByRole("button", { name: "Retire version 1" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Retire salary-advance version 1?" });
+    expect(within(dialog).getByRole("button", { name: "Retire version" })).toBeDisabled();
+    await user.type(within(dialog).getByLabelText("Reason"), "Replaced by v2");
+    await user.click(within(dialog).getByRole("button", { name: "Retire version" }));
     await waitFor(() => expect(writes()[0][0]).toBe("/api/loan-products/salary-advance/versions/1/retirement"));
   });
 
-  it("revising a draft PATCHes validated terms; the cap is a warning, not a block", async () => {
+  it("changing a draft PATCHes validated terms; the cap is a warning, not a block", async () => {
     const user = userEvent.setup();
     renderAs(<ProductDetail productId="salary-advance" />, staffMe(["product_manager"]));
-    await user.click(await screen.findByRole("button", { name: "Revise" }));
-    const rate = screen.getByLabelText("Monthly interest rate (%)");
+    await user.click(await screen.findByRole("button", { name: "Change draft version 2" }));
+    const dialog = screen.getByRole("dialog", { name: "Change draft version 2" });
+    const rate = within(dialog).getByLabelText("Monthly interest rate (%)");
     await user.clear(rate);
     await user.type(rate, "3.1");
-    expect(screen.getByTestId("cap-warning")).toHaveTextContent(/Above the 2.8% monthly money-lender cap — you can save this draft, but it cannot be published/);
-    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(within(dialog).getByTestId("cap-warning")).toHaveTextContent(/Above the 2.8% monthly money-lender cap: you can save this draft, but it cannot be published/);
+    await user.click(within(dialog).getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     const [url, init] = writes()[0];
     expect(url).toBe("/api/loan-products/salary-advance/drafts/2");
@@ -92,8 +111,7 @@ describe("ProductDetail", () => {
   it("shows the backend's maker-checker 422 when publishing fails", async () => {
     const user = userEvent.setup();
     renderAs(<ProductDetail productId="salary-advance" />, staffMe(["product_approver"], { id: "staff-checker" }));
-    fetchMock.mockImplementationOnce(async () => jsonResponse(200, product()));
-    await user.click(await screen.findByRole("button", { name: "Publish…" }));
+    await user.click(await screen.findByRole("button", { name: "Publish version 2" }));
     fetchMock.mockResolvedValueOnce(jsonResponse(422, { error: "domain_rule_violation", detail: "an author cannot publish their own draft" }));
     await user.type(screen.getByLabelText("Approval reference"), "CRC-1");
     await user.click(screen.getByRole("button", { name: "Publish version" }));
@@ -103,13 +121,11 @@ describe("ProductDetail", () => {
   it("shows the backend's 422 rate_above_cap as a blocking error with the cap", async () => {
     const user = userEvent.setup();
     renderAs(<ProductDetail productId="salary-advance" />, staffMe(["product_approver"], { id: "staff-checker" }));
-        await user.click(await screen.findByRole("button", { name: "Publish…" }));
+    await user.click(await screen.findByRole("button", { name: "Publish version 2" }));
     fetchMock.mockResolvedValueOnce(jsonResponse(422, { error: "rate_above_cap", detail: "Rate above cap.", cap: "2.8" }));
     await user.type(screen.getByLabelText("Approval reference"), "CRC-1");
     await user.click(screen.getByRole("button", { name: "Publish version" }));
-    expect(await screen.findByTestId("publish-problem")).toHaveTextContent(
-      "Blocked: the monthly interest rate is above the legal cap of 2.8% a month.",
-    );
+    expect(await screen.findByTestId("publish-problem")).toHaveTextContent("Blocked: the monthly interest rate is above the legal cap of 2.8% a month.");
   });
 
   it("warns in the publish dialog when the version's rate is above the cap", async () => {
@@ -118,7 +134,7 @@ describe("ProductDetail", () => {
     high.terms = { ...high.terms, monthly_interest_rate: "3.5" };
     fetchMock.mockImplementation(async () => jsonResponse(200, product([version(), high])));
     renderAs(<ProductDetail productId="salary-advance" />, staffMe(["product_approver"], { id: "staff-checker" }));
-    await user.click(await screen.findByRole("button", { name: "Publish…" }));
+    await user.click(await screen.findByRole("button", { name: "Publish version 2" }));
     expect(screen.getByTestId("publish-cap-warning")).toHaveTextContent("3.5% a month is above the 2.8% money-lender cap");
   });
 
@@ -138,22 +154,28 @@ describe("ProductDetail", () => {
 });
 
 describe("ProductList", () => {
-  it("lists products with the live version and pending drafts", async () => {
-    renderAs(<ProductList />, staffMe(["loan_officer"]));
-    expect(await screen.findByRole("link", { name: "salary-advance" })).toHaveAttribute("href", "/products/salary-advance");
-    expect(screen.getByText(/1 draft awaiting a checker/)).toBeInTheDocument();
+  it("lists products with the live version and drafts waiting for a checker, axe clean", async () => {
+    const { container } = renderAs(<ProductList />, staffMe(["loan_officer"]));
+    expect(await screen.findByRole("link", { name: "Salary advance" })).toHaveAttribute("href", "/settings/products/salary-advance");
+    expect(screen.getByText(/1 draft waiting for a checker/)).toBeInTheDocument();
+    expect(screen.getByText("Open, version 1")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New product" })).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
   });
 
   it("product managers create a product draft", async () => {
     const user = userEvent.setup();
     renderAs(<ProductList />, staffMe(["product_manager"]));
     await user.click(await screen.findByRole("button", { name: "New product" }));
+    const dialog = screen.getByRole("dialog", { name: "New loan product" });
+    await user.click(within(dialog).getByRole("button", { name: "Save draft" }));
+    expect(within(dialog).getByText(/Use 1 to 64 letters/)).toBeInTheDocument();
+    expect(writes()).toHaveLength(0);
     await user.type(screen.getByLabelText("Product id"), "boda-loan");
     await user.type(screen.getByLabelText("Smallest loan (UGX)"), "200000");
     await user.type(screen.getByLabelText("Largest loan (UGX)"), "3,000,000");
-    await user.selectOptions(screen.getByLabelText("Term unit"), "day");
-    expect(screen.getByLabelText("Repayment style")).toHaveValue("single");
+    await choose(user, "Term unit", "Days");
+    expect(screen.getByRole("combobox", { name: "Repayment" })).toHaveTextContent("One payment at the end");
     const add = screen.getByLabelText("Add a term in days");
     await user.type(add, "30{Enter}");
     await user.type(add, "7");
@@ -180,7 +202,9 @@ describe("ProductList", () => {
       fees: [{ name: "Processing", kind: "fixed", value: "10000" }],
     });
     expect(JSON.parse(writes()[0][1].body)).not.toHaveProperty("min_term_months");
-  });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // A long form typed key by key: slow when the whole suite runs in parallel.
+  }, 30_000);
 
   it("empty state", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, []));

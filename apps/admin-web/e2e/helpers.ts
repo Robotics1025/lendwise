@@ -14,6 +14,7 @@ export const TOKENS = {
   pm: "e2e-product-manager-token",
   maker: "e2e-maker-checker-token",
   borrower: "e2e-borrower-session-token",
+  ops: "e2e-operations-session-token",
 } as const;
 
 interface AxeViolation {
@@ -46,6 +47,8 @@ export async function signIn(context: BrowserContext, baseURL: string | undefine
 }
 
 async function setTheme(page: Page, theme: "light" | "dark") {
+  // Colour transitions (menu items, buttons) would let axe sample half-way colours: switch instantly.
+  await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
   await page.evaluate((t) => document.documentElement.classList.toggle("dark", t === "dark"), theme);
 }
 

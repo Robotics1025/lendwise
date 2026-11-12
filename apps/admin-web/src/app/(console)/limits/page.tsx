@@ -1,14 +1,6 @@
-import type { Metadata } from "next";
+import { permanentRedirect } from "next/navigation";
 
-import { LimitPolicies } from "@/components/limits/LimitPolicies";
-import { NoAccess } from "@/components/StateViews";
-import { can } from "@/lib/roles";
-import { currentMe } from "@/lib/server/page";
-
-export const metadata: Metadata = { title: "Borrowing limits" };
-
-export default async function LimitsPage() {
-  const me = await currentMe();
-  if (!can(me.roles, "limitPolicies")) return <NoAccess area="Borrowing limits" />;
-  return <LimitPolicies />;
+/** Borrowing limits moved under Settings. */
+export default function LimitsPage() {
+  permanentRedirect("/settings/limits");
 }

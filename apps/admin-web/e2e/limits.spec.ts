@@ -4,32 +4,33 @@ import { checkBothThemes, signIn } from "./helpers";
 
 test("limit policy page: versions, placeholder seed and maker-checker publish", async ({ page, context, baseURL }) => {
   await signIn(context, baseURL, "maker");
-  await page.goto("/limits");
+  await page.goto("/settings/limits");
   await expect(page.getByRole("heading", { level: 1, name: "Borrowing limits" })).toBeVisible();
   const v1 = page.getByTestId("policy-1");
   const v2 = page.getByTestId("policy-2");
-  await expect(v1.getByTestId("placeholder-chip")).toHaveText("Placeholder — needs client approval");
+  await expect(v1.getByTestId("placeholder-chip")).toHaveText("Placeholder, needs client approval");
   await expect(v1.getByText("Published", { exact: true })).toBeVisible();
   await expect(v2.getByText("Draft", { exact: true })).toBeVisible();
   await expect(v2.getByTestId("placeholder-chip")).toHaveCount(0);
   const publish = v2.getByRole("button", { name: "Publish…" });
   await expect(publish).toBeDisabled();
   await expect(v2.getByText("you drafted this version, so a different product approver must publish it")).toBeVisible();
-  await checkBothThemes(page, "limit-policy");
+  await checkBothThemes(page, "redesign/limit-policy");
 
   await v2.getByRole("button", { name: "Edit draft" }).click();
-  const editor = page.getByRole("dialog", { name: "Edit draft policy v2" });
+  const editor = page.getByRole("dialog", { name: "Change draft limit policy 2" });
   await expect(editor.getByLabel("Level 1 limit (UGX)")).toHaveValue("150000");
-  await checkBothThemes(page, "limit-policy-editor");
+  await checkBothThemes(page, "redesign/limit-policy-editor");
 });
 
 test("a different approver may publish a draft policy", async ({ page, context, baseURL }) => {
   await signIn(context, baseURL, "admin");
-  await page.goto("/limits");
+  await page.goto("/settings/limits");
   await page.getByTestId("policy-2").getByRole("button", { name: "Publish…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Publish limit policy v2" });
+  const dialog = page.getByRole("alertdialog", { name: "Publish limit policy 2?" });
   await expect(dialog.getByRole("button", { name: "Publish policy" })).toBeEnabled();
-  await dialog.getByRole("button", { name: "Go back" }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
 });
 
 test("decision screen shows the borrower's limit and opens the borrower limit panel", async ({ page, context, baseURL }) => {
@@ -91,10 +92,10 @@ test("credit managers adjust a limit with a reason and a confirmation step", asy
 
 test("publishing a product above the cap shows the backend's blocking rate_above_cap", async ({ page, context, baseURL }) => {
   await signIn(context, baseURL, "admin");
-  await page.goto("/products/quick-loan");
+  await page.goto("/settings/products/quick-loan");
   await expect(page.getByText("7–30 days · One payment").first()).toBeVisible();
-  await page.getByRole("button", { name: "Publish…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Publish quick-loan v2" });
+  await page.getByRole("button", { name: "Publish version 2" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Publish quick-loan version 2?" });
   await expect(dialog.getByTestId("publish-cap-warning")).toContainText("3.1% a month is above the 2.8% money-lender cap");
   await dialog.getByLabel("Approval reference").fill("CRC-2026-20");
   await dialog.getByRole("button", { name: "Publish version" }).click();
@@ -105,17 +106,22 @@ test("publishing a product above the cap shows the backend's blocking rate_above
 
 test("the product terms form restricts style and basis by term unit", async ({ page, context, baseURL }) => {
   await signIn(context, baseURL, "pm");
-  await page.goto("/products");
+  await page.goto("/settings/products");
   await page.getByRole("button", { name: "New product" }).click();
   const dialog = page.getByRole("dialog", { name: "New loan product" });
-  await dialog.getByLabel("Term unit").selectOption("day");
-  await expect(dialog.getByLabel("Repayment style").locator("option")).toHaveText(["One payment at the end"]);
-  await expect(dialog.getByLabel("Interest basis").locator("option")).toHaveText(["Flat"]);
+  await dialog.getByRole("combobox", { name: "Term unit" }).click();
+  await page.getByRole("option", { name: "Days" }).click();
+  await dialog.getByRole("combobox", { name: "Repayment" }).click();
+  await expect(page.getByRole("option")).toHaveText(["One payment at the end"]);
+  await page.keyboard.press("Escape");
+  await dialog.getByRole("combobox", { name: "Interest worked out on" }).click();
+  await expect(page.getByRole("option")).toHaveText(["The amount lent (flat)"]);
+  await page.keyboard.press("Escape");
   const add = dialog.getByLabel("Add a term in days");
   for (const t of ["7", "14", "30"]) {
     await add.fill(t);
     await add.press("Enter");
   }
   await expect(dialog.getByTestId("allowed-terms").getByRole("listitem")).toHaveText(["7 days", "14 days", "30 days"]);
-  await checkBothThemes(page, "product-terms-day");
+  await checkBothThemes(page, "redesign/product-terms-day");
 });

@@ -19,6 +19,8 @@ export const TOKENS = {
   /** Product manager AND approver: the maker of draft limit policy v2, so publish is blocked for them. */
   maker: "e2e-maker-checker-token",
   borrower: "e2e-borrower-session-token",
+  /** Operations: sends held or failed money and checks open payments with the provider. */
+  ops: "e2e-operations-session-token",
 };
 const PEOPLE = {
   [TOKENS.admin]: { id: "staff-admin", email: "admin@lendwise.test", name: "Grace Akello", roles: ["admin", "credit_manager", "product_approver"] },
@@ -27,6 +29,7 @@ const PEOPLE = {
   [TOKENS.pm]: { id: "staff-pm", email: "pm@lendwise.test", name: "Rita Nalwoga", roles: ["product_manager"] },
   [TOKENS.maker]: { id: "staff-pm", email: "pm2@lendwise.test", name: "Rita Nalwoga", roles: ["product_manager", "product_approver"] },
   [TOKENS.borrower]: { id: "acc-borrower", email: "borrower@example.com", name: "Sarah Namutebi", roles: ["borrower"] },
+  [TOKENS.ops]: { id: "staff-ops", email: "ops@lendwise.test", name: "Moses Kiggundu", roles: ["operations"] },
 };
 const PASSWORD = "correct-horse-1";
 const byEmail = Object.fromEntries(Object.entries(PEOPLE).map(([t, p]) => [p.email, t]));
@@ -272,6 +275,83 @@ const PORTFOLIO = {
       buckets: [{ bucket: "1-7", count: 3, amount: "2100000" }, { bucket: "8-30", count: 2, amount: "2800000" }, { bucket: "31+", count: 1, amount: "1500000" }] },
   ],
 };
+// Loans, payments, late payers and the audit log (test data only, not real lending figures).
+const LOAN_READERS = ["loan_officer", "credit_manager", "operations", "auditor"];
+const D = 24 * H;
+const dayOnly = (ms) => iso(ms).slice(0, 10);
+const NAMES = { "acc-sarah": "Sarah Namutebi", "acc-john": "John Okello", "acc-pending": "Joan Nakato", "acc-esther": "Esther Auma", "acc-david": "David Ssali", "acc-ruth": "Ruth Akello" };
+const PHONES = { "acc-sarah": "**********456", "acc-john": "**********112", "acc-pending": "**********908", "acc-esther": "**********774", "acc-david": "**********330", "acc-ruth": "**********561" };
+const schedule = (start, n, amount, paid) =>
+  Array.from({ length: n }, (_, i) => ({ number: i + 1, due_date: dayOnly(start + (i + 1) * 30 * D), amount, status: i < paid ? "paid" : start + (i + 1) * 30 * D < now ? "overdue" : "due" }));
+const loanOf = (id, borrower, o = {}) => {
+  const accepted = o.accepted ?? now - 40 * D;
+  return {
+    id,
+    borrower_id: borrower,
+    product_id: o.product_id ?? "salary-advance",
+    status: o.status ?? "active",
+    currency: "UGX",
+    principal: o.principal ?? "1000000",
+    amount_received: o.amount_received ?? "980000",
+    fees: "20000",
+    total_interest: o.total_interest ?? "120000",
+    total_repayable: o.total_repayable ?? "1140000",
+    paid: o.paid ?? "380000",
+    balance: o.balance ?? "760000",
+    payout_status: o.payout_status ?? "succeeded",
+    pay_to: PHONES[borrower],
+    next_due_date: o.next_due_date === undefined ? dayOnly(now + 9 * D) : o.next_due_date,
+    next_due_amount: o.next_due_amount === undefined ? "380000" : o.next_due_amount,
+    amount_overdue: o.amount_overdue ?? "0",
+    days_overdue: o.days_overdue ?? 0,
+    accepted_at: iso(accepted),
+    activated_at: o.status === "awaiting_payout" || o.status === "payout_failed" ? null : iso(accepted + 0.1 * H),
+    closed_at: o.status === "repaid" ? iso(now - 2 * D) : null,
+    instalments: o.instalments ?? schedule(accepted, 3, "380000", 1),
+    payments: o.payments ?? [
+      { id: `${id}-out`, kind: "payout", amount: o.amount_received ?? "980000", status: "succeeded", created_at: iso(accepted + 0.05 * H), updated_at: iso(accepted + 0.1 * H), method: "mobile_money", pay_from: null, checkout_url: null },
+      { id: `${id}-r1`, kind: "repayment", amount: "380000", status: "succeeded", created_at: iso(accepted + 29 * D), updated_at: iso(accepted + 29 * D + 60_000), method: "mobile_money", pay_from: PHONES[borrower], checkout_url: null },
+    ],
+  };
+};
+const LOANS = [
+  loanOf("loan-2041", "acc-pending", { status: "awaiting_payout", payout_status: "held", accepted: now - 3 * H, paid: "0", balance: "1140000", payments: [{ id: "loan-2041-out", kind: "payout", amount: "980000", status: "held", created_at: iso(now - 3 * H), updated_at: iso(now - 3 * H), method: "mobile_money", pay_from: null, checkout_url: null }], instalments: schedule(now - 3 * H, 3, "380000", 0) }),
+  loanOf("loan-2039", "acc-david", { status: "payout_failed", payout_status: "failed", accepted: now - 20 * H, principal: "500000", amount_received: "490000", paid: "0", balance: "560000", total_repayable: "560000", payments: [{ id: "loan-2039-out", kind: "payout", amount: "490000", status: "failed", created_at: iso(now - 20 * H), updated_at: iso(now - 19 * H), method: "mobile_money", pay_from: null, checkout_url: null }], instalments: schedule(now - 20 * H, 2, "280000", 0) }),
+  loanOf("loan-2033", "acc-sarah", {
+    accepted: now - 70 * D,
+    days_overdue: 9,
+    amount_overdue: "380000",
+    next_due_date: dayOnly(now - 9 * D),
+    instalments: schedule(now - 70 * D, 3, "380000", 1),
+    payments: [
+      { id: "loan-2033-out", kind: "payout", amount: "980000", status: "succeeded", created_at: iso(now - 70 * D), updated_at: iso(now - 70 * D + 60_000), method: "mobile_money", pay_from: null, checkout_url: null },
+      { id: "loan-2033-r1", kind: "repayment", amount: "380000", status: "succeeded", created_at: iso(now - 41 * D), updated_at: iso(now - 41 * D + 60_000), method: "mobile_money", pay_from: "**********456", checkout_url: null },
+      { id: "loan-2033-r2", kind: "repayment", amount: "380000", status: "failed", created_at: iso(now - 8 * D), updated_at: iso(now - 8 * D + 1_800_000), method: "card", pay_from: null, checkout_url: null },
+      { id: "loan-2033-r3", kind: "repayment", amount: "380000", status: "unknown", created_at: iso(now - 2 * H), updated_at: iso(now - 2 * H), method: "mobile_money", pay_from: "**********456", checkout_url: null },
+    ],
+  }),
+  loanOf("loan-2030", "acc-john", { accepted: now - 45 * D, days_overdue: 0 }),
+  loanOf("loan-2024", "acc-esther", { accepted: now - 95 * D, days_overdue: 34, amount_overdue: "760000", next_due_date: dayOnly(now - 34 * D), instalments: schedule(now - 95 * D, 3, "380000", 1) }),
+  loanOf("loan-2019", "acc-ruth", { status: "repaid", accepted: now - 120 * D, paid: "1140000", balance: "0", next_due_date: null, next_due_amount: null, instalments: schedule(now - 120 * D, 3, "380000", 3) }),
+];
+const REASONS = { "loan-2033-r2": "checkout expired" };
+const staffPayment = (l, pay) => ({ id: pay.id, loan_id: l.id, borrower_id: l.borrower_id, kind: pay.kind, amount: pay.amount, currency: "UGX", status: pay.status, msisdn: pay.kind === "payout" ? l.pay_to : pay.method === "card" ? "" : pay.pay_from ?? "", created_at: pay.created_at, updated_at: pay.updated_at, method: pay.method, reason: REASONS[pay.id] ?? null });
+const allPayments = () => LOANS.flatMap((l) => l.payments.map((pay) => staffPayment(l, pay))).sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+const bucketOf = (d) => (d >= 31 ? "31+" : d >= 8 ? "8-30" : "1-7");
+const loanDetail = (l) => ({
+  loan: l,
+  payments: l.payments.map((pay) => staffPayment(l, pay)).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
+  journal: l.activated_at
+    ? [{ id: `${l.id}-j1`, posted_at: l.activated_at, memo: "Loan paid out", currency: "UGX", lines: [{ account: "loans_receivable", debit: l.principal, credit: "0" }, { account: "cash_mobile_money", debit: "0", credit: l.amount_received }, { account: "fee_income", debit: "0", credit: l.fees }] }]
+    : [],
+});
+const AUDIT = [
+  { id: "aud-5", occurred_at: iso(now - 1 * H), actor_id: "staff-admin", action: "staff.roles_changed", account_id: "staff-officer", detail: { roles: "loan_officer" } },
+  { id: "aud-4", occurred_at: iso(now - 5 * H), actor_id: "staff-officer", action: "identity.verified", account_id: "3f2a1c4e-0000-4000-8000-000000000001", detail: { reason_code: "ID_OK" } },
+  { id: "aud-3", occurred_at: iso(now - 30 * H), actor_id: "staff-officer", action: "identity.rejected", account_id: "3f2a1c4e-0000-4000-8000-000000000002", detail: { reason_code: "NAME_MISMATCH" } },
+  { id: "aud-2", occurred_at: iso(now - 50 * H), actor_id: "staff-admin", action: "staff.invited", account_id: "staff-auditor", detail: {} },
+  { id: "aud-1", occurred_at: iso(now - 80 * H), actor_id: "acc-sarah", action: "identity.submitted", account_id: "3f2a1c4e-0000-4000-8000-000000000001", detail: {} },
+];
 const SUPPORT_READERS = ["operations", "loan_officer", "credit_manager", "admin", "auditor"];
 
 const customer = (id, name, o = {}) => ({
@@ -306,40 +386,6 @@ const CUSTOMERS = [
     identity: { status: "pending", nin_masked: "**********12CD", card_number_masked: "*****1234", submitted_at: iso(now - 3 * H), decided_at: null, decided_by: null, reason_code: null },
     identity_history: [],
   }),
-];
-const loanFixture = (id, borrower, o = {}) => ({
-  id,
-  borrower_id: borrower,
-  product_id: "salary-advance",
-  status: "active",
-  currency: "UGX",
-  principal: "1000000",
-  amount_received: "1000000",
-  fees: "0",
-  total_interest: "89300",
-  total_repayable: "1089300",
-  paid: "669300",
-  balance: "420000",
-  payout_status: "succeeded",
-  pay_to: "**********456",
-  next_due_date: iso(now + 120 * H).slice(0, 10),
-  next_due_amount: "181550",
-  amount_overdue: "0",
-  days_overdue: 0,
-  accepted_at: iso(now - 900 * H),
-  activated_at: iso(now - 899 * H),
-  closed_at: null,
-  instalments: [],
-  payments: [
-    { id: `${id}-p1`, kind: "payout", amount: "1000000", status: "succeeded", created_at: iso(now - 899 * H), updated_at: iso(now - 899 * H), method: "mobile_money", pay_from: null, checkout_url: null },
-    { id: `${id}-p2`, kind: "repayment", amount: "181550", status: "succeeded", created_at: iso(now - 300 * H), updated_at: iso(now - 300 * H), method: "mobile_money", pay_from: "**********999", checkout_url: null },
-  ],
-  ...o,
-});
-const LOANS = [
-  loanFixture("loan-2041", "acc-sarah"),
-  loanFixture("loan-1180", "acc-sarah", { status: "repaid", paid: "545000", balance: "0", principal: "500000", accepted_at: iso(now - 2000 * H), activated_at: iso(now - 1999 * H), closed_at: iso(now - 1400 * H) }),
-  loanFixture("loan-2077", "acc-john", { days_overdue: 5, amount_overdue: "120000", balance: "640000" }),
 ];
 const DATA_REQUESTS = [
   { id: "dr-1", kind: "access", status: "received", details: "Please send me a copy of everything you hold about me.", created_at: iso(now - 48 * H), due_at: iso(now + 672 * H), decided_at: null, note: null, borrower_id: "acc-sarah", decided_by: null, overdue: false },
@@ -551,13 +597,51 @@ http
       const c = CUSTOMERS.find((x) => x.id === match[1]);
       return c ? send(res, 200, c) : err(res, 404, "not_found", "customer not found");
     }
-    if (m === "GET" && p === "/v1/loans") {
-      const borrower = q.get("borrower_id");
-      return send(res, 200, LOANS.filter((l) => !borrower || l.borrower_id === borrower));
-    }
     if (m === "GET" && p === "/v1/data-requests") {
       if (!who.roles.some((r) => ["admin", "operations", "auditor"].includes(r))) return err(res, 403, "forbidden", "Not allowed.");
       return send(res, 200, DATA_REQUESTS);
+    }
+    // Loans, payments, late payers (staff reads of the loan book) and the audit log
+    if ((p === "/v1/loans" || p.startsWith("/v1/loans/") || p === "/v1/payments" || p === "/v1/collections") && !who.roles.some((r) => LOAN_READERS.includes(r))) return err(res, 403, "forbidden", "Not allowed.");
+    if (m === "GET" && p === "/v1/loans") {
+      const status = q.get("status");
+      const borrower = q.get("borrower_id");
+      return send(res, 200, LOANS.filter((l) => (!status || l.status === status) && (!borrower || l.borrower_id === borrower)));
+    }
+    match = p.match(/^\/v1\/loans\/([^/]+)(\/payout|\/payments\/([^/]+)\/reconcile)?$/);
+    if (match) {
+      const l = LOANS.find((x) => x.id === match[1]);
+      if (!l) return err(res, 404, "not_found", "No such loan.");
+      if (m === "GET" && !match[2]) return send(res, 200, loanDetail(l));
+      if (m === "POST" && !who.roles.includes("operations")) return err(res, 403, "forbidden", "Operations only.");
+      if (m === "POST" && match[2] === "/payout") return err(res, 422, "invalid_request", "payouts are switched off; a human must approve enabling them");
+      if (m === "POST" && match[3]) {
+        const pay = l.payments.find((x) => x.id === match[3]);
+        if (!pay) return err(res, 404, "not_found", "No such payment.");
+        // Answer as if the provider confirmed it, without changing the fixture (runs stay repeatable).
+        return send(res, 200, loanDetail({ ...l, payments: l.payments.map((x) => (x.id === pay.id ? { ...x, status: "succeeded", updated_at: iso(Date.now()) } : x)) }));
+      }
+    }
+    if (m === "GET" && p === "/v1/payments") {
+      const status = q.get("status");
+      const kind = q.get("kind");
+      return send(res, 200, { items: allPayments().filter((x) => (!status || x.status === status) && (!kind || x.kind === kind)), next_offset: null });
+    }
+    if (m === "GET" && p === "/v1/collections") {
+      const items = LOANS.filter((l) => l.status === "active" && l.days_overdue > 0)
+        .sort((a, b) => b.days_overdue - a.days_overdue)
+        .map((l) => ({ loan_id: l.id, borrower_id: l.borrower_id, currency: "UGX", days_overdue: l.days_overdue, bucket: bucketOf(l.days_overdue), amount_overdue: l.amount_overdue, balance: l.balance, next_due_date: l.next_due_date, next_due_amount: l.next_due_amount, pay_to: l.pay_to }));
+      return send(res, 200, { items, next_offset: null });
+    }
+    match = p.match(/^\/v1\/customers\/([^/]+)$/);
+    if (m === "GET" && match && NAMES[match[1]]) {
+      const id = match[1];
+      return send(res, 200, { id, full_name: NAMES[id], email: null, sign_in_phone: PHONES[id], mobile_money_number: PHONES[id], active: true, created_at: iso(now - 200 * D), last_sign_in_at: iso(now - 1 * D), onboarding_completed_at: iso(now - 200 * D), profile: null, identity: null, identity_history: [], consents: [], marketing_opt_in: false, referral_code_used: null, referred: [] });
+    }
+    if (m === "GET" && p === "/v1/audit-log") {
+      if (!who.roles.some((r) => ["auditor", "admin", "credit_manager"].includes(r))) return err(res, 403, "forbidden", "Not allowed.");
+      const account = q.get("account_id");
+      return send(res, 200, { items: AUDIT.filter((e) => !account || e.account_id === account), next_cursor: null });
     }
 
     // Staff

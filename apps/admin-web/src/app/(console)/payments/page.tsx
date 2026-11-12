@@ -1,19 +1,11 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { PaymentList } from "@/components/payments/PaymentList";
-import { NoAccess } from "@/components/StateViews";
-import { canReadLoans } from "@/lib/servicing";
-import { currentMe } from "@/lib/server/page";
+import { loansHref } from "@/lib/loans";
+import { PAYMENT_KINDS } from "@/lib/servicing";
 import { isOneOf } from "@/lib/views";
 
-export const metadata: Metadata = { title: "Payments" };
-
-const KINDS = ["payout", "repayment"] as const;
-
+/** Payments moved into Loans as a tab; old links keep their kind filter. */
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
-  const me = await currentMe();
-  if (!canReadLoans(me.roles)) return <NoAccess area="Payments" />;
-  const raw = (await searchParams).kind;
-  const kind = isOneOf(KINDS, raw) ? raw : "";
-  return <PaymentList key={kind} initialKind={kind} />;
+  const { kind } = await searchParams;
+  redirect(loansHref({ tab: "payments", kind: isOneOf(PAYMENT_KINDS, kind) ? kind : "" }));
 }

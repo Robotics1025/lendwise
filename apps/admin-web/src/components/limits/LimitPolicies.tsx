@@ -1,40 +1,45 @@
 "use client";
 
 import type { LimitPolicyView } from "@lendwise/api-types";
+import { Info, Lock, Pencil, Plus, TrendingUp, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
+import { DetailCard, DetailList } from "@/components/app/DetailLayout";
+import { EmptyState } from "@/components/app/EmptyState";
+import { ErrorState } from "@/components/app/ErrorState";
+import { PageHeader } from "@/components/app/PageHeader";
+import { StatusBadge } from "@/components/app/StatusBadge";
+import { versionStatus } from "@/components/products/Products";
+import { useMe } from "@/components/shell/MeContext";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listLimitPolicies, type ApiFailure } from "@/lib/client-api";
 import { formatDateTime, money } from "@/lib/format";
 import { isSeedPlaceholder, sortPolicies } from "@/lib/limits";
 import { can } from "@/lib/roles";
 
-import { VersionStatusChip } from "../Chips";
-import { Icon } from "../Icon";
-import { useMe } from "../shell/MeContext";
-import { EmptyState, ErrorState, LoadingState, PageHeader } from "../StateViews";
-import { PolicyEditor } from "./PolicyEditor";
+import { PolicyEditor, type PolicyEditorMode } from "./PolicyEditor";
 import { PolicyPublishDialog } from "./PolicyPublishDialog";
 
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; policies: LimitPolicyView[] };
-type Action = { kind: "new" } | { kind: "edit"; policy: LimitPolicyView } | { kind: "publish"; policy: LimitPolicyView } | null;
+type Action = { kind: "edit"; mode: PolicyEditorMode } | { kind: "publish"; policy: LimitPolicyView } | null;
 
-/** The "placeholder" marker for the contract's seed values, which the client has not approved. */
-export function PlaceholderChip() {
+/** The marker for the contract's seed values, which the client has not approved. */
+export function PlaceholderBadge() {
   return (
-    <span
-      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-chip border border-warning bg-surface px-3 py-1 text-sm font-medium text-warning"
-      data-testid="placeholder-chip"
-    >
-      <Icon name="triangle-alert" size={16} />
-      Placeholder — needs client approval
+    <span data-testid="placeholder-chip">
+      <StatusBadge tone="warning" label="Placeholder, needs client approval" />
     </span>
   );
 }
 
 /**
- * Limit policy versions (ADR 0007): levels, start level and default threshold. Product managers draft;
- * a product approver who did not author the version publishes it (maker-checker), which retires the
- * previously published version.
+ * Settings › Borrowing limits (ADR 0007): the limit policy versions, newest first. Customers start
+ * at the start level, move up one level after each loan repaid in full and on time, and drop to
+ * the start level (frozen) after a default. Product managers draft; a product approver who did not
+ * draft the version publishes it (maker-checker), which retires the published one.
  */
 export function LimitPolicies() {
   const me = useMe();
@@ -42,215 +47,158 @@ export function LimitPolicies() {
   const canApprove = can(me.roles, "approveLimitPolicies");
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [action, setAction] = useState<Action>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
-    setLoad({ kind: "loading" });
+    setLoad((l) => (l.kind === "loaded" ? l : { kind: "loading" }));
     const result = await listLimitPolicies();
     setLoad(result.ok ? { kind: "loaded", policies: sortPolicies(Array.isArray(result.data) ? result.data : []) } : { kind: "error", error: result });
   }, []);
-
   useEffect(() => {
     void fetchAll();
   }, [fetchAll]);
 
   const policies = load.kind === "loaded" ? load.policies : [];
   const published = policies.find((p) => p.status === "published") ?? null;
-  const done = (message: string) => {
-    setNotice(message);
-    void fetchAll();
-  };
 
   return (
-    <div className="space-y-6">
+    <>
       <PageHeader
-        eyebrow="Credit"
         title="Borrowing limits"
-        lead="Each borrower's limit comes from the published limit policy: they start at the start level, move up one level after each on-time full repayment, and drop to the start level (frozen) after a default."
+        description="How much each customer can borrow. Customers start at the start level, move up a level each time they repay on time, and drop back after a default."
         actions={
           canDraft ? (
-            <button type="button" className="btn-primary" onClick={() => setAction({ kind: "new" })}>
-              <Icon name="plus" size={18} />
+            <Button onClick={() => setAction({ kind: "edit", mode: { kind: "new", from: published ?? policies[0] ?? null } })}>
+              <Plus aria-hidden="true" />
               New draft policy
-            </button>
+            </Button>
           ) : null
         }
       />
 
-      <p className="notice-warning flex gap-2">
-        <Icon name="triangle-alert" size={18} className="mt-0.5 shrink-0 text-warning" />
-        <span>Limit values are lending policy. They stay drafts until the client approves them (ADR 0007).</span>
-      </p>
+      <div className="grid gap-6">
+        <Alert variant="warning" role="note">
+          <TriangleAlert aria-hidden="true" />
+          <AlertDescription>Limit values are lending policy. They stay drafts until the client approves them (ADR 0007).</AlertDescription>
+        </Alert>
 
-      {notice ? (
-        <p role="status" className="alert-success flex gap-2">
-          <Icon name="circle-check" size={18} className="mt-0.5 shrink-0 text-brand-green-text" />
-          {notice}
-        </p>
-      ) : null}
+        {load.kind === "loading" ? (
+          <div role="status" className="grid gap-4">
+            <span className="sr-only">Loading the limit policies</span>
+            <Skeleton className="h-64 rounded-2xl" />
+          </div>
+        ) : null}
+        {load.kind === "error" ? <ErrorState error={load.error} onRetry={() => void fetchAll()} title="Couldn't load the limit policies" /> : null}
+        {load.kind === "loaded" && policies.length === 0 ? (
+          <EmptyState icon={TrendingUp} title="No limit policy yet" description={canDraft ? "Draft the first policy to give customers a starting limit." : "A product manager drafts the first policy."} />
+        ) : null}
+        {load.kind === "loaded" && !published ? (
+          <Alert variant="info" role="note" data-testid="limits-not-set-up">
+            <Info aria-hidden="true" />
+            <AlertDescription>Borrowing limits aren&apos;t set up yet: no policy is published, so customers have no limit and applications are refused.</AlertDescription>
+          </Alert>
+        ) : null}
 
-      {load.kind === "loading" ? <LoadingState label="Loading limit policies…" rows={4} /> : null}
-      {load.kind === "error" ? <ErrorState error={load.error} onRetry={() => void fetchAll()} title="Couldn't load the limit policies" /> : null}
-      {load.kind === "loaded" && policies.length === 0 ? (
-        <EmptyState icon="trending-up" title="No limit policy yet">
-          {canDraft ? "Draft the first policy to give borrowers a starting limit." : "A product manager drafts the first policy."}
-        </EmptyState>
-      ) : null}
+        {policies.length > 0 ? (
+          <ol className="grid gap-4" aria-label="Limit policy versions, newest first">
+            {policies.map((p) => (
+              <li key={p.version}>
+                <PolicyCard
+                  policy={p}
+                  meId={me.id}
+                  canDraft={canDraft}
+                  canApprove={canApprove}
+                  onEdit={() => setAction({ kind: "edit", mode: { kind: "edit", policy: p } })}
+                  onPublish={() => setAction({ kind: "publish", policy: p })}
+                />
+              </li>
+            ))}
+          </ol>
+        ) : null}
+      </div>
 
-      {load.kind === "loaded" && !published ? (
-        <p className="notice-info flex gap-2" data-testid="limits-not-set-up">
-          <Icon name="info" size={18} className="mt-0.5 shrink-0 text-info" />
-          <span>Borrowing limits aren&apos;t set up yet: no policy is published, so borrowers have no limit and applications are refused.</span>
-        </p>
-      ) : null}
-
-      {policies.length > 0 ? (
-        <ol className="space-y-4" aria-label="Limit policy versions, newest first">
-          {policies.map((p) => (
-            <li key={p.version}>
-              <PolicyCard
-                policy={p}
-                meId={me.id}
-                canDraft={canDraft}
-                canApprove={canApprove}
-                onEdit={() => setAction({ kind: "edit", policy: p })}
-                onPublish={() => setAction({ kind: "publish", policy: p })}
-              />
-            </li>
-          ))}
-        </ol>
-      ) : null}
-
-      {action?.kind === "new" ? (
-        <PolicyEditor open mode={{ kind: "new", from: published ?? policies[0] ?? null }} onClose={() => setAction(null)} onSaved={(v) => done(`Draft v${v.version} saved.`)} />
-      ) : null}
-      {action?.kind === "edit" ? (
-        <PolicyEditor open mode={{ kind: "edit", policy: action.policy }} onClose={() => setAction(null)} onSaved={(v) => done(`Draft v${v.version} updated.`)} />
-      ) : null}
-      {action?.kind === "publish" ? (
-        <PolicyPublishDialog
-          policy={action.policy}
-          open
-          onClose={() => setAction(null)}
-          onDone={(v) => done(`Policy v${v.version} published. The previous version was retired.`)}
-        />
-      ) : null}
-    </div>
+      {action?.kind === "edit" ? <PolicyEditor mode={action.mode} onClose={() => setAction(null)} onSaved={() => void fetchAll()} /> : null}
+      {action?.kind === "publish" ? <PolicyPublishDialog policy={action.policy} onClose={() => setAction(null)} onDone={() => void fetchAll()} /> : null}
+    </>
   );
 }
 
-function PolicyCard({
-  policy,
-  meId,
-  canDraft,
-  canApprove,
-  onEdit,
-  onPublish,
-}: {
-  policy: LimitPolicyView;
-  meId: string;
-  canDraft: boolean;
-  canApprove: boolean;
-  onEdit: () => void;
-  onPublish: () => void;
-}) {
+function PolicyCard({ policy, meId, canDraft, canApprove, onEdit, onPublish }: { policy: LimitPolicyView; meId: string; canDraft: boolean; canApprove: boolean; onEdit: () => void; onPublish: () => void }) {
   const levels = [...policy.levels].sort((a, b) => a.level - b.level);
   const draft = policy.status === "draft";
   const isAuthor = policy.author_id === meId;
-  const headingId = `policy-${policy.version}`;
+  const s = versionStatus(policy.status);
+  const mcId = `policy-${policy.version}-mc`;
+  const buttons = draft
+    ? [
+        canDraft && isAuthor ? (
+          <Button key="edit" variant="outline" size="sm" onClick={onEdit}>
+            <Pencil aria-hidden="true" />
+            Edit draft
+          </Button>
+        ) : null,
+        canApprove ? (
+          <Button key="publish" size="sm" onClick={onPublish} disabled={isAuthor} aria-describedby={isAuthor ? mcId : undefined}>
+            Publish…
+          </Button>
+        ) : null,
+      ].filter(Boolean)
+    : [];
   return (
-    <article className="card" aria-labelledby={headingId} data-testid={`policy-${policy.version}`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 id={headingId} className="card-title">
-            Policy v{policy.version}
-          </h2>
-          <VersionStatusChip status={policy.status} />
-          {isSeedPlaceholder(policy) ? <PlaceholderChip /> : null}
-        </div>
-        {draft ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {canDraft && isAuthor ? (
-              <button type="button" className="btn-outline btn-sm" onClick={onEdit}>
-                <Icon name="pencil" size={16} />
-                Edit draft
-              </button>
-            ) : null}
-            {canApprove ? (
-              <button
-                type="button"
-                className="btn-primary btn-sm"
-                onClick={onPublish}
-                disabled={isAuthor}
-                aria-describedby={isAuthor ? `${headingId}-mc` : undefined}
-              >
-                Publish…
-              </button>
-            ) : null}
+    <div data-testid={`policy-${policy.version}`}>
+      <DetailCard
+        title={`Policy version ${policy.version}`}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            <StatusBadge tone={s.tone} label={s.label} />
+            {isSeedPlaceholder(policy) ? <PlaceholderBadge /> : null}
+          </span>
+        }
+        action={buttons.length ? <div className="flex flex-wrap justify-end gap-2">{buttons}</div> : undefined}
+      >
+        <div className="grid gap-5">
+          {draft && canApprove && isAuthor ? (
+            <p id={mcId} className="flex gap-2 text-sm text-muted-foreground">
+              <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              Maker-checker: you drafted this version, so a different product approver must publish it.
+            </p>
+          ) : null}
+          <div className="overflow-hidden rounded-xl border border-border">
+            <Table>
+              <TableCaption className="sr-only">Levels of policy version {policy.version}</TableCaption>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="px-3 text-xs text-muted-foreground sm:px-4">Level</TableHead>
+                  <TableHead className="px-3 text-right text-xs text-muted-foreground sm:px-4">Can borrow up to</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {levels.map((l) => (
+                  <TableRow key={l.level}>
+                    <TableCell className="px-3 font-medium sm:px-4">
+                      <span className="flex flex-wrap items-center gap-2">
+                        Level {l.level}
+                        {l.level === policy.start_level ? <StatusBadge tone="info" label="Start" /> : null}
+                      </span>
+                    </TableCell>
+                    <TableCell className="px-3 text-right font-semibold tabular-nums sm:px-4">{money(l.limit)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </div>
-        ) : null}
-      </div>
-      {draft && canApprove && isAuthor ? (
-        <p id={`${headingId}-mc`} className="mt-3 flex gap-2 text-sm text-text-muted">
-          <Icon name="lock" size={16} className="mt-0.5 shrink-0" />
-          Maker-checker: you drafted this version, so a different product approver must publish it.
-        </p>
-      ) : null}
-
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[18rem] text-sm">
-          <caption className="sr-only">Levels of policy v{policy.version}</caption>
-          <thead>
-            <tr className="border-b border-line text-left text-text-muted">
-              <th scope="col" className="py-2 pr-3 font-medium">
-                Level
-              </th>
-              <th scope="col" className="py-2 pr-3 text-right font-medium">
-                Limit
-              </th>
-              <th scope="col" className="py-2 font-medium">
-                <span className="sr-only">Notes</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {levels.map((l) => (
-              <tr key={l.level} className="border-b border-line last:border-0">
-                <td className="py-2 pr-3 font-semibold">{l.level}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{money(l.limit)}</td>
-                <td className="py-2 text-text-muted">{l.level === policy.start_level ? "Start level" : ""}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-        <div>
-          <dt className="dl-label">Start level</dt>
-          <dd>{policy.start_level}</dd>
+          <DetailList
+            className="lg:grid-cols-3"
+            items={[
+              { label: "Start level", value: `Level ${policy.start_level}` },
+              { label: "Default after", value: `${policy.default_after_days} days late` },
+              { label: "Made by", value: <span className="font-mono text-xs">{policy.author_id}</span> },
+              { label: "Checked by", value: policy.approver_id ? <span className="font-mono text-xs">{policy.approver_id}</span> : "Not checked yet" },
+              { label: "Drafted on", value: formatDateTime(policy.created_at) },
+              { label: "Published on", value: formatDateTime(policy.published_at) },
+            ]}
+          />
         </div>
-        <div>
-          <dt className="dl-label">Default after</dt>
-          <dd>{policy.default_after_days} days overdue</dd>
-        </div>
-        <div>
-          <dt className="dl-label">Maker (author)</dt>
-          <dd className="font-mono text-xs">{policy.author_id}</dd>
-        </div>
-        <div>
-          <dt className="dl-label">Checker</dt>
-          <dd className="font-mono text-xs">{policy.approver_id ?? "—"}</dd>
-        </div>
-        <div>
-          <dt className="dl-label">Drafted on</dt>
-          <dd>{formatDateTime(policy.created_at)}</dd>
-        </div>
-        <div>
-          <dt className="dl-label">Published on</dt>
-          <dd>{formatDateTime(policy.published_at)}</dd>
-        </div>
-      </dl>
-    </article>
+      </DetailCard>
+    </div>
   );
 }

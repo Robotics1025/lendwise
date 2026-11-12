@@ -46,7 +46,10 @@ export interface DataTableFilter {
   id: string;
   label: string;
   options: { value: string; label: string }[];
-  /** Server mode: the current value ("" for all) and what to do on change. */
+  /**
+   * Server mode, or a client-mode filter the caller applies itself (e.g. a backend query
+   * parameter): the current value ("" for all) and what to do on change.
+   */
   value?: string;
   onChange?: (value: string) => void;
 }
@@ -64,7 +67,10 @@ export interface DataTableSearch {
   placeholder: string;
   /** Accessible name; defaults to the placeholder. */
   label?: string;
-  /** Server mode: controlled value and change handler (debounce in the caller if needed). */
+  /**
+   * Server mode, or a client-mode search the caller runs itself (the rows it passes are already
+   * matched): controlled value and change handler (debounce in the caller if needed).
+   */
   value?: string;
   onChange?: (value: string) => void;
 }
@@ -127,15 +133,18 @@ export function DataTable<T>({ caption, columns, data, getRowId, loading = false
 
   const rows = table.getRowModel().rows;
   const columnCount = table.getVisibleLeafColumns().length;
-  const filtered = !server && (globalFilter !== "" || columnFilters.length > 0);
-
+  // In client mode a search or filter with its own onChange is the caller's to apply.
+  const outsideSearch = server || search?.onChange !== undefined;
+  const outside = (f: DataTableFilter) => server || f.onChange !== undefined;
+  const filtered =
+    !server && (globalFilter !== "" || columnFilters.length > 0 || (outsideSearch && !!search?.value) || filters.some((f) => outside(f) && !!f.value));
   function filterValue(f: DataTableFilter): string {
-    if (server) return f.value ?? "";
+    if (outside(f)) return f.value ?? "";
     return (table.getColumn(f.id)?.getFilterValue() as string | undefined) ?? "";
   }
   const activeFilters = filters.filter((f) => filterValue(f) !== "").length;
   function setFilter(f: DataTableFilter, value: string) {
-    if (server) f.onChange?.(value);
+    if (outside(f)) f.onChange?.(value);
     else table.getColumn(f.id)?.setFilterValue(value || undefined);
   }
 
@@ -160,8 +169,8 @@ export function DataTable<T>({ caption, columns, data, getRowId, loading = false
                 id={searchId}
                 type="search"
                 placeholder={search.placeholder}
-                value={server ? (search.value ?? "") : globalFilter}
-                onChange={(e) => (server ? search.onChange?.(e.target.value) : table.setGlobalFilter(e.target.value))}
+                value={outsideSearch ? (search.value ?? "") : globalFilter}
+                onChange={(e) => (outsideSearch ? search.onChange?.(e.target.value) : table.setGlobalFilter(e.target.value))}
                 className="bg-card pl-8"
               />
             </div>
@@ -275,6 +284,8 @@ export function DataTable<T>({ caption, columns, data, getRowId, loading = false
                             onClick={() => {
                               table.setGlobalFilter("");
                               table.resetColumnFilters();
+                              if (outsideSearch && search?.value) search.onChange?.("");
+                              filters.forEach((f) => outside(f) && f.value && f.onChange?.(""));
                             }}
                           >
                             Clear search and filters

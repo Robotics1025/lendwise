@@ -1,39 +1,120 @@
 "use client";
 
+import type { ColumnDef } from "@tanstack/react-table";
+import { Package, Pencil, Plus } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { DataTable } from "@/components/app/DataTable";
+import { DetailCard, DetailLayout, DetailList } from "@/components/app/DetailLayout";
+import { EmptyState } from "@/components/app/EmptyState";
+import { ErrorState } from "@/components/app/ErrorState";
+import { PageHeader } from "@/components/app/PageHeader";
+import { StatusBadge, type StatusTone } from "@/components/app/StatusBadge";
+import { useMe } from "@/components/shell/MeContext";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getProduct, listProducts, type ApiFailure } from "@/lib/client-api";
 import { formatDateTime, formatTermRange, money } from "@/lib/format";
-import { repaymentLabel, type ProductView, type TermsView, type VersionView } from "@/lib/products";
+import { productName } from "@/lib/loans";
+import { repaymentLabel, type ProductView, type TermsView, type VersionStatus, type VersionView } from "@/lib/products";
 import { can } from "@/lib/roles";
 
-import { VersionStatusChip } from "../Chips";
-import { Icon } from "../Icon";
-import { useMe } from "../shell/MeContext";
-import { EmptyState, ErrorState, LoadingState, PageHeader } from "../StateViews";
-import { TermsForm } from "./TermsForm";
+import { TermsForm, type TermsFormMode } from "./TermsForm";
 import { PublishDialog, RetireDialog } from "./VersionActions";
 
 const range = (min: string, max: string) => `${money(min)} – ${money(max)}`;
 /** "7–30 days · One payment", from the version's allowed terms (ADR 0007). */
-const terms = (t: TermsView) => `${formatTermRange(t.allowed_terms, t.term_unit)} · ${repaymentLabel(t.repayment_style)}`;
+export const termsLine = (t: TermsView) => `${formatTermRange(t.allowed_terms, t.term_unit)} · ${repaymentLabel(t.repayment_style)}`;
+const fees = (t: TermsView) => (t.fees.length === 0 ? "None" : t.fees.map((f) => `${f.name} ${f.kind === "fixed" ? money(f.value) : `${f.value}%`}`).join(", "));
 
-function OpenMarker() {
-  return (
-    <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-green-text">
-      <Icon name="circle-check" size={14} />
-      Open for applications
-    </span>
-  );
-}
+const VERSION: Record<VersionStatus, { label: string; tone: StatusTone }> = {
+  draft: { label: "Draft", tone: "info" },
+  published: { label: "Published", tone: "success" },
+  retired: { label: "Retired", tone: "neutral" },
+};
+export const versionStatus = (s: VersionStatus) => VERSION[s] ?? { label: s, tone: "neutral" as const };
 
-/** Product list: one card per product with its live version and pending drafts. */
+/** The version customers can apply for now, else the latest published one. */
+const liveOf = (p: ProductView) => p.versions.find((v) => v.open_for_applications) ?? p.versions.find((v) => v.status === "published");
+
+const COLUMNS: ColumnDef<ProductView, unknown>[] = [
+  {
+    id: "product",
+    header: "Product",
+    accessorFn: (p) => p.product_id,
+    cell: ({ row }) => (
+      <span className="grid min-w-0">
+        <Link href={`/settings/products/${encodeURIComponent(row.original.product_id)}`} className="font-medium text-foreground hover:underline">
+          {productName(row.original.product_id)}
+        </Link>
+        <span className="truncate font-mono text-xs text-muted-foreground">{row.original.product_id}</span>
+      </span>
+    ),
+  },
+  {
+    id: "amounts",
+    header: "Amounts",
+    accessorFn: (p) => Number(liveOf(p)?.terms.max_amount ?? 0),
+    meta: { className: "hidden md:table-cell" },
+    cell: ({ row }) => {
+      const live = liveOf(row.original);
+      return live ? <span className="tabular-nums">{range(live.terms.min_amount, live.terms.max_amount)}</span> : <span className="text-muted-foreground">Not published yet</span>;
+    },
+  },
+  {
+    id: "rate",
+    header: "Rate",
+    accessorFn: (p) => Number(liveOf(p)?.terms.monthly_interest_rate ?? 0),
+    meta: { className: "hidden lg:table-cell" },
+    cell: ({ row }) => {
+      const live = liveOf(row.original);
+      return live ? <span className="whitespace-nowrap">{live.terms.monthly_interest_rate}% a month</span> : "—";
+    },
+  },
+  {
+    id: "term",
+    header: "Term",
+    enableSorting: false,
+    meta: { className: "hidden xl:table-cell" },
+    cell: ({ row }) => {
+      const live = liveOf(row.original);
+      return live ? termsLine(live.terms) : "—";
+    },
+  },
+  {
+    id: "status",
+    header: "Status",
+    accessorFn: (p) => (liveOf(p)?.open_for_applications ? "open" : liveOf(p) ? "published" : "draft"),
+    cell: ({ row }) => {
+      const live = liveOf(row.original);
+      const drafts = row.original.versions.filter((v) => v.status === "draft").length;
+      return (
+        <span className="grid justify-items-start gap-1">
+          {live?.open_for_applications ? (
+            <StatusBadge tone="success" label={`Open, version ${live.version}`} />
+          ) : live ? (
+            <StatusBadge tone="neutral" label={`Closed, version ${live.version}`} />
+          ) : (
+            <StatusBadge tone="info" label="Draft only" />
+          )}
+          {drafts ? (
+            <span className="text-xs text-muted-foreground">
+              {drafts} draft{drafts === 1 ? "" : "s"} waiting for a checker
+            </span>
+          ) : null}
+        </span>
+      );
+    },
+  },
+];
+
+/** Settings › Products: every loan product with its live terms and drafts waiting for a checker. */
 export function ProductList() {
   const me = useMe();
+  const mayDraft = can(me.roles, "draftProducts");
   const [load, setLoad] = useState<{ kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; items: ProductView[] }>({ kind: "loading" });
   const [creating, setCreating] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
     setLoad({ kind: "loading" });
@@ -48,102 +129,45 @@ export function ProductList() {
     <>
       <PageHeader
         title="Products"
-        lead="Loan product terms. Product managers draft; a different product approver publishes (maker-checker)."
+        description="The loan products customers can apply for. Product managers draft terms; a different product approver publishes them."
         actions={
-          can(me.roles, "draftProducts") ? (
-            <button type="button" className="btn-primary" onClick={() => setCreating(true)}>
-              <Icon name="plus" size={18} />
+          mayDraft ? (
+            <Button onClick={() => setCreating(true)}>
+              <Plus aria-hidden="true" />
               New product
-            </button>
+            </Button>
           ) : null
         }
       />
-      <div role="status" className={notice ? "alert-success mb-4" : "sr-only"}>
-        {notice}
-      </div>
-      {load.kind === "loading" ? <LoadingState label="Loading products…" rows={3} /> : null}
-      {load.kind === "error" ? <ErrorState error={load.error} onRetry={() => void fetchAll()} title="Couldn't load products" /> : null}
-      {load.kind === "loaded" && load.items.length === 0 ? (
-        <EmptyState icon="package" title="No products yet">
-          {can(me.roles, "draftProducts") ? "Create the first product draft." : "Products appear here once a product manager drafts one."}
-        </EmptyState>
-      ) : null}
-      {load.kind === "loaded" && load.items.length > 0 ? (
-        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {load.items.map((p) => {
-            const live = p.versions.find((v) => v.open_for_applications) ?? p.versions.find((v) => v.status === "published");
-            const drafts = p.versions.filter((v) => v.status === "draft").length;
-            return (
-              <li key={p.product_id} className="card flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-3">
-                  <h2 className="text-lg font-semibold">
-                    <Link href={`/products/${encodeURIComponent(p.product_id)}`} className="link font-mono">
-                      {p.product_id}
-                    </Link>
-                  </h2>
-                  {live ? <VersionStatusChip status="published" /> : <VersionStatusChip status={p.versions[0]?.status ?? "draft"} />}
-                </div>
-                {live ? (
-                  <dl className="grid grid-cols-2 gap-3 text-sm">
-                    <div className="col-span-2">
-                      <dt className="dl-label">Live version</dt>
-                      <dd className="flex flex-wrap items-center gap-2">
-                        v{live.version} {live.open_for_applications ? <OpenMarker /> : null}
-                      </dd>
-                    </div>
-                    <div className="col-span-2">
-                      <dt className="dl-label">Amounts</dt>
-                      <dd className="tabular-nums">{range(live.terms.min_amount, live.terms.max_amount)}</dd>
-                    </div>
-                    <div>
-                      <dt className="dl-label">Rate</dt>
-                      <dd>{live.terms.monthly_interest_rate}% / month</dd>
-                    </div>
-                    <div>
-                      <dt className="dl-label">Term</dt>
-                      <dd>{terms(live.terms)}</dd>
-                    </div>
-                  </dl>
-                ) : (
-                  <p className="text-sm text-text-muted">Not published yet.</p>
-                )}
-                <p className="mt-auto text-sm text-text-muted">
-                  {p.versions.length} version{p.versions.length === 1 ? "" : "s"}
-                  {drafts ? ` · ${drafts} draft${drafts === 1 ? "" : "s"} awaiting a checker` : ""}
-                </p>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-      {creating ? (
-        <TermsForm
-          open
-          mode={{ kind: "new-product" }}
-          onClose={() => setCreating(false)}
-          onSaved={(v) => {
-            setNotice(`Draft v${v.version} of ${v.product_id} saved. A product approver can now publish it.`);
-            void fetchAll();
-          }}
-        />
-      ) : null}
+      <DataTable
+        caption="Products"
+        columns={COLUMNS}
+        data={load.kind === "loaded" ? load.items : []}
+        getRowId={(p) => p.product_id}
+        loading={load.kind === "loading"}
+        error={load.kind === "error" ? load.error : null}
+        onRetry={() => void fetchAll()}
+        search={{ placeholder: "Find a product" }}
+        rowHref={(p) => `/settings/products/${encodeURIComponent(p.product_id)}`}
+        empty={{ icon: Package, title: "No products yet", description: mayDraft ? "Create the first product draft." : "Products appear here once a product manager drafts one." }}
+      />
+      {creating ? <TermsForm mode={{ kind: "new-product" }} onClose={() => setCreating(false)} onSaved={() => void fetchAll()} /> : null}
     </>
   );
 }
 
-type Action = { kind: "revise" | "publish" | "retire"; version: VersionView } | { kind: "new-version" } | null;
+type Action = { kind: "terms"; mode: TermsFormMode } | { kind: "publish" | "retire"; version: VersionView } | null;
 
-/** One product's versions with maker-checker actions per role. */
+/** One product's versions, newest first, with the maker-checker actions each role may take. */
 export function ProductDetail({ productId }: { productId: string }) {
   const me = useMe();
   const isManager = can(me.roles, "draftProducts");
   const isApprover = can(me.roles, "approveProducts");
   const [load, setLoad] = useState<{ kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; product: ProductView }>({ kind: "loading" });
   const [action, setAction] = useState<Action>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const fetchOne = useCallback(async () => {
-    setLoad({ kind: "loading" });
+    setLoad((l) => (l.kind === "loaded" ? l : { kind: "loading" }));
     const result = await getProduct(productId);
     setLoad(result.ok ? { kind: "loaded", product: result.data } : { kind: "error", error: result });
   }, [productId]);
@@ -151,127 +175,117 @@ export function ProductDetail({ productId }: { productId: string }) {
     void fetchOne();
   }, [fetchOne]);
 
-  const done = (text: string) => () => {
-    setNotice(text);
-    void fetchOne();
-  };
-
-  const versions = load.kind === "loaded" ? [...load.product.versions].sort((a, b) => b.version - a.version) : [];
+  const versions = useMemo(() => (load.kind === "loaded" ? [...load.product.versions].sort((a, b) => b.version - a.version) : []), [load]);
+  const live = load.kind === "loaded" ? liveOf(load.product) : undefined;
 
   return (
     <>
-      <Link href="/products" className="link mb-2 inline-flex min-h-11 items-center gap-1 text-sm">
-        <Icon name="arrow-left" size={16} />
-        Products
-      </Link>
-      <PageHeader
-        title={<span className="font-mono">{productId}</span>}
-        lead="Versions, newest first. Published terms are what borrowers are quoted."
+      <DetailLayout
+        back={{ href: "/settings/products", label: "Products" }}
+        title={productName(productId)}
+        status={live?.open_for_applications ? <StatusBadge tone="success" label="Open for applications" /> : load.kind === "loaded" ? <StatusBadge tone="neutral" label="Not open for applications" /> : undefined}
+        meta={
+          <>
+            <span className="font-mono">{productId}</span>. Versions, newest first. Published terms are what customers are quoted.
+          </>
+        }
         actions={
           isManager && load.kind === "loaded" ? (
-            <button type="button" className="btn-primary" onClick={() => setAction({ kind: "new-version" })}>
-              <Icon name="plus" size={18} />
+            <Button onClick={() => setAction({ kind: "terms", mode: { kind: "new-version", productId, from: versions[0]?.terms ?? null } })}>
+              <Plus aria-hidden="true" />
               New draft version
-            </button>
-          ) : null
+            </Button>
+          ) : undefined
         }
-      />
-      <div role="status" className={notice ? "alert-success mb-4" : "sr-only"}>
-        {notice}
-      </div>
-      {load.kind === "loading" ? <LoadingState label="Loading product…" rows={3} /> : null}
-      {load.kind === "error" ? <ErrorState error={load.error} onRetry={() => void fetchOne()} title="Couldn't load this product" /> : null}
-      {load.kind === "loaded" ? (
-        <div className="md:overflow-x-auto md:rounded-card md:border md:border-line md:bg-surface md:shadow-1">
-          <table className="rtable w-full border-collapse text-sm">
-            <caption className="sr-only">Versions of {productId}</caption>
-            <thead>
-              <tr>
-                <th scope="col" className="th">Version</th>
-                <th scope="col" className="th">Status</th>
-                <th scope="col" className="th">Amounts</th>
-                <th scope="col" className="th">Term</th>
-                <th scope="col" className="th">Rate</th>
-                <th scope="col" className="th">Fees</th>
-                <th scope="col" className="th">Maker / checker</th>
-                <th scope="col" className="th">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {versions.map((v) => {
-                const authored = v.authors.includes(me.id);
-                return (
-                  <tr key={v.version}>
-                    <td className="td font-semibold" data-label="Version">
-                      v{v.version}
-                    </td>
-                    <td className="td" data-label="Status">
-                      <span className="flex flex-col items-end gap-1 md:items-start">
-                        <VersionStatusChip status={v.status} />
-                        {v.open_for_applications ? <OpenMarker /> : null}
+      >
+        {load.kind === "loading" ? (
+          <div role="status" className="grid gap-4">
+            <span className="sr-only">Loading the product</span>
+            <Skeleton className="h-48 rounded-2xl" />
+            <Skeleton className="h-48 rounded-2xl" />
+          </div>
+        ) : load.kind === "error" ? (
+          <ErrorState error={load.error} onRetry={() => void fetchOne()} title="Couldn't load this product" />
+        ) : versions.length === 0 ? (
+          <EmptyState icon={Package} title="No versions yet" />
+        ) : (
+          <div className="grid gap-4">
+            {versions.map((v) => {
+              const s = versionStatus(v.status);
+              const buttons = [
+                isManager && v.status === "draft" ? (
+                  <Button key="revise" variant="outline" size="sm" onClick={() => setAction({ kind: "terms", mode: { kind: "revise", version: v } })} aria-label={`Change draft version ${v.version}`}>
+                    <Pencil aria-hidden="true" />
+                    Change
+                  </Button>
+                ) : null,
+                isApprover && v.status === "draft" ? (
+                  <Button key="publish" size="sm" onClick={() => setAction({ kind: "publish", version: v })} aria-label={`Publish version ${v.version}`}>
+                    Publish
+                  </Button>
+                ) : null,
+                isApprover && v.status === "published" ? (
+                  <Button key="retire" variant="outline" size="sm" onClick={() => setAction({ kind: "retire", version: v })} aria-label={`Retire version ${v.version}`}>
+                    Retire
+                  </Button>
+                ) : null,
+              ].filter(Boolean);
+              return (
+                <section key={v.version} aria-label={`Version ${v.version}`} data-testid={`version-${v.version}`}>
+                  <DetailCard
+                    title={`Version ${v.version}`}
+                    description={
+                      <span className="flex flex-wrap items-center gap-2">
+                        <StatusBadge tone={s.tone} label={s.label} />
+                        {v.open_for_applications ? <StatusBadge tone="success" label="Open for applications" /> : null}
                       </span>
-                    </td>
-                    <td className="td tabular-nums" data-label="Amounts">
-                      {range(v.terms.min_amount, v.terms.max_amount)}
-                    </td>
-                    <td className="td" data-label="Term">
-                      {terms(v.terms)}
-                    </td>
-                    <td className="td" data-label="Rate">
-                      <span className="text-right md:text-left">
-                        {v.terms.monthly_interest_rate}% / month
-                        <span className="block text-xs text-text-muted">
-                          {v.terms.annual_interest_rate}% / year · {v.terms.interest_basis}
-                        </span>
-                      </span>
-                    </td>
-                    <td className="td" data-label="Fees">
-                      {v.terms.fees.length === 0 ? "None" : v.terms.fees.map((f) => `${f.name} ${f.kind === "fixed" ? money(f.value) : `${f.value}%`}`).join(", ")}
-                    </td>
-                    <td className="td" data-label="Maker / checker">
-                      <span className="text-right md:text-left">
-                        <span className="font-mono text-xs">{v.authors.join(", ")}</span>
-                        <span className="block text-xs text-text-muted">
-                          {v.approval ? `Published by ${v.approval.approver_id} · ${v.approval.reference}` : v.retirement ? `Retired ${formatDateTime(v.retirement.retired_at)}` : "No checker yet"}
-                        </span>
-                      </span>
-                    </td>
-                    <td className="td" data-label="Actions">
-                      <span className="flex flex-wrap justify-end gap-2 md:justify-start">
-                        {isManager && v.status === "draft" ? (
-                          <button type="button" className="btn-secondary btn-sm" onClick={() => setAction({ kind: "revise", version: v })}>
-                            Revise
-                          </button>
-                        ) : null}
-                        {isApprover && v.status === "draft" ? (
-                          <button type="button" className="btn-primary btn-sm" onClick={() => setAction({ kind: "publish", version: v })} title={authored ? "You edited this version" : undefined}>
-                            Publish…
-                          </button>
-                        ) : null}
-                        {isApprover && v.status === "published" ? (
-                          <button type="button" className="btn-secondary btn-sm" onClick={() => setAction({ kind: "retire", version: v })}>
-                            Retire…
-                          </button>
-                        ) : null}
-                        {!isManager && !isApprover ? <span className="text-text-muted">Read-only</span> : null}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
+                    }
+                    action={buttons.length ? <div className="flex flex-wrap justify-end gap-2">{buttons}</div> : undefined}
+                  >
+                    <DetailList
+                      className="lg:grid-cols-3"
+                      items={[
+                        { label: "Amounts", value: <span className="tabular-nums">{range(v.terms.min_amount, v.terms.max_amount)}</span> },
+                        { label: "Term", value: termsLine(v.terms) },
+                        {
+                          label: "Interest",
+                          value: (
+                            <>
+                              {v.terms.monthly_interest_rate}% a month
+                              <span className="block text-xs font-normal text-muted-foreground">
+                                {v.terms.annual_interest_rate}% a year, {v.terms.interest_basis === "flat" ? "on the amount lent" : "on what is still owed"}
+                              </span>
+                            </>
+                          ),
+                        },
+                        { label: "Fees", value: fees(v.terms) },
+                        { label: "Made by", value: <span className="font-mono text-xs">{v.authors.join(", ")}</span> },
+                        {
+                          label: "Checked by",
+                          value: v.approval ? (
+                            <>
+                              <span className="font-mono text-xs">{v.approval.approver_id}</span>
+                              <span className="block text-xs font-normal text-muted-foreground">Reference {v.approval.reference}</span>
+                            </>
+                          ) : v.retirement ? (
+                            `Retired ${formatDateTime(v.retirement.retired_at)}`
+                          ) : (
+                            "Not checked yet"
+                          ),
+                        },
+                      ]}
+                    />
+                  </DetailCard>
+                </section>
+              );
+            })}
+          </div>
+        )}
+      </DetailLayout>
 
-      {action?.kind === "new-version" && load.kind === "loaded" ? (
-        <TermsForm open mode={{ kind: "new-version", productId, from: versions[0]?.terms ?? null }} onClose={() => setAction(null)} onSaved={(v) => done(`Draft v${v.version} saved.`)()} />
-      ) : null}
-      {action?.kind === "revise" ? <TermsForm open mode={{ kind: "revise", version: action.version }} onClose={() => setAction(null)} onSaved={(v) => done(`Draft v${v.version} revised.`)()} /> : null}
-      {action?.kind === "publish" ? <PublishDialog open version={action.version} onClose={() => setAction(null)} onDone={(v) => done(`v${v.version} published and open for applications.`)()} /> : null}
-      {action?.kind === "retire" ? <RetireDialog open version={action.version} onClose={() => setAction(null)} onDone={(v) => done(`v${v.version} retired.`)()} /> : null}
+      {action?.kind === "terms" ? <TermsForm mode={action.mode} onClose={() => setAction(null)} onSaved={() => void fetchOne()} /> : null}
+      {action?.kind === "publish" ? <PublishDialog version={action.version} onClose={() => setAction(null)} onDone={() => void fetchOne()} /> : null}
+      {action?.kind === "retire" ? <RetireDialog version={action.version} onClose={() => setAction(null)} onDone={() => void fetchOne()} /> : null}
     </>
   );
 }

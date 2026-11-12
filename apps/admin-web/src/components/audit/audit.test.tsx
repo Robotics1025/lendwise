@@ -15,6 +15,8 @@ function stub(handler: (url: URL) => Response) {
   vi.stubGlobal("fetch", fetchMock);
 }
 const urls = () => fetchMock.mock.calls.map((c) => String(c[0]));
+const rows = () => within(screen.getByRole("table", { name: "Audit log entries" })).getAllByRole("row");
+const row = (text: string) => screen.getByText(text).closest("tr") as HTMLElement;
 afterEach(() => vi.unstubAllGlobals());
 
 const ACCOUNT = "3f2a1c4e-0000-4000-8000-000000000001";
@@ -33,14 +35,13 @@ describe("AuditLog", () => {
   it("lists who did what and when, linking customer accounts only, axe clean", async () => {
     stub(() => jsonResponse(200, { items: ENTRIES, next_cursor: null }));
     const { container } = renderAs(<AuditLog />, staffMe(["credit_manager"], { id: "staff-ann" }));
-    const table = await screen.findByRole("table", { name: "Audit log entries" });
-    expect(within(table).getAllByRole("row")).toHaveLength(4);
-    const first = screen.getByTestId("audit-a1");
-    expect(first).toHaveTextContent("Identity verified");
+    await screen.findByRole("table", { name: "Audit log entries" });
+    expect(rows()).toHaveLength(4);
+    const first = row("Identity verified");
     expect(within(first).getByText("You")).toBeInTheDocument();
     expect(within(first).getByRole("link", { name: /open customer/ })).toHaveAttribute("href", `/customers/${ACCOUNT}`);
-    expect(within(screen.getByTestId("audit-a2")).queryByRole("link")).not.toBeInTheDocument();
-    expect(screen.getByTestId("audit-a3")).toHaveTextContent("Reason code:NAME_MISMATCH");
+    expect(within(row("Staff roles changed")).queryByRole("link")).not.toBeInTheDocument();
+    expect(row("Identity rejected")).toHaveTextContent("Reason code:NAME_MISMATCH");
     await expectNoAxeViolations(container);
   });
 
@@ -49,12 +50,17 @@ describe("AuditLog", () => {
     stub((url) => jsonResponse(200, { items: url.searchParams.get("account_id") ? [ENTRIES[0]] : ENTRIES, next_cursor: null }));
     renderAs(<AuditLog />, staffMe(["auditor"]));
     await screen.findByRole("table");
-    await user.selectOptions(screen.getByLabelText("Action"), "identity.rejected");
-    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2);
-    await user.selectOptions(screen.getByLabelText("Action"), "");
-    await user.type(screen.getByLabelText("Done by"), "admin");
-    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2);
-    await user.clear(screen.getByLabelText("Done by"));
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    await user.click(screen.getByRole("combobox", { name: "What happened" }));
+    await user.click(await screen.findByRole("option", { name: "Identity rejected" }));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    await user.click(screen.getByRole("combobox", { name: "What happened" }));
+    await user.click(await screen.findByRole("option", { name: "All" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    await user.type(screen.getByRole("searchbox", { name: "Done by" }), "admin");
+    expect(rows()).toHaveLength(2);
+    await user.clear(screen.getByRole("searchbox", { name: "Done by" }));
 
     const box = screen.getByLabelText("Account id");
     await user.type(box, "not-a-uuid");
@@ -65,8 +71,9 @@ describe("AuditLog", () => {
     await user.clear(box);
     await user.type(box, `${ACCOUNT}{Enter}`);
     await waitFor(() => expect(urls()).toContain(`/api/audit-log?account_id=${ACCOUNT}&limit=50`));
-    await waitFor(() => expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2));
-  });
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    // Many typed keys and two menus: slow when the whole suite runs in parallel.
+  }, 30_000);
 
   it("opens filtered by ?account= and pages by cursor", async () => {
     const user = userEvent.setup();
@@ -75,7 +82,7 @@ describe("AuditLog", () => {
     await screen.findByRole("table");
     expect(urls()[0]).toBe(`/api/audit-log?account_id=${ACCOUNT}&limit=50`);
     await user.click(screen.getByRole("button", { name: "Load more" }));
-    expect(await screen.findByTestId("audit-a9")).toBeInTheDocument();
+    expect(await screen.findByText("Identity submitted")).toBeInTheDocument();
     expect(urls().at(-1)).toBe(`/api/audit-log?account_id=${ACCOUNT}&cursor=next1&limit=50`);
   });
 
@@ -84,7 +91,7 @@ describe("AuditLog", () => {
     let fail = true;
     stub(() => (fail ? jsonResponse(504, { error: "backend_timeout", detail: "" }) : jsonResponse(200, { items: [], next_cursor: null })));
     renderAs(<AuditLog />, staffMe(["auditor"]));
-    expect(await screen.findByText("Couldn't load the audit log")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load audit log entries")).toBeInTheDocument();
     fail = false;
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Nothing recorded yet")).toBeInTheDocument();

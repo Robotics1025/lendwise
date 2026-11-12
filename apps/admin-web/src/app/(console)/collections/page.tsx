@@ -1,14 +1,6 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { CollectionList } from "@/components/collections/CollectionList";
-import { NoAccess } from "@/components/StateViews";
-import { canReadLoans } from "@/lib/servicing";
-import { currentMe } from "@/lib/server/page";
-
-export const metadata: Metadata = { title: "Collections" };
-
-export default async function CollectionsPage() {
-  const me = await currentMe();
-  if (!canReadLoans(me.roles)) return <NoAccess area="Collections" />;
-  return <CollectionList />;
+/** Collections is now the Late payers tab of Loans. */
+export default function CollectionsPage() {
+  redirect("/loans?tab=late");
 }

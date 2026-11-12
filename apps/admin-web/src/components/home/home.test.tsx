@@ -8,7 +8,6 @@ import { application, identityReview, page, staffMe } from "@/test/fixtures";
 import { jsonResponse, renderAs } from "@/test/render";
 
 import { greeting, HomeView } from "./HomeView";
-import { PortfolioView } from "./Portfolio";
 
 const METRICS: OriginationMetrics = {
   open_applications: 14,
@@ -141,7 +140,7 @@ describe("HomeView", () => {
     expect(within(card("Still owed")).getByText("UGX 61,500,000")).toBeInTheDocument();
     expect(within(card("Late")).getByText("UGX 4,200,000")).toBeInTheDocument();
     expect(within(card("Late")).getByText("5 people")).toBeInTheDocument();
-    expect(within(card("Late")).getByRole("link", { name: "See late payers" })).toHaveAttribute("href", "/collections");
+    expect(within(card("Late")).getByRole("link", { name: "See late payers" })).toHaveAttribute("href", "/loans?tab=late");
     // Auditors read but do not act: no "Needs you now".
     expect(screen.queryByRole("region", { name: "Needs you now" })).not.toBeInTheDocument();
   });
@@ -180,7 +179,7 @@ describe("HomeView", () => {
   it("product managers see no queue and no money, and are pointed to their pages", () => {
     renderAs(<HomeView />, staffMe(["product_manager"]));
     expect(screen.getByRole("heading", { name: "Nothing needs you right now" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Products" })).toHaveAttribute("href", "/products");
+    expect(screen.getByRole("link", { name: "Products" })).toHaveAttribute("href", "/settings/products");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -189,25 +188,5 @@ describe("HomeView", () => {
     await screen.findByText("UGX 125,000,000");
     await screen.findByRole("link", { name: /Salary advance\s*app-2/ });
     await expectNoAxeViolations(container);
-  });
-});
-
-describe("PortfolioView", () => {
-  it("switches currency when the book holds more than one", async () => {
-    const user = userEvent.setup();
-    const kes = { ...PORTFOLIO.currencies[0], currency: "KES", disbursed_total: "900000" };
-    fetchMock.mockResolvedValue(jsonResponse(200, { ...PORTFOLIO, currencies: [...PORTFOLIO.currencies, kes] }));
-    renderAs(<PortfolioView />);
-    expect(await screen.findByRole("link", { name: /^Money lent\s*UGX 125,000,000/ })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "KES" }));
-    expect(screen.getByRole("button", { name: "KES" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("link", { name: /^Money lent\s*KES/ })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /^Loans by status: Awaiting payout 2; Payout failed 1; Active 30; Repaid 7/ })).toBeInTheDocument();
-  });
-
-  it("says so before the first payout", async () => {
-    fetchMock.mockResolvedValue(jsonResponse(200, { ...PORTFOLIO, loan_count: 0, loans_by_status: {}, currencies: [] }));
-    renderAs(<PortfolioView />);
-    expect(await screen.findByText(/No loans have been paid out yet/)).toBeInTheDocument();
   });
 });

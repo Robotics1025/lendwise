@@ -1,15 +1,18 @@
 "use client";
 
+import { CircleAlert } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { ConfirmDialog } from "@/components/app/ConfirmDialog";
+import { notify } from "@/components/app/notify";
+import { statusStyle } from "@/components/app/StatusBadge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { ApiFailure } from "@/lib/client-api";
 import { money } from "@/lib/format";
 import { isTransient, newIdempotencyKey, resolveAttempt, type Attempt } from "@/lib/idempotency";
-import { PAYMENT_KIND_LABELS, shortId, type LoanDetailView, type PaymentKind } from "@/lib/servicing";
+import { KIND_WORDS } from "@/lib/loans";
+import { shortId, type LoanDetailView, type PaymentKind } from "@/lib/servicing";
 import { reconcilePayment, releasePayout } from "@/lib/servicing-api";
-
-import { ConfirmDialog } from "../ConfirmDialog";
-import { Icon } from "../Icon";
 
 /** An operations command waiting for confirmation (both are `operations`-only in the backend). */
 export type OpsCommand =
@@ -29,26 +32,22 @@ export function opsProblem(command: OpsCommand, error: ApiFailure): string {
   }
   if (error.status === 403) return "Only operations staff can do this.";
   if (command.kind === "payout" && error.status === 422) {
-    return `The payout was not sent: payouts are switched off until a person approves enabling them.${error.detail ? ` (${error.detail})` : ""}`;
+    return `The money was not sent: sending is switched off until a person approves turning it on.${error.detail ? ` (${error.detail})` : ""}`;
   }
-  if (command.kind === "payout" && error.status === 409) return `This loan's payout can't be sent now: it may already be paid out. Reload the loan.${error.detail ? ` (${error.detail})` : ""}`;
+  if (command.kind === "payout" && error.status === 409) return `The money for this loan can't be sent now: it may already have gone. Reload the loan.${error.detail ? ` (${error.detail})` : ""}`;
   if (error.status === 404) return "That loan or payment no longer exists.";
   return `Nothing changed: ${error.detail ?? error.message}`;
 }
 
 /**
- * Confirmation for an operations command. One Idempotency-Key per command, reused when the call
- * fails in transit so the backend acts once; any final answer clears it.
+ * Confirmation for an operations command, then a toast with the result. One Idempotency-Key per
+ * command, reused when the call fails in transit so the backend acts once; any final answer clears
+ * it. A refusal stays in the dialog so the person can read it and try again.
  */
 export function OperationsDialog({ command, onClose, onDone }: { command: OpsCommand | null; onClose: () => void; onDone: (outcome: OpsOutcome) => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const attempt = useRef<Attempt<ReturnType<typeof key>> | null>(null);
-
-  function close() {
-    setProblem(null);
-    onClose();
-  }
 
   async function confirm() {
     if (!command) return;
@@ -65,48 +64,60 @@ export function OperationsDialog({ command, onClose, onDone }: { command: OpsCom
       return;
     }
     attempt.current = null;
-    setProblem(null);
     if (command.kind === "payout") {
-      onDone({ command, detail: null, message: command.mode === "retry" ? "Payout sent again with a new reference. Its status updates when the provider answers." : "Payout released. Its status updates when the provider answers." });
+      const message = command.mode === "retry" ? "Money sent again" : "Money on its way";
+      notify.success(message, command.mode === "retry" ? "Sent under a new reference. The status updates when the provider answers." : "The status updates when the provider answers.");
+      onDone({ command, detail: null, message });
     } else {
       const detail = result.data as LoanDetailView;
       const after = detail.payments?.find((p) => p.id === command.paymentId);
-      onDone({ command, detail, message: after ? `Checked with the provider: the ${PAYMENT_KIND_LABELS[command.paymentKind].toLowerCase()} is now ${after.status}.` : "Checked with the provider." });
+      const message = after ? `${KIND_WORDS[command.paymentKind]} is now: ${statusStyle("payment", after.status).label}` : "Checked with the provider";
+      notify.success("Checked with the provider", after ? message : undefined);
+      onDone({ command, detail, message });
     }
   }
 
-  const title =
-    command?.kind === "payout" ? (command.mode === "retry" ? "Retry the failed payout?" : "Release the payout?") : "Check this payment with the provider?";
-  const confirmLabel = command?.kind === "payout" ? (command.mode === "retry" ? "Retry payout" : "Release payout") : "Check again";
+  const title = command?.kind === "payout" ? (command.mode === "retry" ? "Send the money again?" : "Send the money now?") : "Check this payment with the provider?";
+  const confirmLabel = command?.kind === "payout" ? (command.mode === "retry" ? "Send again" : "Send money") : "Check now";
 
   return (
-    <ConfirmDialog open={command !== null} title={title} confirmLabel={confirmLabel} busy={busy} onConfirm={() => void confirm()} onCancel={close}>
-      {command?.kind === "payout" ? (
-        <div className="space-y-3 text-sm">
-          <p>
-            Sends <strong data-money>{money(command.amount)}</strong> to mobile money number <strong className="font-mono">{command.payTo}</strong> for loan{" "}
+    <ConfirmDialog
+      open={command !== null}
+      onOpenChange={(open) => {
+        if (open) return;
+        setProblem(null);
+        onClose();
+      }}
+      title={title}
+      description={
+        command?.kind === "payout" ? (
+          <>
+            Sends <strong className="text-foreground" data-money>{money(command.amount)}</strong> to mobile money number <strong className="font-mono text-foreground">{command.payTo}</strong> for loan{" "}
             <span className="font-mono">{shortId(command.loanId)}</span>.
-          </p>
-          <p className="text-text-muted">
-            {command.mode === "retry"
-              ? "The provider said the last attempt failed, so this one goes under a new reference. Money cannot move twice for the failed attempt."
-              : "The payout was held while payouts were switched off. Releasing it asks the provider to send the money now."}
-          </p>
-        </div>
-      ) : command ? (
-        <div className="space-y-3 text-sm">
-          <p>
-            Asks the provider again about the {PAYMENT_KIND_LABELS[command.paymentKind].toLowerCase()} of <strong data-money>{money(command.amount)}</strong> on loan{" "}
+          </>
+        ) : command ? (
+          <>
+            Asks the provider again about the {KIND_WORDS[command.paymentKind].toLowerCase()} of <strong className="text-foreground" data-money>{money(command.amount)}</strong> on loan{" "}
             <span className="font-mono">{shortId(command.loanId)}</span>, and records any final answer.
-          </p>
-          <p className="text-text-muted">It never sends a new reference: a request the provider never saw is resent under the same reference, so money cannot move twice.</p>
-        </div>
-      ) : null}
+          </>
+        ) : undefined
+      }
+      confirmLabel={confirmLabel}
+      busy={busy}
+      onConfirm={confirm}
+    >
+      <p className="text-muted-foreground">
+        {command?.kind === "payout"
+          ? command.mode === "retry"
+            ? "The provider said the last attempt failed, so this one goes under a new reference. Money cannot move twice for the failed attempt."
+            : "The money was held while sending was switched off. This asks the provider to send it now."
+          : "It never sends a new reference: a request the provider never saw is resent under the same reference, so money cannot move twice."}
+      </p>
       {problem ? (
-        <p role="alert" className="alert-error mt-3 flex gap-2">
-          <Icon name="circle-alert" size={18} className="mt-0.5 shrink-0 text-danger" />
-          {problem}
-        </p>
+        <Alert variant="destructive" role="alert">
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription>{problem}</AlertDescription>
+        </Alert>
       ) : null}
     </ConfirmDialog>
   );

@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { PersonCell } from "@/components/app/DataTable";
 import { shortId } from "@/lib/servicing";
 import { getCustomer } from "@/lib/servicing-api";
 
 /**
  * Loan, payment and collection rows carry only `borrower_id`; the API has no batch name lookup.
- * Names for the rows on screen are read one customer at a time (at most `MAX_LOOKUPS` per render)
+ * Names are read one customer at a time, only for the rows on screen (tables page at 25 or fewer),
  * and kept for the session. A failed lookup leaves the short id.
  */
-const MAX_LOOKUPS = 25;
 const cache = new Map<string, string | null>();
 const inflight = new Map<string, Promise<string | null>>();
 
@@ -42,36 +42,42 @@ export function rememberBorrowerName(id: string, name: string | null) {
   cache.set(id, name);
 }
 
-export function useBorrowerNames(ids: readonly string[], enabled = true): Record<string, string | null> {
-  const key = [...new Set(ids)].slice(0, MAX_LOOKUPS).join("|");
-  const [names, setNames] = useState<Record<string, string | null>>({});
+/**
+ * One borrower's name, for a table cell: only rows on screen render, so a page of a table looks up
+ * at most its own rows (25 or fewer). `undefined` while loading, `null` when unknown.
+ */
+export function useBorrowerName(id: string, enabled = true): string | null | undefined {
+  const [name, setName] = useState<{ id: string; name: string | null } | null>(() => (cache.has(id) ? { id, name: cache.get(id) ?? null } : null));
   useEffect(() => {
-    if (!enabled || !key) return;
+    if (!enabled || !id) return;
     let live = true;
-    const wanted = key.split("|");
-    void Promise.all(wanted.map(async (id) => [id, await lookup(id)] as const)).then((pairs) => {
-      if (live) setNames((prev) => ({ ...prev, ...Object.fromEntries(pairs) }));
+    void lookup(id).then((found) => {
+      if (live) setName({ id, name: found });
     });
     return () => {
       live = false;
     };
-  }, [key, enabled]);
-  return names;
+  }, [id, enabled]);
+  return name?.id === id ? name.name : undefined;
 }
 
-/** Borrower name (or short id) linking to the Customer 360 page. */
-export function BorrowerLink({ id, name, canOpen = true }: { id: string; name?: string | null; canOpen?: boolean }) {
+/**
+ * A borrower in a table row: initials, the name (or the short id until it is known) and a grey
+ * line under it. Links to the customer page for roles that may open it.
+ */
+export function BorrowerCell({ id, detail, canOpen }: { id: string; detail?: string; canOpen: boolean }) {
+  const name = useBorrowerName(id, canOpen);
+  return <PersonCell name={name || shortId(id)} detail={detail} href={canOpen ? `/customers/${encodeURIComponent(id)}` : undefined} />;
+}
+
+/** The borrower's name for a sentence or title, or the short id. */
+export function BorrowerName({ id, canOpen }: { id: string; canOpen: boolean }) {
+  const name = useBorrowerName(id, canOpen);
   const text = name || shortId(id);
-  const inner = (
-    <>
-      <span className={name ? "font-semibold" : "font-mono text-xs"}>{text}</span>
-      {name ? <span className="sr-only"> (borrower {id})</span> : null}
-    </>
-  );
-  if (!canOpen) return <span title={id}>{inner}</span>;
+  if (!canOpen) return <span title={id}>{text}</span>;
   return (
-    <Link href={`/customers/${encodeURIComponent(id)}`} title={id} className="inline-flex min-h-6 items-center text-text underline-offset-2 hover:underline">
-      {inner}
+    <Link href={`/customers/${encodeURIComponent(id)}`} title={id} className="font-medium text-foreground underline-offset-4 hover:underline">
+      {text}
     </Link>
   );
 }

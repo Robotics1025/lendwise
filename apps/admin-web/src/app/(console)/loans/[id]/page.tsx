@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
-import { LoanPage } from "@/components/loans/LoanPage";
-import { NoAccess } from "@/components/StateViews";
+import { NoAccess } from "@/components/app/NoAccess";
+import { LoanDetail } from "@/components/loans/LoanDetail";
 import { canReadLoans } from "@/lib/servicing";
 import { currentMe } from "@/lib/server/page";
 
@@ -11,5 +11,5 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const me = await currentMe();
   if (!canReadLoans(me.roles)) return <NoAccess area="Loans" />;
-  return <LoanPage loanId={id} />;
+  return <LoanDetail loanId={id} />;
 }

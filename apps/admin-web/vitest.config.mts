@@ -8,8 +8,6 @@ export default defineConfig({
     alias: [
       { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
       { find: "server-only", replacement: fileURLToPath(new URL("./src/test/server-only-stub.ts", import.meta.url)) },
-      // The app builds with vinext, which provides next/* as shims; tests use the same modules.
-      { find: /^next\/(server|link|navigation|headers)$/, replacement: "vinext/shims/$1" },
     ],
   },
   test: {

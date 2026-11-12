@@ -16,7 +16,13 @@ All four Workers were first deployed on 2026-10-30 with `infrastructure/cloudfla
 The runbook names every setting but never contains a value. Deployments and production
 credentials need explicit human approval (AGENTS.md, "Human checkpoints").
 
-## How the Next.js apps run on Workers: vinext
+## How the Next.js apps run on Workers: vinext (portal, website) and OpenNext (admin)
+
+Since ADR 0019 the staff console (`apps/admin-web`) is built with real Next.js (16.4.5) and
+deployed with OpenNext (`@opennextjs/cloudflare` 1.20.16): `npm run cf:build --workspace
+admin-web` writes `.open-next/`, and `npx wrangler deploy` (from `apps/admin-web`) uses
+`wrangler.jsonc`. The section below still describes the portal and the website.
+
 
 **Decision: vinext** (`vinext` 1.4.0, Vite 8, `@cloudflare/vite-plugin`), not OpenNext.
 
@@ -263,7 +269,7 @@ NEXT_PUBLIC_FIREBASE_API_KEY=... NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=... \
   --var BACKEND_URL:https://lendwise-api.lendwise.workers.dev \
   --var WEBSITE_URL:https://lendwise-website.lendwise.workers.dev)
 npm run cf:build --workspace admin-web
-(cd apps/admin-web && npx wrangler deploy --config dist/server/wrangler.json \
+(cd apps/admin-web && npx wrangler deploy \
   --var BACKEND_URL:https://lendwise-api.lendwise.workers.dev)
 ```
 

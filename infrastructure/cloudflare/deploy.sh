@@ -120,7 +120,13 @@ deploy_app() {
     [ "$n" = 5 ] && die "build of $workspace failed"
     echo "build failed, retrying ($n/5)"
   done
-  (cd "$ROOT/apps/$workspace" && npx wrangler deploy --config dist/server/wrangler.json "$@")
+  # The admin is real Next.js built by OpenNext into .open-next (ADR 0019); its wrangler.jsonc
+  # points at that output. The other apps still build with vinext into dist/server.
+  if [ -f "$ROOT/apps/$workspace/open-next.config.ts" ]; then
+    (cd "$ROOT/apps/$workspace" && npx wrangler deploy "$@")
+  else
+    (cd "$ROOT/apps/$workspace" && npx wrangler deploy --config dist/server/wrangler.json "$@")
+  fi
 }
 
 wants api && deploy_api

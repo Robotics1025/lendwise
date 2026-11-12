@@ -17,5 +17,6 @@
 | [0016](0016-support-tickets.md) | Support tickets with a staff chat thread | Proposed |
 | [0017](0017-card-repayments-hosted-checkout.md) | Card repayments through a hosted checkout | Proposed |
 | [0018](0018-one-loan-at-a-time.md) | One loan at a time | Proposed |
+| [0019](0019-admin-on-nextjs-opennext.md) | The staff console runs on Next.js with OpenNext | Proposed |
 
 An ADR moves from Proposed to Accepted only when the product owner approves it.

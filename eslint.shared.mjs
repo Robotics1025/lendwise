@@ -16,6 +16,7 @@ export default [
       "node_modules/**",
       ".next/**",
       ".vinext/**",
+      ".open-next/**",
       ".wrangler/**",
       "dist/**",
       "out/**",

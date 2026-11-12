@@ -23,8 +23,9 @@ function initials(name: string | null): string {
 }
 
 /** Borrower accounts, newest first, searchable by name, email, phone or the end of the NIN. */
-export function CustomerList() {
-  const [query, setQuery] = useState("");
+export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
+  // The top-bar search opens /customers?query=…; the page keys this list by that query.
+  const [query, setQuery] = useState(initialQuery.slice(0, 100));
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [more, setMore] = useState<{ busy: boolean; error: ApiFailure | null }>({ busy: false, error: null });
 

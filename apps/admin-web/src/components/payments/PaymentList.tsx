@@ -38,11 +38,11 @@ const PAGE = 50;
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; items: StaffPaymentView[]; next: number | null };
 
 /** Every payout and repayment attempt across loans, newest first (staff). */
-export function PaymentList() {
+export function PaymentList({ initialKind = "" }: { initialKind?: PaymentKind | "" }) {
   const me = useMe();
   const mayReconcile = canReconcile(me.roles);
   const canOpenCustomers = canReadCustomers(me.roles);
-  const [kind, setKind] = useState<PaymentKind | "">("");
+  const [kind, setKind] = useState<PaymentKind | "">(initialKind);
   const [status, setStatus] = useState<PaymentStatus | "">("");
   const [method, setMethod] = useState<PaymentMethodKind | "">("");
   const [load, setLoad] = useState<Load>({ kind: "loading" });

@@ -2,13 +2,11 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { comingSoon } from "@/lib/nav";
 import { application, page, staffMe } from "@/test/fixtures";
 import { nav, router } from "@/test/next-mocks";
 import { jsonResponse, renderAs } from "@/test/render";
 
 import { AccountMenu } from "./AccountMenu";
-import { ComingSoon } from "./ComingSoon";
 import { ConsoleSearch } from "./ConsoleSearch";
 import { MobileNav } from "./MobileNav";
 import { NavCountsProvider } from "./NavCounts";
@@ -29,7 +27,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("NavList", () => {
-  it("is role-aware, with accordion submenus and phase items marked Soon", async () => {
+  it("is role-aware, with accordion submenus and every area live", async () => {
     const user = userEvent.setup();
     nav.pathname = "/applications";
     nav.search = "view=mine";
@@ -43,7 +41,7 @@ describe("NavList", () => {
     expect(ids).toHaveAttribute("aria-expanded", "false");
     await user.click(ids);
     expect(within(navEl).getByRole("link", { name: "Pending" })).toHaveAttribute("href", "/id-checks?status=pending");
-    expect(within(navEl).getByRole("link", { name: /^Loans\s*Soon$/ })).toHaveAttribute("href", "/loans");
+    expect(within(navEl).getByRole("link", { name: "Loans" })).toHaveAttribute("href", "/loans");
     expect(within(navEl).queryByRole("link", { name: "Staff" })).not.toBeInTheDocument();
   });
 
@@ -135,14 +133,6 @@ describe("AccountMenu", () => {
     expect(screen.getByRole("button", { name: /log out/i })).toBeInTheDocument();
     expect(screen.getByText("Loan officer")).toBeInTheDocument();
     expect(screen.getByText("Auditor")).toBeInTheDocument();
-  });
-});
-
-describe("ComingSoon", () => {
-  it("says which phase", () => {
-    renderAs(<ComingSoon item={comingSoon("/audit-log")} />);
-    expect(screen.getByRole("heading", { name: "Audit log" })).toBeInTheDocument();
-    expect(screen.getByText("Coming in phase 3")).toBeInTheDocument();
   });
 });
 

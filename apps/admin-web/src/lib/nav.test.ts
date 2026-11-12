@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isActive, navFor, NAV_ITEMS, pageTitle } from "./nav";
+import { isActive, navFor, NAV_GROUPS, NAV_ITEMS, pageTitle } from "./nav";
 import { can } from "./roles";
 
 const labels = (roles: Parameters<typeof navFor>[0]) => navFor(roles).flatMap((g) => g.items.map((i) => i.label));
@@ -44,7 +44,7 @@ describe("role-aware navigation", () => {
   });
   it("Support sits under Service for every support reader, auditors included", () => {
     for (const role of ["operations", "loan_officer", "credit_manager", "admin", "auditor"] as const) {
-      expect(navFor([role]).find((g) => g.title === "Service")?.items.map((i) => i.href)).toEqual(["/support"]);
+      expect(navFor([role]).find((g) => g.title === "Service")?.items.map((i) => i.href)).toContain("/support");
     }
     expect(labels(["product_manager"])).not.toContain("Support");
   });
@@ -57,8 +57,15 @@ describe("role-aware navigation", () => {
   it("borrowers see nothing", () => {
     expect(navFor(["borrower"])).toEqual([]);
   });
-  it("phase items are marked coming soon", () => {
-    expect(NAV_ITEMS.filter((i) => i.phase !== "mvp").map((i) => i.label)).toEqual(["Loans", "Collections", "Payments", "Customers", "Audit log"]);
+  it("every area is live: nothing is left under Coming soon", () => {
+    expect(NAV_ITEMS.filter((i) => i.phase !== "mvp")).toEqual([]);
+    expect(NAV_GROUPS.map((g) => g.title)).not.toContain("Coming soon");
+  });
+  it("loan officers see Loans, Payments and Collections like the backend's loan readers", () => {
+    const servicing = navFor(["loan_officer"]).find((g) => g.title === "Servicing");
+    expect(servicing?.items.map((i) => i.href)).toEqual(["/loans", "/payments", "/collections"]);
+    expect(labels(["admin"])).toEqual(expect.arrayContaining(["Staff", "Audit log", "Support"]));
+    expect(labels(["admin"])).not.toContain("Loans");
   });
   it("Home is only active on /", () => {
     const home = NAV_ITEMS[0];

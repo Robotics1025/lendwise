@@ -1,98 +1,173 @@
+import type { Me } from "@lendwise/api-types";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { SidebarProvider } from "@/components/ui/sidebar";
 import { application, page, staffMe } from "@/test/fixtures";
-import { nav, router } from "@/test/next-mocks";
+import { expectNoAxeViolations } from "@/test/axe";
+import { hardNav, nav, router } from "@/test/next-mocks";
 import { jsonResponse, renderAs } from "@/test/render";
 
-import { AccountMenu } from "./AccountMenu";
+import { AppHeader } from "./AppHeader";
+import { AppSidebar } from "./AppSidebar";
 import { ConsoleSearch } from "./ConsoleSearch";
-import { MobileNav } from "./MobileNav";
 import { NavCountsProvider } from "./NavCounts";
-import { NavList } from "./NavList";
 import { Notifications } from "./Notifications";
-import { Sidebar } from "./Sidebar";
-import { ThemeSwitch } from "./ThemeSwitch";
-import { TopBar } from "./TopBar";
+
+const METRICS = { open_applications: 14, sla_breaches: 2, approval_rate_30d: null, median_hours_to_decision_30d: null, p90_hours_to_decision_30d: null, submitted_per_day: [] };
 
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   nav.pathname = "/";
   nav.search = "";
   router.push.mockReset();
-  fetchMock = vi.fn(async () => jsonResponse(200, page([application({ id: "app-1001" })])));
+  hardNav.mockReset();
+  document.cookie = "lw_sidebar=; max-age=0; path=/";
+  fetchMock = vi.fn(async (url: string) => {
+    const u = String(url);
+    if (u.startsWith("/api/origination/metrics")) return jsonResponse(200, METRICS);
+    if (u.startsWith("/api/support/tickets")) return jsonResponse(200, { items: [{ staff_unread_count: 2 }, { staff_unread_count: 0 }, { staff_unread_count: 1 }], next_cursor: null });
+    if (u.startsWith("/api/identity-reviews")) return jsonResponse(200, page([{}, {}, {}], "more"));
+    return jsonResponse(200, page([application({ id: "app-1001" })]));
+  });
   vi.stubGlobal("fetch", fetchMock);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.documentElement.classList.remove("dark");
+  localStorage.clear();
+});
 
-describe("NavList", () => {
-  it("is role-aware, with accordion submenus and every area live", async () => {
-    const user = userEvent.setup();
+function shell(ui: ReactElement, me: Me = staffMe(), defaultOpen = true) {
+  return renderAs(
+    <NavCountsProvider>
+      <SidebarProvider defaultOpen={defaultOpen}>{ui}</SidebarProvider>
+    </NavCountsProvider>,
+    me,
+  );
+}
+
+const menu = () => screen.getByRole("navigation", { name: "Main" });
+
+describe("AppSidebar", () => {
+  it("shows the six sections a credit manager may use, with the current page marked", async () => {
     nav.pathname = "/applications";
-    nav.search = "view=mine";
-    renderAs(<NavList />, staffMe(["credit_manager"]));
-    const navEl = screen.getByRole("navigation", { name: "Main" });
-    const apps = within(navEl).getByRole("button", { name: /^Applications/ });
-    expect(apps).toHaveAttribute("aria-expanded", "true");
-    expect(within(navEl).getByRole("link", { name: "My queue" })).toHaveAttribute("aria-current", "page");
-    expect(within(navEl).getByRole("link", { name: "All open" })).not.toHaveAttribute("aria-current");
-    const ids = within(navEl).getByRole("button", { name: /^ID checks/ });
-    expect(ids).toHaveAttribute("aria-expanded", "false");
-    await user.click(ids);
-    expect(within(navEl).getByRole("link", { name: "Pending" })).toHaveAttribute("href", "/id-checks?status=pending");
-    expect(within(navEl).getByRole("link", { name: "Loans" })).toHaveAttribute("href", "/loans");
-    expect(within(navEl).queryByRole("link", { name: "Staff" })).not.toBeInTheDocument();
+    shell(<AppSidebar />, staffMe(["credit_manager"]));
+    const main = menu();
+    expect(within(main).getByRole("link", { name: /^Home/ })).toHaveAttribute("href", "/");
+    const requests = within(main).getByRole("button", { name: "Requests" });
+    expect(requests).toHaveAttribute("aria-expanded", "true");
+    expect(within(main).getByRole("link", { name: /^Applications/ })).toHaveAttribute("aria-current", "page");
+    expect(within(main).getByRole("link", { name: /^ID checks/ })).toHaveAttribute("href", "/id-checks");
+    expect(within(main).getByRole("button", { name: "Loans" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(main).getByRole("link", { name: /^Customers/ })).toHaveAttribute("href", "/customers");
+    expect(within(main).getByRole("link", { name: /^Chats/ })).toHaveAttribute("href", "/support");
+    expect(within(main).queryByRole("link", { name: "Staff" })).not.toBeInTheDocument();
   });
 
-  it("a detail page puts the active block on its parent", () => {
-    nav.pathname = "/applications/app-1";
-    nav.search = "";
-    renderAs(<NavList />);
-    expect(screen.queryByRole("link", { current: "page" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Applications/ })).toHaveAttribute("aria-expanded", "true");
-  });
-
-  it("shows Staff to admins only and hides My queue from auditors", async () => {
+  it("opens a group on click and uses plain names", async () => {
     const user = userEvent.setup();
-    const { unmount } = renderAs(<NavList />, staffMe(["admin"]));
-    expect(screen.getByRole("link", { name: "Staff" })).toHaveAttribute("href", "/staff");
-    expect(screen.queryByRole("button", { name: /^Applications/ })).not.toBeInTheDocument();
-    unmount();
-    renderAs(<NavList />, staffMe(["auditor"]));
-    await user.click(screen.getByRole("button", { name: /^Applications/ }));
-    expect(screen.queryByRole("link", { name: "My queue" })).not.toBeInTheDocument();
+    shell(<AppSidebar />, staffMe(["operations"]));
+    await user.click(within(menu()).getByRole("button", { name: "Loans" }));
+    expect(within(menu()).getByRole("link", { name: "All loans" })).toHaveAttribute("href", "/loans");
+    expect(within(menu()).getByRole("link", { name: "Late payers" })).toHaveAttribute("href", "/collections");
+    expect(within(menu()).queryByRole("button", { name: "Requests" })).not.toBeInTheDocument();
   });
 
-  it("badges Applications and ID checks with pending counts", async () => {
-    fetchMock.mockImplementation(async (url: string) =>
-      String(url).startsWith("/api/identity-reviews")
-        ? jsonResponse(200, page([1, 2, 3].map(() => ({})), "more"))
-        : jsonResponse(200, { open_applications: 14, sla_breaches: 2, approval_rate_30d: null, median_hours_to_decision_30d: null, p90_hours_to_decision_30d: null, submitted_per_day: [] }),
+  it("shows Staff and the audit log to admins only, under Settings", async () => {
+    const user = userEvent.setup();
+    shell(<AppSidebar />, staffMe(["admin"]));
+    await user.click(within(menu()).getByRole("button", { name: "Settings" }));
+    expect(within(menu()).getByRole("link", { name: "Staff" })).toHaveAttribute("href", "/staff");
+    expect(within(menu()).getByRole("link", { name: "Audit log" })).toHaveAttribute("href", "/audit-log");
+    expect(within(menu()).queryByRole("button", { name: "Loans" })).not.toBeInTheDocument();
+  });
+
+  it("badges Applications, ID checks and Chats with what is waiting", async () => {
+    nav.pathname = "/applications";
+    shell(<AppSidebar />, staffMe(["credit_manager"]));
+    expect(await within(menu()).findByRole("link", { name: /^Applications\s*, 14 open$/ })).toBeInTheDocument();
+    expect(await within(menu()).findByRole("link", { name: /^ID checks\s*, 3\+ waiting$/ })).toBeInTheDocument();
+    expect(await within(menu()).findByRole("link", { name: /^Chats\s*, 2 unread$/ })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith("/api/support/tickets?status=open&limit=100", expect.anything());
+  });
+
+  it("product roles never ask for support tickets", async () => {
+    shell(<AppSidebar />, staffMe(["product_manager"]));
+    await screen.findByRole("button", { name: "Settings" });
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/api/support"))).toBe(false);
+    expect(screen.queryByRole("link", { name: /^Chats/ })).not.toBeInTheDocument();
+  });
+
+  it("collapses to icons from the header and remembers it in a cookie", async () => {
+    const user = userEvent.setup();
+    const { container } = shell(
+      <>
+        <AppSidebar />
+        <AppHeader />
+      </>,
     );
-    renderAs(
-      <NavCountsProvider>
-        <NavList />
-      </NavCountsProvider>,
-    );
-    expect(await screen.findByRole("button", { name: /^Applications\s*, 14 open$/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Applications/ })).toHaveTextContent("14");
-    expect(await screen.findByRole("button", { name: /^ID checks\s*, 3\+ pending$/ })).toBeInTheDocument();
+    await user.click(within(screen.getByRole("banner")).getByRole("button", { name: "Show or hide the menu" }));
+    expect(container.querySelector('[data-slot="sidebar"]')).toHaveAttribute("data-state", "collapsed");
+    expect(document.cookie).toContain("lw_sidebar=false");
+  });
+
+  it("on the icon rail a group opens its pages in a menu", async () => {
+    const user = userEvent.setup();
+    shell(<AppSidebar />, staffMe(["operations"]), false);
+    await user.click(within(menu()).getByRole("button", { name: "Loans" }));
+    const flyout = await screen.findByRole("menu");
+    expect(within(flyout).getByRole("menuitem", { name: "Payments" })).toHaveAttribute("href", "/payments");
+  });
+
+  it("is axe clean", async () => {
+    nav.pathname = "/loans";
+    const { container } = shell(<AppSidebar />, staffMe(["credit_manager"]));
+    await screen.findByRole("link", { name: /^Applications\s*, 14 open$/ }, { timeout: 2000 }).catch(() => null);
+    await expectNoAxeViolations(container);
   });
 });
 
-describe("MobileNav", () => {
-  it("opens a focus-trapped drawer and closes with Escape", async () => {
+describe("AccountMenu", () => {
+  it("shows the name and roles, switches theme and signs out", async () => {
     const user = userEvent.setup();
-    renderAs(<MobileNav />);
-    const opener = screen.getByRole("button", { name: "Open menu" });
-    await user.click(opener);
-    const drawer = screen.getByRole("dialog", { name: "Menu" });
-    expect(within(drawer).getByRole("button", { name: /^Applications/ })).toBeInTheDocument();
-    expect(within(drawer).getByText(/LendWise Console v/)).toBeInTheDocument();
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(opener).toHaveFocus();
+    shell(<AppSidebar />, staffMe(["loan_officer", "auditor"]));
+    await user.click(screen.getByRole("button", { name: "Your account: Ann Mukasa" }));
+    const roles = screen.getByRole("list", { name: "Your roles" });
+    expect(within(roles).getByText("Loan officer")).toBeInTheDocument();
+    expect(within(roles).getByText("Auditor")).toBeInTheDocument();
+    await user.click(screen.getByRole("menuitemradio", { name: "Dark" }));
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(localStorage.getItem("lw-theme")).toBe("dark");
+    expect(screen.getByRole("menuitemradio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("menuitemradio", { name: "Light" }));
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    await waitFor(() => expect(hardNav).toHaveBeenCalledWith("/signin"));
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", expect.objectContaining({ method: "POST" }));
+  });
+});
+
+describe("AppHeader", () => {
+  it("shows where you are as breadcrumbs", () => {
+    nav.pathname = "/applications/app-1";
+    shell(<AppHeader />, staffMe(["credit_manager"]));
+    const crumbs = screen.getByRole("navigation", { name: "breadcrumb" });
+    expect(within(crumbs).getByText("Requests")).toBeInTheDocument();
+    expect(within(crumbs).getByRole("link", { name: "Applications" })).toHaveAttribute("href", "/applications");
+    expect(screen.getByTestId("page-title")).toHaveTextContent("app-1");
+  });
+
+  it("lists waiting work under the bell in plain words", async () => {
+    const user = userEvent.setup();
+    shell(<Notifications />, staffMe(["credit_manager"]));
+    const bell = await screen.findByRole("button", { name: /Notifications, \d+ need attention/ });
+    await user.click(bell);
+    expect(await screen.findByRole("menuitem", { name: /2 applications have been waiting too long/ })).toHaveAttribute("href", "/applications?view=open");
+    expect(screen.getByRole("menuitem", { name: /2 chats have unread messages/ })).toHaveAttribute("href", "/support?status=open");
+    expect(screen.getByRole("menuitem", { name: /3\+ ID checks to review/ })).toHaveAttribute("href", "/id-checks?status=pending");
   });
 });
 
@@ -123,114 +198,12 @@ describe("ConsoleSearch", () => {
     expect(screen.getByRole("option", { name: /Products/ })).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
-});
 
-describe("AccountMenu", () => {
-  it("shows the name, staff roles and the theme switch", () => {
-    renderAs(<AccountMenu />, staffMe(["loan_officer", "auditor"]));
-    expect(screen.getAllByText("Ann Mukasa").length).toBeGreaterThan(0);
-    expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /log out/i })).toBeInTheDocument();
-    expect(screen.getByText("Loan officer")).toBeInTheDocument();
-    expect(screen.getByText("Auditor")).toBeInTheDocument();
-  });
-});
-
-describe("Sidebar", () => {
-  afterEach(() => {
-    delete document.documentElement.dataset.sidebar;
-    localStorage.clear();
-  });
-
-  it("collapses to an icon rail and back, remembering the choice", async () => {
-    const user = userEvent.setup();
-    nav.pathname = "/support";
-    renderAs(<Sidebar />, staffMe(["operations"]));
-    const toggle = screen.getByRole("button", { name: "Collapse sidebar" });
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await user.click(toggle);
-    expect(document.documentElement.dataset.sidebar).toBe("collapsed");
-    expect(localStorage.getItem("lw-sidebar")).toBe("collapsed");
-    const support = screen.getByRole("link", { name: /^Support/ });
-    expect(support).toHaveAttribute("aria-current", "page");
-    expect(support).toHaveAttribute("title", "Support");
-    expect(screen.queryByText("Service")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Expand sidebar" }));
-    expect(document.documentElement.dataset.sidebar).toBeUndefined();
-    expect(screen.getByText("Service")).toBeInTheDocument();
-  });
-
-  it("on the rail, items with submenus are plain links to their page", async () => {
-    document.documentElement.dataset.sidebar = "collapsed";
-    renderAs(<Sidebar />, staffMe(["credit_manager"]));
-    expect(screen.getByRole("link", { name: /^Applications/ })).toHaveAttribute("href", "/applications");
-    expect(screen.queryByRole("button", { name: /^Applications/ })).not.toBeInTheDocument();
-  });
-});
-
-describe("Support in the shell", () => {
-  it("badges Support with conversations that have unread borrower messages, and lists them in notifications", async () => {
-    fetchMock.mockImplementation(async (url: string) =>
-      String(url).startsWith("/api/support/tickets")
-        ? jsonResponse(200, { items: [{ staff_unread_count: 2 }, { staff_unread_count: 0 }, { staff_unread_count: 1 }], next_cursor: null })
-        : jsonResponse(200, page([])),
-    );
-    renderAs(
-      <NavCountsProvider>
-        <NavList />
-        <Notifications />
-      </NavCountsProvider>,
-      staffMe(["operations"]),
-    );
-    expect(await screen.findByRole("link", { name: /^Support\s*, 2 unread$/ })).toHaveAttribute("href", "/support");
-    expect(fetchMock).toHaveBeenCalledWith("/api/support/tickets?status=open&limit=100", expect.anything());
-    expect(screen.getByRole("link", { name: /2 support conversations with unread messages/ })).toHaveAttribute("href", "/support?status=open");
-  });
-
-  it("product roles never ask for support tickets", async () => {
-    renderAs(
-      <NavCountsProvider>
-        <NavList />
-      </NavCountsProvider>,
-      staffMe(["product_manager"]),
-    );
-    await screen.findByRole("link", { name: /Products/ });
-    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/api/support"))).toBe(false);
-    expect(screen.queryByRole("link", { name: /^Support/ })).not.toBeInTheDocument();
-  });
-});
-
-describe("TopBar", () => {
-  it("names the current page and offers the day/night switch", async () => {
-    const user = userEvent.setup();
-    nav.pathname = "/support/t-1";
-    renderAs(<TopBar />, staffMe(["operations"]));
-    expect(screen.getByTestId("topbar-title")).toHaveTextContent("Support");
-    const sw = screen.getAllByRole("switch", { name: "Dark mode" })[0];
-    expect(sw).toHaveAttribute("aria-checked", "false");
-    await user.click(sw);
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(sw).toHaveAttribute("aria-checked", "true");
-    await user.click(sw);
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
-  });
-
-  it("search sends a customer query to the customers page", async () => {
+  it("sends a customer query to the customers page", async () => {
     const user = userEvent.setup();
     renderAs(<ConsoleSearch />, staffMe(["operations"]));
     await user.type(screen.getByRole("combobox"), "Sarah N");
     await user.keyboard("{Enter}");
     expect(router.push).toHaveBeenCalledWith("/customers?query=Sarah%20N");
-  });
-});
-
-describe("ThemeSwitch", () => {
-  it("follows a theme change made elsewhere", async () => {
-    renderAs(<ThemeSwitch />);
-    const sw = screen.getByRole("switch", { name: "Dark mode" });
-    document.documentElement.classList.add("dark");
-    await waitFor(() => expect(sw).toHaveAttribute("aria-checked", "true"));
-    document.documentElement.classList.remove("dark");
-    await waitFor(() => expect(sw).toHaveAttribute("aria-checked", "false"));
   });
 });

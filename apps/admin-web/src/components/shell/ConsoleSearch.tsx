@@ -1,21 +1,23 @@
 "use client";
 
 import type { ApplicationView } from "@lendwise/api-types";
+import { ChevronRight, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 
 import { listApplications } from "@/lib/client-api";
 import { can, hasAny } from "@/lib/roles";
 import { CUSTOMER_READERS, search, type SearchResult } from "@/lib/search";
+import { cn } from "@/lib/utils";
 
-import { Icon } from "../Icon";
 import { useMe } from "./MeContext";
 
 /**
- * Top-bar search over console pages and applications by id. A combobox: arrow keys move, Enter
- * opens, Escape closes; Ctrl/Cmd+K (or "/") focuses it. The open queue loads once, on first focus.
+ * Header search over console pages, applications by id and customers. A combobox: arrow keys
+ * move, Enter opens, Escape closes; Ctrl/Cmd+K (or "/") focuses it. The open queue loads once, on
+ * first focus. The ref exposes focus() so the phone header's search button can open it.
  */
-export function ConsoleSearch({ className = "" }: { className?: string }) {
+export const ConsoleSearch = forwardRef<{ focus: () => void }, { className?: string; onDone?: () => void }>(function ConsoleSearch({ className, onDone }, ref) {
   const router = useRouter();
   const me = useMe();
   const listId = useId();
@@ -27,6 +29,7 @@ export function ConsoleSearch({ className = "" }: { className?: string }) {
   const [apps, setApps] = useState<ApplicationView[] | null>(null);
   const canApps = can(me.roles, "applications");
   const canCustomers = hasAny(me.roles, CUSTOMER_READERS);
+  useImperativeHandle(ref, () => ({ focus: () => inputRef.current?.focus() }), []);
 
   const results = search(query, me.roles, apps ?? [], canApps, canCustomers);
 
@@ -35,7 +38,7 @@ export function ConsoleSearch({ className = "" }: { className?: string }) {
       const target = event.target as HTMLElement | null;
       const typing = target?.closest("input, textarea, select, [contenteditable]");
       const el = inputRef.current;
-      // Only the copy on screen (desktop field or phone row) takes the shortcut.
+      // Only the copy on screen takes the shortcut.
       const visible = !!el && (typeof el.checkVisibility === "function" ? el.checkVisibility() : true);
       const commandK = event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey);
       if (visible && (commandK || (event.key === "/" && !typing))) {
@@ -65,6 +68,7 @@ export function ConsoleSearch({ className = "" }: { className?: string }) {
     setOpen(false);
     setQuery("");
     inputRef.current?.blur();
+    onDone?.();
     router.push(result.href);
   }
 
@@ -81,17 +85,19 @@ export function ConsoleSearch({ className = "" }: { className?: string }) {
       go(results[active]);
     } else if (event.key === "Escape") {
       setOpen(false);
+      onDone?.();
     }
   }
 
   const showList = open && query.trim().length > 0;
+  const placeholder = canCustomers ? "Search customers, applications, pages" : canApps ? "Search applications by id, or pages" : "Search pages";
 
   return (
-    <div ref={boxRef} className={`relative ${className}`}>
+    <div ref={boxRef} className={cn("relative", className)}>
       <label htmlFor={`${listId}-input`} className="sr-only">
         {canCustomers ? "Search customers, applications by id, or pages" : canApps ? "Search applications by id, or pages" : "Search pages"}
       </label>
-      <Icon name="search" size={19} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted" />
+      <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <input
         ref={inputRef}
         id={`${listId}-input`}
@@ -102,7 +108,7 @@ export function ConsoleSearch({ className = "" }: { className?: string }) {
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={showList && results[active] ? `${listId}-${active}` : undefined}
-        placeholder={canCustomers ? "Search customers, applications, pages…" : canApps ? "Search applications by id, or pages…" : "Search pages…"}
+        placeholder={`${placeholder}…`}
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
@@ -114,22 +120,21 @@ export function ConsoleSearch({ className = "" }: { className?: string }) {
           void loadApplications();
         }}
         onKeyDown={onKeyDown}
-        className="h-11 w-full rounded-full border border-line bg-surface-raised pl-11 pr-24 text-[0.95rem] text-text shadow-[inset_0_1px_2px_rgb(7_33_60/0.04)] transition-[border-color,background-color,box-shadow] duration-200 placeholder:text-text-muted hover:border-text-muted/50 focus:border-brand-green-text focus:bg-surface focus:shadow-[0_0_0_4px_var(--mint-wash)] [&::-webkit-search-cancel-button]:hidden"
+        className="h-9 w-full rounded-lg border border-border bg-card pl-9 pr-16 text-sm text-foreground shadow-xs outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground hover:border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 pointer-coarse:h-11 [&::-webkit-search-cancel-button]:hidden"
       />
-      <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 items-center gap-1 text-xs text-text-muted sm:flex">
-        <kbd className="rounded-[5px] bg-surface px-1.5 py-0.5 font-sans ring-1 ring-line">Ctrl</kbd>
-        <kbd className="rounded-[5px] bg-surface px-1.5 py-0.5 font-sans ring-1 ring-line">K</kbd>
-      </span>
+      <kbd aria-hidden="true" className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded border border-border bg-muted px-1.5 py-0.5 font-sans text-[0.7rem] font-medium text-muted-foreground sm:flex">
+        Ctrl K
+      </kbd>
       <ul
         id={listId}
         role="listbox"
         aria-label="Search results"
         hidden={!showList}
-        className="menu-pop absolute left-0 right-0 top-full z-40 mt-2 max-h-[70dvh] overflow-auto rounded-[14px] border border-line bg-surface p-2 text-text shadow-3"
+        className="absolute left-0 right-0 top-full z-50 mt-2 max-h-[70dvh] overflow-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg animate-in fade-in-0 zoom-in-95"
       >
         {showList && results.length === 0 ? (
-          <li role="option" aria-selected="false" aria-disabled="true" className="px-3 py-4 text-sm text-text-muted">
-            No results for “{query.trim()}”.
+          <li role="option" aria-selected="false" aria-disabled="true" className="px-3 py-4 text-sm text-muted-foreground">
+            Nothing matches “{query.trim()}”.
           </li>
         ) : null}
         {showList
@@ -141,20 +146,20 @@ export function ConsoleSearch({ className = "" }: { className?: string }) {
                 aria-selected={i === active}
                 onPointerMove={() => setActive(i)}
                 onClick={() => go(result)}
-                className={`flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-button px-3 py-2 ${i === active ? "bg-mint-wash" : ""}`}
+                className={cn("flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2 text-sm", i === active && "bg-accent text-accent-foreground")}
               >
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{result.title}</span>
-                  <span className="block truncate text-xs text-text-muted">
+                  <span className="block truncate text-xs text-muted-foreground">
                     {result.group}
-                    {result.detail ? ` · ${result.detail}` : ""}
+                    {result.detail ? `, ${result.detail}` : ""}
                   </span>
                 </span>
-                <Icon name="chevron-right" size={18} className="shrink-0 text-text-muted" />
+                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               </li>
             ))
           : null}
       </ul>
     </div>
   );
-}
+});

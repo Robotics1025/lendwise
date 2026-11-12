@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { getMetrics, listIdentityReviews } from "@/lib/client-api";
+import type { NavBadge } from "@/lib/nav";
 import { can } from "@/lib/roles";
 import { canReadSupport, listTickets } from "@/lib/support";
 
@@ -61,4 +62,25 @@ export function useNavCounts(): NavCounts {
 
 export function badgeText(count: number, more = false): string {
   return more ? `${count}+` : count > 99 ? "99+" : String(count);
+}
+
+/** A menu badge: the short text on screen and the words a screen reader hears. */
+export interface Badge {
+  text: string;
+  label: string;
+}
+
+/** The badge for a menu link, or null when there is nothing waiting (or the count is unknown). */
+export function badgeFor(kind: NavBadge, counts: NavCounts): Badge | null {
+  if (kind === "applications" && counts.openApplications) {
+    return { text: badgeText(counts.openApplications), label: `${counts.openApplications} open` };
+  }
+  if (kind === "identity" && counts.pendingIdentities && counts.pendingIdentities.count > 0) {
+    const text = badgeText(counts.pendingIdentities.count, counts.pendingIdentities.more);
+    return { text, label: `${text} waiting` };
+  }
+  if (kind === "support" && counts.supportUnread) {
+    return { text: badgeText(counts.supportUnread), label: `${counts.supportUnread} unread` };
+  }
+  return null;
 }

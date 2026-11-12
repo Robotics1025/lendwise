@@ -1,29 +1,28 @@
 "use client";
 
+import { LogOut } from "lucide-react";
 import { useState } from "react";
 
-import { navigateHard } from "@/lib/navigate";
+import { Button } from "@/components/ui/button";
 
-import { Icon } from "../Icon";
+import { signOut } from "./AccountMenu";
 
-export function SignOutButton({ label = "Log out", className = "btn-secondary w-full" }: { label?: string; className?: string }) {
+/** A full-width "Sign out" button, for pages outside the console shell (such as "not staff"). */
+export function SignOutButton({ label = "Sign out" }: { label?: string }) {
   const [pending, setPending] = useState(false);
   return (
-    <button
-      type="button"
-      className={className}
+    <Button
+      variant="outline"
+      size="lg"
+      className="w-full"
       disabled={pending}
-      onClick={async () => {
+      onClick={() => {
         setPending(true);
-        try {
-          await fetch("/api/auth/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-        } finally {
-          navigateHard("/signin");
-        }
+        void signOut();
       }}
     >
-      <Icon name="log-out" size={18} />
-      {pending ? "Logging out…" : label}
-    </button>
+      <LogOut aria-hidden="true" />
+      {pending ? "Signing out…" : label}
+    </Button>
   );
 }

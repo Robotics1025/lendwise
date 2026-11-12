@@ -1,0 +1,202 @@
+"use client";
+
+import { ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+
+import { BrandMark } from "@/components/app/BrandMark";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  SidebarRail,
+  useSidebar,
+} from "@/components/ui/sidebar";
+import { BRAND } from "@/lib/brand";
+import { isLinkActive, navFor, type NavLink, type NavSection } from "@/lib/nav";
+
+import { AccountMenu } from "./AccountMenu";
+import { useMe } from "./MeContext";
+import { badgeFor, useNavCounts, type Badge } from "./NavCounts";
+
+/** The count pill beside a link. Its words ("14 open") are in the link's accessible name. */
+function CountPill({ badge, className }: { badge: Badge; className?: string }) {
+  return (
+    <span className={className}>
+      <span aria-hidden="true">{badge.text}</span>
+      <span className="sr-only">, {badge.label}</span>
+    </span>
+  );
+}
+
+const PILL = "ml-auto rounded-full bg-sidebar-primary px-1.5 text-[0.7rem] leading-5 font-semibold text-sidebar-primary-foreground tabular-nums";
+
+function useCloseOnNavigate(): () => void {
+  const { isMobile, setOpenMobile } = useSidebar();
+  return () => {
+    if (isMobile) setOpenMobile(false);
+  };
+}
+
+/** A section that is one page: Home, Customers, Chats. */
+function SingleItem({ section, link }: { section: NavSection; link: NavLink }) {
+  const pathname = usePathname() ?? "/";
+  const counts = useNavCounts();
+  const close = useCloseOnNavigate();
+  const active = isLinkActive(link.href, pathname);
+  const badge = link.badge ? badgeFor(link.badge, counts) : null;
+  const Icon = section.icon;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild isActive={active} tooltip={section.label}>
+        <Link href={link.href} aria-current={active ? "page" : undefined} onClick={close}>
+          <Icon />
+          <span>{section.label}</span>
+          {badge ? <span className="sr-only">, {badge.label}</span> : null}
+        </Link>
+      </SidebarMenuButton>
+      {badge ? (
+        <SidebarMenuBadge className={active ? "text-sidebar-primary-foreground" : "bg-sidebar-primary/15 text-sidebar-primary"} aria-hidden="true">
+          {badge.text}
+        </SidebarMenuBadge>
+      ) : null}
+    </SidebarMenuItem>
+  );
+}
+
+/** A section with pages under it: an accordion when the menu is open, a flyout on the icon rail. */
+function GroupItem({ section, items }: { section: NavSection; items: NavLink[] }) {
+  const pathname = usePathname() ?? "/";
+  const counts = useNavCounts();
+  const close = useCloseOnNavigate();
+  const { state, isMobile } = useSidebar();
+  const within = items.some((i) => isLinkActive(i.href, pathname));
+  const [open, setOpen] = useState(within);
+  useEffect(() => {
+    if (within) setOpen(true);
+  }, [within]);
+  const Icon = section.icon;
+  const pending = items.some((i) => i.badge && badgeFor(i.badge, counts));
+
+  if (state === "collapsed" && !isMobile) {
+    return (
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <SidebarMenuButton isActive={within} aria-label={section.label}>
+              <Icon />
+              <span>{section.label}</span>
+              {pending ? <span aria-hidden="true" className="absolute right-1 top-1 size-2 rounded-full bg-sidebar-primary ring-2 ring-sidebar" /> : null}
+            </SidebarMenuButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="right" align="start" sideOffset={8} className="min-w-52">
+            <DropdownMenuLabel className="text-muted-foreground">{section.label}</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {items.map((item) => {
+              const badge = item.badge ? badgeFor(item.badge, counts) : null;
+              const active = isLinkActive(item.href, pathname);
+              return (
+                <DropdownMenuItem key={item.href} asChild>
+                  <Link href={item.href} aria-current={active ? "page" : undefined} className={active ? "font-semibold" : undefined}>
+                    {item.label}
+                    {badge ? <CountPill badge={badge} className="ml-auto text-xs font-semibold text-muted-foreground tabular-nums" /> : null}
+                  </Link>
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    );
+  }
+
+  return (
+    <Collapsible asChild open={open} onOpenChange={setOpen} className="group/collapsible">
+      <SidebarMenuItem>
+        <CollapsibleTrigger asChild>
+          <SidebarMenuButton>
+            <Icon />
+            <span>{section.label}</span>
+            <ChevronRight aria-hidden="true" className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+          </SidebarMenuButton>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <SidebarMenuSub>
+            {items.map((item) => {
+              const active = isLinkActive(item.href, pathname);
+              const badge = item.badge ? badgeFor(item.badge, counts) : null;
+              return (
+                <SidebarMenuSubItem key={item.href}>
+                  <SidebarMenuSubButton asChild isActive={active}>
+                    <Link href={item.href} aria-current={active ? "page" : undefined} onClick={close}>
+                      <span>{item.label}</span>
+                      {badge ? <CountPill badge={badge} className={`${PILL} ${active ? "bg-sidebar-primary-foreground/15 text-sidebar-primary-foreground" : ""}`} /> : null}
+                    </Link>
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              );
+            })}
+          </SidebarMenuSub>
+        </CollapsibleContent>
+      </SidebarMenuItem>
+    </Collapsible>
+  );
+}
+
+/**
+ * The console menu: navy, collapsible to icons on desktop (remembered in a cookie), a sheet on
+ * phones. Brand at the top, the six sections (filtered by role), the account menu at the foot.
+ */
+export function AppSidebar() {
+  const me = useMe();
+  const close = useCloseOnNavigate();
+  return (
+    <Sidebar collapsible="icon" variant="inset">
+      <SidebarHeader>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton size="lg" asChild className="hover:bg-transparent active:bg-transparent">
+              <Link href="/" onClick={close}>
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] ring-1 ring-white/10">
+                  <BrandMark className="size-5" />
+                </span>
+                <span className="grid flex-1 text-left leading-tight">
+                  <span className="truncate text-[0.95rem] font-semibold tracking-tight text-white">{BRAND.name}</span>
+                  <span className="truncate text-xs text-sidebar-foreground/80">Staff console</span>
+                </span>
+                <span className="sr-only">, go to Home</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <nav aria-label="Main">
+            <SidebarMenu>
+              {navFor(me.roles).map((section) =>
+                section.link ? <SingleItem key={section.key} section={section} link={section.link} /> : <GroupItem key={section.key} section={section} items={section.items ?? []} />,
+              )}
+            </SidebarMenu>
+          </nav>
+        </SidebarGroup>
+      </SidebarContent>
+      <SidebarFooter>
+        <AccountMenu />
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  );
+}

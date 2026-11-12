@@ -2,6 +2,7 @@ import type { Role } from "@lendwise/api-types";
 
 import type { IconName } from "@/components/Icon";
 
+import { PORTFOLIO_READERS } from "./portfolio";
 import { ACCESS, hasAny } from "./roles";
 import { SUPPORT_READERS } from "./support";
 
@@ -83,6 +84,7 @@ export const NAV_GROUPS: NavGroup[] = [
         roles: ACCESS.limitPolicies,
         keywords: "limit policy levels ladder borrower credit",
       },
+      { href: "/portfolio", label: "Portfolio", icon: "pie-chart", phase: "mvp", roles: PORTFOLIO_READERS, keywords: "loan book outstanding overdue repaid" },
     ],
   },
   {
@@ -99,7 +101,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/loans", label: "Loans", icon: "wallet", phase: 2, roles: ["loan_officer", "credit_manager", "operations", "auditor"] },
       { href: "/collections", label: "Collections", icon: "calendar-check", phase: 2, roles: ["credit_manager", "operations", "auditor"] },
       { href: "/payments", label: "Payments", icon: "banknote", phase: 2, roles: ["operations", "credit_manager", "auditor"] },
-      { href: "/portfolio", label: "Portfolio", icon: "pie-chart", phase: 2, roles: ["credit_manager", "auditor", "admin"] },
       { href: "/customers", label: "Customers", icon: "user", phase: 3, roles: ["loan_officer", "credit_manager", "operations", "auditor"] },
       { href: "/audit-log", label: "Audit log", icon: "history", phase: 3, roles: ["auditor", "credit_manager", "admin"] },
     ],

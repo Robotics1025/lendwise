@@ -30,7 +30,11 @@ describe("role-aware navigation", () => {
   });
   it("Borrowing limits sits under Credit for policy and credit roles only", () => {
     const credit = navFor(["credit_manager"]).find((g) => g.title === "Credit");
-    expect(credit?.items.map((i) => [i.label, i.href])).toEqual([["Borrowing limits", "/limits"]]);
+    expect(credit?.items.map((i) => [i.label, i.href])).toEqual([
+      ["Borrowing limits", "/limits"],
+      ["Portfolio", "/portfolio"],
+    ]);
+    expect(navFor(["product_approver"]).find((g) => g.title === "Credit")?.items.map((i) => i.label)).toEqual(["Borrowing limits"]);
     expect(labels(["product_approver"])).toContain("Borrowing limits");
     expect(labels(["loan_officer"])).not.toContain("Borrowing limits");
     expect(can(["credit_manager"], "adjustLimits")).toBe(true);
@@ -54,7 +58,7 @@ describe("role-aware navigation", () => {
     expect(navFor(["borrower"])).toEqual([]);
   });
   it("phase items are marked coming soon", () => {
-    expect(NAV_ITEMS.filter((i) => i.phase !== "mvp").map((i) => i.label)).toEqual(["Loans", "Collections", "Payments", "Portfolio", "Customers", "Audit log"]);
+    expect(NAV_ITEMS.filter((i) => i.phase !== "mvp").map((i) => i.label)).toEqual(["Loans", "Collections", "Payments", "Customers", "Audit log"]);
   });
   it("Home is only active on /", () => {
     const home = NAV_ITEMS[0];

@@ -2,6 +2,7 @@
 import type { Portfolio, PortfolioFigures, Role, StaffRole } from "@lendwise/api-types";
 
 import { request, type ApiResult } from "./client-api";
+import { money } from "./format";
 import { hasAny } from "./roles";
 
 /** The contract's readers of the loan book: loan officer, credit manager, operations, auditor. */
@@ -22,6 +23,17 @@ export function primaryFigures(portfolio: Portfolio): PortfolioFigures | null {
 export function payoutsToWatch(portfolio: Portfolio): number {
   const s: Partial<Portfolio["loans_by_status"]> = portfolio.loans_by_status ?? {};
   return (s.awaiting_payout ?? 0) + (s.payout_failed ?? 0);
+}
+
+/**
+ * "UGX 1,200,000" via the shared formatter; other currencies as "KES 1,200,000.50", grouped from
+ * the decimal string itself (no float arithmetic).
+ */
+export function moneyIn(amount: string, currency: string): string {
+  if (currency === "UGX") return money(amount);
+  const m = /^(-?)(\d+)(\.\d+)?$/.exec(amount.trim());
+  if (!m) return `${currency} ${amount}`;
+  return `${currency} ${m[1]}${m[2].replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${m[3] ?? ""}`;
 }
 
 /**

@@ -516,16 +516,42 @@ void main() {
       loan(id: 'loan-0', status: 'repaid', balance: '0'),
     ];
 
-    testWidgets('history splits current and past loans', (tester) async {
-      final backend = FakeBackend()..json('GET /v1/me/loans', loans);
-      await show(tester, LoansScreen(appState: backend.state()));
-      expect(find.text('CURRENT'), findsOneWidget);
-      expect(find.text('PAST'), findsOneWidget);
-      expect(find.text('Repaid'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('loan-loan-0')));
-      await settle(tester);
-      expect(find.text('at /loans/loan-0'), findsOneWidget);
-    });
+    testWidgets(
+      'current loans, then history with past loans and applications',
+      (tester) async {
+        final backend = FakeBackend()
+          ..json('GET /v1/me/loans', loans)
+          ..json('GET /v1/me/borrowing-limit', {'limit': '100000'})
+          ..json('GET /v1/me/loan-applications', {
+            'items': [
+              {
+                'id': 'app-9',
+                'status': 'rejected',
+                'amount': '300000',
+                'submitted_at': '2026-10-01T09:00:00+00:00',
+              },
+            ],
+            'next_cursor': null,
+          });
+        final state = backend.state();
+        await signIn(backend, state);
+        await show(tester, LoansScreen(appState: state));
+        expect(find.text('Borrowed in total'), findsOneWidget);
+        expect(find.text('left to repay'), findsWidgets);
+        await tester.tap(find.byKey(const ValueKey('loans-tab-1')));
+        await settle(tester);
+        expect(find.text('Loan repaid'), findsOneWidget);
+        expect(find.text('Not approved'), findsWidgets);
+        await tester.tap(find.byKey(const ValueKey('history-declined')));
+        await settle(tester);
+        expect(find.text('Loan repaid'), findsNothing);
+        await tester.ensureVisible(find.text('UGX 300,000'));
+        await settle(tester);
+        await tester.tap(find.text('UGX 300,000'));
+        await settle(tester);
+        expect(find.text('at /applications/app-9'), findsOneWidget);
+      },
+    );
 
     testWidgets('transactions list payouts and repayments newest first', (
       tester,

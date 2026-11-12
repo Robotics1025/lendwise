@@ -283,6 +283,20 @@ class CreditLimitDirectory:
         return BorrowerLimit(limit=Money.of(facts.limit, facts.currency), frozen=facts.frozen)
 
 
+class ServicingOpenLoans:
+    """Origination's `OpenLoans` port, served by the servicing context (ADR 0018).
+
+    Servicing is composed after origination, so the service is attached once it exists.
+    Until then no loan counts as open.
+    """
+
+    def __init__(self) -> None:
+        self.servicing: ServicingService | None = None
+
+    def has_open_loan(self, borrower_id: str) -> bool:
+        return self.servicing is not None and self.servicing.has_open_loan(borrower_id)
+
+
 class OriginationAcceptedOffers:
     """Servicing's `AcceptedOffers` port, served by the origination context's contract."""
 
@@ -1482,7 +1496,9 @@ def _compose(
     # DRAFT catalogue: needs client approval before real use (see the file).
     reason_codes = ReasonCodeCatalog.from_dict(load_config("reason-codes.json"))
 
-    def make_service(service_clock: Clock) -> OriginationService:
+    open_loans = ServicingOpenLoans()
+
+    def make_service(service_clock: Clock, *, one_at_a_time: bool = True) -> OriginationService:
         return OriginationService(
             uow_factory=uow_factory,
             catalog=PublishedTermsCatalog(products),
@@ -1491,12 +1507,16 @@ def _compose(
             reason_codes=reason_codes,
             identities=AccountIdentityDirectory(verification),
             limits=CreditLimitDirectory(credit),
+            open_loans=open_loans,
+            one_loan_at_a_time=one_at_a_time,
         )
 
     if seed_demo:
         borrower = seed_demo_borrower(identity_uow, verification, clock)
         seed_demo_limit(credit, borrower)
-        seed_demo_applications(make_service, clock, borrower)
+        # The demo puts one application in every status for one borrower, which the
+        # one-loan-at-a-time rule would refuse, so only the seeding service skips it.
+        seed_demo_applications(lambda c: make_service(c, one_at_a_time=False), clock, borrower)
         OfferExpiryJob(uow_factory=uow_factory).expire_due_offers(clock.now())
 
     origination = make_service(clock)
@@ -1516,6 +1536,7 @@ def _compose(
         payouts_enabled=payouts_enabled,
         cards=cards,
     )
+    open_loans.servicing = servicing
     if isinstance(money, FakeMobileMoney) and payouts_enabled:
         logger.warning("Mobile money is FAKE: loans are marked paid out, but no money moves.")
     elif isinstance(money, IotecMobileMoney):

@@ -19,6 +19,76 @@ Future<void> startBorrowing(BuildContext context, AppState state) async {
     router.push('/kyc/documents');
     return;
   }
+  // One loan at a time (ADR 0018): point to what is still open instead.
+  final status = statusOf(state);
+  final open = switch (status.stage) {
+    BorrowerStage.active || BorrowerStage.overdue => (
+      'Repay your current loan first',
+      'You can borrow again as soon as this loan is repaid.',
+      'Repay now',
+      '/loans/${status.loan?['id']}/repay',
+    ),
+    BorrowerStage.moneyOnTheWay => (
+      'Your loan is on the way',
+      'You can borrow again after this loan is repaid.',
+      'View loan',
+      '/loans/${status.loan?['id']}',
+    ),
+    BorrowerStage.applicationInReview || BorrowerStage.offerReady => (
+      'You already have an application',
+      'Finish it first. You can apply again once it is decided or closed.',
+      'View application',
+      '/applications/${status.application?['id']}',
+    ),
+    _ => null,
+  };
+  if (open != null) {
+    final (title, body, action, route) = open;
+    final go = await showBlurSheet<bool>(
+      context,
+      builder: (sheet) => Padding(
+        padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CircleAvatar(
+              radius: 28,
+              backgroundColor: sheet.lw.brandMint.withValues(alpha: 0.16),
+              child: Icon(
+                LucideIcons400.hourglass,
+                color: sheet.lw.brandGreenText,
+                size: 26,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: sheet.lw.text,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              body,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: sheet.lw.textMuted, fontSize: 15),
+            ),
+            const SizedBox(height: 20),
+            PrimaryButton(
+              label: action,
+              onPressed: () => Navigator.of(sheet).pop(true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (go == true) router.push(route);
+    return;
+  }
   final confirmed = await showBlurSheet<bool>(
     context,
     builder: (_) => const _CreditUsageSheet(),

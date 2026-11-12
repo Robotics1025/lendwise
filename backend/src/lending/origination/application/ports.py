@@ -104,6 +104,12 @@ class BorrowingLimits(Protocol):
         ...
 
 
+class OpenLoans(Protocol):
+    """Whether a borrower still has a loan being paid out or repaid (servicing's contract)."""
+
+    def has_open_loan(self, borrower_id: str) -> bool: ...
+
+
 class UnitOfWork(Protocol):
     """Applications, outbox entries and idempotency records commit together or not at all."""
 

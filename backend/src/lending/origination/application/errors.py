@@ -50,3 +50,10 @@ class LimitsUnavailable(CodedError):
 
     status_code = 503
     error_code = "limit_policy_missing"
+
+
+class LoanInProgress(CodedError):
+    """One loan at a time: an application is in progress or a loan is not repaid (ADR 0018)."""
+
+    status_code = 409
+    error_code = "loan_in_progress"

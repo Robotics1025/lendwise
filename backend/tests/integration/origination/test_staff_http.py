@@ -29,7 +29,9 @@ PRODUCT_MANAGER = {"X-Dev-Actor-Id": "pm-1", "X-Dev-Actor-Roles": "product_manag
 def client(
     uow_factory: Callable[[], UnitOfWork], clock: FixedClock, catalog: InMemoryProductCatalog
 ) -> Iterator[TestClient]:
-    service = make_origination_service(uow_factory=uow_factory, catalog=catalog, clock=clock)
+    service = make_origination_service(
+        uow_factory=uow_factory, catalog=catalog, clock=clock, one_loan_at_a_time=False
+    )
     app = create_app(origination_service=service, authenticator=DevHeaderAuthenticator())
     with TestClient(app) as test_client:
         yield test_client

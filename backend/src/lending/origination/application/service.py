@@ -27,12 +27,14 @@ from lending.origination.application.errors import (
     IdentityNotSubmitted,
     IdentityNotVerified,
     LimitsUnavailable,
+    LoanInProgress,
     TermNotOffered,
 )
 from lending.origination.application.ports import (
     BorrowerIdentities,
     BorrowerIdentity,
     BorrowingLimits,
+    OpenLoans,
     ProductCatalog,
     UnitOfWork,
 )
@@ -110,9 +112,14 @@ class OriginationService:
         reason_codes: ReasonCodeCatalog,
         identities: BorrowerIdentities,
         limits: BorrowingLimits,
+        open_loans: OpenLoans | None = None,
+        one_loan_at_a_time: bool = True,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._uow_factory = uow_factory
+        self._open_loans = open_loans
+        # Off only for the demo seed, which shows one application in every status.
+        self._one_at_a_time = one_loan_at_a_time
         self._identities = identities
         self._limits = limits
         self._catalog = catalog
@@ -156,6 +163,8 @@ class OriginationService:
                 "mobile_money_number": identity.mobile_money_number,
             }
             profile = ApplicantProfile.parse(fields, currency=terms.currency)
+            if self._one_at_a_time:
+                self._check_one_at_a_time(uow, actor.id, now)
             self._check_limit(actor.id, Money.of(command.amount, command.currency))
             with _term_errors():
                 application = LoanApplication.submit(
@@ -430,6 +439,29 @@ class OriginationService:
         if identity.mobile_money_number is None:
             raise IdentityNotSubmitted("complete your profile before applying")
         return identity
+
+    def _check_one_at_a_time(self, uow: UnitOfWork, borrower_id: str, now: datetime) -> None:
+        """One loan at a time (ADR 0018): no new application while another is undecided, an
+        offer is still open, or a loan is being paid out or repaid."""
+        mine = ApplicationFilter(
+            borrower_id=borrower_id,
+            statuses=(
+                ApplicationStatus.SUBMITTED.value,
+                ApplicationStatus.IN_REVIEW.value,
+                ApplicationStatus.APPROVED.value,
+            ),
+        )
+        items, _ = uow.queries.list(mine, None, 20)
+        for application in items:
+            offer = application.offer
+            if application.status != ApplicationStatus.APPROVED or (
+                offer is not None and not offer.is_expired(now)
+            ):
+                raise LoanInProgress(
+                    "you already have an application in progress; finish it before applying again"
+                )
+        if self._open_loans is not None and self._open_loans.has_open_loan(borrower_id):
+            raise LoanInProgress("repay your current loan before taking another one")
 
     def _check_limit(self, borrower_id: str, amount: Money) -> None:
         """Refuse a frozen borrower, or an amount above their limit (ADR 0007).

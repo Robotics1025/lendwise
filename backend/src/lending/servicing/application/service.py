@@ -147,6 +147,16 @@ class ServicingService:
 
     # --- Borrower ------------------------------------------------------------------------
 
+    def has_open_loan(self, borrower_id: str) -> bool:
+        """A loan still being paid out or repaid; origination allows one at a time (ADR 0018).
+
+        Accepted offers become loans first, so a just-accepted offer counts too.
+        """
+        self.open_accepted(borrower_id)
+        with self._uow_factory() as uow:
+            loans = uow.loans.for_borrower(borrower_id)
+        return any(loan.status in (LoanStatus.AWAITING_PAYOUT, LoanStatus.ACTIVE) for loan in loans)
+
     def my_loans(self, actor: Actor) -> list[LoanView]:
         require_role(actor, Role.BORROWER)
         self.open_accepted(actor.id)

@@ -16,5 +16,6 @@
 | [0015](0015-payment-methods-and-repay-from.md) | Payment methods and repaying from a chosen number | Proposed |
 | [0016](0016-support-tickets.md) | Support tickets with a staff chat thread | Proposed |
 | [0017](0017-card-repayments-hosted-checkout.md) | Card repayments through a hosted checkout | Proposed |
+| [0018](0018-one-loan-at-a-time.md) | One loan at a time | Proposed |
 
 An ADR moves from Proposed to Accepted only when the product owner approves it.

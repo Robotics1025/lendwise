@@ -23,6 +23,16 @@ from .test_http_api import BORROWER, OFFICER
 from .test_origination_service import submit_cmd
 
 
+@pytest.fixture
+def any_service(
+    uow_factory: Callable[[], UnitOfWork], clock: FixedClock, catalog: InMemoryProductCatalog
+) -> OriginationService:
+    """Listing needs many applications per borrower, so the one-at-a-time rule is off."""
+    return make_origination_service(
+        uow_factory=uow_factory, catalog=catalog, clock=clock, one_loan_at_a_time=False
+    )
+
+
 def page_ids(pages: list[list[str]]) -> list[str]:
     return [i for page in pages for i in page]
 
@@ -168,7 +178,9 @@ def http(
     clock: FixedClock,
     catalog: InMemoryProductCatalog,
 ) -> Iterator[TestClient]:
-    service = make_origination_service(uow_factory=uow_factory, catalog=catalog, clock=clock)
+    service = make_origination_service(
+        uow_factory=uow_factory, catalog=catalog, clock=clock, one_loan_at_a_time=False
+    )
     with TestClient(
         create_app(origination_service=service, authenticator=DevHeaderAuthenticator())
     ) as client:

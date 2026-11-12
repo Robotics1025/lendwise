@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { ApplicationDetail } from "@/components/requests/ApplicationDetail";
-import { NoAccessState } from "@/components/requests/NoAccessState";
+import { NoAccessState } from "@/components/pages/NoAccessState";
 import { can } from "@/lib/roles";
 import { currentMe } from "@/lib/server/page";
 

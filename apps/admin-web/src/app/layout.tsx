@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans } from "next/font/google";
 
-import { SIDEBAR_INIT_SCRIPT } from "@/components/shell/sidebar-state";
-import { THEME_INIT_SCRIPT } from "@/components/ThemeToggle";
 import { BRAND } from "@/lib/brand";
+import { SIDEBAR_INIT_SCRIPT } from "@/lib/sidebar";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 import "./globals.css";
 

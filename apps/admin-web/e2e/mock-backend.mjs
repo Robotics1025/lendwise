@@ -240,6 +240,40 @@ const METRICS = {
   submitted_per_day: [3, 5, 4, 7, 9, 6, 2, 4, 8, 11, 7, 6, 9, 5].map((count, i) => ({ date: day(13 - i), count })),
 };
 
+// Support tickets and the portfolio (test data only, not real lending figures).
+const TICKETS = [
+  { id: "t-1", reference: "LW-7K2Q9P", category: "repayment", subject: "Paid but the app still shows overdue", status: "open", created_at: iso(now - 26 * H), updated_at: iso(now - 0.2 * H), unread_count: 0, borrower_id: "acc-sarah", staff_unread_count: 2,
+    messages: [
+      { id: "m1", author: "borrower", author_name: null, body: "I paid 50,000 by MTN yesterday but the app says I am overdue.", created_at: iso(now - 26 * H) },
+      { id: "m2", author: "system", author_name: null, body: "Thanks, we have your request. Our team usually replies within a few hours.", created_at: iso(now - 26 * H + 1000) },
+      { id: "m3", author: "staff", author_name: "Ann Mukasa", body: "Thanks Sarah. I am checking with the provider now.", created_at: iso(now - 3 * H) },
+      { id: "m4", author: "borrower", author_name: null, body: "Okay, here is the transaction ID: MP2611.", created_at: iso(now - 0.3 * H) },
+      { id: "m5", author: "borrower", author_name: null, body: "Any news?", created_at: iso(now - 0.2 * H) },
+    ] },
+  { id: "t-2", reference: "LW-AB12CD", category: "account", subject: "Change my mobile money number", status: "answered", created_at: iso(now - 50 * H), updated_at: iso(now - 20 * H), unread_count: 1, borrower_id: "acc-john", staff_unread_count: 0,
+    messages: [
+      { id: "n1", author: "borrower", author_name: null, body: "I have a new Airtel line.", created_at: iso(now - 50 * H) },
+      { id: "n2", author: "staff", author_name: "Grace Akello", body: "Update it under Profile, then verify the code we send.", created_at: iso(now - 20 * H) },
+    ] },
+  { id: "t-3", reference: "LW-Q9W8E7", category: "payout", subject: "When will my money arrive?", status: "open", created_at: iso(now - 5 * H), updated_at: iso(now - 4 * H), unread_count: 0, borrower_id: "acc-pending", staff_unread_count: 0,
+    messages: [{ id: "p1", author: "borrower", author_name: null, body: "My loan was approved this morning.", created_at: iso(now - 5 * H) }] },
+];
+const lastOf = (t) => {
+  const m = t.messages[t.messages.length - 1];
+  return m ? { author: m.author, body: m.body.slice(0, 120), created_at: m.created_at } : null;
+};
+const ticketView = ({ messages, ...t }) => ({ ...t, last_message: lastOf({ messages }) });
+const PORTFOLIO = {
+  as_of: iso(now),
+  loan_count: 48,
+  loans_by_status: { awaiting_payout: 3, payout_failed: 1, active: 31, repaid: 13 },
+  currencies: [
+    { currency: "UGX", disbursed_total: "184500000", outstanding_balance: "92750000", repaid_total: "101300000", overdue_amount: "6400000", overdue_count: 6,
+      buckets: [{ bucket: "1-7", count: 3, amount: "2100000" }, { bucket: "8-30", count: 2, amount: "2800000" }, { bucket: "31+", count: 1, amount: "1500000" }] },
+  ],
+};
+const SUPPORT_READERS = ["operations", "loan_officer", "credit_manager", "admin", "auditor"];
+
 function send(res, status, body) {
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
   res.end(body === undefined ? "" : JSON.stringify(body));
@@ -389,6 +423,41 @@ http
         for (const x of POLICIES) if (x.status === "published") x.status = "retired";
         Object.assign(pol, { status: "published", approver_id: who.id, published_at: iso(Date.now()) });
         return send(res, 200, pol);
+      }
+    }
+
+    // Portfolio and support (ADR 0016)
+    if (m === "GET" && p === "/v1/portfolio") {
+      if (!who.roles.some((r) => ["loan_officer", "credit_manager", "operations", "auditor"].includes(r))) return err(res, 403, "forbidden", "Not allowed.");
+      return send(res, 200, PORTFOLIO);
+    }
+    if (p.startsWith("/v1/support/") && !who.roles.some((r) => SUPPORT_READERS.includes(r))) return err(res, 403, "forbidden", "Not allowed.");
+    if (m === "GET" && p === "/v1/support/tickets") {
+      const status = q.get("status");
+      const items = TICKETS.filter((t) => !status || t.status === status).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)).map(ticketView);
+      return send(res, 200, { items, next_cursor: null });
+    }
+    match = p.match(/^\/v1\/support\/tickets\/([^/]+)(\/messages|\/status)?$/);
+    if (match) {
+      const t = TICKETS.find((x) => x.id === match[1]);
+      if (!t) return err(res, 404, "not_found", "No such ticket.");
+      if (m === "GET" && !match[2]) {
+        if (!who.roles.every((r) => r === "auditor")) t.staff_unread_count = 0;
+        return send(res, 200, { ...ticketView(t), messages: t.messages });
+      }
+      if (m === "POST" && who.roles.every((r) => r === "auditor")) return err(res, 403, "forbidden", "Auditors read only.");
+      if (m === "POST" && match[2] === "/messages") {
+        if (t.status === "closed") return err(res, 409, "support_ticket_closed", "The ticket is closed.");
+        const msg = { id: `s-${Date.now()}`, author: "staff", author_name: who.name, body: String(body.body ?? "").trim(), created_at: iso(Date.now()) };
+        t.messages.push(msg);
+        t.status = "answered";
+        t.updated_at = msg.created_at;
+        return send(res, 201, msg);
+      }
+      if (m === "POST" && match[2] === "/status") {
+        t.status = body.status;
+        t.updated_at = iso(Date.now());
+        return send(res, 200, ticketView(t));
       }
     }
 

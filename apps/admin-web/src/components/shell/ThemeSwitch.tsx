@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from "react";
 
-import { THEME_KEY } from "../ThemeToggle";
+import { THEME_KEY } from "@/lib/theme";
 
 function isDark(): boolean {
   return document.documentElement.classList.contains("dark");

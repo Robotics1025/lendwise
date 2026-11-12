@@ -72,6 +72,34 @@ Every colour is a token in `src/app/globals.css` (`--shell*`, `--tone-*`, `--tab
 - Identity reason codes have no endpoint. The contract list is mirrored in `src/lib/identity.ts`.
 - List endpoints return no totals, so counts come from the first page (for example, "25+").
 
+### Loans, payments, collections, customers and audit log
+
+| Page | Reads | Commands (operations only, confirmed, Idempotency-Key) |
+| --- | --- | --- |
+| `/loans`, `/loans/[id]` | `GET /v1/loans`, `GET /v1/loans/{id}` | `POST /v1/loans/{id}/payout`, `POST /v1/loans/{id}/payments/{payment_id}/reconcile` |
+| `/payments` | `GET /v1/payments` | reconcile (pending or unknown attempts) |
+| `/collections` | `GET /v1/collections` | none |
+| `/customers`, `/customers/[id]` | `GET /v1/customers`, `GET /v1/customers/{id}`, `GET /v1/loans?borrower_id=`, `GET /v1/borrowers/{id}/borrowing-limit`, `GET /v1/data-requests` | limit adjustment (credit managers, existing dialog) |
+| `/audit-log` | `GET /v1/audit-log` | none |
+
+Each page checks the same role sets as the backend (`src/lib/servicing.ts`). Gaps in the API and
+how the console handles them:
+
+- `@lendwise/api-types` lacks `method`, `reason`, `pay_from` and `checkout_url` (ADR 0015/0017);
+  they are mirrored in `src/lib/servicing.ts`.
+- `GET /v1/loans` has no paging, only `limit` (≤ 200): the console loads the newest 200 and pages
+  in the browser. "Overdue" is not a backend status: it is `active` with `days_overdue > 0`.
+- No borrower names on loan, payment or collection rows and no batch lookup: names for the rows on
+  screen come from `GET /v1/customers/{id}` (at most 25 at a time, cached). Searching loans by
+  name, phone or NIN goes through `GET /v1/customers?query=` and then `GET /v1/loans?borrower_id=`.
+- `GET /v1/payments` has no `method` filter: method filters the loaded rows.
+- No staff read of a borrower's saved payment methods: the profile shows the primary number and
+  the numbers they repaid from.
+- `GET /v1/loan-applications` cannot filter by borrower: a customer's applications appear only
+  through their loans (same id); refused or expired applications are not listed.
+- `GET /v1/data-requests` cannot filter by borrower: the profile reads up to 200 and filters.
+- No endpoint sends a payment reminder by hand, so Collections has no reminder button.
+
 ## Deploying
 
 Hosted on Render as `lendwise-admin` (`render.yaml`, runbook `docs/deploy/render.md`): built from

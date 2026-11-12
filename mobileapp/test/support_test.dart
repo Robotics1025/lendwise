@@ -87,7 +87,6 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('assistant-send')));
       await tester.pump(const Duration(seconds: 2));
       expect(find.textContaining('How can I help you today?'), findsOneWidget);
-      expect(find.text('CHOOSE A TOPIC'), findsOneWidget);
       await tester.ensureVisible(find.byKey(const ValueKey('topic-1')));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.byKey(const ValueKey('topic-1')));
@@ -97,12 +96,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.byKey(const ValueKey('answer-person')));
       await tester.pump(const Duration(seconds: 2));
-      expect(find.textContaining('Please describe your issue'), findsOneWidget);
+      expect(find.textContaining('What happened?'), findsOneWidget);
       await tester.enterText(
         find.byKey(const ValueKey('assistant-input')),
         'I paid 5,000 today and it is not showing.',
       );
       await tester.tap(find.byKey(const ValueKey('assistant-send')));
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Is this correct?'), findsOneWidget);
+      expect(sent, isNull);
+      await tester.tap(find.byKey(const ValueKey('assistant-confirm')));
       await tester.pump(const Duration(seconds: 4));
       await settle(tester);
       expect(sent, {

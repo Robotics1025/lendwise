@@ -79,20 +79,31 @@ void main() {
         ),
       );
       await settle(tester);
-      expect(
-        find.textContaining('What do you need help with?'),
-        findsOneWidget,
+      expect(find.textContaining('Say hello to start'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('assistant-input')),
+        'Hello',
       );
+      await tester.tap(find.byKey(const ValueKey('assistant-send')));
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.textContaining('How can I help you today?'), findsOneWidget);
+      expect(find.text('CHOOSE A TOPIC'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('topic-1')));
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.byKey(const ValueKey('topic-1')));
-      await settle(tester);
+      await tester.pump(const Duration(seconds: 2));
       expect(find.textContaining('Tap Repay on Home'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('answer-person')));
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.byKey(const ValueKey('answer-person')));
-      await settle(tester);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.textContaining('Please describe your issue'), findsOneWidget);
       await tester.enterText(
         find.byKey(const ValueKey('assistant-input')),
         'I paid 5,000 today and it is not showing.',
       );
       await tester.tap(find.byKey(const ValueKey('assistant-send')));
+      await tester.pump(const Duration(seconds: 4));
       await settle(tester);
       expect(sent, {
         'category': 'repayment',
@@ -118,7 +129,7 @@ void main() {
       ),
     );
     await settle(tester);
-    expect(find.textContaining('What do you need help with?'), findsNothing);
+    expect(find.textContaining('Say hello to start'), findsNothing);
     expect(find.text('Repayment not showing'), findsOneWidget);
     await close(tester);
   });

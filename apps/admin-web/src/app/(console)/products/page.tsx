@@ -1,14 +1,6 @@
-import type { Metadata } from "next";
+import { permanentRedirect } from "next/navigation";
 
-import { ProductList } from "@/components/products/Products";
-import { NoAccess } from "@/components/StateViews";
-import { can } from "@/lib/roles";
-import { currentMe } from "@/lib/server/page";
-
-export const metadata: Metadata = { title: "Products" };
-
-export default async function ProductsPage() {
-  const me = await currentMe();
-  if (!can(me.roles, "products")) return <NoAccess area="Products" />;
-  return <ProductList />;
+/** Products moved under Settings. */
+export default function ProductsPage() {
+  permanentRedirect("/settings/products");
 }

@@ -2,7 +2,7 @@
 
 import { Search, X } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Fragment, useRef, useState } from "react";
 
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
@@ -20,7 +20,8 @@ import { Notifications } from "./Notifications";
  */
 export function AppHeader() {
   const pathname = usePathname() ?? "/";
-  const crumbs = breadcrumbsFor(pathname);
+  const search = useSearchParams()?.toString() ?? "";
+  const crumbs = breadcrumbsFor(pathname, search);
   const [searching, setSearching] = useState(false);
   const phoneSearch = useRef<{ focus: () => void }>(null);
 

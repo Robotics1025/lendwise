@@ -2,7 +2,7 @@
 
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { BrandMark } from "@/components/app/BrandMark";
@@ -54,9 +54,10 @@ function useCloseOnNavigate(): () => void {
 /** A section that is one page: Home, Customers, Chats. */
 function SingleItem({ section, link }: { section: NavSection; link: NavLink }) {
   const pathname = usePathname() ?? "/";
+  const search = useSearchParams()?.toString() ?? "";
   const counts = useNavCounts();
   const close = useCloseOnNavigate();
-  const active = isLinkActive(link.href, pathname);
+  const active = isLinkActive(link.href, pathname, search);
   const badge = link.badge ? badgeFor(link.badge, counts) : null;
   const Icon = section.icon;
   return (
@@ -81,10 +82,11 @@ function SingleItem({ section, link }: { section: NavSection; link: NavLink }) {
 /** A section with pages under it: an accordion when the menu is open, a flyout on the icon rail. */
 function GroupItem({ section, items }: { section: NavSection; items: NavLink[] }) {
   const pathname = usePathname() ?? "/";
+  const search = useSearchParams()?.toString() ?? "";
   const counts = useNavCounts();
   const close = useCloseOnNavigate();
   const { state, isMobile } = useSidebar();
-  const within = items.some((i) => isLinkActive(i.href, pathname));
+  const within = items.some((i) => isLinkActive(i.href, pathname, search));
   const [open, setOpen] = useState(within);
   useEffect(() => {
     if (within) setOpen(true);
@@ -108,7 +110,7 @@ function GroupItem({ section, items }: { section: NavSection; items: NavLink[] }
             <DropdownMenuSeparator />
             {items.map((item) => {
               const badge = item.badge ? badgeFor(item.badge, counts) : null;
-              const active = isLinkActive(item.href, pathname);
+              const active = isLinkActive(item.href, pathname, search);
               return (
                 <DropdownMenuItem key={item.href} asChild>
                   <Link href={item.href} aria-current={active ? "page" : undefined} className={active ? "font-semibold" : undefined}>
@@ -137,7 +139,7 @@ function GroupItem({ section, items }: { section: NavSection; items: NavLink[] }
         <CollapsibleContent>
           <SidebarMenuSub>
             {items.map((item) => {
-              const active = isLinkActive(item.href, pathname);
+              const active = isLinkActive(item.href, pathname, search);
               const badge = item.badge ? badgeFor(item.badge, counts) : null;
               return (
                 <SidebarMenuSubItem key={item.href}>

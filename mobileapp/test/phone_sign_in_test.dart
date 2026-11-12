@@ -482,6 +482,7 @@ CF90012345678A 012345678
     await tester.pumpAndSettle();
     expect(find.text('Get started'), findsOneWidget);
     expect(find.text('UGX 2,000,000'), findsOneWidget);
-    expect(find.text('Start'), findsOneWidget);
+    expect(find.text('Borrow up to'), findsOneWidget);
+    expect(find.text('Start now'), findsOneWidget);
   });
 }

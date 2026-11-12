@@ -136,9 +136,9 @@ class BorrowerStatusCard extends StatelessWidget {
       BorrowerStage.setUp => (
         Tone.positive,
         'Get started',
-        maxAmount ?? 'Borrow fast',
-        'Verify your ID in about 5 minutes',
-        'Start',
+        maxAmount ?? 'Quick loans',
+        'Verify your ID to start borrowing',
+        'Start now',
         () => push('/kyc/documents'),
         null,
         null,
@@ -165,7 +165,7 @@ class BorrowerStatusCard extends StatelessWidget {
       ),
       BorrowerStage.readyToBorrow => (
         Tone.positive,
-        'Available to borrow',
+        'Ready to borrow',
         limit ?? 'Your credit line',
         'See the full cost before you apply',
         'Borrow',
@@ -246,6 +246,11 @@ class BorrowerStatusCard extends StatelessWidget {
         null,
       ),
     };
+    final lead = switch (status.stage) {
+      BorrowerStage.setUp when maxAmount != null => 'Borrow up to',
+      BorrowerStage.readyToBorrow when limit != null => 'You can borrow up to',
+      _ => null,
+    };
     final accent = switch (tone) {
       Tone.danger => const Color(0xFFFF6B6B),
       Tone.warning => const Color(0xFFFFC857),
@@ -304,6 +309,16 @@ class BorrowerStatusCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 22),
+                // Says plainly that the figure is a ceiling, not money already given.
+                if (lead != null)
+                  Text(
+                    lead,
+                    style: const TextStyle(
+                      color: Color(0xFFB9C6D3),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 _BigValue(value),
                 const SizedBox(height: 4),
                 Text(

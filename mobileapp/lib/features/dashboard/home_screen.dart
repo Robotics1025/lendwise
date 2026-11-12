@@ -190,18 +190,35 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
   );
 
-  /// The headline is only a nicety, so it is left out if the products can't be read.
+  /// The most anyone can borrow: the top of the limit ladder, never above the biggest
+  /// product. Only a nicety, so it is left out if neither can be read.
   Future<void> _loadMax() async {
+    final api = widget.appState.api;
+    double? ladderTop;
+    double? productTop;
     try {
-      final data = await widget.appState.api.request(
-        'GET',
-        '/v1/loan-products/published',
+      final limit = await api.request('GET', '/v1/me/borrowing-limit') as Map;
+      final tops = ((limit['levels'] as List?) ?? const []).map(
+        (level) => double.tryParse('${(level as Map)['limit']}') ?? 0,
       );
-      final highest = (data as List)
-          .map((product) => double.parse('${product['max_amount']}'))
-          .reduce((a, b) => a > b ? a : b);
-      if (mounted) setState(() => _max = shillings(highest.round()));
+      if (tops.isNotEmpty) ladderTop = tops.reduce((a, b) => a > b ? a : b);
     } catch (_) {}
+    try {
+      final products = await api.request('GET', '/v1/loan-products/published');
+      final tops = (products as List).map(
+        (product) => double.tryParse('${product['max_amount']}') ?? 0,
+      );
+      if (tops.isNotEmpty) productTop = tops.reduce((a, b) => a > b ? a : b);
+    } catch (_) {}
+    final top = switch ((ladderTop, productTop)) {
+      (final double l, final double p) => l < p ? l : p,
+      (final double l, null) => l,
+      (null, final double p) => p,
+      _ => null,
+    };
+    if (top != null && top > 0 && mounted) {
+      setState(() => _max = shillings(top.round()));
+    }
   }
 
   static const _reasons = [

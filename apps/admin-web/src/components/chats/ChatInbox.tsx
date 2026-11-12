@@ -137,7 +137,7 @@ export function ChatInbox({ status, pollMs = INBOX_POLL_MS }: { status: SupportT
                     className="flex items-start gap-3 px-4 py-4 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring sm:gap-4"
                   >
                     <PersonAvatar name={name ?? CATEGORY_LABELS[t.category]} size="lg" className="mt-0.5" />
-                    <span className="grid min-w-0 flex-1 gap-0.5">
+                    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5">
                       <span className="flex items-baseline gap-2">
                         <span className={cn("min-w-0 flex-1 truncate text-foreground", fresh ? "font-semibold" : "font-medium")}>{t.subject}</span>
                         <time dateTime={t.updated_at} className="shrink-0 text-xs tabular-nums text-muted-foreground">

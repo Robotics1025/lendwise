@@ -274,6 +274,77 @@ const PORTFOLIO = {
 };
 const SUPPORT_READERS = ["operations", "loan_officer", "credit_manager", "admin", "auditor"];
 
+const customer = (id, name, o = {}) => ({
+  id,
+  full_name: name,
+  email: `${id.replace("acc-", "")}@example.com`,
+  sign_in_phone: "**********456",
+  mobile_money_number: "**********456",
+  active: true,
+  created_at: iso(now - 1200 * H),
+  last_sign_in_at: iso(now - 6 * H),
+  onboarding_completed_at: iso(now - 1199 * H),
+  profile: { nationality: "Ugandan", district: "Kampala", address: "Plot 4, Ntinda", gender: null, employment_status: "employed", occupation: "Teacher", employer: "Ntinda Primary", income_source: "salary", monthly_income: "1800000" },
+  identity: { status: "verified", nin_masked: "**********67AB", card_number_masked: "*****5678", submitted_at: iso(now - 1190 * H), decided_at: iso(now - 1180 * H), decided_by: "staff-officer", reason_code: "ID_OK" },
+  identity_history: [
+    { id: `${id}-a2`, occurred_at: iso(now - 1180 * H), actor_id: "staff-officer", action: "identity.verified", account_id: id, detail: { reason_code: "ID_OK" } },
+    { id: `${id}-a1`, occurred_at: iso(now - 1190 * H), actor_id: id, action: "identity.submitted", account_id: id, detail: {} },
+  ],
+  consents: [{ kind: "privacy_notice", granted: true, recorded_at: iso(now - 1199 * H), notice_version: "2026-09" }],
+  marketing_opt_in: false,
+  referral_code_used: null,
+  referred: [],
+  ...o,
+});
+const CUSTOMERS = [
+  customer("acc-sarah", "Sarah Namutebi"),
+  customer("acc-john", "John Ssempa", { sign_in_phone: "**********321", mobile_money_number: "**********321" }),
+  customer("acc-grace", "Grace Atim", { sign_in_phone: "**********654", mobile_money_number: "**********654" }),
+  customer("acc-pending", "Moses Waiswa", {
+    sign_in_phone: "**********987",
+    mobile_money_number: "**********987",
+    identity: { status: "pending", nin_masked: "**********12CD", card_number_masked: "*****1234", submitted_at: iso(now - 3 * H), decided_at: null, decided_by: null, reason_code: null },
+    identity_history: [],
+  }),
+];
+const loanFixture = (id, borrower, o = {}) => ({
+  id,
+  borrower_id: borrower,
+  product_id: "salary-advance",
+  status: "active",
+  currency: "UGX",
+  principal: "1000000",
+  amount_received: "1000000",
+  fees: "0",
+  total_interest: "89300",
+  total_repayable: "1089300",
+  paid: "669300",
+  balance: "420000",
+  payout_status: "succeeded",
+  pay_to: "**********456",
+  next_due_date: iso(now + 120 * H).slice(0, 10),
+  next_due_amount: "181550",
+  amount_overdue: "0",
+  days_overdue: 0,
+  accepted_at: iso(now - 900 * H),
+  activated_at: iso(now - 899 * H),
+  closed_at: null,
+  instalments: [],
+  payments: [
+    { id: `${id}-p1`, kind: "payout", amount: "1000000", status: "succeeded", created_at: iso(now - 899 * H), updated_at: iso(now - 899 * H), method: "mobile_money", pay_from: null, checkout_url: null },
+    { id: `${id}-p2`, kind: "repayment", amount: "181550", status: "succeeded", created_at: iso(now - 300 * H), updated_at: iso(now - 300 * H), method: "mobile_money", pay_from: "**********999", checkout_url: null },
+  ],
+  ...o,
+});
+const LOANS = [
+  loanFixture("loan-2041", "acc-sarah"),
+  loanFixture("loan-1180", "acc-sarah", { status: "repaid", paid: "545000", balance: "0", principal: "500000", accepted_at: iso(now - 2000 * H), activated_at: iso(now - 1999 * H), closed_at: iso(now - 1400 * H) }),
+  loanFixture("loan-2077", "acc-john", { days_overdue: 5, amount_overdue: "120000", balance: "640000" }),
+];
+const DATA_REQUESTS = [
+  { id: "dr-1", kind: "access", status: "received", details: "Please send me a copy of everything you hold about me.", created_at: iso(now - 48 * H), due_at: iso(now + 672 * H), decided_at: null, note: null, borrower_id: "acc-sarah", decided_by: null, overdue: false },
+];
+
 function send(res, status, body) {
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
   res.end(body === undefined ? "" : JSON.stringify(body));
@@ -459,6 +530,34 @@ http
         t.updated_at = iso(Date.now());
         return send(res, 200, ticketView(t));
       }
+    }
+
+    // Customers, their loans and data requests (staff reads; customer 360)
+    const CUSTOMER_READERS = ["loan_officer", "credit_manager", "operations", "auditor"];
+    if (p.startsWith("/v1/customers") && !who.roles.some((r) => CUSTOMER_READERS.includes(r))) return err(res, 403, "forbidden", "Not allowed.");
+    if (m === "GET" && p === "/v1/customers") {
+      const text = (q.get("query") ?? "").toLowerCase();
+      const items = CUSTOMERS.filter((c) => !text || `${c.full_name} ${c.email} ${c.sign_in_phone}`.toLowerCase().includes(text)).map((c) => ({
+        id: c.id,
+        full_name: c.full_name,
+        phone: c.sign_in_phone,
+        identity_status: c.identity.status,
+        created_at: c.created_at,
+      }));
+      return send(res, 200, { items, next_cursor: null });
+    }
+    match = p.match(/^\/v1\/customers\/([^/]+)$/);
+    if (m === "GET" && match) {
+      const c = CUSTOMERS.find((x) => x.id === match[1]);
+      return c ? send(res, 200, c) : err(res, 404, "not_found", "customer not found");
+    }
+    if (m === "GET" && p === "/v1/loans") {
+      const borrower = q.get("borrower_id");
+      return send(res, 200, LOANS.filter((l) => !borrower || l.borrower_id === borrower));
+    }
+    if (m === "GET" && p === "/v1/data-requests") {
+      if (!who.roles.some((r) => ["admin", "operations", "auditor"].includes(r))) return err(res, 403, "forbidden", "Not allowed.");
+      return send(res, 200, DATA_REQUESTS);
     }
 
     // Staff

@@ -313,7 +313,7 @@ export function CustomerProfile({ customerId }: { customerId: string }) {
         <StatCard label="Loans" icon={Banknote} value={!showLoans ? "—" : loading(loans) ? null : loans.kind === "loaded" ? `${loanList.length} in total` : "Unavailable"} />
         <StatCard label="Identity" icon={IdCard} value={<StatusBadge kind="identity" status={c.identity.status} className="h-7 text-sm" />} hint={c.identity.decided_at ? `Decided ${formatDay(c.identity.decided_at)}` : undefined} />
       </section>
-      <Tabs defaultValue="overview" className="gap-6">
+      <Tabs defaultValue="overview" className="min-w-0 gap-6">
         <TabsList className="max-w-full justify-start overflow-x-auto">
           {tabs.map((t) => (
             <TabsTrigger key={t.value} value={t.value} className="px-3">

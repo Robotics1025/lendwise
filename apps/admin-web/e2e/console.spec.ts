@@ -8,17 +8,17 @@ test.beforeEach(async ({ context, baseURL }) => {
 
 const PAGES: [string, string, string | RegExp][] = [
   ["home", "/", /^Good (morning|afternoon|evening), Grace$/],
-  ["applications", "/applications", "Applications"],
-  ["application-review", "/applications/app-1001", /Application app-1001/],
-  ["application-decided", "/applications/app-0990", /Application app-0990/],
-  ["id-checks", "/id-checks", "ID checks"],
-  ["id-check-review", "/id-checks/acc-sarah", "Sarah Namutebi"],
+  ["requests", "/requests", "Requests"],
+  ["application-review", "/requests/applications/app-1001", /Application app-1001/],
+  ["application-decided", "/requests/applications/app-0990", /Application app-0990/],
+  ["id-checks", "/requests?tab=id-checks", "Requests"],
+  ["id-check-review", "/requests/id-checks/acc-sarah", "Sarah Namutebi"],
   ["products", "/products", "Products"],
   ["product-detail", "/products/salary-advance", "salary-advance"],
   ["staff", "/staff", "Staff"],
   ["portfolio", "/portfolio", "Portfolio"],
-  ["support", "/support", "Support"],
-  ["support-thread", "/support/t-1", "Paid but the app still shows overdue"],
+  ["chats", "/chats", "Chats"],
+  ["chat-thread", "/chats/t-1", "Paid but the app still shows overdue"],
 ];
 
 for (const [name, url, heading] of PAGES) {
@@ -34,7 +34,7 @@ for (const [name, url, heading] of PAGES) {
 }
 
 test("navigation: sidebar on desktop, drawer on phones; accordion submenus and badges", async ({ page }) => {
-  await page.goto("/applications?view=mine");
+  await page.goto("/requests?view=mine");
   let nav = page.getByTestId("sidebar");
   if (isPhone(page)) {
     await expect(nav).toBeHidden();
@@ -75,7 +75,7 @@ test("search opens an application by id and pages by name", async ({ page }) => 
   await box.fill("1003");
   await expect(page.getByRole("option", { name: /app-1003/ })).toBeVisible();
   await box.press("Enter");
-  await expect(page).toHaveURL(/\/applications\/app-1003$/);
+  await expect(page).toHaveURL(/\/requests\/applications\/app-1003$/);
   await page.getByRole("combobox").filter({ visible: true }).fill("staff");
   await page.getByRole("option", { name: /Staff/ }).click();
   await expect(page).toHaveURL(/\/staff$/);

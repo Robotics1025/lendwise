@@ -16,7 +16,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getActivity, getApplication, getBorrowerLimit, getIdentityReview, getReasonCodes, type ApiFailure } from "@/lib/client-api";
-import { formatDateTime, formatIsoDate, formatTerm, humanise, money } from "@/lib/format";
+import { formatDateTime, formatDay, formatIsoDate, formatTerm, humanise, money } from "@/lib/format";
 import { compareAmount } from "@/lib/limits";
 import { can } from "@/lib/roles";
 import { canReadCustomers } from "@/lib/servicing";
@@ -34,6 +34,9 @@ import { WaitBadge } from "./parts";
 
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; app: ApplicationView };
 type Identity = { kind: "loading" } | { kind: "known"; status: IdentityStatus } | { kind: "unknown" };
+
+const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Kampala", hour: "2-digit", minute: "2-digit", hour12: false });
+const timeIn = (iso: string) => clock.format(new Date(iso));
 
 export function isDecided(app: ApplicationView): boolean {
   return !isOpen(app.status) || app.decision !== null;
@@ -179,10 +182,9 @@ export function ApplicationDetail({ applicationId }: { applicationId: string }) 
             icon={TrendingUp}
             value={<span data-testid="review-limit">{limitSummary(limit) ?? <Skeleton className="h-8 w-32" />}</span>}
             hint={limit.kind === "loaded" && limit.limit.level !== null ? `Level ${limit.limit.level}` : undefined}
-            badge={aboveLimit ? { text: "Above limit", tone: "warning" } : undefined}
           />
         ) : null}
-        <StatCard label="Deadline" icon={CalendarClock} value={<span className="text-xl">{formatDateTime(app.sla_due_at).replace(/, \d{4}/, "")}</span>} hint={decided ? "Decided" : "Answer the borrower by then"} />
+        <StatCard label="Answer by" icon={CalendarClock} value={formatDay(app.sla_due_at)} hint={decided ? "Decided" : `${timeIn(app.sla_due_at)} Kampala time`} />
         <StatCard label="Owner" icon={UserRound} value={owner} hint={app.assignee_id ? undefined : "Nobody has taken it yet"} />
       </section>
 

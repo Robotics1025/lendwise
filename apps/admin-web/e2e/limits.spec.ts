@@ -34,7 +34,7 @@ test("a different approver may publish a draft policy", async ({ page, context, 
 
 test("decision screen shows the borrower's limit and opens the borrower limit panel", async ({ page, context, baseURL }) => {
   await signIn(context, baseURL, "admin");
-  await page.goto("/applications/app-1001");
+  await page.goto("/requests/applications/app-1001");
   await expect(page.getByTestId("review-limit")).toHaveText("UGX 400,000");
   await expect(page.getByText("Borrower limit · level 3")).toBeVisible();
   await expect(page.getByTestId("above-limit")).toContainText("above this borrower's current limit of UGX 400,000");
@@ -49,7 +49,7 @@ test("decision screen shows the borrower's limit and opens the borrower limit pa
 
 test("a frozen borrower and a day-term application", async ({ page, context, baseURL }) => {
   await signIn(context, baseURL, "officer");
-  await page.goto("/applications/app-1003");
+  await page.goto("/requests/applications/app-1003");
   await expect(page.getByTestId("review-limit")).toHaveText("UGX 100,000 (frozen)");
   await expect(page.getByText("This borrower's borrowing is frozen.")).toBeVisible();
   await expect(page.getByText("14 days").first()).toBeVisible();
@@ -61,14 +61,14 @@ test("a frozen borrower and a day-term application", async ({ page, context, bas
 
 test("limits not set up: a calm notice instead of an error", async ({ page, context, baseURL }) => {
   await signIn(context, baseURL, "admin");
-  await page.goto("/applications/app-unverified");
+  await page.goto("/requests/applications/app-unverified");
   await expect(page.getByTestId("review-limit")).toHaveText("Not set up");
   await expect(page.getByTestId("limits-not-set-up")).toContainText("Borrowing limits aren't set up yet");
 });
 
 test("credit managers adjust a limit with a reason and a confirmation step", async ({ page, context, baseURL }) => {
   await signIn(context, baseURL, "admin");
-  await page.goto("/applications/app-1004");
+  await page.goto("/requests/applications/app-1004");
   await page.getByRole("button", { name: /View borrowing limit and history/ }).click();
   await page.getByRole("button", { name: "Adjust limit" }).click();
   const dialog = page.getByRole("dialog", { name: "Adjust borrowing limit" });

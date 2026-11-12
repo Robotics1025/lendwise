@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 
 import { DataTable, PersonCell, statusColumn, statusOptions } from "@/components/app/DataTable";
 import { ErrorState } from "@/components/app/ErrorState";
+import { StatusBadge } from "@/components/app/StatusBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -88,6 +89,10 @@ function applicationColumns({ meId, canAssign, now }: { meId: string; canAssign:
             {money(a.amount)}
           </span>
           <span className="text-xs text-muted-foreground">{formatTerm(a.term, a.term_unit)}</span>
+          {/* Phones have no status column: the pill rides under the amount. */}
+          <span className="mt-1 sm:hidden">
+            <StatusBadge kind="application" status={a.status} />
+          </span>
         </span>
       ),
     },
@@ -105,7 +110,7 @@ function applicationColumns({ meId, canAssign, now }: { meId: string; canAssign:
         </span>
       ),
     },
-    statusColumn<Row>({ id: "status", header: "Status", kind: "application", get: (a) => a.status }),
+    { ...statusColumn<Row>({ id: "status", header: "Status", kind: "application", get: (a) => a.status }), meta: { className: "hidden sm:table-cell" } },
     {
       id: "assignee",
       header: "Owner",

@@ -4,7 +4,7 @@ import { checkBothThemes, signIn } from "./helpers";
 
 test("approving a borrower with an unverified ID shows the 409 with a link to the ID check", async ({ page, context, baseURL }) => {
   await signIn(context, baseURL, "officer");
-  await page.goto("/applications/app-unverified");
+  await page.goto("/requests/applications/app-unverified");
   await expect(page.getByText("ID check pending")).toBeVisible();
   await page.getByRole("radio", { name: "Approve" }).check();
   await page.getByRole("checkbox", { name: /^A01 / }).check();
@@ -16,13 +16,13 @@ test("approving a borrower with an unverified ID shows the 409 with a link to th
   await expect(status).toContainText("The borrower's identity is not verified yet.");
   await checkBothThemes(page, "identity-not-verified");
   await status.getByRole("link", { name: /Open this borrower's ID check/ }).click();
-  await expect(page).toHaveURL(/\/id-checks\/acc-pending$/);
+  await expect(page).toHaveURL(/\/requests\/id-checks\/acc-pending$/);
   await expect(page.getByRole("heading", { level: 1, name: "Moses Waiswa" })).toBeVisible();
 });
 
 test("an officer approves with a reason code and sees the issued offer", async ({ page, context, baseURL }) => {
   await signIn(context, baseURL, "officer");
-  await page.goto("/applications/app-1001");
+  await page.goto("/requests/applications/app-1001");
   await page.getByRole("radio", { name: "Approve" }).check();
   await page.getByRole("checkbox", { name: /^A01 / }).check();
   await page.getByLabel(/internal note/i).fill("Payslips match the declared income.");
@@ -34,7 +34,7 @@ test("an officer approves with a reason code and sees the issued offer", async (
 
 test("ID check: open an image, zoom and rotate, tick the checklist and verify", async ({ page, context, baseURL }) => {
   await signIn(context, baseURL, "officer");
-  await page.goto("/id-checks/acc-sarah");
+  await page.goto("/requests/id-checks/acc-sarah");
   const response = await page.request.get("/api/identity-reviews/acc-sarah/documents/id_front");
   expect(response.headers()["content-type"]).toBe("image/jpeg");
   expect(response.headers()["cache-control"]).toBe("no-store");
@@ -57,7 +57,7 @@ test("ID check: open an image, zoom and rotate, tick the checklist and verify", 
 
 test("auditors see ID checks read-only with no images", async ({ page, context, baseURL }) => {
   await signIn(context, baseURL, "auditor");
-  await page.goto("/id-checks/acc-sarah");
+  await page.goto("/requests/id-checks/acc-sarah");
   await expect(page.getByText(/ID images are only shown to loan officers and credit managers/)).toBeVisible();
   await expect(page.getByRole("img", { name: /of Sarah/ })).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("radio")).toHaveCount(0);

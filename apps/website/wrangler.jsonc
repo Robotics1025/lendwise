@@ -1,6 +1,6 @@
 // Cloudflare Worker for the public website (vinext build). Runbook: docs/deploy/cloudflare.md.
-// Runtime settings are not kept here: infrastructure/cloudflare/deploy.sh passes BACKEND_URL and
-// BORROWER_PORTAL_URL with `--var`, so every deploy states them. LENDWISE_ALLOW_PLACEHOLDERS is
+// Runtime settings are not kept here: infrastructure/cloudflare/deploy.sh passes BACKEND_URL with
+// `--var`, so every deploy states it. LENDWISE_ALLOW_PLACEHOLDERS is
 // build-time.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",

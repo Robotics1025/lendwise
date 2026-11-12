@@ -1,7 +1,7 @@
 import type { PublishedProduct } from "@lendwise/api-types";
 
 import { FEATURED_LOAN_TYPES, LOAN_TYPES } from "@/content/loan-types";
-import { applyUrl } from "@/content/site";
+import { getAppUrl } from "@/content/site";
 
 /**
  * Service-card icons exported from the design (13:66, 14:81, 14:89) at their frame sizes.
@@ -17,7 +17,7 @@ const ICONS: Record<string, { src: string; width: number; height: number }> = {
 export function Services({ products }: { products: readonly PublishedProduct[] }) {
   const published = new Set(products.map((p) => p.product_id));
   const cards = FEATURED_LOAN_TYPES.map((id) => LOAN_TYPES.find((t) => t.productId === id)!);
-  const apply = applyUrl();
+  const apply = getAppUrl();
   return (
     <section id="loans" aria-labelledby="loans-title" className="fw-services">
       <div className="mx-auto max-w-[1440px] px-4 pt-9 pb-[30px] sm:px-6 xl:px-0">

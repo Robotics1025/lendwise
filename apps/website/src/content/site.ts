@@ -9,16 +9,13 @@ export const NAV_LINKS = [
 /** Honesty-first secondary call to action: every fee is published before anyone applies. */
 export const COST_CTA = { href: "#fees", label: "See all our fees" } as const;
 
-function portalUrl(): string {
-  return (process.env.BORROWER_PORTAL_URL || "http://localhost:3000").replace(/\/+$/, "");
-}
+/**
+ * Borrowing happens in the mobile app; the website only informs. Every call to action
+ * opens the app's store listing (placeholder until the app is published on Google Play).
+ */
+export const APP_STORE_URL =
+  "https://play.google.com/store/apps/details?id=com.lendwise.lendwise_mobile";
 
-/** Borrower portal sign-in (server-side env so it can differ per deployment). */
-export function signInUrl(): string {
-  return `${portalUrl()}/signin`;
-}
-
-/** "Apply now" starts with creating an account; the portal continues to the application. */
-export function applyUrl(): string {
-  return `${portalUrl()}/signup`;
+export function getAppUrl(): string {
+  return APP_STORE_URL;
 }

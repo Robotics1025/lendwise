@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Build and deploy LendWise to Cloudflare Workers: lendwise-api (Worker + backend Container),
-# lendwise-portal, lendwise-admin and lendwise-website. Runbook: docs/deploy/cloudflare.md.
+# lendwise-admin and lendwise-website. Borrowers use the mobile app; the web portal is retired. Runbook: docs/deploy/cloudflare.md.
 #
 # Usage (from anywhere in the repository):
 #   export CLOUDFLARE_API_TOKEN=...   # never pass it on the command line
 #   export CLOUDFLARE_ACCOUNT_ID=...
-#   infrastructure/cloudflare/deploy.sh            # all four, in order
-#   infrastructure/cloudflare/deploy.sh api        # only some: api, portal, admin, website
+#   infrastructure/cloudflare/deploy.sh            # all three, in order
+#   infrastructure/cloudflare/deploy.sh api        # only some: api, admin, website
 #
 # Values come from infrastructure/cloudflare/secrets.env (gitignored; copy secrets.example.env).
 # The script never prints a secret value: it prints names, URLs and wrangler's own output only.
@@ -28,9 +28,10 @@ step() { printf '\n==> %s\n' "$*"; }
 
 # --- Arguments --------------------------------------------------------------------------------
 TARGETS=("$@")
-[ ${#TARGETS[@]} -eq 0 ] && TARGETS=(api portal admin website)
+# The web borrower portal is retired (borrowers use the mobile app), so it is not deployed by default.
+[ ${#TARGETS[@]} -eq 0 ] && TARGETS=(api admin website)
 for t in "${TARGETS[@]}"; do
-  case "$t" in api | portal | admin | website) ;; *) die "unknown target '$t' (api, portal, admin, website)" ;; esac
+  case "$t" in api | admin | website) ;; *) die "unknown target '$t' (api, admin, website)" ;; esac
 done
 wants() { local t; for t in "${TARGETS[@]}"; do [ "$t" = "$1" ] && return 0; done; return 1; }
 
@@ -52,8 +53,6 @@ done <"$SECRETS_FILE"
 missing=()
 require() { local n; for n in "$@"; do [ -n "${!n:-}" ] || missing+=("$n"); done; }
 wants api && require DATABASE_URL KYC_ENCRYPTION_KEY SMTP_USER SMTP_PASSWORD
-wants portal && require NEXT_PUBLIC_FIREBASE_API_KEY NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN \
-  NEXT_PUBLIC_FIREBASE_PROJECT_ID NEXT_PUBLIC_FIREBASE_APP_ID
 [ ${#missing[@]} -eq 0 ] || die "empty in secrets file: ${missing[*]}"
 
 TMP="$(mktemp -d)"
@@ -130,16 +129,12 @@ deploy_app() {
 }
 
 wants api && deploy_api
-wants portal && deploy_app borrower-web lendwise-portal \
-  --var "BACKEND_URL:$API_URL" --var "WEBSITE_URL:$WEBSITE_URL"
 wants admin && deploy_app admin-web lendwise-admin --var "BACKEND_URL:$API_URL"
-wants website && deploy_app website lendwise-website \
-  --var "BACKEND_URL:$API_URL" --var "BORROWER_PORTAL_URL:$PORTAL_URL"
+wants website && deploy_app website lendwise-website --var "BACKEND_URL:$API_URL"
 
 # --- Summary ----------------------------------------------------------------------------------
 step "URLs"
 wants api && printf '  lendwise-api      %s   (check %s/healthz and %s/readyz)\n' "$API_URL" "$API_URL" "$API_URL"
-wants portal && printf '  lendwise-portal   %s\n' "$PORTAL_URL"
 wants admin && printf '  lendwise-admin    %s\n' "$ADMIN_URL"
 wants website && printf '  lendwise-website  %s\n' "$WEBSITE_URL"
 if wants api; then

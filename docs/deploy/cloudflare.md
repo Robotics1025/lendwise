@@ -1,5 +1,10 @@
 # Deploying LendWise on Cloudflare Workers (Workers Paid) with Supabase
 
+> **2026-11-12:** the web borrower portal (`apps/borrower-web`, Worker `lendwise-portal`) is retired.
+> Borrowers sign up, verify and borrow in the mobile app; the website's calls to action open the app's
+> store listing. `deploy.sh` no longer builds or deploys the portal. Sections below that mention the
+> portal are history.
+
 This is the runbook for the Cloudflare account on **Workers Paid**. All four parts of LendWise run
 as Workers on `workers.dev` subdomains, and Supabase Postgres holds the data:
 

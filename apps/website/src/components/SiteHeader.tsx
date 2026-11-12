@@ -1,4 +1,4 @@
-import { NAV_LINKS, applyUrl, signInUrl } from "@/content/site";
+import { NAV_LINKS, getAppUrl } from "@/content/site";
 
 import { Logo } from "./Logo";
 import { MobileMenu } from "./MobileMenu";
@@ -9,8 +9,7 @@ import { ThemeToggle } from "./ThemeToggle";
  * top, floating over the hero and staying in view while scrolling.
  */
 export function SiteHeader() {
-  const signIn = signInUrl();
-  const apply = applyUrl();
+  const app = getAppUrl();
   return (
     <header className="fw-header">
       <div className="mx-auto max-w-[1440px] px-3 pt-4 sm:px-6 xl:px-[70px]">
@@ -39,15 +38,12 @@ export function SiteHeader() {
           </nav>
 
           <div className="hidden items-center gap-4 lg:flex xl:gap-6">
-            <a href={signIn} className="fw-nav-link font-dm font-dm-opsz text-base tracking-[0.5px] whitespace-nowrap underline-offset-4 hover:underline">
-              Sign in
-            </a>
             <ThemeToggle />
             <a
-              href={apply}
+              href={app}
               className="font-dm font-dm-opsz inline-flex h-12 items-center rounded-[24px] bg-[var(--fw-green)] px-5 text-base leading-6 tracking-[0.5px] whitespace-nowrap text-[#111d2c]"
             >
-              Apply Now
+              Get the app
             </a>
           </div>
 
@@ -65,12 +61,9 @@ export function SiteHeader() {
                   ))}
                 </ul>
               </nav>
-              <div className="mt-4 grid grid-cols-2 gap-3">
-                <a href={signIn} className="btn btn-outline-light">
-                  Sign in
-                </a>
-                <a href={apply} className="btn btn-mint">
-                  Apply Now
+              <div className="mt-4 grid grid-cols-1 gap-3">
+                <a href={app} className="btn btn-mint">
+                  Get the app
                 </a>
               </div>
             </MobileMenu>

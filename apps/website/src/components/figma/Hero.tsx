@@ -1,4 +1,4 @@
-import { applyUrl } from "@/content/site";
+import { getAppUrl } from "@/content/site";
 
 /**
  * Hero from the design: full-bleed background (224:6145), copy block (4:61), bank illustration
@@ -36,10 +36,10 @@ export function Hero() {
             accept. If we can offer you a loan, the money goes to your mobile money line.
           </p>
           <a
-            href={applyUrl()}
+            href={getAppUrl()}
             className="font-dm font-dm-opsz mt-6 inline-flex h-12 items-center rounded-[50px] border-2 border-[var(--fw-outline)] px-5 text-base leading-6 font-medium tracking-[0.5px] whitespace-nowrap text-[var(--fw-ink)]"
           >
-            Get started
+            Get the app
           </a>
         </div>
 

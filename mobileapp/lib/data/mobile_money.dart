@@ -119,15 +119,22 @@ class NetworkBadge extends StatelessWidget {
       excludeSemantics: true,
       child: file == null
           ? drawn
-          : ClipRRect(
-              borderRadius: BorderRadius.circular(size * 0.26),
-              child: Image.asset(
-                file,
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                // Until the official logo file is added, draw the badge.
-                errorBuilder: (_, _, _) => drawn,
+          : Container(
+              // A hairline so the white Airtel badge still shows on white cards.
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(size * 0.26),
+                border: Border.all(color: const Color(0x1F000000)),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(size * 0.26),
+                child: Image.asset(
+                  file,
+                  width: size,
+                  height: size,
+                  fit: BoxFit.cover,
+                  // Until the official logo file is added, draw the badge.
+                  errorBuilder: (_, _, _) => drawn,
+                ),
               ),
             ),
     );

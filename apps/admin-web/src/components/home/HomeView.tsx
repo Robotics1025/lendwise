@@ -1,278 +1,241 @@
 "use client";
 
-import type { OriginationMetrics, Portfolio, PortfolioFigures } from "@lendwise/api-types";
-import { motion } from "motion/react";
+import type { Portfolio } from "@lendwise/api-types";
+import { Banknote, CircleCheck, Clock, IdCard, Inbox, MessagesSquare, TriangleAlert, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { ErrorState } from "@/components/app/ErrorState";
+import { PageHeader } from "@/components/app/PageHeader";
+import { StatCard } from "@/components/app/StatCard";
+import { Button } from "@/components/ui/button";
 import { getMetrics, listIdentityReviews, type ApiFailure } from "@/lib/client-api";
-import { canReadPortfolio, moneyIn, payoutsToWatch, primaryFigures } from "@/lib/portfolio";
+import { linksFor } from "@/lib/nav";
+import { canReadPortfolio, getPortfolio, moneyIn, primaryFigures } from "@/lib/portfolio";
 import { can } from "@/lib/roles";
+import { canReleasePayouts } from "@/lib/servicing";
+import { canAnswerSupport, listTickets } from "@/lib/support";
 
-import { Icon, type IconName } from "../Icon";
-import { CountUp } from "../motion/CountUp";
 import { useMe } from "../shell/MeContext";
 import { badgeText } from "../shell/NavCounts";
-import { ErrorState, LoadingState, PageHeader } from "../StateViews";
-import { SectionCard, type Tone } from "../Stats";
-import { BarList, overdueRows, PortfolioSection, usePortfolio } from "./Portfolio";
-import { SubmittedChart } from "./SubmittedChart";
 
-type Load<T> = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; data: T };
-type IdCount = { count: number; more: boolean } | null;
-type IdCounts = Record<"pending" | "verified" | "rejected", IdCount>;
+/** A count we may not know yet (null while loading) or could not load ("error"). */
+type Count = { kind: "loading" } | { kind: "error" } | { kind: "loaded"; value: number; more?: boolean; extra?: number };
+type Money = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; data: Portfolio };
 
-/** Count from the first page of a list ("25+" when the backend has another page); null if unknown. */
-async function countOf(status: "pending" | "verified" | "rejected"): Promise<IdCount> {
-  const result = await listIdentityReviews(status);
-  return result.ok ? { count: result.data.items.length, more: result.data.next_cursor !== null } : null;
-}
+const KAMPALA = "Africa/Kampala";
+const hourIn = new Intl.DateTimeFormat("en-GB", { timeZone: KAMPALA, hour: "numeric", hour12: false });
+const dayIn = new Intl.DateTimeFormat("en-GB", { timeZone: KAMPALA, weekday: "long", day: "numeric", month: "long" });
 
-const show = (c: IdCount) => (c ? badgeText(c.count, c.more) : null);
-
-const hourInKampala = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Kampala", hour: "numeric", hour12: false });
-function greeting(now: Date): string {
-  const h = Number(hourInKampala.format(now));
+export function greeting(now: Date): string {
+  const h = Number(hourIn.format(now));
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
-const TONE_RING: Record<Tone, string> = {
-  good: "bg-tone-good-wash text-tone-good",
-  pending: "bg-tone-pending-wash text-tone-pending-icon",
-  problem: "bg-tone-problem-wash text-tone-problem",
-  info: "bg-tone-info-wash text-tone-info",
-};
-
-interface QueueItem {
+interface Task {
   key: string;
-  href: string;
-  icon: IconName;
-  tone: Tone;
   title: string;
-  /** null while unknown. */
-  count: number | null;
-  countText?: string;
-  detail: string;
-  action: string;
+  icon: LucideIcon;
+  count: Count;
+  /** What the number means, in a few words, once it is known. */
+  hint: (value: number, extra?: number) => string;
+  action: { href: string; label: string };
 }
 
-function QueueCard({ item, index }: { item: QueueItem; index: number }) {
-  const unknown = item.count === null;
-  return (
-    <motion.li initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 + index * 0.06, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}>
-      <Link href={item.href} className="lift group flex h-full flex-col gap-4 rounded-[16px] border border-line bg-surface p-4 text-text sm:p-5">
-        <span className="flex items-start justify-between gap-3">
-          <span aria-hidden="true" className={`flex size-11 items-center justify-center rounded-[12px] ${TONE_RING[item.tone]}`}>
-            <Icon name={item.icon} size={22} />
-          </span>
-          {unknown ? (
-            <span className="text-sm font-semibold text-text-muted">Not available</span>
-          ) : (
-            <CountUp value={item.count ?? 0} final={item.countText ?? String(item.count)} format={(n) => String(Math.round(n))} className="text-[2rem] font-bold leading-none tracking-tight" />
-          )}
-        </span>
-        <span className="flex-1">
-          <span className="block font-semibold">{item.title}</span>
-          <span className="mt-0.5 block text-sm text-text-muted">{item.detail}</span>
-        </span>
-        <span className="inline-flex items-center gap-1 text-sm font-semibold text-brand-green-text">
-          {item.action}
-          <Icon name="arrow-right" size={16} className="transition-transform group-hover:translate-x-1" />
-        </span>
-      </Link>
-    </motion.li>
-  );
+function countText(c: Count): string | null {
+  if (c.kind === "loading") return null;
+  if (c.kind === "error") return "Not available";
+  return badgeText(c.value, c.more);
 }
 
-function queueItems(opts: { seesIds: boolean; seesApps: boolean; ids: IdCounts | null; metrics: OriginationMetrics | null; portfolio: Portfolio | null; seesPortfolio: boolean }): QueueItem[] {
-  const items: QueueItem[] = [];
-  const { ids, metrics, portfolio } = opts;
-  if (opts.seesIds) {
-    const pending = ids?.pending ?? null;
-    items.push({
-      key: "ids",
-      href: "/id-checks?status=pending",
-      icon: "id-card",
-      tone: "pending",
-      title: "ID checks to review",
-      count: pending ? pending.count : null,
-      countText: show(pending) ?? undefined,
-      detail: "National IDs waiting for an officer, oldest first.",
-      action: "Review ID checks",
-    });
-  }
-  if (opts.seesApps) {
-    const late = metrics?.sla_breaches ?? 0;
-    items.push({
-      key: "apps",
-      href: "/applications?view=open",
-      icon: "inbox",
-      tone: late > 0 ? "problem" : "info",
-      title: "Applications awaiting a decision",
-      count: metrics ? metrics.open_applications : null,
-      detail: late > 0 ? `${late} past the SLA. Start with those.` : "None past the SLA.",
-      action: "Open the queue",
-    });
-  }
-  if (opts.seesPortfolio) {
-    const failed = portfolio?.loans_by_status?.payout_failed ?? 0;
-    items.push({
-      key: "payouts",
-      href: "/payments?kind=payout",
-      icon: "banknote",
-      tone: failed > 0 ? "problem" : "pending",
-      title: "Payouts to watch",
-      count: portfolio ? payoutsToWatch(portfolio) : null,
-      detail: failed > 0 ? `${failed} failed: reconcile before retrying.` : "Loans waiting for their money to go out.",
-      action: "See payouts",
-    });
-    const figures = portfolio ? primaryFigures(portfolio) : null;
-    items.push({
-      key: "overdue",
-      href: "/collections",
-      icon: "calendar-check",
-      tone: (figures?.overdue_count ?? 0) > 0 ? "problem" : "good",
-      title: "Overdue loans",
-      count: portfolio ? (figures?.overdue_count ?? 0) : null,
-      detail: figures && figures.overdue_count > 0 ? `${moneyIn(figures.overdue_amount, figures.currency)} overdue in total.` : "Nobody is behind on repayments.",
-      action: "Go to collections",
-    });
-  }
-  return items;
-}
-
-/** Home: greeting, the loan book (count-up KPIs), today's queue, charts and origination figures. */
+/**
+ * Home: a greeting, "Needs you now" (one card per kind of work this person can do, each with its
+ * number and one button to the filtered list), then "Money" in four plain figures for roles that
+ * may read the loan book. No charts: Reports has those.
+ */
 export function HomeView() {
   const me = useMe();
-  const seesIds = can(me.roles, "identityReviews");
-  const seesApps = can(me.roles, "applications");
-  const seesPortfolio = canReadPortfolio(me.roles);
-  const [metrics, setMetrics] = useState<Load<OriginationMetrics>>({ kind: "loading" });
-  const [ids, setIds] = useState<IdCounts | null>(null);
-  const [portfolio, reloadPortfolio] = usePortfolio(seesPortfolio);
-  const [now] = useState(() => new Date());
+  const decidesLoans = can(me.roles, "decideApplications");
+  const checksIds = can(me.roles, "decideIdentity");
+  const answersChats = canAnswerSupport(me.roles);
+  const sendsMoney = canReleasePayouts(me.roles);
+  const readsMoney = canReadPortfolio(me.roles);
+  const needsPortfolio = readsMoney || sendsMoney;
 
-  const fetchAll = useCallback(async () => {
-    setMetrics({ kind: "loading" });
-    const [m, pending, verified, rejected] = await Promise.all([
-      getMetrics(),
-      seesIds ? countOf("pending") : null,
-      seesIds ? countOf("verified") : null,
-      seesIds ? countOf("rejected") : null,
-    ]);
-    setMetrics(m.ok ? { kind: "loaded", data: m.data } : { kind: "error", error: m });
-    if (seesIds) setIds({ pending, verified, rejected });
-  }, [seesIds]);
+  const [now] = useState(() => new Date());
+  const [loans, setLoans] = useState<Count>({ kind: "loading" });
+  const [ids, setIds] = useState<Count>({ kind: "loading" });
+  const [chats, setChats] = useState<Count>({ kind: "loading" });
+  const [money, setMoney] = useState<Money>({ kind: "loading" });
+
+  const loadPortfolio = useCallback(async () => {
+    setMoney({ kind: "loading" });
+    const result = await getPortfolio();
+    setMoney(result.ok ? { kind: "loaded", data: result.data } : { kind: "error", error: result });
+  }, []);
+
   useEffect(() => {
-    void fetchAll();
-  }, [fetchAll]);
+    let alive = true;
+    if (decidesLoans) {
+      void getMetrics().then((r) => alive && setLoans(r.ok ? { kind: "loaded", value: r.data.open_applications, extra: r.data.sla_breaches } : { kind: "error" }));
+    }
+    if (checksIds) {
+      void listIdentityReviews("pending").then((r) => alive && setIds(r.ok ? { kind: "loaded", value: r.data.items.length, more: r.data.next_cursor !== null } : { kind: "error" }));
+    }
+    if (answersChats) {
+      void listTickets("open", null, 100).then((r) =>
+        alive && setChats(r.ok && Array.isArray(r.data?.items) ? { kind: "loaded", value: r.data.items.length, more: r.data.next_cursor !== null } : { kind: "error" }),
+      );
+    }
+    if (needsPortfolio) void loadPortfolio();
+    return () => {
+      alive = false;
+    };
+  }, [decidesLoans, checksIds, answersChats, needsPortfolio, loadPortfolio]);
+
+  const notSent: Count =
+    money.kind === "loaded" ? { kind: "loaded", value: money.data.loans_by_status?.payout_failed ?? 0 } : money.kind === "error" ? { kind: "error" } : { kind: "loading" };
+
+  const tasks: Task[] = [
+    decidesLoans
+      ? {
+          key: "loans",
+          title: "Loans to approve",
+          icon: Inbox,
+          count: loans,
+          hint: (n: number, late = 0) => (n === 0 ? "No requests waiting." : late > 0 ? `${late} waiting too long. Start with those.` : "None waiting too long."),
+          action: { href: "/applications?view=open", label: "Review requests" },
+        }
+      : null,
+    checksIds
+      ? {
+          key: "ids",
+          title: "IDs to check",
+          icon: IdCard,
+          count: ids,
+          hint: (n: number) => (n === 0 ? "No ID checks waiting." : "National IDs waiting for a check, oldest first."),
+          action: { href: "/id-checks?status=pending", label: "Check IDs" },
+        }
+      : null,
+    answersChats
+      ? {
+          key: "chats",
+          title: "Chats to answer",
+          icon: MessagesSquare,
+          count: chats,
+          hint: (n: number) => (n === 0 ? "No customer is waiting for a reply." : "Customers waiting for a reply."),
+          action: { href: "/support?status=open", label: "Answer chats" },
+        }
+      : null,
+    sendsMoney
+      ? {
+          key: "money-not-sent",
+          title: "Money not sent",
+          icon: TriangleAlert,
+          count: notSent,
+          hint: (n: number) => (n === 0 ? "Every approved loan was paid out." : "Approved loans whose money did not reach the customer."),
+          action: { href: "/loans?status=payout_failed", label: "See these loans" },
+        }
+      : null,
+  ].filter((t) => t !== null);
 
   const first = (me.display_name ?? "").trim().split(/\s+/)[0];
-  const queue = queueItems({
-    seesIds,
-    seesApps,
-    ids,
-    metrics: metrics.kind === "loaded" ? metrics.data : null,
-    portfolio: portfolio?.kind === "loaded" ? portfolio.data : null,
-    seesPortfolio,
-  });
+  const figures = money.kind === "loaded" ? primaryFigures(money.data) : null;
 
   return (
     <>
-      <PageHeader
-        eyebrow={<span className="eyebrow">Dashboard</span>}
-        title={first ? `${greeting(now)}, ${first}` : greeting(now)}
-        lead="Here is what needs you today. Figures come from the lending service."
-        actions={
-          seesApps ? (
-            <Link href="/applications?view=open" className="btn-primary btn-sm shadow-[var(--glow-mint)]">
-              <Icon name="inbox" size={18} />
-              Open the queue
-            </Link>
-          ) : null
-        }
-      />
+      <PageHeader title={first ? `${greeting(now)}, ${first}` : greeting(now)} description={dayIn.format(now)} />
 
-      <div className="space-y-8">
-        {portfolio ? (
-          <section aria-labelledby="book-heading" className="space-y-4">
-            <h2 id="book-heading" className="text-lg font-semibold">
-              Loan book
+      <div className="grid gap-10">
+        {tasks.length ? (
+          <section aria-labelledby="needs-heading" className="grid gap-4">
+            <h2 id="needs-heading" className="text-lg font-semibold tracking-tight">
+              Needs you now
             </h2>
-            <PortfolioSection load={portfolio} onRetry={reloadPortfolio} charts={false} />
-          </section>
-        ) : null}
-
-        {queue.length ? (
-          <section aria-labelledby="queue-heading" className="space-y-4">
-            <h2 id="queue-heading" className="text-lg font-semibold">
-              Today&apos;s queue
-            </h2>
-            <ul className={`grid gap-4 sm:grid-cols-2 ${queue.length > 2 ? "xl:grid-cols-4" : ""}`}>
-              {queue.map((item, i) => (
-                <QueueCard key={item.key} item={item} index={i} />
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
-        {metrics.kind === "loading" ? <LoadingState label="Loading dashboard…" rows={3} /> : null}
-        {metrics.kind === "error" ? <ErrorState error={metrics.error} onRetry={() => void fetchAll()} title="Couldn't load the dashboard" /> : null}
-
-        {metrics.kind === "loaded" ? (
-          <>
-            <div className={`grid gap-6 ${portfolio?.kind === "loaded" ? "xl:grid-cols-[3fr_2fr]" : ""}`}>
-              <section aria-labelledby="chart-heading" className="rounded-[16px] border border-line bg-surface p-4 shadow-[var(--card-glow)] sm:p-5">
-                <h2 id="chart-heading" className="card-title">
-                  Applications submitted per day
-                </h2>
-                {metrics.data.submitted_per_day.length === 0 ? <p className="text-text-muted">No submissions in this period yet.</p> : <SubmittedChart days={metrics.data.submitted_per_day} />}
-              </section>
-              {portfolio?.kind === "loaded" ? <PortfolioMiniCharts portfolio={portfolio.data} /> : null}
-            </div>
-
-            <section aria-labelledby="origination-heading" className="space-y-4">
-              <h2 id="origination-heading" className="text-lg font-semibold">
-                Origination
-              </h2>
-              <div className={`grid gap-6 ${seesIds ? "xl:grid-cols-2" : ""}`}>
-                <SectionCard
-                  title="Applications"
-                  rows={[
-                    { href: "/applications?view=open", label: "Open applications", value: metrics.data.open_applications, icon: "inbox", tone: "info" },
-                    { href: "/applications?view=due", label: "Past the SLA", value: metrics.data.sla_breaches, icon: "triangle-alert", tone: metrics.data.sla_breaches > 0 ? "problem" : "good" },
-                    { href: "/applications?view=decided", label: "Median hours to decision (30d)", value: metrics.data.median_hours_to_decision_30d, unit: "h", icon: "clock", tone: "pending" },
-                    { href: "/applications?view=decided", label: "Approval rate (30d)", value: metrics.data.approval_rate_30d, unit: "%", icon: "circle-check", tone: "good" },
-                  ]}
-                />
-                {seesIds ? (
-                  <SectionCard
-                    title="ID checks"
-                    rows={[
-                      { href: "/id-checks?status=pending", label: "Waiting for review", value: show(ids?.pending ?? null), icon: "hourglass", tone: "pending" },
-                      { href: "/id-checks?status=verified", label: "Verified", value: show(ids?.verified ?? null), icon: "shield-check", tone: "good" },
-                      { href: "/id-checks?status=rejected", label: "Rejected", value: show(ids?.rejected ?? null), icon: "circle-x", tone: "problem" },
-                      { href: "/applications?view=decided", label: "90% decided within (30d)", value: metrics.data.p90_hours_to_decision_30d, unit: "h", icon: "clock", tone: "info" },
-                    ]}
+            <div className={`grid gap-4 sm:grid-cols-2 ${tasks.length > 2 ? "xl:grid-cols-4" : ""}`}>
+              {tasks.map((task) => {
+                const text = countText(task.count);
+                const waiting = task.count.kind === "loaded" && task.count.value > 0;
+                return (
+                  <StatCard
+                    key={task.key}
+                    label={task.title}
+                    icon={task.icon}
+                    size="lg"
+                    tone={waiting ? "attention" : task.count.kind === "loaded" ? "calm" : "default"}
+                    value={text === null ? null : task.count.kind === "error" ? <span className="text-base font-medium text-muted-foreground">{text}</span> : text}
+                    hint={task.count.kind === "loaded" ? task.hint(task.count.value, task.count.extra) : task.count.kind === "error" ? "We couldn't load this number. The list still works." : undefined}
+                    action={task.action}
                   />
-                ) : null}
-              </div>
-            </section>
-          </>
+                );
+              })}
+            </div>
+          </section>
         ) : null}
+
+        {readsMoney ? (
+          <section aria-labelledby="money-heading" className="grid gap-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="money-heading" className="text-lg font-semibold tracking-tight">
+                Money
+              </h2>
+              {figures && money.kind === "loaded" && money.data.currencies.length > 1 ? (
+                <p className="text-sm text-muted-foreground">
+                  In {figures.currency}.{" "}
+                  <Link href="/portfolio" className="font-medium text-foreground underline underline-offset-4 hover:no-underline">
+                    Other currencies are in Reports
+                  </Link>
+                  .
+                </p>
+              ) : null}
+            </div>
+            {money.kind === "error" ? (
+              <ErrorState error={money.error} onRetry={() => void loadPortfolio()} title="Couldn't load the money figures" />
+            ) : money.kind === "loaded" && !figures ? (
+              <p className="rounded-xl border border-dashed border-border bg-card/50 p-6 text-sm text-muted-foreground">No loans have been paid out yet, so there is no money to show.</p>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <StatCard label="Lent out" icon={Banknote} value={figures ? moneyIn(figures.disbursed_total, figures.currency) : null} hint="Sent to customers so far" />
+                <StatCard label="Paid back" icon={CircleCheck} value={figures ? moneyIn(figures.repaid_total, figures.currency) : null} hint="Repaid by customers so far" />
+                <StatCard label="Still owed" icon={Clock} value={figures ? moneyIn(figures.outstanding_balance, figures.currency) : null} hint="On loans being repaid" />
+                <StatCard
+                  label="Late"
+                  icon={TriangleAlert}
+                  value={figures ? moneyIn(figures.overdue_amount, figures.currency) : null}
+                  // overdue_count counts late loans; a borrower has one active loan at a time, so it is
+                  // also the number of people.
+                  hint={figures ? (figures.overdue_count === 0 ? "Nobody is late" : `${figures.overdue_count} ${figures.overdue_count === 1 ? "person is" : "people are"} late`) : undefined}
+                  tone={figures && figures.overdue_count > 0 ? "attention" : "default"}
+                  action={figures && figures.overdue_count > 0 ? { href: "/collections", label: "See late payers" } : undefined}
+                />
+              </div>
+            )}
+          </section>
+        ) : null}
+
+        {!tasks.length && !readsMoney ? <NothingHere /> : null}
       </div>
     </>
   );
 }
 
-/** Overdue money by days late, compact, beside the submissions chart. */
-function PortfolioMiniCharts({ portfolio }: { portfolio: Portfolio }) {
-  const figures = primaryFigures(portfolio);
-  if (!figures) return null;
-  return <OverdueChart figures={figures} />;
-}
-
-function OverdueChart({ figures }: { figures: PortfolioFigures }) {
-  const rows = overdueRows(figures);
-  return <BarList title="Overdue by days late" rows={rows} summary={`Overdue ${figures.currency} by days late: ${rows.map((r) => `${r.label} ${r.display}`).join("; ")}.`} />;
+/** For roles with no queue and no money figures (product people): point at their pages. */
+function NothingHere() {
+  const me = useMe();
+  const pages = linksFor(me.roles).filter((l) => l.href !== "/");
+  return (
+    <section aria-labelledby="start-heading" className="grid gap-4">
+      <h2 id="start-heading" className="text-lg font-semibold tracking-tight">
+        Nothing needs you right now
+      </h2>
+      <p className="text-sm text-muted-foreground">Your work is in these pages:</p>
+      <div className="flex flex-wrap gap-2">
+        {pages.map((p) => (
+          <Button key={p.href} asChild variant="outline">
+            <Link href={p.href}>{p.label}</Link>
+          </Button>
+        ))}
+      </div>
+    </section>
+  );
 }

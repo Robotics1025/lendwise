@@ -86,11 +86,11 @@ describe("HomeView", () => {
     renderAs(<HomeView />, staffMe(["credit_manager"]));
     expect(await within(card("Loans to approve")).findByText("14")).toBeInTheDocument();
     expect(within(card("Loans to approve")).getByText("2 waiting too long. Start with those.")).toBeInTheDocument();
-    expect(within(card("Loans to approve")).getByRole("link", { name: "Review requests" })).toHaveAttribute("href", "/applications?view=open");
+    expect(within(card("Loans to approve")).getByRole("link", { name: "Review requests" })).toHaveAttribute("href", "/requests?view=open");
     expect(await within(card("IDs to check")).findByText("2+")).toBeInTheDocument();
-    expect(within(card("IDs to check")).getByRole("link", { name: "Check IDs" })).toHaveAttribute("href", "/id-checks?status=pending");
+    expect(within(card("IDs to check")).getByRole("link", { name: "Check IDs" })).toHaveAttribute("href", "/requests?tab=id-checks&status=pending");
     expect(await within(card("Chats to answer")).findByText("3")).toBeInTheDocument();
-    expect(within(card("Chats to answer")).getByRole("link", { name: "Answer chats" })).toHaveAttribute("href", "/support?status=open");
+    expect(within(card("Chats to answer")).getByRole("link", { name: "Answer chats" })).toHaveAttribute("href", "/chats?status=open");
     // Only operations can resend money.
     expect(within(needs()).queryByRole("heading", { name: "Money not sent" })).not.toBeInTheDocument();
   });
@@ -98,19 +98,19 @@ describe("HomeView", () => {
   it("lists the four requests waiting longest as cards with a status pill", async () => {
     renderAs(<HomeView />, staffMe(["credit_manager"]));
     const first = await screen.findByRole("link", { name: /Salary advance\s*app-2/ });
-    expect(first).toHaveAttribute("href", "/applications/app-2");
+    expect(first).toHaveAttribute("href", "/requests/applications/app-2");
     expect(within(first).getByText("Being reviewed")).toBeInTheDocument();
     expect(within(first).getByText("UGX 2,500,000")).toBeInTheDocument();
     const cards = Array.from(document.querySelectorAll('[data-slot="work-card"]')).map((c) => c.getAttribute("href"));
-    expect(cards).toEqual(["/applications/app-2", "/applications/app-1", "/applications/app-3", "/applications/app-4"]);
+    expect(cards).toEqual(["/requests/applications/app-2", "/requests/applications/app-1", "/requests/applications/app-3", "/requests/applications/app-4"]);
   });
 
   it("shows the latest requests, ID checks and chats as a timeline", async () => {
     renderAs(<HomeView />, staffMe(["credit_manager"]));
     expect(await screen.findByRole("heading", { name: "Latest" })).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: /New chat message\s*Question A1/ })).toHaveAttribute("href", "/support/A1");
+    expect(await screen.findByRole("link", { name: /New chat message\s*Question A1/ })).toHaveAttribute("href", "/chats/A1");
     expect(screen.getAllByRole("link", { name: /New loan request/ }).length).toBeGreaterThan(0);
-    expect(screen.getByRole("link", { name: /ID sent for checking\s*Sarah Namutebi/ })).toHaveAttribute("href", "/id-checks/acc-sarah");
+    expect(screen.getByRole("link", { name: /ID sent for checking\s*Sarah Namutebi/ })).toHaveAttribute("href", "/requests/id-checks/acc-sarah");
   });
 
   it("charts new requests per day with the latest day highlighted and a summary", async () => {

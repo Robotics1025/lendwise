@@ -98,8 +98,8 @@ export interface DataTableProps<T> {
   filterStyle?: "auto" | "inline" | "menu";
   paging?: DataTablePaging;
   /**
-   * Makes the whole row open this link on click and adds a trailing "Details >" link (hidden
-   * on phones, where the row and the name link do the job). Keep a real <Link> in the first cell.
+   * Makes the whole row open this link on click and adds a trailing "Details >" link, the
+   * row's keyboard and screen-reader way in.
    */
   rowHref?: (row: T) => string;
   /** Who or what the "Details" link opens, for screen readers ("Sarah Namutebi"); defaults to the row id. */
@@ -190,9 +190,9 @@ export function DataTable<T>({
             enableSorting: false,
             enableGlobalFilter: false,
             header: () => <span className="sr-only">Open</span>,
-            meta: { className: "hidden w-px text-right sm:table-cell" },
+            meta: { className: "w-px text-right" },
             cell: ({ row }) => (
-              <Link href={rowHref(row.original)} className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-md text-sm font-medium text-link underline-offset-4 hover:underline">
+              <Link href={rowHref(row.original)} className="inline-flex min-h-6 items-center gap-0.5 whitespace-nowrap rounded-md text-sm font-medium text-link underline-offset-4 hover:underline">
                 Details{" "}
                 <span className="sr-only">for {rowLabel ? rowLabel(row.original) : row.id}</span>
                 <ChevronRight aria-hidden="true" className="size-4" />
@@ -489,7 +489,8 @@ function Pager<T>({ table, paging, shown }: { table: ReturnType<typeof useReactT
     const start = paging.pageIndex * paging.pageSize + 1;
     summary = `Showing ${start}–${start + shown - 1}${paging.total !== undefined ? ` of ${formatCount(paging.total)}` : ""}`;
     current = paging.pageIndex;
-    pages = paging.total !== undefined ? Math.max(1, Math.ceil(paging.total / paging.pageSize)) : Math.max(paging.knownPages ?? 0, paging.pageIndex + 1);
+    // Without a total, offer the pages seen so far and the next one.
+    pages = paging.total !== undefined ? Math.max(1, Math.ceil(paging.total / paging.pageSize)) : Math.max(paging.knownPages ?? 0, paging.pageIndex + (paging.hasNextPage ? 2 : 1));
     canPrev = paging.pageIndex > 0;
     canNext = paging.hasNextPage;
     go = (index) => paging.onPageChange(index);
@@ -600,14 +601,14 @@ export function initialsOf(name: string): string {
  */
 export function PersonCell({ name, detail, href, badge }: { name: string; detail?: ReactNode; href?: string; badge?: ReactNode }) {
   return (
-    <span className="flex min-w-0 items-center gap-3">
+    <span className="flex min-w-44 max-w-72 items-center gap-3">
       <span aria-hidden="true" className={cn("flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold", tintFor(name))}>
         {initialsOf(name) || "?"}
       </span>
       <span className="grid min-w-0">
         <span className="flex min-w-0 items-center gap-2">
           {href ? (
-            <Link href={href} className="truncate text-sm font-semibold text-foreground underline-offset-4 hover:underline">
+            <Link href={href} className="block min-w-0 truncate text-sm leading-6 font-semibold text-foreground underline-offset-4 hover:underline">
               {name}
             </Link>
           ) : (

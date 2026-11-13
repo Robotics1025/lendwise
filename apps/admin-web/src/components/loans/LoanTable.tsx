@@ -2,7 +2,6 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 import { Wallet } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AmountCell, DataTable, DateCell } from "@/components/app/DataTable";
@@ -32,14 +31,16 @@ const EMPTY: Record<LoanFilter, string> = {
   repaid: "No loan has been paid off yet.",
 };
 
-/** The loan's short reference as a link, for a row's grey line. */
+/**
+ * The loan's short reference for a row's grey line (plain text: a second link right under the
+ * name would be too small a target; the row's Details link opens the loan).
+ */
 export function LoanRef({ id, extra }: { id: string; extra?: string }) {
   return (
     <>
-      <Link href={`/loans/${encodeURIComponent(id)}`} title={id} className="font-mono text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+      <span className="font-mono" title={id}>
         {shortId(id)}
-        <span className="sr-only"> (open loan {id})</span>
-      </Link>
+      </span>
       {extra ? <span> · {extra}</span> : null}
     </>
   );

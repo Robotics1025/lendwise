@@ -630,7 +630,9 @@ http
     match = p.match(/^\/v1\/customers\/([^/]+)$/);
     if (m === "GET" && match) {
       const c = CUSTOMERS.find((x) => x.id === match[1]);
-      return c ? send(res, 200, c) : err(res, 404, "not_found", "customer not found");
+      if (c) return send(res, 200, c);
+      // Loan-book borrowers without a full profile are answered further down.
+      if (!NAMES[match[1]]) return err(res, 404, "not_found", "customer not found");
     }
     if (m === "GET" && p === "/v1/data-requests") {
       if (!who.roles.some((r) => ["admin", "operations", "auditor"].includes(r))) return err(res, 403, "forbidden", "Not allowed.");

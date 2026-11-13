@@ -2,14 +2,13 @@
 
 import type { IdentityReview } from "@lendwise/api-types";
 import type { ColumnDef } from "@tanstack/react-table";
-import { IdCard, Loader2 } from "lucide-react";
-import Link from "next/link";
+import { IdCard } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { DataTable, PersonCell } from "@/components/app/DataTable";
-import { ErrorState } from "@/components/app/ErrorState";
+import { DataTable, DateCell, PersonCell } from "@/components/app/DataTable";
 import { StatusBadge } from "@/components/app/StatusBadge";
-import { Button } from "@/components/ui/button";
+import { ViewLinks } from "@/components/app/ViewLinks";
+import { LoadMore } from "@/components/lists/LoadMore";
 import { listIdentityReviews, type ApiFailure } from "@/lib/client-api";
 import { formatDay, waitingLabel } from "@/lib/format";
 import { reasonLabel } from "@/lib/identity";
@@ -69,14 +68,14 @@ export function IdentityList({ status }: { status: IdentityTab }) {
         header: "NIN",
         accessorFn: (r) => r.nin ?? "",
         meta: { className: "hidden md:table-cell" },
-        cell: ({ getValue }) => <span className="font-mono text-xs">{String(getValue()) || "—"}</span>,
+        cell: ({ getValue }) => <span className="font-mono text-xs text-muted-foreground">{String(getValue()) || "—"}</span>,
       },
       {
         id: "submitted",
         header: "Sent in",
         accessorFn: (r) => r.submitted_at ?? "",
         meta: { className: "hidden sm:table-cell" },
-        cell: ({ row: { original: r } }) => (r.submitted_at ? <time dateTime={r.submitted_at}>{formatDay(r.submitted_at)}</time> : "—"),
+        cell: ({ row: { original: r } }) => (r.submitted_at ? <DateCell iso={r.submitted_at} text={formatDay(r.submitted_at)} /> : <span className="text-muted-foreground">—</span>),
       },
       def.id === "pending"
         ? {
@@ -86,7 +85,7 @@ export function IdentityList({ status }: { status: IdentityTab }) {
             cell: ({ row: { original: r } }) => {
               const late = r.submitted_at !== null && now.getTime() - new Date(r.submitted_at).getTime() > LATE_MS;
               const label = waitingLabel(r.submitted_at, now);
-              return <StatusBadge tone={late ? "danger" : "neutral"} label={late ? `Waiting too long · ${label}` : label} />;
+              return <StatusBadge variant="dot" tone={late ? "danger" : "neutral"} label={late ? `Waiting too long · ${label}` : label} />;
             },
           }
         : {
@@ -99,56 +98,38 @@ export function IdentityList({ status }: { status: IdentityTab }) {
         id: "status",
         header: "Status",
         accessorFn: (r) => r.status,
-        cell: ({ row: { original: r } }) => <StatusBadge kind="identity" status={r.status} />,
+        cell: ({ row: { original: r } }) => <StatusBadge variant="dot" kind="identity" status={r.status} />,
       },
     ],
     [def.id, now],
   );
 
   return (
-    <div className="grid gap-4">
-      <nav aria-label="ID check status" className="-mx-1 overflow-x-auto px-1 pb-1">
-        <ul className="flex min-w-max gap-2">
-          {TABS.map((t) => {
-            const active = t.id === def.id;
-            return (
-              <li key={t.id}>
-                <Button asChild size="sm" variant={active ? "default" : "outline"} className={active ? "rounded-full" : "rounded-full bg-card"}>
-                  <Link href={`/requests?tab=id-checks${t.id === "pending" ? "" : `&status=${t.id}`}`} aria-current={active ? "page" : undefined} scroll={false}>
-                    {t.label}
-                  </Link>
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-
-      <DataTable
-        caption={`ID checks: ${def.label.toLowerCase()}`}
-        columns={columns}
-        data={load.kind === "loaded" ? load.items : []}
-        getRowId={(r) => r.account_id}
-        loading={load.kind === "loading"}
-        error={load.kind === "error" ? load.error : null}
-        onRetry={() => void fetchFirst()}
-        rowHref={(r) => idCheckHref(r.account_id)}
-        search={{ placeholder: "Name, email or NIN", label: "Search loaded ID checks" }}
-        empty={{ icon: IdCard, title: `${def.label}: nothing here`, description: def.empty }}
-      />
-
-      {load.kind === "loaded" && (load.next || more.error) ? (
-        <div className="grid justify-items-start gap-3 sm:flex sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">{load.items.length} loaded. Search works on the loaded ID checks.</p>
-          {more.error ? <ErrorState error={more.error} onRetry={() => void loadMore()} title="Couldn't load more" /> : null}
-          {load.next ? (
-            <Button variant="outline" className="bg-card" onClick={() => void loadMore()} disabled={more.busy}>
-              {more.busy ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
-              Load more
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
+    <DataTable
+      title={`ID checks: ${def.label.toLowerCase()}`}
+      count={load.kind === "loaded" ? (load.next ? `${load.items.length}+` : load.items.length) : undefined}
+      caption={`ID checks: ${def.label.toLowerCase()}`}
+      columns={columns}
+      data={load.kind === "loaded" ? load.items : []}
+      getRowId={(r) => r.account_id}
+      loading={load.kind === "loading"}
+      error={load.kind === "error" ? load.error : null}
+      onRetry={() => void fetchFirst()}
+      rowHref={(r) => idCheckHref(r.account_id)}
+      rowLabel={(r) => r.full_name ?? r.account_id}
+      subheader={
+        <ViewLinks
+          label="ID check status"
+          items={TABS.map((t) => ({ key: t.id, href: `/requests?tab=id-checks${t.id === "pending" ? "" : `&status=${t.id}`}`, active: t.id === def.id, label: t.label }))}
+        />
+      }
+      search={{ placeholder: "Name, email or NIN", label: "Search loaded ID checks" }}
+      empty={{ icon: IdCard, title: `${def.label}: nothing here`, description: def.empty }}
+      footer={
+        load.kind === "loaded" && (load.next || more.error) ? (
+          <LoadMore noun="ID checks" loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} />
+        ) : undefined
+      }
+    />
   );
 }

@@ -50,12 +50,11 @@ describe("AuditLog", () => {
     stub((url) => jsonResponse(200, { items: url.searchParams.get("account_id") ? [ENTRIES[0]] : ENTRIES, next_cursor: null }));
     renderAs(<AuditLog />, staffMe(["auditor"]));
     await screen.findByRole("table");
-    await user.click(screen.getByRole("button", { name: "Filter" }));
     await user.click(screen.getByRole("combobox", { name: "What happened" }));
     await user.click(await screen.findByRole("option", { name: "Identity rejected" }));
     await waitFor(() => expect(rows()).toHaveLength(2));
     await user.click(screen.getByRole("combobox", { name: "What happened" }));
-    await user.click(await screen.findByRole("option", { name: "All" }));
+    await user.click(await screen.findByRole("option", { name: "All events" }));
     await user.keyboard("{Escape}");
     await waitFor(() => expect(rows()).toHaveLength(4));
     await user.type(screen.getByRole("searchbox", { name: "Done by" }), "admin");

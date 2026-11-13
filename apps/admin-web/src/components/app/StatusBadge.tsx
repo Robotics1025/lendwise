@@ -1,5 +1,7 @@
 import type { ApplicationStatus, IdentityStatus, LoanStatus, PaymentStatus, SupportTicketStatus } from "@lendwise/api-types";
 
+import type { ReactNode } from "react";
+
 import { cn } from "@/lib/utils";
 
 /** The colour family of a status. Colour is never the only signal: the label always says it. */
@@ -80,18 +82,36 @@ export function statusStyle(kind: StatusKind, status: string): StatusStyle {
   return table[status] ?? { label: status.replaceAll("_", " "), tone: "neutral" };
 }
 
-type Props = { className?: string } & (
-  | { kind: StatusKind; status: string; tone?: never; label?: never }
-  | { kind?: never; status?: never; tone: StatusTone; label: string }
-);
+type Props = {
+  className?: string;
+  /**
+   * `pill` (default): a soft tinted pill, for headers and cards. `dot`: a coloured dot and the
+   * label in body text, for table rows (docs: lendwise-console-design, "Tables").
+   */
+  variant?: "pill" | "dot";
+  /** A muted line under a `dot` status ("Gold tier", "Paid 3 of 5"). */
+  sub?: ReactNode;
+} & ({ kind: StatusKind; status: string; tone?: never; label?: never } | { kind?: never; status?: never; tone: StatusTone; label: string });
 
 /**
- * A status pill: a dot and a plain word, in one of five tones that pass AA contrast in both
- * themes. Use `kind` + `status` for backend statuses, or `tone` + `label` for anything else
- * ("Overdue 5 days").
+ * A status: a dot and a plain word, in one of five tones that pass AA contrast in both themes.
+ * Use `kind` + `status` for backend statuses, or `tone` + `label` for anything else
+ * ("Overdue 5 days"). Tables use `variant="dot"`; the label is always there, so colour is never
+ * the only signal.
  */
 export function StatusBadge(props: Props) {
   const { label, tone } = props.kind ? statusStyle(props.kind, props.status) : { label: props.label, tone: props.tone };
+  if (props.variant === "dot") {
+    return (
+      <span data-slot="status-badge" data-tone={tone} data-variant="dot" className={cn("inline-grid min-w-0 justify-items-start", props.className)}>
+        <span className="inline-flex items-center gap-2 whitespace-nowrap text-sm font-medium text-foreground">
+          <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", DOT_CLASS[tone])} />
+          {label}
+        </span>
+        {props.sub ? <span className="pl-4 text-xs text-muted-foreground">{props.sub}</span> : null}
+      </span>
+    );
+  }
   return (
     <span
       data-slot="status-badge"

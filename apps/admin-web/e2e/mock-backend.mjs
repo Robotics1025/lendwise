@@ -414,6 +414,36 @@ const CUSTOMERS = [
 ];
 /** Test numbers only: operations see the full number (the contract masks it for everyone else). */
 const FULL_PHONES = { "acc-sarah": "+256772000456", "acc-john": "+256701000321", "acc-grace": "+256752000654", "acc-pending": "+256782000987", "acc-esther": "+256772000774", "acc-david": "+256703000330", "acc-ruth": "+256774000561" };
+// More borrowers so the lists page (test fixtures: made-up names, not real people).
+const FIRST = ["Agnes", "Brian", "Christine", "Daniel", "Eva", "Francis", "Gloria", "Henry", "Irene", "Isaac", "Juliet", "Kenneth", "Lydia", "Martin", "Norah", "Oscar", "Patience", "Robert", "Stella", "Timothy", "Winnie", "Yusuf", "Zainab", "Allan", "Betty", "Charles", "Dorothy", "Edward", "Faith", "Geoffrey"];
+const LAST = ["Nansubuga", "Mugisha", "Achieng", "Kato", "Nalubega", "Opio", "Namirembe", "Tumusiime", "Adong", "Kizza", "Nakimuli", "Byaruhanga", "Apio", "Ssekandi", "Akello", "Musoke", "Nabirye", "Okot", "Nakato", "Wasswa", "Aber", "Lubega", "Namata", "Ochieng", "Kyomuhendo", "Mukasa", "Atuhaire", "Ouma", "Nantongo", "Kaggwa"];
+const ID_CYCLE = ["verified", "verified", "pending", "verified", "not_started", "verified", "in_progress", "verified", "rejected", "verified"];
+const EXTRA = FIRST.map((first, i) => {
+  const id = `acc-x${String(i + 1).padStart(2, "0")}`;
+  const status = ID_CYCLE[i % ID_CYCLE.length];
+  const phone = `**********${String(100 + i * 7).slice(-3)}`;
+  NAMES[id] = `${first} ${LAST[i]}`;
+  PHONES[id] = phone;
+  return customer(id, `${first} ${LAST[i]}`, {
+    sign_in_phone: phone,
+    mobile_money_number: phone,
+    created_at: iso(now - (30 + i * 9) * H),
+    identity: { status, nin_masked: status === "not_started" ? null : "**********34EF", card_number_masked: null, submitted_at: status === "not_started" || status === "in_progress" ? null : iso(now - (20 + i * 9) * H), decided_at: null, decided_by: null, reason_code: null },
+    identity_history: [],
+  });
+});
+CUSTOMERS.push(...EXTRA);
+CUSTOMERS.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+EXTRA.slice(0, 14).forEach((c, i) => {
+  const principal = String(300000 + ((i * 175000) % 2200000));
+  LOANS.push(loanOf(`loan-${1990 - i}`, c.id, { accepted: now - (12 + i * 4) * D, principal, amount_received: principal, balance: String(Math.round(Number(principal) * 0.7)), total_repayable: String(Math.round(Number(principal) * 1.12)), next_due_amount: String(Math.round(Number(principal) * 0.37)), instalments: schedule(now - (12 + i * 4) * D, 3, String(Math.round(Number(principal) * 0.37)), 0) }));
+});
+EXTRA.slice(0, 9).forEach((c, i) =>
+  AUDIT.push({ id: `aud-x${i}`, occurred_at: iso(now - (90 + i * 11) * H), actor_id: i % 2 ? "staff-officer" : "staff-admin", action: i % 3 === 0 ? "identity.verified" : i % 3 === 1 ? "identity.submitted" : "staff.roles_changed", account_id: `3f2a1c4e-0000-4000-8000-0000000001${String(i).padStart(2, "0")}`, detail: i % 3 === 0 ? { reason_code: "ID_OK" } : {} }),
+);
+EXTRA.slice(14, 22).forEach((c, i) =>
+  APPS.push(app(`app-1${String(10 + i)}`, { borrower_id: c.id, amount: String(200000 + i * 150000), product_id: i % 2 ? "quick-loan" : "salary-advance", term: i % 2 ? 14 : 3, term_unit: i % 2 ? "day" : "month", submitted_at: iso(now - (3 + i) * H), sla_due_at: iso(now + (30 + i) * H) })),
+);
 const DATA_REQUESTS = [
   { id: "dr-1", kind: "access", status: "received", details: "Please send me a copy of everything you hold about me.", created_at: iso(now - 48 * H), due_at: iso(now + 672 * H), decided_at: null, note: null, borrower_id: "acc-sarah", decided_by: null, overdue: false },
 ];
@@ -617,13 +647,19 @@ http
         identity_status: c.identity.status,
         created_at: c.created_at,
       }));
-      return send(res, 200, { items, next_cursor: null });
+      // Cursor = offset, like the real API's opaque cursor; newest first.
+      const limit = Number(q.get("limit") ?? 20);
+      const start = Number(q.get("cursor") ?? 0);
+      const page = items.slice(start, start + limit);
+      return send(res, 200, { items: page, next_cursor: start + limit < items.length ? String(start + limit) : null });
     }
     match = p.match(/^\/v1\/customers\/([^/]+)$/);
     if (m === "GET" && match) {
       const c = CUSTOMERS.find((x) => x.id === match[1]);
       if (c && who.roles.includes("operations") && FULL_PHONES[c.id]) return send(res, 200, { ...c, sign_in_phone: FULL_PHONES[c.id], mobile_money_number: FULL_PHONES[c.id] });
-      return c ? send(res, 200, c) : err(res, 404, "not_found", "customer not found");
+      if (c) return send(res, 200, c);
+      // Loan-book borrowers without a full profile are answered further down.
+      if (!NAMES[match[1]]) return err(res, 404, "not_found", "customer not found");
     }
     if (m === "GET" && p === "/v1/data-requests") {
       if (!who.roles.some((r) => ["admin", "operations", "auditor"].includes(r))) return err(res, 403, "forbidden", "Not allowed.");

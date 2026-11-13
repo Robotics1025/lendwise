@@ -45,15 +45,43 @@ describe("CustomerList", () => {
     await screen.findByRole("link", { name: "James Okello" });
     await user.type(screen.getByRole("searchbox", { name: "Find a customer" }), "0772");
     await waitFor(() => expect(screen.queryByRole("link", { name: "James Okello" })).not.toBeInTheDocument());
-    expect(called("/api/customers?query=0772&limit=20")).toBe(true);
+    expect(called("/api/customers?query=0772&limit=10")).toBe(true);
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByRole("link", { name: "Old Timer" })).toBeInTheDocument();
-    expect(called("/api/customers?query=0772&cursor=c2&limit=20")).toBe(true);
+    expect(called("/api/customers?query=0772&cursor=c2&limit=10")).toBe(true);
     await user.click(screen.getByRole("button", { name: "Previous" }));
     expect(await screen.findByRole("link", { name: "Sarah Namutebi" })).toBeInTheDocument();
     await user.clear(screen.getByRole("searchbox", { name: "Find a customer" }));
     await user.type(screen.getByRole("searchbox", { name: "Find a customer" }), "zzz");
     expect(await screen.findByText("No customer matches")).toBeInTheDocument();
+  });
+
+  it("counts ID checks across every page and shows the loan book by state beside the list", async () => {
+    const page2 = Array.from({ length: 3 }, (_, i) => customerSummary({ id: `acc-p${i}`, full_name: `Page Two ${i}`, identity_status: i === 0 ? "not_started" : "verified" }));
+    stub((url) => {
+      if (url.pathname === "/api/portfolio")
+        return jsonResponse(200, { as_of: "2026-11-12T08:00:00Z", loan_count: 48, loans_by_status: { awaiting_payout: 3, payout_failed: 1, active: 31, repaid: 13 }, currencies: [{ currency: "UGX", disbursed_total: "1", outstanding_balance: "1", repaid_total: "1", overdue_amount: "1", overdue_count: 6, buckets: [] }] });
+      if (url.searchParams.get("limit") === "100") return url.searchParams.get("cursor") === "p2" ? jsonResponse(200, { items: page2, next_cursor: null }) : jsonResponse(200, { items: people, next_cursor: "p2" });
+      return jsonResponse(200, { items: people, next_cursor: null });
+    });
+    const { container } = renderAs(<CustomerList />, staffMe(["loan_officer"]));
+    expect(await screen.findByRole("heading", { level: 1, name: "Customers (5)" })).toBeInTheDocument();
+    const ids = screen.getByRole("region", { name: "ID checks" });
+    expect(within(ids).getByText("Verified").closest("div")).toHaveTextContent("3");
+    expect(within(ids).getByText("To check").closest("div")).toHaveTextContent("1");
+    expect(within(ids).getByText("All 5 customers")).toBeInTheDocument();
+    const loans = await screen.findByRole("region", { name: "Loans by state" });
+    expect(within(loans).getByText("Repaying").closest("div")).toHaveTextContent("31");
+    expect(within(loans).getByText("Of those, late").closest("div")).toHaveTextContent("6");
+    await expectNoAxeViolations(container);
+  });
+
+  it("leaves the loan card out for roles that can't read the loan book", async () => {
+    stub(() => jsonResponse(200, { items: people, next_cursor: null }));
+    renderAs(<CustomerList />, staffMe(["admin"]));
+    await screen.findByRole("region", { name: "ID checks" });
+    expect(called("/api/portfolio")).toBe(false);
+    expect(screen.queryByRole("region", { name: "Loans by state" })).not.toBeInTheDocument();
   });
 
   it("explains a rejected search and other errors", async () => {

@@ -2,10 +2,9 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 import { Wallet } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { DataTable } from "@/components/app/DataTable";
+import { AmountCell, DataTable, DateCell } from "@/components/app/DataTable";
 import { ErrorState } from "@/components/app/ErrorState";
 import { StatusBadge } from "@/components/app/StatusBadge";
 import { BorrowerCell, rememberBorrowerName } from "@/components/BorrowerName";
@@ -32,44 +31,42 @@ const EMPTY: Record<LoanFilter, string> = {
   repaid: "No loan has been paid off yet.",
 };
 
+/**
+ * The loan's short reference for a row's grey line (plain text: a second link right under the
+ * name would be too small a target; the row's Details link opens the loan).
+ */
+export function LoanRef({ id, extra }: { id: string; extra?: string }) {
+  return (
+    <>
+      <span className="font-mono" title={id}>
+        {shortId(id)}
+      </span>
+      {extra ? <span> · {extra}</span> : null}
+    </>
+  );
+}
+
 function columns(canOpenCustomers: boolean): ColumnDef<LoanView, unknown>[] {
   return [
     {
-      id: "loan",
-      header: "Loan",
-      accessorFn: (l) => l.id,
-      cell: ({ row }) => (
-        <span className="grid min-w-0">
-          <Link href={`/loans/${encodeURIComponent(row.original.id)}`} title={row.original.id} className="font-medium text-foreground hover:underline">
-            {shortId(row.original.id)}
-            <span className="sr-only"> (open loan {row.original.id})</span>
-          </Link>
-          <span className="truncate text-xs text-muted-foreground">{productName(row.original.product_id)}</span>
-        </span>
-      ),
-    },
-    {
       id: "customer",
       header: "Customer",
-      accessorFn: (l) => l.borrower_id,
+      accessorFn: (l) => l.id,
       enableSorting: false,
-      cell: ({ row }) => <BorrowerCell id={row.original.borrower_id} detail={row.original.pay_to || undefined} canOpen={canOpenCustomers} />,
+      cell: ({ row }) => <BorrowerCell id={row.original.borrower_id} detail={<LoanRef id={row.original.id} extra={productName(row.original.product_id)} />} canOpen={canOpenCustomers} />,
+    },
+    {
+      id: "status",
+      header: "Status",
+      accessorFn: (l) => loanStatus(l).label,
+      cell: ({ row }) => <StatusBadge variant="dot" {...loanStatus(row.original)} sub={row.original.pay_to ? `Pays from ${row.original.pay_to}` : undefined} />,
     },
     {
       id: "amount",
       header: "Amount",
       accessorFn: (l) => Number(l.principal),
       meta: { className: "text-right" },
-      cell: ({ row }) => (
-        <span className="grid justify-items-end tabular-nums">
-          <span className="font-semibold text-foreground" data-money>
-            {money(row.original.principal)}
-          </span>
-          <span className="text-xs text-muted-foreground" data-money>
-            {money(row.original.balance)} left
-          </span>
-        </span>
-      ),
+      cell: ({ row }) => <AmountCell amount={money(row.original.principal)} detail={`${money(row.original.balance)} left`} />,
     },
     {
       id: "next",
@@ -78,21 +75,18 @@ function columns(canOpenCustomers: boolean): ColumnDef<LoanView, unknown>[] {
       meta: { className: "hidden md:table-cell" },
       cell: ({ row }) =>
         row.original.next_due_date ? (
-          <span className="grid">
-            <span>{formatDay(row.original.next_due_date)}</span>
-            <span className="text-xs text-muted-foreground tabular-nums" data-money>
-              {money(row.original.next_due_amount)}
-            </span>
-          </span>
+          <DateCell
+            iso={row.original.next_due_date}
+            text={formatDay(row.original.next_due_date)}
+            detail={
+              <span className="text-xs text-foreground tabular-nums" data-money>
+                {money(row.original.next_due_amount)}
+              </span>
+            }
+          />
         ) : (
-          <span className="text-muted-foreground">Nothing due</span>
+          <span className="text-sm text-muted-foreground">Nothing due</span>
         ),
-    },
-    {
-      id: "status",
-      header: "Status",
-      accessorFn: (l) => loanStatus(l).label,
-      cell: ({ row }) => <StatusBadge {...loanStatus(row.original)} />,
     },
   ];
 }
@@ -153,9 +147,12 @@ export function LoanTable({ all, onRetryAll, status, onStatus, canOpenCustomers 
   const cols = useMemo(() => columns(canOpenCustomers), [canOpenCustomers]);
   const searching = text.length >= 2 && canOpenCustomers && search.state !== "done";
 
+  const capped = load.kind === "loaded" && load.items.length >= FETCH_LIMIT && !text;
   return (
     <div className="grid gap-3">
       <DataTable
+        title={status === "all" ? "All loans" : LOAN_FILTER_WORDS[status]}
+        count={load.kind === "loaded" && !searching ? (capped ? `${rows.length}+` : rows.length) : undefined}
         caption={status === "all" ? "All loans" : `Loans: ${LOAN_FILTER_WORDS[status]}`}
         columns={cols}
         data={rows}
@@ -169,16 +166,18 @@ export function LoanTable({ all, onRetryAll, status, onStatus, canOpenCustomers 
           value: search.text,
           onChange: (value) => setSearch({ text: value, state: value.trim().length >= 2 && canOpenCustomers ? "searching" : "done", loans: [], borrowers: 0, error: null }),
         }}
-        filters={[{ id: "status", label: "Status", options: LOAN_FILTER_OPTIONS, value: status === "all" ? "" : status, onChange: (v) => onStatus((v || "all") as LoanFilter) }]}
-        paging={{ mode: "client", pageSize: 25 }}
+        filters={[{ id: "status", label: "Status", allLabel: "All loans", options: LOAN_FILTER_OPTIONS, value: status === "all" ? "" : status, onChange: (v) => onStatus((v || "all") as LoanFilter) }]}
+        paging={{ mode: "client", pageSize: 10 }}
         rowHref={(l) => `/loans/${encodeURIComponent(l.id)}`}
+        rowLabel={(l) => `loan ${shortId(l.id)}`}
+        footer={capped ? <p className="text-sm text-muted-foreground">These are the newest {FETCH_LIMIT} loans. Search to find older ones.</p> : undefined}
         empty={{ icon: Wallet, title: status === "all" ? "No loans yet" : `${LOAN_FILTER_WORDS[status]}: nobody`, description: EMPTY[status] }}
       />
       <p className="sr-only" role="status">
         {text ? (searching ? `Searching customers for ${text}` : `${rows.length} ${rows.length === 1 ? "loan matches" : "loans match"} ${text}`) : ""}
       </p>
       {search.error ? <ErrorState error={search.error} title="Couldn't search customers" onRetry={() => void runSearch(text)} /> : null}
-      {load.kind === "loaded" && load.items.length >= FETCH_LIMIT && !text ? <p className="text-sm text-muted-foreground">Showing the newest {FETCH_LIMIT} loans. Search to find older ones.</p> : null}
+
     </div>
   );
 }

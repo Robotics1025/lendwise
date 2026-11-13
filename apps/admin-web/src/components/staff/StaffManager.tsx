@@ -6,10 +6,9 @@ import { TriangleAlert, UserPlus, Users } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/app/ConfirmDialog";
-import { DataTable, PersonCell } from "@/components/app/DataTable";
+import { DataTable, DateCell, PersonCell } from "@/components/app/DataTable";
 import { DetailList } from "@/components/app/DetailLayout";
 import { notify } from "@/components/app/notify";
-import { PageHeader } from "@/components/app/PageHeader";
 import { StatusBadge } from "@/components/app/StatusBadge";
 import { LoadMore } from "@/components/lists/LoadMore";
 import { describedBy, Field, FormDialog, Problem } from "@/components/settings/FormDialog";
@@ -43,9 +42,9 @@ function updateProblem(error: ApiFailure): string {
 }
 
 function memberStatus(m: StaffMember) {
-  if (!m.active) return <StatusBadge tone="neutral" label="Deactivated" />;
-  if (m.activated_at === null) return <StatusBadge tone="info" label="Invite sent" />;
-  return <StatusBadge tone="success" label="Active" />;
+  if (!m.active) return <StatusBadge variant="dot" tone="neutral" label="Deactivated" sub="Can't sign in" />;
+  if (m.activated_at === null) return <StatusBadge variant="dot" tone="info" label="Invite sent" sub="Password not set yet" />;
+  return <StatusBadge variant="dot" tone="success" label="Active" />;
 }
 
 function columns(meId: string, edit: (e: Edit) => void): ColumnDef<StaffMember, unknown>[] {
@@ -54,12 +53,7 @@ function columns(meId: string, edit: (e: Edit) => void): ColumnDef<StaffMember, 
       id: "name",
       header: "Name",
       accessorFn: (m) => `${m.full_name} ${m.email}`,
-      cell: ({ row }) => (
-        <span className="flex items-center gap-2">
-          <PersonCell name={row.original.full_name} detail={row.original.email} />
-          {row.original.id === meId ? <Badge variant="outline">You</Badge> : null}
-        </span>
-      ),
+      cell: ({ row }) => <PersonCell name={row.original.full_name} detail={row.original.email} badge={row.original.id === meId ? <Badge variant="outline">You</Badge> : null} />,
     },
     {
       id: "roles",
@@ -69,7 +63,7 @@ function columns(meId: string, edit: (e: Edit) => void): ColumnDef<StaffMember, 
       cell: ({ row }) => (
         <span className="flex flex-wrap gap-1">
           {row.original.roles.map((r) => (
-            <Badge key={r} variant="secondary">
+            <Badge key={r} variant="secondary" className="font-normal">
               {ROLE_LABELS[r] ?? r}
             </Badge>
           ))}
@@ -82,7 +76,7 @@ function columns(meId: string, edit: (e: Edit) => void): ColumnDef<StaffMember, 
       header: "Last signed in",
       accessorFn: (m) => m.last_sign_in_at ?? "",
       meta: { className: "hidden lg:table-cell" },
-      cell: ({ row }) => (row.original.last_sign_in_at ? <span className="whitespace-nowrap text-sm">{formatDateTime(row.original.last_sign_in_at)}</span> : <span className="text-muted-foreground">Never</span>),
+      cell: ({ row }) => (row.original.last_sign_in_at ? <DateCell iso={row.original.last_sign_in_at} text={formatDateTime(row.original.last_sign_in_at)} /> : <span className="text-sm text-muted-foreground">Never</span>),
     },
     {
       id: "actions",
@@ -92,11 +86,11 @@ function columns(meId: string, edit: (e: Edit) => void): ColumnDef<StaffMember, 
       cell: ({ row }) => {
         const m = row.original;
         return (
-          <span className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => edit({ kind: "roles", member: m })} aria-label={`Edit roles for ${m.full_name}`}>
+          <span className="flex flex-wrap justify-end gap-1">
+            <Button variant="ghost" size="sm" className="text-link hover:text-link" onClick={() => edit({ kind: "roles", member: m })} aria-label={`Edit roles for ${m.full_name}`}>
               Edit roles
             </Button>
-            <Button variant="outline" size="sm" onClick={() => edit({ kind: "active", member: m })} aria-label={`${m.active ? "Deactivate" : "Reactivate"} ${m.full_name}`}>
+            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => edit({ kind: "active", member: m })} aria-label={`${m.active ? "Deactivate" : "Reactivate"} ${m.full_name}`}>
               {m.active ? "Deactivate" : "Reactivate"}
             </Button>
           </span>
@@ -141,8 +135,10 @@ export function StaffManager() {
 
   return (
     <>
-      <PageHeader
+      <DataTable
         title="Staff"
+        titleAs="h1"
+        count={load.kind === "loaded" ? (load.next ? `${load.items.length}+` : load.items.length) : undefined}
         description="Who can use the console and what they can do. An invite emails a link to set a password, valid for 72 hours."
         actions={
           <Button onClick={() => setInviting(true)}>
@@ -150,22 +146,18 @@ export function StaffManager() {
             Invite staff
           </Button>
         }
+        caption="Staff members"
+        columns={cols}
+        data={load.kind === "loaded" ? load.items : []}
+        getRowId={(m) => m.id}
+        loading={load.kind === "loading"}
+        error={load.kind === "error" ? load.error : null}
+        onRetry={() => void fetchFirst()}
+        search={{ placeholder: "Name or email", label: "Find staff by name or email" }}
+        paging={{ mode: "client", pageSize: 10 }}
+        footer={load.kind === "loaded" && (load.next || more.error) ? <LoadMore noun="staff members" loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} /> : undefined}
+        empty={{ icon: Users, title: "No staff yet", description: "Invite the first colleague." }}
       />
-      <div className="grid gap-3">
-        <DataTable
-          caption="Staff members"
-          columns={cols}
-          data={load.kind === "loaded" ? load.items : []}
-          getRowId={(m) => m.id}
-          loading={load.kind === "loading"}
-          error={load.kind === "error" ? load.error : null}
-          onRetry={() => void fetchFirst()}
-          search={{ placeholder: "Name or email", label: "Find staff by name or email" }}
-          paging={{ mode: "client", pageSize: 25 }}
-          empty={{ icon: Users, title: "No staff yet", description: "Invite the first colleague." }}
-        />
-        {load.kind === "loaded" ? <LoadMore noun="staff members" loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} /> : null}
-      </div>
 
       {inviting ? (
         <InviteDialog

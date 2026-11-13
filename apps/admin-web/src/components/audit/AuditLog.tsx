@@ -6,8 +6,7 @@ import { History, Search } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 
-import { DataTable } from "@/components/app/DataTable";
-import { PageHeader } from "@/components/app/PageHeader";
+import { DataTable, DateCell } from "@/components/app/DataTable";
 import { LoadMore } from "@/components/lists/LoadMore";
 import { FieldError } from "@/components/settings/FormDialog";
 import { useMe } from "@/components/shell/MeContext";
@@ -34,23 +33,13 @@ function isStaffAction(action: string): boolean {
 function columns(meId: string, linkCustomers: boolean): ColumnDef<AuditLogEntry, unknown>[] {
   return [
     {
-      id: "when",
-      header: "When",
-      accessorFn: (e) => e.occurred_at,
-      cell: ({ row }) => (
-        <time dateTime={row.original.occurred_at} className="whitespace-nowrap text-sm">
-          {formatDateTime(row.original.occurred_at)}
-        </time>
-      ),
-    },
-    {
       id: "action",
       header: "What happened",
       accessorFn: (e) => e.action,
       filterFn: (row, id, value) => !value || row.getValue(id) === value,
       cell: ({ row }) => (
         <span className="grid">
-          <span className="font-medium text-foreground">{actionLabel(row.original.action)}</span>
+          <span className="text-sm font-semibold text-foreground">{actionLabel(row.original.action)}</span>
           <code className="text-xs text-muted-foreground">{row.original.action}</code>
         </span>
       ),
@@ -63,7 +52,7 @@ function columns(meId: string, linkCustomers: boolean): ColumnDef<AuditLogEntry,
         row.original.actor_id === meId ? (
           <span className="font-medium">You</span>
         ) : (
-          <span className="font-mono text-xs" title={row.original.actor_id}>
+          <span className="font-mono text-xs text-muted-foreground" title={row.original.actor_id}>
             {shortId(row.original.actor_id)}
           </span>
         ),
@@ -81,7 +70,7 @@ function columns(meId: string, linkCustomers: boolean): ColumnDef<AuditLogEntry,
             <span className="sr-only"> (open customer {e.account_id})</span>
           </Link>
         ) : (
-          <span className="font-mono text-xs" title={e.account_id}>
+          <span className="font-mono text-xs text-muted-foreground" title={e.account_id}>
             {shortId(e.account_id)}
           </span>
         );
@@ -107,6 +96,17 @@ function columns(meId: string, linkCustomers: boolean): ColumnDef<AuditLogEntry,
           <span className="text-muted-foreground">—</span>
         );
       },
+    },
+    {
+      id: "when",
+      header: "When",
+      accessorFn: (e) => e.occurred_at,
+      meta: { className: "text-right" },
+      cell: ({ row }) => (
+        <span className="grid justify-items-end">
+          <DateCell iso={row.original.occurred_at} text={formatDateTime(row.original.occurred_at)} />
+        </span>
+      ),
     },
   ];
 }
@@ -163,57 +163,60 @@ export function AuditLog({ initialAccount = "" }: { initialAccount?: string }) {
   }, [load, actor, me.id]);
   const cols = useMemo(() => columns(me.id, linkCustomers), [me.id, linkCustomers]);
 
-  return (
-    <>
-      <PageHeader title="Audit log" description="Who did what and when: ID checks and changes to staff accounts, newest first. Entries can't be changed." />
-      <div className="grid gap-4">
-        <form
-          className="grid gap-1.5 sm:max-w-xl"
-          onSubmit={(e) => {
-            e.preventDefault();
-            applyAccount(draft);
+  const accountForm = (
+    <form
+      className="grid gap-1.5 sm:max-w-xl"
+      onSubmit={(e) => {
+        e.preventDefault();
+        applyAccount(draft);
+      }}
+    >
+      <label htmlFor={accountId} className="text-sm font-medium">
+        Account id
+      </label>
+      <div className="flex gap-2">
+        <Input
+          id={accountId}
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            if (!e.target.value) applyAccount("");
           }}
-        >
-          <label htmlFor={accountId} className="text-sm font-medium">
-            Account id
-          </label>
-          <div className="flex gap-2">
-            <Input
-              id={accountId}
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                if (!e.target.value) applyAccount("");
-              }}
-              placeholder="Full account id, to see one account only"
-              autoComplete="off"
-              spellCheck={false}
-              aria-invalid={invalid || undefined}
-              aria-describedby={invalid ? `${accountId}-error` : undefined}
-              className="bg-card font-mono placeholder:font-sans"
-            />
-            <Button type="submit" variant="outline" className="bg-card">
-              <Search aria-hidden="true" />
-              Apply
-            </Button>
-          </div>
-          {invalid ? <FieldError id={`${accountId}-error`}>Enter a full account id, like 3f2a1c4e-…-000000000001.</FieldError> : null}
-        </form>
-        <DataTable
-          caption="Audit log entries"
-          columns={cols}
-          data={rows}
-          getRowId={(e) => e.id}
-          loading={load.kind === "loading"}
-          error={load.kind === "error" ? load.error : null}
-          onRetry={() => void fetchFirst()}
-          search={{ placeholder: "Done by: a staff id, or “me”", label: "Done by", value: actor, onChange: setActor }}
-          filters={[{ id: "action", label: "What happened", options: actions.map((a) => ({ value: a, label: actionLabel(a) })) }]}
-          paging={{ mode: "client", pageSize: 25 }}
-          empty={{ icon: History, title: account ? "Nothing recorded for this account" : "Nothing recorded yet", description: account ? "Clear the account id to see everything." : "Staff actions appear here as they happen." }}
+          placeholder="Full account id, to see one account only"
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? `${accountId}-error` : undefined}
+          className="h-10 font-mono placeholder:font-sans"
         />
-        {load.kind === "loaded" ? <LoadMore noun="entries" loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} /> : null}
+        <Button type="submit" variant="outline" className="h-10">
+          <Search aria-hidden="true" />
+          Apply
+        </Button>
       </div>
-    </>
+      {invalid ? <FieldError id={`${accountId}-error`}>Enter a full account id, like 3f2a1c4e-…-000000000001.</FieldError> : null}
+    </form>
+  );
+
+  return (
+    <DataTable
+      title="Audit log"
+      titleAs="h1"
+      count={load.kind === "loaded" ? (load.next ? `${load.items.length}+` : load.items.length) : undefined}
+      description="Who did what and when: ID checks and changes to staff accounts, newest first. Entries can't be changed."
+      subheader={accountForm}
+      caption="Audit log entries"
+      columns={cols}
+      data={rows}
+      getRowId={(e) => e.id}
+      loading={load.kind === "loading"}
+      error={load.kind === "error" ? load.error : null}
+      onRetry={() => void fetchFirst()}
+      search={{ placeholder: "Done by: a staff id, or “me”", label: "Done by", value: actor, onChange: setActor }}
+      filters={[{ id: "action", label: "What happened", allLabel: "All events", options: actions.map((a) => ({ value: a, label: actionLabel(a) })) }]}
+      paging={{ mode: "client", pageSize: 10 }}
+      footer={load.kind === "loaded" && (load.next || more.error) ? <LoadMore noun="entries" loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} /> : undefined}
+      empty={{ icon: History, title: account ? "Nothing recorded for this account" : "Nothing recorded yet", description: account ? "Clear the account id to see everything." : "Staff actions appear here as they happen." }}
+    />
   );
 }

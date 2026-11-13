@@ -41,6 +41,8 @@
   --brand-deep: #0b5a3c;
   --brand-deep-2: #073a2a;
   --brand-deep-foreground: #ffffff;
+  /* Text links in tables and cards ("Details >"): the accent at AA contrast on white. */
+  --link: #0e7a43;
   --soft-shadow: 0 1px 2px rgb(16 40 32 / 0.04), 0 6px 20px -8px rgb(16 40 32 / 0.1);
 
   /* Status colours (StatusBadge, StatCard, alerts): text colour + wash behind it. */
@@ -114,6 +116,7 @@
   --chart-muted: #1d3a30;
   --brand-deep: #0d6b47;
   --brand-deep-2: #08402f;
+  --link: #3ddc84;
   --soft-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
 
   /* Dark sidebar: a card-coloured panel; the current page in mint with navy text. */
@@ -170,6 +173,7 @@
   --color-brand-deep-2: var(--brand-deep-2);
   --color-brand-deep-foreground: var(--brand-deep-foreground);
   --shadow-soft: var(--soft-shadow);
+  --color-link: var(--link);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);

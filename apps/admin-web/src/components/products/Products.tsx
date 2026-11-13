@@ -9,7 +9,6 @@ import { DataTable } from "@/components/app/DataTable";
 import { DetailCard, DetailLayout, DetailList } from "@/components/app/DetailLayout";
 import { EmptyState } from "@/components/app/EmptyState";
 import { ErrorState } from "@/components/app/ErrorState";
-import { PageHeader } from "@/components/app/PageHeader";
 import { StatusBadge, type StatusTone } from "@/components/app/StatusBadge";
 import { useMe } from "@/components/shell/MeContext";
 import { Button } from "@/components/ui/button";
@@ -44,11 +43,16 @@ const COLUMNS: ColumnDef<ProductView, unknown>[] = [
     header: "Product",
     accessorFn: (p) => p.product_id,
     cell: ({ row }) => (
-      <span className="grid min-w-0">
-        <Link href={`/settings/products/${encodeURIComponent(row.original.product_id)}`} className="font-medium text-foreground hover:underline">
-          {productName(row.original.product_id)}
-        </Link>
-        <span className="truncate font-mono text-xs text-muted-foreground">{row.original.product_id}</span>
+      <span className="flex min-w-0 items-center gap-3">
+        <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+          <Package className="size-4" />
+        </span>
+        <span className="grid min-w-0">
+          <Link href={`/settings/products/${encodeURIComponent(row.original.product_id)}`} className="truncate text-sm font-semibold text-foreground underline-offset-4 hover:underline">
+            {productName(row.original.product_id)}
+          </Link>
+          <span className="truncate font-mono text-xs text-muted-foreground">{row.original.product_id}</span>
+        </span>
       </span>
     ),
   },
@@ -56,10 +60,10 @@ const COLUMNS: ColumnDef<ProductView, unknown>[] = [
     id: "amounts",
     header: "Amounts",
     accessorFn: (p) => Number(liveOf(p)?.terms.max_amount ?? 0),
-    meta: { className: "hidden md:table-cell" },
+    meta: { className: "hidden text-right md:table-cell" },
     cell: ({ row }) => {
       const live = liveOf(row.original);
-      return live ? <span className="tabular-nums">{range(live.terms.min_amount, live.terms.max_amount)}</span> : <span className="text-muted-foreground">Not published yet</span>;
+      return live ? <span className="font-medium tabular-nums text-foreground">{range(live.terms.min_amount, live.terms.max_amount)}</span> : <span className="text-muted-foreground">Not published yet</span>;
     },
   },
   {
@@ -69,7 +73,7 @@ const COLUMNS: ColumnDef<ProductView, unknown>[] = [
     meta: { className: "hidden lg:table-cell" },
     cell: ({ row }) => {
       const live = liveOf(row.original);
-      return live ? <span className="whitespace-nowrap">{live.terms.monthly_interest_rate}% a month</span> : "—";
+      return live ? <span className="whitespace-nowrap text-muted-foreground">{live.terms.monthly_interest_rate}% a month</span> : <span className="text-muted-foreground">—</span>;
     },
   },
   {
@@ -79,7 +83,7 @@ const COLUMNS: ColumnDef<ProductView, unknown>[] = [
     meta: { className: "hidden xl:table-cell" },
     cell: ({ row }) => {
       const live = liveOf(row.original);
-      return live ? termsLine(live.terms) : "—";
+      return <span className="text-muted-foreground">{live ? termsLine(live.terms) : "—"}</span>;
     },
   },
   {
@@ -89,21 +93,13 @@ const COLUMNS: ColumnDef<ProductView, unknown>[] = [
     cell: ({ row }) => {
       const live = liveOf(row.original);
       const drafts = row.original.versions.filter((v) => v.status === "draft").length;
-      return (
-        <span className="grid justify-items-start gap-1">
-          {live?.open_for_applications ? (
-            <StatusBadge tone="success" label={`Open, version ${live.version}`} />
-          ) : live ? (
-            <StatusBadge tone="neutral" label={`Closed, version ${live.version}`} />
-          ) : (
-            <StatusBadge tone="info" label="Draft only" />
-          )}
-          {drafts ? (
-            <span className="text-xs text-muted-foreground">
-              {drafts} draft{drafts === 1 ? "" : "s"} waiting for a checker
-            </span>
-          ) : null}
-        </span>
+      const sub = drafts ? `${drafts} draft${drafts === 1 ? "" : "s"} waiting for a checker` : undefined;
+      return live?.open_for_applications ? (
+        <StatusBadge variant="dot" tone="success" label={`Open, version ${live.version}`} sub={sub} />
+      ) : live ? (
+        <StatusBadge variant="dot" tone="neutral" label={`Closed, version ${live.version}`} sub={sub} />
+      ) : (
+        <StatusBadge variant="dot" tone="info" label="Draft only" sub={sub} />
       );
     },
   },
@@ -127,8 +123,10 @@ export function ProductList() {
 
   return (
     <>
-      <PageHeader
+      <DataTable
         title="Products"
+        titleAs="h1"
+        count={load.kind === "loaded" ? load.items.length : undefined}
         description="The loan products customers can apply for. Product managers draft terms; a different product approver publishes them."
         actions={
           mayDraft ? (
@@ -138,8 +136,6 @@ export function ProductList() {
             </Button>
           ) : null
         }
-      />
-      <DataTable
         caption="Products"
         columns={COLUMNS}
         data={load.kind === "loaded" ? load.items : []}
@@ -149,6 +145,7 @@ export function ProductList() {
         onRetry={() => void fetchAll()}
         search={{ placeholder: "Find a product" }}
         rowHref={(p) => `/settings/products/${encodeURIComponent(p.product_id)}`}
+        rowLabel={(p) => productName(p.product_id)}
         empty={{ icon: Package, title: "No products yet", description: mayDraft ? "Create the first product draft." : "Products appear here once a product manager drafts one." }}
       />
       {creating ? <TermsForm mode={{ kind: "new-product" }} onClose={() => setCreating(false)} onSaved={() => void fetchAll()} /> : null}

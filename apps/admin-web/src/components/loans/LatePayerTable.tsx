@@ -2,10 +2,9 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 import { BellRing, CalendarCheck } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { DataTable } from "@/components/app/DataTable";
+import { AmountCell, DataTable, DateCell } from "@/components/app/DataTable";
 import { StatusBadge } from "@/components/app/StatusBadge";
 import { BorrowerCell } from "@/components/BorrowerName";
 import { LoadMore } from "@/components/lists/LoadMore";
@@ -15,6 +14,8 @@ import { formatDay, money } from "@/lib/format";
 import { BUCKET_TONE, BUCKET_WORDS, lateLabel } from "@/lib/loans";
 import { BUCKETS, shortId, type CollectionItem } from "@/lib/servicing";
 import { listCollections } from "@/lib/servicing-api";
+
+import { LoanRef } from "./LoanTable";
 
 const PAGE = 50;
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; items: CollectionItem[]; next: number | null };
@@ -26,7 +27,7 @@ function columns(canOpenCustomers: boolean): ColumnDef<CollectionItem, unknown>[
       header: "Customer",
       accessorFn: (c) => c.borrower_id,
       enableSorting: false,
-      cell: ({ row }) => <BorrowerCell id={row.original.borrower_id} detail={row.original.pay_to ? `Mobile money ${row.original.pay_to}` : undefined} canOpen={canOpenCustomers} />,
+      cell: ({ row }) => <BorrowerCell id={row.original.borrower_id} detail={<LoanRef id={row.original.loan_id} extra={row.original.pay_to ? `Mobile money ${row.original.pay_to}` : undefined} />} canOpen={canOpenCustomers} />,
     },
     {
       id: "late",
@@ -34,35 +35,14 @@ function columns(canOpenCustomers: boolean): ColumnDef<CollectionItem, unknown>[
       accessorFn: (c) => c.days_overdue,
       // Filtered by bucket ("1-7", "8-30", "31+"), sorted by days.
       filterFn: (row, _id, value) => !value || row.original.bucket === value,
-      cell: ({ row }) => <StatusBadge tone={BUCKET_TONE[row.original.bucket] ?? "warning"} label={lateLabel(row.original.days_overdue)} />,
-    },
-    {
-      id: "loan",
-      header: "Loan",
-      accessorFn: (c) => c.loan_id,
-      meta: { className: "hidden md:table-cell" },
-      cell: ({ row }) => (
-        <Link href={`/loans/${encodeURIComponent(row.original.loan_id)}`} title={row.original.loan_id} className="font-medium text-foreground hover:underline">
-          {shortId(row.original.loan_id)}
-          <span className="sr-only"> (open loan {row.original.loan_id})</span>
-        </Link>
-      ),
+      cell: ({ row }) => <StatusBadge variant="dot" tone={BUCKET_TONE[row.original.bucket] ?? "warning"} label={lateLabel(row.original.days_overdue)} />,
     },
     {
       id: "amount",
       header: "Late amount",
       accessorFn: (c) => Number(c.amount_overdue),
       meta: { className: "text-right" },
-      cell: ({ row }) => (
-        <span className="grid justify-items-end tabular-nums">
-          <span className="font-semibold text-status-danger" data-money>
-            {money(row.original.amount_overdue)}
-          </span>
-          <span className="text-xs text-muted-foreground" data-money>
-            {money(row.original.balance)} still owed
-          </span>
-        </span>
-      ),
+      cell: ({ row }) => <AmountCell tone="danger" amount={money(row.original.amount_overdue)} detail={`${money(row.original.balance)} still owed`} />,
     },
     {
       id: "next",
@@ -71,13 +51,15 @@ function columns(canOpenCustomers: boolean): ColumnDef<CollectionItem, unknown>[
       meta: { className: "hidden lg:table-cell" },
       cell: ({ row }) =>
         row.original.next_due_date ? (
-          <span className="grid">
-            <span>{formatDay(row.original.next_due_date)}</span>
-            <span className="text-xs text-muted-foreground tabular-nums" data-money>
-              {money(row.original.next_due_amount)}
-            </span>
-          </span>
-        ) : (
+          <DateCell
+            iso={row.original.next_due_date}
+            text={formatDay(row.original.next_due_date)}
+            detail={
+              <span className="text-xs text-foreground tabular-nums" data-money>
+                {money(row.original.next_due_amount)}
+              </span>
+            }
+          />        ) : (
           <span className="text-muted-foreground">Nothing due</span>
         ),
     },
@@ -121,6 +103,8 @@ export function LatePayerTable({ canOpenCustomers }: { canOpenCustomers: boolean
         <AlertDescription>Reminders go out by themselves before and after each due date. To reach someone now, call or message them on the number shown.</AlertDescription>
       </Alert>
       <DataTable
+        title="Late payers"
+        count={load.kind === "loaded" ? (load.next !== null ? `${load.items.length}+` : load.items.length) : undefined}
         caption="Late payers"
         columns={cols}
         data={load.kind === "loaded" ? load.items : []}
@@ -128,12 +112,13 @@ export function LatePayerTable({ canOpenCustomers }: { canOpenCustomers: boolean
         loading={load.kind === "loading"}
         error={load.kind === "error" ? load.error : null}
         onRetry={() => void fetchFirst()}
-        filters={[{ id: "late", label: "How late", options: BUCKETS.map((b) => ({ value: b, label: BUCKET_WORDS[b] })) }]}
-        paging={{ mode: "client", pageSize: 25 }}
+        filters={[{ id: "late", label: "How late", allLabel: "Any lateness", options: BUCKETS.map((b) => ({ value: b, label: BUCKET_WORDS[b] })) }]}
+        paging={{ mode: "client", pageSize: 10 }}
         rowHref={(c) => `/loans/${encodeURIComponent(c.loan_id)}`}
+        rowLabel={(c) => `loan ${shortId(c.loan_id)}`}
+        footer={load.kind === "loaded" && (load.next !== null || more.error) ? <LoadMore noun="late loans" loaded={load.items.length} hasMore={load.next !== null} busy={more.busy} error={more.error} onMore={() => void loadMore()} /> : undefined}
         empty={{ icon: CalendarCheck, title: "Nobody is late", description: "Every loan being repaid is up to date." }}
       />
-      {load.kind === "loaded" ? <LoadMore noun="late loans" loaded={load.items.length} hasMore={load.next !== null} busy={more.busy} error={more.error} onMore={() => void loadMore()} /> : null}
     </div>
   );
 }

@@ -2,13 +2,14 @@
 
 import type { ApplicationView } from "@lendwise/api-types";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Clock, Inbox, Loader2, UserPlus } from "lucide-react";
+import { Clock, Inbox, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-import { DataTable, PersonCell, statusColumn, statusOptions } from "@/components/app/DataTable";
-import { ErrorState } from "@/components/app/ErrorState";
+import { AmountCell, DataTable, DateCell, PersonCell, statusColumn, statusOptions } from "@/components/app/DataTable";
 import { StatusBadge } from "@/components/app/StatusBadge";
+import { ViewLinks } from "@/components/app/ViewLinks";
+import { LoadMore } from "@/components/lists/LoadMore";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -84,14 +85,11 @@ function applicationColumns({ meId, canAssign, now }: { meId: string; canAssign:
       accessorFn: (a) => Number(a.amount),
       meta: { className: "text-right" },
       cell: ({ row: { original: a } }) => (
-        <span className="grid justify-items-end">
-          <span className="font-semibold tabular-nums text-foreground" data-money>
-            {money(a.amount)}
-          </span>
-          <span className="text-xs text-muted-foreground">{formatTerm(a.term, a.term_unit)}</span>
-          {/* Phones have no status column: the pill rides under the amount. */}
-          <span className="mt-1 sm:hidden">
-            <StatusBadge kind="application" status={a.status} />
+        <span className="grid justify-items-end gap-1">
+          <AmountCell amount={money(a.amount)} detail={formatTerm(a.term, a.term_unit)} />
+          {/* Phones have no status column: the status rides under the amount. */}
+          <span className="sm:hidden">
+            <StatusBadge variant="dot" kind="application" status={a.status} />
           </span>
         </span>
       ),
@@ -101,14 +99,7 @@ function applicationColumns({ meId, canAssign, now }: { meId: string; canAssign:
       header: "Sent in",
       accessorFn: (a) => a.submitted_at,
       meta: { className: "hidden md:table-cell" },
-      cell: ({ row: { original: a } }) => (
-        <span className="grid justify-items-start gap-1">
-          <time dateTime={a.submitted_at} className="text-sm text-foreground">
-            {formatDay(a.submitted_at)}
-          </time>
-          {isOpen(a.status) ? <WaitBadge dueAt={a.sla_due_at} now={now} /> : null}
-        </span>
-      ),
+      cell: ({ row: { original: a } }) => <DateCell iso={a.submitted_at} text={formatDay(a.submitted_at)} detail={isOpen(a.status) ? <WaitBadge dueAt={a.sla_due_at} now={now} /> : null} />,
     },
     { ...statusColumn<Row>({ id: "status", header: "Status", kind: "application", get: (a) => a.status }), meta: { className: "hidden sm:table-cell" } },
     {
@@ -121,7 +112,7 @@ function applicationColumns({ meId, canAssign, now }: { meId: string; canAssign:
           a.assignee_id === meId ? (
             <span className="font-medium text-foreground">You</span>
           ) : (
-            <span className="font-mono text-xs">{a.assignee_id}</span>
+            <span className="font-mono text-xs text-muted-foreground">{a.assignee_id}</span>
           )
         ) : (
           <span className="text-muted-foreground">Unassigned</span>
@@ -223,43 +214,26 @@ export function ApplicationList({ view }: { view: QueueView }) {
     setSelected(new Set());
   }
 
+  const lateAlert =
+    late > 0 ? (
+      <Alert className="mt-4 border-status-danger/30 bg-status-danger-bg">
+        <Clock aria-hidden="true" className="text-status-danger" />
+        <AlertTitle className="text-status-danger">{late === 1 ? "1 application is waiting too long" : `${late} applications are waiting too long`}</AlertTitle>
+        <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-foreground">
+          <span>Borrowers expect an answer by the deadline. Start with these.</span>
+          <Button asChild size="sm" variant="outline" className="bg-card">
+            <Link href="/requests?view=late">Show them</Link>
+          </Button>
+        </AlertDescription>
+      </Alert>
+    ) : null;
+
   return (
-    <div className="grid gap-4">
-      <nav aria-label="Application views" className="-mx-1 overflow-x-auto px-1 pb-1">
-        <ul className="flex min-w-max gap-2">
-          {views.map((v) => {
-            const active = v.id === def.id;
-            return (
-              <li key={v.id}>
-                <Button asChild size="sm" variant={active ? "default" : "outline"} className={active ? "rounded-full" : "rounded-full bg-card"}>
-                  <Link href={v.id === "open" ? "/requests" : `/requests?view=${v.id}`} aria-current={active ? "page" : undefined} scroll={false}>
-                    {v.id === "late" ? <Clock aria-hidden="true" /> : null}
-                    {v.label}
-                  </Link>
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-
-      {late > 0 ? (
-        <Alert className="border-status-danger/30 bg-status-danger-bg">
-          <Clock aria-hidden="true" className="text-status-danger" />
-          <AlertTitle className="text-status-danger">
-            {late === 1 ? "1 application is waiting too long" : `${late} applications are waiting too long`}
-          </AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-foreground">
-            <span>Borrowers expect an answer by the deadline. Start with these.</span>
-            <Button asChild size="sm" variant="outline" className="bg-card">
-              <Link href="/requests?view=late">Show them</Link>
-            </Button>
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
+    <>
       <SelectionContext.Provider value={selection}>
         <DataTable
+          title={def.label}
+          count={load.kind === "loaded" ? (load.next ? `${rows.length}+` : rows.length) : undefined}
           caption={`${def.label} applications`}
           columns={columns}
           data={rows}
@@ -268,6 +242,26 @@ export function ApplicationList({ view }: { view: QueueView }) {
           error={load.kind === "error" ? load.error : null}
           onRetry={() => void fetchFirst()}
           rowHref={(a) => applicationHref(a.id)}
+          rowLabel={(a) => a.borrowerName || a.id}
+          subheader={
+            <>
+              <ViewLinks
+                label="Application views"
+                items={views.map((v) => ({
+                  key: v.id,
+                  href: v.id === "open" ? "/requests" : `/requests?view=${v.id}`,
+                  active: v.id === def.id,
+                  label: (
+                    <>
+                      {v.id === "late" ? <Clock aria-hidden="true" className="size-3.5" /> : null}
+                      {v.label}
+                    </>
+                  ),
+                }))}
+              />
+              {lateAlert}
+            </>
+          }
           search={{ placeholder: "Name, number or product", label: "Search loaded applications" }}
           filters={[{ id: "status", label: "Status", options: statusOptions("application") }]}
           empty={{ icon: Inbox, title: `${def.label}: nothing here`, description: def.empty }}
@@ -279,25 +273,15 @@ export function ApplicationList({ view }: { view: QueueView }) {
               </Button>
             ) : null
           }
+          footer={
+            load.kind === "loaded" && (load.next || more.error) ? (
+              <LoadMore noun="applications" loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} />
+            ) : undefined
+          }
         />
       </SelectionContext.Provider>
 
-      {load.kind === "loaded" && (load.next || more.error) ? (
-        <div className="grid justify-items-start gap-3 sm:flex sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">
-            {load.items.length} loaded. Search and filters work on the loaded applications.
-          </p>
-          {more.error ? <ErrorState error={more.error} onRetry={() => void loadMore()} title="Couldn't load more" /> : null}
-          {load.next ? (
-            <Button variant="outline" className="bg-card" onClick={() => void loadMore()} disabled={more.busy}>
-              {more.busy ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
-              Load more
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-
       <AssignDialog open={assigning} applicationIds={[...selected]} onClose={() => setAssigning(false)} onAssigned={onAssigned} />
-    </div>
+    </>
   );
 }

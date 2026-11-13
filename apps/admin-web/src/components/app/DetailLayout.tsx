@@ -77,7 +77,7 @@ export function DetailLayout({
       </header>
       {tabs?.length ? (
         <Tabs value={tab} defaultValue={tab === undefined ? (defaultTab ?? tabs[0].value) : undefined} onValueChange={onTabChange} className="min-w-0 gap-6">
-          <TabsList className="max-w-full justify-start overflow-x-auto">
+          <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
             {tabs.map((t) => (
               <TabsTrigger key={t.value} value={t.value} className="px-3">
                 {t.label}

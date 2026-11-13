@@ -217,7 +217,7 @@ export function ApplicationDetail({ applicationId }: { applicationId: string }) 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div ref={tabsRef} className="min-w-0 scroll-mt-20">
           <Tabs value={tab} onValueChange={setTab} className="gap-4">
-            <TabsList className="max-w-full justify-start overflow-x-auto">
+            <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
               <TabsTrigger value="overview" className="px-3">
                 Overview
               </TabsTrigger>

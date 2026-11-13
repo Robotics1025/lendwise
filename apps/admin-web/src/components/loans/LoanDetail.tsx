@@ -35,6 +35,7 @@ import {
   type LoanPaymentView,
   type LoanView,
   type StaffPaymentView,
+  shortId,
 } from "@/lib/servicing";
 import { getLoan } from "@/lib/servicing-api";
 
@@ -295,7 +296,7 @@ export function LoanDetail({ loanId }: { loanId: string }) {
     <>
       <DetailLayout
         back={back}
-        title={`Loan ${loan.id}`}
+        title={<span title={loan.id}>Loan {shortId(loan.id)}</span>}
         status={<StatusBadge {...loanStatus(loan)} />}
         meta={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">

@@ -316,7 +316,7 @@ export function CustomerProfile({ customerId }: { customerId: string }) {
         <StatCard label="Identity" icon={IdCard} value={<StatusBadge kind="identity" status={c.identity.status} className="h-7 text-sm" />} hint={c.identity.decided_at ? `Decided ${formatDay(c.identity.decided_at)}` : undefined} />
       </section>
       <Tabs defaultValue="overview" className="min-w-0 gap-6">
-        <TabsList className="max-w-full justify-start overflow-x-auto">
+        <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
           {tabs.map((t) => (
             <TabsTrigger key={t.value} value={t.value} className="px-3">
               {t.label}

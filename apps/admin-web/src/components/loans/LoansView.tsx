@@ -93,7 +93,7 @@ export function LoansView({ initial }: { initial: LoansViewState }) {
       </section>
 
       <Tabs value={view.tab} onValueChange={(t) => isOneOf(LOANS_TABS, t) && go({ ...view, tab: t })} className="gap-6">
-        <TabsList aria-label="Loan lists" className="max-w-full justify-start overflow-x-auto">
+        <TabsList aria-label="Loan lists" className="max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
           {LOANS_TABS.map((t) => (
             <TabsTrigger key={t} value={t} className="px-3">
               {LOANS_TAB_LABELS[t]}

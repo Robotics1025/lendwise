@@ -14,6 +14,7 @@ import type {
 } from "@lendwise/api-types";
 
 import { request, type ApiResult } from "./client-api";
+import { formatIsoDate } from "./format";
 import { hasAny } from "./roles";
 
 /** Who may read the inbox (the backend still enforces it). */
@@ -49,8 +50,9 @@ function post(body: unknown, idempotencyKey: string): RequestInit {
   return { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey }, body: JSON.stringify(body) };
 }
 
-export function listTickets(status: SupportTicketStatus, cursor?: string | null, limit = 20): Promise<ApiResult<StaffSupportTicketPage>> {
-  const query = new URLSearchParams({ status, limit: String(limit) });
+/** One page of conversations, newest activity first; a null `status` lists every status. */
+export function listTickets(status: SupportTicketStatus | null, cursor?: string | null, limit = 20): Promise<ApiResult<StaffSupportTicketPage>> {
+  const query = new URLSearchParams(status ? { status, limit: String(limit) } : { limit: String(limit) });
   if (cursor) query.set("cursor", cursor);
   return request(`/api/support/tickets?${query}`);
 }
@@ -87,6 +89,13 @@ export function timeOf(iso: string): string {
 export function dayKey(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "" : kampalaDay.format(d);
+}
+
+/** A thread's day separator: "Today", "Yesterday" or "11 Nov 2026" (Kampala days). */
+export function dayLabel(key: string, now: Date): string {
+  if (key === dayKey(now.toISOString())) return "Today";
+  if (key === dayKey(new Date(now.getTime() - 86_400_000).toISOString())) return "Yesterday";
+  return formatIsoDate(key);
 }
 
 /** "now", "5 min", "3 h", "2 d" since an instant; for list rows. */

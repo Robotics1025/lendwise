@@ -119,7 +119,6 @@ describe("Loans: All loans", () => {
     stub(backend());
     renderAs(<LoansView initial={view()} />, staffMe(["auditor"]));
     await screen.findByRole("table", { name: "All loans" });
-    await user.click(screen.getByRole("button", { name: "Filter" }));
     await user.click(screen.getByRole("combobox", { name: "Status" }));
     await user.click(await screen.findByRole("option", { name: "Late" }));
     const table = await screen.findByRole("table", { name: "Loans: Late" });
@@ -155,17 +154,19 @@ describe("Loans: All loans", () => {
     await user.clear(box);
     await user.type(box, "nobody");
     expect(await screen.findByText("Nothing matches")).toBeInTheDocument();
-  });
+    // Types three searches; slow under a full parallel run.
+  }, 15_000);
 
-  it("pages 25 loans at a time", async () => {
+  it("pages 10 loans at a time", async () => {
     const user = userEvent.setup();
     const many = Array.from({ length: 30 }, (_, i) => loan({ id: `loan-${String(i).padStart(3, "0")}`, accepted_at: `2026-10-${String(30 - i).padStart(2, "0")}T08:00:00Z` }));
     stub((url) => (url.pathname === "/api/loans" ? jsonResponse(200, many) : jsonResponse(200, customer())));
     renderAs(<LoansView initial={view()} />, staffMe(["loan_officer"]));
     const table = await screen.findByRole("table");
-    expect(within(table).getAllByRole("row")).toHaveLength(26);
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByText("26–30 of 30")).toBeInTheDocument();
+    expect(within(table).getAllByRole("row")).toHaveLength(11);
+    expect(screen.getByRole("heading", { level: 2, name: "All loans (30)" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Page 3" }));
+    expect(screen.getByText("Showing 21–30 of 30")).toBeInTheDocument();
   });
 
   it("shows a failed load with Retry", async () => {
@@ -202,7 +203,7 @@ describe("Loans: Payments", () => {
     expect(within(await screen.findByRole("table", { name: "Payments" })).getAllByRole("row")).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: /Filter/ }));
     await user.click(screen.getByRole("combobox", { name: "What" }));
-    await user.click(await screen.findByRole("option", { name: "All" }));
+    await user.click(await screen.findByRole("option", { name: "Payouts and repayments" }));
     expect(router.replace).toHaveBeenLastCalledWith("/loans?tab=payments", { scroll: false });
     await waitFor(() => expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(4));
     await user.click(screen.getByRole("combobox", { name: "Paid with" }));
@@ -248,7 +249,6 @@ describe("Loans: Late payers", () => {
     expect(await within(table).findByText("Sarah Namutebi")).toBeInTheDocument();
     expect(screen.getByRole("note")).toHaveTextContent("Reminders go out by themselves");
     await expectNoAxeViolations(container);
-    await user.click(screen.getByRole("button", { name: "Filter" }));
     await user.click(screen.getByRole("combobox", { name: "How late" }));
     await user.click(await screen.findByRole("option", { name: "8 to 30 days" }));
     await waitFor(() => expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2));

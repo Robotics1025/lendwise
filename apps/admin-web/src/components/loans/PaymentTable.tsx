@@ -2,10 +2,9 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 import { Banknote, RefreshCw } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { DataTable, statusOptions } from "@/components/app/DataTable";
+import { AmountCell, DataTable, DateCell, statusOptions } from "@/components/app/DataTable";
 import { StatusBadge } from "@/components/app/StatusBadge";
 import { BorrowerCell } from "@/components/BorrowerName";
 import { LoadMore } from "@/components/lists/LoadMore";
@@ -13,9 +12,10 @@ import { Button } from "@/components/ui/button";
 import type { ApiFailure } from "@/lib/client-api";
 import { formatDateTime, money } from "@/lib/format";
 import { KIND_WORDS, METHOD_WORDS, paymentMethodLine } from "@/lib/loans";
-import { isOpenPayment, methodOf, PAYMENT_KINDS, PAYMENT_METHODS, reasonText, shortId, type PaymentKind, type PaymentStatus, type StaffPaymentView } from "@/lib/servicing";
+import { isOpenPayment, methodOf, PAYMENT_KINDS, PAYMENT_METHODS, reasonText, type PaymentKind, type PaymentStatus, type StaffPaymentView } from "@/lib/servicing";
 import { listPayments } from "@/lib/servicing-api";
 
+import { LoanRef } from "./LoanTable";
 import { OperationsDialog, type OpsCommand, type OpsOutcome } from "./OperationsDialog";
 
 const PAGE = 50;
@@ -28,30 +28,14 @@ function columns(canOpenCustomers: boolean, mayReconcile: boolean, check: (p: St
       header: "Customer",
       accessorFn: (p) => p.borrower_id,
       enableSorting: false,
-      cell: ({ row }) => <BorrowerCell id={row.original.borrower_id} detail={KIND_WORDS[row.original.kind]} canOpen={canOpenCustomers} />,
-    },
-    {
-      id: "loan",
-      header: "Loan",
-      accessorFn: (p) => p.loan_id,
-      meta: { className: "hidden lg:table-cell" },
-      cell: ({ row }) => (
-        <Link href={`/loans/${encodeURIComponent(row.original.loan_id)}`} title={row.original.loan_id} className="font-medium text-foreground hover:underline">
-          {shortId(row.original.loan_id)}
-          <span className="sr-only"> (open loan {row.original.loan_id})</span>
-        </Link>
-      ),
+      cell: ({ row }) => <BorrowerCell id={row.original.borrower_id} detail={<LoanRef id={row.original.loan_id} extra={KIND_WORDS[row.original.kind]} />} canOpen={canOpenCustomers} />,
     },
     {
       id: "amount",
       header: "Amount",
       accessorFn: (p) => Number(p.amount),
       meta: { className: "text-right" },
-      cell: ({ row }) => (
-        <span className="font-semibold text-foreground tabular-nums" data-money>
-          {money(row.original.amount)}
-        </span>
-      ),
+      cell: ({ row }) => <AmountCell amount={money(row.original.amount)} />,
     },
     {
       id: "method",
@@ -59,7 +43,7 @@ function columns(canOpenCustomers: boolean, mayReconcile: boolean, check: (p: St
       accessorFn: (p) => methodOf(p),
       filterFn: (row, id, value) => !value || row.getValue(id) === value,
       meta: { className: "hidden md:table-cell" },
-      cell: ({ row }) => <span className="text-sm">{paymentMethodLine(row.original)}</span>,
+      cell: ({ row }) => <span className="text-sm text-muted-foreground">{paymentMethodLine(row.original)}</span>,
     },
     {
       id: "status",
@@ -67,12 +51,7 @@ function columns(canOpenCustomers: boolean, mayReconcile: boolean, check: (p: St
       accessorFn: (p) => p.status,
       cell: ({ row }) => {
         const reason = reasonText(row.original.reason);
-        return (
-          <span className="grid justify-items-start gap-1">
-            <StatusBadge kind="payment" status={row.original.status} />
-            {reason ? <span className="max-w-64 whitespace-normal text-xs text-muted-foreground">{reason}</span> : null}
-          </span>
-        );
+        return <StatusBadge variant="dot" kind="payment" status={row.original.status} sub={reason ? <span className="block max-w-64 whitespace-normal">{reason}</span> : undefined} />;
       },
     },
     {
@@ -80,11 +59,7 @@ function columns(canOpenCustomers: boolean, mayReconcile: boolean, check: (p: St
       header: "When",
       accessorFn: (p) => p.created_at,
       meta: { className: "hidden xl:table-cell" },
-      cell: ({ row }) => (
-        <time dateTime={row.original.created_at} className="whitespace-nowrap text-sm text-muted-foreground">
-          {formatDateTime(row.original.created_at)}
-        </time>
-      ),
+      cell: ({ row }) => <DateCell iso={row.original.created_at} text={formatDateTime(row.original.created_at)} />,
     },
   ];
   if (mayReconcile) {
@@ -94,7 +69,7 @@ function columns(canOpenCustomers: boolean, mayReconcile: boolean, check: (p: St
       enableSorting: false,
       cell: ({ row }) =>
         isOpenPayment(row.original.status) ? (
-          <Button variant="outline" size="sm" onClick={() => check(row.original)}>
+          <Button variant="ghost" size="sm" className="text-link hover:text-link" onClick={() => check(row.original)}>
             <RefreshCw aria-hidden="true" />
             Check now
             <span className="sr-only">
@@ -153,8 +128,10 @@ export function PaymentTable({ kind, onKind, canOpenCustomers, mayReconcile }: {
   );
 
   return (
-    <div className="grid gap-3">
+    <>
       <DataTable
+        title="Payments"
+        count={load.kind === "loaded" ? (load.next !== null ? `${load.items.length}+` : load.items.length) : undefined}
         caption="Payments"
         columns={cols}
         data={load.kind === "loaded" ? load.items : []}
@@ -163,15 +140,15 @@ export function PaymentTable({ kind, onKind, canOpenCustomers, mayReconcile }: {
         error={load.kind === "error" ? load.error : null}
         onRetry={() => void fetchFirst()}
         filters={[
-          { id: "kind", label: "What", options: PAYMENT_KINDS.map((k) => ({ value: k, label: KIND_WORDS[k] })), value: kind, onChange: (v) => onKind(v as PaymentKind | "") },
+          { id: "kind", label: "What", allLabel: "Payouts and repayments", options: PAYMENT_KINDS.map((k) => ({ value: k, label: KIND_WORDS[k] })), value: kind, onChange: (v) => onKind(v as PaymentKind | "") },
           { id: "status", label: "Status", options: statusOptions("payment"), value: status, onChange: (v) => setStatus(v as PaymentStatus | "") },
-          { id: "method", label: "Paid with", options: PAYMENT_METHODS.map((m) => ({ value: m, label: METHOD_WORDS[m] })) },
+          { id: "method", label: "Paid with", allLabel: "Any method", options: PAYMENT_METHODS.map((m) => ({ value: m, label: METHOD_WORDS[m] })) },
         ]}
-        paging={{ mode: "client", pageSize: 25 }}
+        paging={{ mode: "client", pageSize: 10 }}
+        footer={load.kind === "loaded" && (load.next !== null || more.error) ? <LoadMore noun="payments" loaded={load.items.length} hasMore={load.next !== null} busy={more.busy} error={more.error} onMore={() => void loadMore()} /> : undefined}
         empty={{ icon: Banknote, title: "No payments yet", description: "Money sent to customers and their repayments appear here as soon as they start." }}
       />
-      {load.kind === "loaded" ? <LoadMore noun="payments" loaded={load.items.length} hasMore={load.next !== null} busy={more.busy} error={more.error} onMore={() => void loadMore()} /> : null}
       <OperationsDialog command={command} onClose={() => setCommand(null)} onDone={onDone} />
-    </div>
+    </>
   );
 }

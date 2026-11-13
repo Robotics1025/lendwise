@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { PersonCell } from "@/components/app/DataTable";
 import { shortId } from "@/lib/servicing";
@@ -100,7 +100,7 @@ export function useBorrowerName(id: string, enabled = true): string | null | und
  * A borrower in a table row: initials, the name (or the short id until it is known) and a grey
  * line under it. Links to the customer page for roles that may open it.
  */
-export function BorrowerCell({ id, detail, canOpen }: { id: string; detail?: string; canOpen: boolean }) {
+export function BorrowerCell({ id, detail, canOpen }: { id: string; detail?: ReactNode; canOpen: boolean }) {
   const name = useBorrowerName(id, canOpen);
   return <PersonCell name={name || shortId(id)} detail={detail} href={canOpen ? `/customers/${encodeURIComponent(id)}` : undefined} />;
 }

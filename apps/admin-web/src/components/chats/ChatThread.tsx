@@ -24,6 +24,7 @@ import { PersonAvatar } from "../requests/parts";
 import { useMe } from "../shell/MeContext";
 import { ChatDetails } from "./ChatDetails";
 import { STATUS_WORDS } from "./ChatInbox";
+import { RecordTitle } from "@/lib/record-title";
 
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; ticket: StaffSupportTicketDetail };
 
@@ -265,6 +266,7 @@ export function ChatThread({ ticketId, pollMs = THREAD_POLL_MS, onBack, onRead, 
     <>
       <section aria-labelledby={`${detailsId}-title`} className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex min-h-16 shrink-0 items-center gap-2 border-b border-border px-2 py-2 sm:px-4">
+          <RecordTitle title={borrower?.full_name ?? null} />
           {onBack ? (
             <Button variant="ghost" size="icon" onClick={onBack} aria-label="Back to inbox" className="lg:hidden">
               <ArrowLeft aria-hidden="true" />

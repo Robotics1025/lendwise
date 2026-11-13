@@ -13,7 +13,7 @@ import { ErrorState } from "@/components/app/ErrorState";
 import { HeroCard } from "@/components/app/HeroCard";
 import { StatCard } from "@/components/app/StatCard";
 import { StatusBadge, statusStyle, type StatusTone } from "@/components/app/StatusBadge";
-import { BorrowerName } from "@/components/BorrowerName";
+import { BorrowerName, useBorrowerName } from "@/components/BorrowerName";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -40,6 +40,7 @@ import { getLoan } from "@/lib/servicing-api";
 
 import { useMe } from "../shell/MeContext";
 import { OperationsDialog, type OpsCommand, type OpsOutcome } from "./OperationsDialog";
+import { RecordTitle } from "@/lib/record-title";
 
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; detail: LoanDetailView };
 
@@ -299,6 +300,7 @@ export function LoanDetail({ loanId }: { loanId: string }) {
         meta={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <BorrowerName id={loan.borrower_id} canOpen={canOpenCustomers} />
+            <LoanTitle borrowerId={loan.borrower_id} enabled={canOpenCustomers} />
             <span aria-hidden="true">·</span>
             <span>{productName(loan.product_id)}</span>
             <span aria-hidden="true">·</span>
@@ -331,4 +333,10 @@ export function LoanDetail({ loanId }: { loanId: string }) {
       <OperationsDialog command={command} onClose={() => setCommand(null)} onDone={onDone} />
     </>
   );
+}
+
+/** Names the loan after its borrower in the header ("Sarah Namutebi's loan"). */
+function LoanTitle({ borrowerId, enabled }: { borrowerId: string; enabled: boolean }) {
+  const name = useBorrowerName(borrowerId, enabled);
+  return <RecordTitle title={name ? `${name}'s loan` : null} />;
 }

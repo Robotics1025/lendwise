@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { breadcrumbsFor } from "@/lib/nav";
+import { useRecordTitleFor } from "@/lib/record-title";
 
 import { ConsoleSearch } from "./ConsoleSearch";
 import { Notifications } from "./Notifications";
@@ -21,7 +22,10 @@ import { Notifications } from "./Notifications";
 export function AppHeader() {
   const pathname = usePathname() ?? "/";
   const search = useSearchParams()?.toString() ?? "";
-  const crumbs = breadcrumbsFor(pathname, search);
+  const recordTitle = useRecordTitleFor(pathname);
+  const found = breadcrumbsFor(pathname, search);
+  // On a detail page, show the record's name (set by the page) instead of its id.
+  const crumbs = recordTitle && found.length > 1 ? [...found.slice(0, -1), { label: recordTitle }] : found;
   const [searching, setSearching] = useState(false);
   const phoneSearch = useRef<{ focus: () => void }>(null);
 

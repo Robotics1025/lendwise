@@ -31,6 +31,7 @@ import { DetailSkeleton } from "./ApplicationDetail";
 import { DocumentImage } from "./DocumentImage";
 import { PersonAvatar } from "./parts";
 import { celebrate } from "@/components/app/SuccessOverlay";
+import { RecordTitle } from "@/lib/record-title";
 
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; review: IdentityReview };
 type Notice = { tone: "warning" | "error"; text: string; retry?: boolean } | null;
@@ -77,6 +78,7 @@ export function IdentityDetail({ accountId }: { accountId: string }) {
       back={{ href: "/requests?tab=id-checks", label: "Back to ID checks" }}
       title={
         <span className="flex items-center gap-3">
+          <RecordTitle title={r.full_name} />
           <PersonAvatar name={r.full_name} size="lg" />
           <span className="min-w-0 break-words">{r.full_name ?? r.account_id}</span>
         </span>

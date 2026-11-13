@@ -31,6 +31,7 @@ import { AssignDialog } from "./AssignDialog";
 import { DecisionForm } from "./DecisionForm";
 import { idCheckHref } from "./IdentityList";
 import { WaitBadge } from "./parts";
+import { RecordTitle } from "@/lib/record-title";
 
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; app: ApplicationView };
 type Identity = { kind: "loading" } | { kind: "known"; status: IdentityStatus } | { kind: "unknown" };
@@ -142,6 +143,7 @@ export function ApplicationDetail({ applicationId }: { applicationId: string }) 
       back={{ href: "/requests", label: "Back to requests" }}
       title={
         <>
+          <RecordTitle title={borrowerName ? `${borrowerName}'s application` : null} />
           Application <span className="break-all font-mono">{app.id}</span>
         </>
       }

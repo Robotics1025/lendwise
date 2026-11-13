@@ -46,6 +46,7 @@ import { DetailSkeleton } from "../requests/ApplicationDetail";
 import { idCheckHref } from "../requests/IdentityList";
 import { PersonAvatar } from "../requests/parts";
 import { useMe } from "../shell/MeContext";
+import { RecordTitle } from "@/lib/record-title";
 
 type Load<T> = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; data: T } | { kind: "hidden" };
 
@@ -273,6 +274,7 @@ export function CustomerProfile({ customerId }: { customerId: string }) {
       back={{ href: "/customers", label: "Back to customers" }}
       title={
         <span className="flex items-center gap-3">
+          <RecordTitle title={c.full_name} />
           <PersonAvatar name={c.full_name} size="xl" />
           <span className="min-w-0 break-words">{c.full_name ?? "Name not given yet"}</span>
         </span>

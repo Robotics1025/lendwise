@@ -10,6 +10,8 @@ import { expectNoAxeViolations } from "@/test/axe";
 import { hardNav, nav, router } from "@/test/next-mocks";
 import { jsonResponse, renderAs } from "@/test/render";
 
+import { RecordTitle } from "@/lib/record-title";
+
 import { AppHeader } from "./AppHeader";
 import { AppSidebar } from "./AppSidebar";
 import { ConsoleSearch } from "./ConsoleSearch";
@@ -156,6 +158,22 @@ describe("AppHeader", () => {
     expect(within(crumbs).getByRole("link", { name: "Requests" })).toHaveAttribute("href", "/requests");
     expect(within(crumbs).getByRole("link", { name: "Loan applications" })).toHaveAttribute("href", "/requests");
     expect(screen.getByTestId("page-title")).toHaveTextContent("app-1");
+  });
+
+  it("names a detail page after its record once the page knows it", async () => {
+    nav.pathname = "/chats/t-1";
+    function Page() {
+      return <RecordTitle title="Sarah Namutebi" />;
+    }
+    shell(
+      <>
+        <AppHeader />
+        <Page />
+      </>,
+      staffMe(["operations"]),
+    );
+    await waitFor(() => expect(screen.getByTestId("page-title")).toHaveTextContent("Sarah Namutebi"));
+    expect(within(screen.getByRole("navigation", { name: "breadcrumb" })).getByRole("link", { name: "Chats" })).toHaveAttribute("href", "/chats");
   });
 
   it("lists waiting work under the bell in plain words", async () => {

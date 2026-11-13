@@ -260,6 +260,28 @@ const TICKETS = [
     ] },
   { id: "t-3", reference: "LW-Q9W8E7", category: "payout", subject: "When will my money arrive?", status: "open", created_at: iso(now - 5 * H), updated_at: iso(now - 4 * H), unread_count: 0, borrower_id: "acc-pending", staff_unread_count: 0,
     messages: [{ id: "p1", author: "borrower", author_name: null, body: "My loan was approved this morning.", created_at: iso(now - 5 * H) }] },
+  { id: "t-4", reference: "LW-ES44RT", category: "repayment", subject: "Can I pay a little late this month?", status: "open", created_at: iso(now - 1.5 * H), updated_at: iso(now - 0.6 * H), unread_count: 0, borrower_id: "acc-esther", staff_unread_count: 1,
+    messages: [
+      { id: "e1", author: "borrower", author_name: null, body: "My salary is delayed this month. Can I pay on the 5th instead?", created_at: iso(now - 0.6 * H) },
+    ] },
+  { id: "t-5", reference: "LW-DS90PL", category: "payout", subject: "Money not received", status: "open", created_at: iso(now - 20 * H), updated_at: iso(now - 1.1 * H), unread_count: 0, borrower_id: "acc-david", staff_unread_count: 3,
+    messages: [
+      { id: "d1", author: "borrower", author_name: null, body: "The app says approved but nothing came to my MTN number.", created_at: iso(now - 20 * H) },
+      { id: "d2", author: "system", author_name: null, body: "Thanks, we have your request. Our team usually replies within a few hours.", created_at: iso(now - 20 * H + 1000) },
+      { id: "d3", author: "borrower", author_name: null, body: "Hello?", created_at: iso(now - 3 * H) },
+      { id: "d4", author: "borrower", author_name: null, body: "Please check, I need it for school fees.", created_at: iso(now - 1.1 * H) },
+    ] },
+  { id: "t-6", reference: "LW-RA12KM", category: "loan", subject: "Clearance letter", status: "answered", created_at: iso(now - 30 * H), updated_at: iso(now - 6 * H), unread_count: 0, borrower_id: "acc-ruth", staff_unread_count: 0,
+    messages: [
+      { id: "r1", author: "borrower", author_name: null, body: "I finished paying. Can I get a clearance letter?", created_at: iso(now - 30 * H) },
+      { id: "r2", author: "staff", author_name: "Ann Mukasa", body: "Congratulations Ruth! The letter is in the app under Loans, Paid off.", created_at: iso(now - 6 * H) },
+    ] },
+  { id: "t-7", reference: "LW-GA77QZ", category: "account", subject: "How do I raise my limit?", status: "closed", created_at: iso(now - 80 * H), updated_at: iso(now - 70 * H), unread_count: 0, borrower_id: "acc-grace", staff_unread_count: 0,
+    messages: [
+      { id: "g1", author: "borrower", author_name: null, body: "How can I borrow more next time?", created_at: iso(now - 80 * H) },
+      { id: "g2", author: "staff", author_name: "Grace Akello", body: "Pay on time and your limit grows with each loan.", created_at: iso(now - 72 * H) },
+      { id: "g3", author: "borrower", author_name: null, body: "Thank you!", created_at: iso(now - 70 * H) },
+    ] },
 ];
 const lastOf = (t) => {
   const m = t.messages[t.messages.length - 1];
@@ -386,7 +408,12 @@ const CUSTOMERS = [
     identity: { status: "pending", nin_masked: "**********12CD", card_number_masked: "*****1234", submitted_at: iso(now - 3 * H), decided_at: null, decided_by: null, reason_code: null },
     identity_history: [],
   }),
+  customer("acc-esther", "Esther Auma", { sign_in_phone: "**********774", mobile_money_number: "**********774", profile: { nationality: "Ugandan", district: "Gulu", address: "Pece, Gulu City", gender: null, employment_status: "employed", occupation: "Nurse", employer: "Gulu Regional Hospital", income_source: "salary", monthly_income: "1500000" } }),
+  customer("acc-david", "David Ssali", { sign_in_phone: "**********330", mobile_money_number: "**********330", profile: { nationality: "Ugandan", district: "Wakiso", address: "Kira", gender: null, employment_status: "self_employed", occupation: "Boda boda rider", employer: null, income_source: "business", monthly_income: "900000" } }),
+  customer("acc-ruth", "Ruth Akello", { sign_in_phone: "**********561", mobile_money_number: "**********561" }),
 ];
+/** Test numbers only: operations see the full number (the contract masks it for everyone else). */
+const FULL_PHONES = { "acc-sarah": "+256772000456", "acc-john": "+256701000321", "acc-grace": "+256752000654", "acc-pending": "+256782000987", "acc-esther": "+256772000774", "acc-david": "+256703000330", "acc-ruth": "+256774000561" };
 const DATA_REQUESTS = [
   { id: "dr-1", kind: "access", status: "received", details: "Please send me a copy of everything you hold about me.", created_at: iso(now - 48 * H), due_at: iso(now + 672 * H), decided_at: null, note: null, borrower_id: "acc-sarah", decided_by: null, overdue: false },
 ];
@@ -595,6 +622,7 @@ http
     match = p.match(/^\/v1\/customers\/([^/]+)$/);
     if (m === "GET" && match) {
       const c = CUSTOMERS.find((x) => x.id === match[1]);
+      if (c && who.roles.includes("operations") && FULL_PHONES[c.id]) return send(res, 200, { ...c, sign_in_phone: FULL_PHONES[c.id], mobile_money_number: FULL_PHONES[c.id] });
       return c ? send(res, 200, c) : err(res, 404, "not_found", "customer not found");
     }
     if (m === "GET" && p === "/v1/data-requests") {

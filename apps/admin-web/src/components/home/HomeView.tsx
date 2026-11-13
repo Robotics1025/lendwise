@@ -158,7 +158,7 @@ export function HomeView() {
             ) : book.kind === "loaded" && !figures ? (
               <p className="rounded-2xl border border-dashed border-border bg-card p-6 text-sm text-muted-foreground">No loans have been paid out yet, so there is no money to show.</p>
             ) : (
-              <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+              <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
                 <LentOutCard book={book.kind === "loaded" ? book.data : null} readsLoans={readsLoans} />
                 <BreakdownCard book={book.kind === "loaded" ? book.data : null} readsLoans={readsLoans} />
               </div>

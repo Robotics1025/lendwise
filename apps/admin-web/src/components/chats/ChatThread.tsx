@@ -271,19 +271,21 @@ export function ChatThread({ ticketId, pollMs = THREAD_POLL_MS, onBack, onRead, 
             </Button>
           ) : null}
           <PersonAvatar name={borrower?.full_name ?? null} size="lg" />
-          <div className="grid min-w-0 flex-1">
-            <h2 id={`${detailsId}-title`} className="flex min-w-0 items-center gap-2">
-              <span className="truncate text-sm font-semibold text-foreground">{borrowerName}</span>
-              <span className="sr-only">: </span>
-              <StatusBadge kind="ticket" status={t.status} />
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <h2 id={`${detailsId}-title`} className="truncate text-sm font-semibold text-foreground">
+              {borrowerName}
+              <span className="sr-only">{`: ${STATUS_WORDS[t.status]}`}</span>
             </h2>
-            <p className="truncate text-xs text-muted-foreground">
-              <span className="font-medium text-foreground/80">{t.subject}</span>
+            <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={`${t.subject} · ${t.reference}`}>
+              <StatusBadge kind="ticket" status={t.status} className="h-5 px-2 text-[11px]" />
+              <span className="min-w-0 truncate">
+                <span className="font-medium text-foreground/80">{t.subject}</span>
               <span aria-hidden="true"> · </span>
               <span className="font-mono">{t.reference}</span>
               <span className="hidden sm:inline">
                 <span aria-hidden="true"> · </span>
-                {CATEGORY_LABELS[t.category] ?? t.category}
+                  {CATEGORY_LABELS[t.category] ?? t.category}
+                </span>
               </span>
             </p>
           </div>

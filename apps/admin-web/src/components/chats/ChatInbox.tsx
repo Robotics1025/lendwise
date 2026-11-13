@@ -246,7 +246,7 @@ export function ChatInbox({ tab, onTabChange, selectedId, onSelect, readsCustome
     <section aria-labelledby="inbox-heading" className={cn("flex min-h-0 flex-col bg-card", className)}>
       <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3">
         <h1 id="inbox-heading" className="text-lg font-semibold tracking-tight text-foreground">
-          <span className="sr-only">Chats: </span>Inbox
+          <span className="sr-only">Chats:</span> Inbox
         </h1>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

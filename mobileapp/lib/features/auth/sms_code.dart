@@ -26,7 +26,8 @@ class SmsCode {
           onSent();
         },
         completed: onProof,
-        failed: (_) => onError(_sendFailed),
+        failed: (error) =>
+            onError(error is PhoneSendError ? error.message : _sendFailed),
       );
     } catch (_) {
       onError(_sendFailed);

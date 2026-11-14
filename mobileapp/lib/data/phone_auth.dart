@@ -3,6 +3,29 @@ import 'package:flutter/foundation.dart';
 
 import 'firebase_setup.dart';
 
+/// A send failure with a message the borrower can act on.
+class PhoneSendError implements Exception {
+  final String message;
+  const PhoneSendError(this.message);
+  @override
+  String toString() => message;
+}
+
+/// Plain words for Firebase's phone sign-in error codes.
+String phoneErrorMessage(String code) => switch (code) {
+  'too-many-requests' => 'Too many codes were asked for on this phone. Wait about an hour, then try again.',
+  'quota-exceeded' =>
+    'We are sending too many codes right now. Try again in a few minutes.',
+  'invalid-phone-number' =>
+    'That phone number is not valid. Check it and try again.',
+  'network-request-failed' => 'No internet connection. Connect and try again.',
+  'app-not-authorized' ||
+  'missing-client-identifier' ||
+  'invalid-app-credential' =>
+    "This copy of the app can't send codes yet. Update the app and try again.",
+  _ => "We couldn't send the SMS. Check the number and your connection, then try again.",
+};
+
 abstract interface class PhoneAuthentication {
   Future<String> confirm(String verificationId, String code);
   Future<void> send({
@@ -63,6 +86,12 @@ class FirebasePhoneAuthentication implements PhoneAuthentication {
     }
   }
 
+  /// Firebase keeps a verification open per number for [_timeout]; asking again for the same
+  /// number in that time sends no new SMS unless the resend token from the last send is passed.
+  /// Kept for the whole process, so signing out and back in still gets a fresh code.
+  static final Map<String, int> _resendTokens = {};
+  static const _timeout = Duration(seconds: 60);
+
   @override
   Future<void> send({
     required String number,
@@ -71,9 +100,11 @@ class FirebasePhoneAuthentication implements PhoneAuthentication {
     required void Function(Object) failed,
   }) async {
     await ensureFirebase();
+    final e164 = number.startsWith('+') ? number : '+$number';
     await FirebaseAuth.instance.verifyPhoneNumber(
-      phoneNumber: number.startsWith('+') ? number : '+$number',
-      timeout: const Duration(seconds: 60),
+      phoneNumber: e164,
+      timeout: _timeout,
+      forceResendingToken: _resendTokens[e164],
       verificationCompleted: (credential) async {
         try {
           completed(await _token(credential));
@@ -81,8 +112,16 @@ class FirebasePhoneAuthentication implements PhoneAuthentication {
           failed(error);
         }
       },
-      verificationFailed: failed,
-      codeSent: (verificationId, resendToken) => codeSent(verificationId),
+      verificationFailed: (error) {
+        debugPrint(
+          'LendWise phone sign-in failed: ${error.code} ${error.message}',
+        );
+        failed(PhoneSendError(phoneErrorMessage(error.code)));
+      },
+      codeSent: (verificationId, resendToken) {
+        if (resendToken != null) _resendTokens[e164] = resendToken;
+        codeSent(verificationId);
+      },
       codeAutoRetrievalTimeout: (_) {},
     );
   }

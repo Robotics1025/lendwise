@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
 
@@ -389,6 +390,14 @@ class AppState extends ChangeNotifier {
     await api.request('POST', '/v1/auth/logout');
     api.token = null;
     await storage.delete(key: 'credit_session');
+    // The photo belongs to this borrower; the next person on this phone starts without it.
+    final avatar = await storage.read(key: 'avatar_path');
+    await storage.delete(key: 'avatar_path');
+    if (avatar != null) {
+      try {
+        await File(avatar).delete();
+      } catch (_) {}
+    }
     borrowingLimit = null;
     limitDetails = null;
     applications = [];

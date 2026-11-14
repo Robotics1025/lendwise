@@ -18,5 +18,6 @@
 | [0017](0017-card-repayments-hosted-checkout.md) | Card repayments through a hosted checkout | Proposed |
 | [0018](0018-one-loan-at-a-time.md) | One loan at a time | Proposed |
 | [0019](0019-admin-on-nextjs-opennext.md) | The staff console runs on Next.js with OpenNext | Proposed |
+| [0020](0020-hosting-on-google-cloud.md) | Host LendWise on Google Cloud (Cloud Run, Scheduler, Secret Manager) | Proposed |
 
 An ADR moves from Proposed to Accepted only when the product owner approves it.

@@ -2,6 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-11-12
+- Hosting (decisions 2 and 3) superseded by [ADR 0020](0020-hosting-on-google-cloud.md).
 
 ## Context
 

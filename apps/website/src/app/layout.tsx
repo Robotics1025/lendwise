@@ -27,9 +27,10 @@ export const viewport: Viewport = {
   themeColor: "#F6FCF8",
 };
 
-// Rendered per request: BACKEND_URL is a runtime setting, a Worker var on Cloudflare, so pages
-// that read it must not be frozen into HTML prerendered at build time.
-export const dynamic = "force-dynamic";
+// Worker build: rendered per request, because BACKEND_URL is a runtime Worker var on Cloudflare.
+// Static build (`npm run build:static`, Firebase Hosting): read once at build time and exported as
+// HTML, so changing it (or the published products) needs a rebuild.
+export const dynamic = process.env.LENDWISE_STATIC_EXPORT === "1" ? "force-static" : "force-dynamic";
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

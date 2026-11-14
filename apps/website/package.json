@@ -6,6 +6,7 @@
     "dev": "vite dev --port 3002",
     "prebuild": "node scripts/check-placeholders.mjs --build",
     "build": "vite build",
+    "build:static": "node scripts/check-placeholders.mjs --build && LENDWISE_STATIC_EXPORT=1 vite build && node scripts/check-static-export.mjs",
     "start": "wrangler dev --config dist/server/wrangler.json --port 3002",
     "lint": "eslint",
     "typecheck": "vinext typegen && tsc --noEmit",

@@ -22,4 +22,11 @@ describe("calls to action", () => {
       expect(source, file).not.toMatch(/\/signin|\/signup|Sign in/);
     }
   });
+
+  it("render per request in the Worker build; only the static export prerenders", () => {
+    const layout = readFileSync(fileURLToPath(new URL("../app/layout.tsx", import.meta.url)), "utf8");
+    expect(layout).toMatch(
+      /^export const dynamic = process\.env\.LENDWISE_STATIC_EXPORT === "1" \? "force-static" : "force-dynamic";$/m,
+    );
+  });
 });

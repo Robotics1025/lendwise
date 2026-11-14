@@ -297,9 +297,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   }
 
   Widget _marketingConsent() {
-    void toggle() => setState(
-      () => widget.appState.marketingOptIn = !widget.appState.marketingOptIn,
-    );
+    void toggle() => setState(widget.appState.toggleMarketingOptIn);
     return InkWell(
       onTap: toggle,
       child: Padding(

@@ -662,7 +662,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
               'credit_reference_check': _agreed,
               'accurate_information': _agreed,
               'identity_verification': _agreed,
-              'marketing': widget.appState.marketingOptIn,
+              'marketing': widget.appState.onboardingMarketingConsent,
             },
             'profile': {
               'nationality': 'Ugandan',

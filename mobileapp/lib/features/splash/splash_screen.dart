@@ -1,8 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
-import '../../data/biometric.dart';
 import '../../providers/app_state.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -49,27 +50,30 @@ class _SplashScreenState extends State<SplashScreen>
       await _restoring;
       if (!mounted) return;
       final state = widget.appState;
-      if (state.signedIn &&
-          await state.biometricEnabled &&
-          !await confirmBiometric('Open LendWise')) {
-        if (mounted) {
-          setState(() {
-            _error = "We couldn't confirm it's you. Try again.";
-            _locked = true;
-          });
+      if (state.signedIn && !state.unlocked) {
+        if (!await state.confirmIdentity('Open LendWise')) {
+          if (mounted) {
+            setState(() {
+              _error = "We couldn't confirm it's you. Try again.";
+              _locked = true;
+            });
+          }
+          return;
         }
-        return;
+        state.unlock();
       }
       // Someone who has signed in on this phone before skips the intro slides.
       final returning = !state.signedIn && await state.welcomeSeen;
       if (!mounted) return;
-      context.go(
-        state.signedIn
-            ? '/dashboard/home'
-            : returning
-            ? '/auth/login'
-            : '/auth/start',
-      );
+      final router = GoRouter.of(context);
+      if (!state.signedIn) {
+        router.go(returning ? '/auth/login' : '/auth/start');
+        return;
+      }
+      router.go('/dashboard/home');
+      // A notification tap or link that arrived while locked opens now, over Home.
+      final pending = state.takePendingRoute();
+      if (pending != null) unawaited(router.push(pending));
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     }
@@ -159,7 +163,7 @@ class _SplashScreenState extends State<SplashScreen>
                 ),
                 const SizedBox(height: 36),
                 SizedBox(
-                  height: 110,
+                  height: 140,
                   child: _error != null
                       ? Column(
                           children: [

@@ -5,12 +5,28 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../data/biometric.dart';
 import '../data/models/user_model.dart';
 import '../data/credit_api.dart';
 import '../data/push_messaging.dart';
 import 'notifications_state.dart';
 
+/// A pending idempotency key older than this is dropped; the command is treated as new.
+const pendingKeyLifetime = Duration(hours: 24);
+
+const _noUser = UserModel(
+  id: '',
+  fullName: '',
+  email: '',
+  phoneNumber: '',
+  kycStatus: KycStatus.notStarted,
+  creditLimit: 0,
+);
+
 class AppState extends ChangeNotifier {
+  /// Back from the background after this long, a biometric borrower confirms again.
+  static const relockAfter = Duration(minutes: 5);
+
   final CreditApi api;
   final FlutterSecureStorage storage;
   final PushMessaging push;
@@ -20,6 +36,18 @@ class AppState extends ChangeNotifier {
   /// The whole `BorrowingLimit` from the last dashboard refresh: level, ladder, next step.
   Map<String, dynamic>? limitDetails;
   bool marketingOptIn = false;
+  bool _marketingChanged = false;
+
+  /// The marketing box on the sign-up screen was ticked or unticked.
+  void toggleMarketingOptIn() {
+    marketingOptIn = !marketingOptIn;
+    _marketingChanged = true;
+  }
+
+  /// What onboarding should record: a choice made in this flow, otherwise what the server
+  /// already holds (in-memory [marketingOptIn] is false again after an app restart).
+  bool get onboardingMarketingConsent =>
+      _marketingChanged ? marketingOptIn : marketingSubscribed;
   String referralCode = '';
   bool marketingSubscribed = false;
   bool creditProfileCompleted = false;
@@ -190,39 +218,123 @@ class AppState extends ChangeNotifier {
     this.push = const NoPushMessaging(),
   }) : api = api ?? CreditApi(),
        storage = storage ?? const FlutterSecureStorage() {
-    this.api.loadPendingKey = (fingerprint) async {
-      final raw = await this.storage.read(key: 'credit_pending_commands');
-      return raw == null
-          ? null
-          : (jsonDecode(raw) as Map<String, dynamic>)[fingerprint] as String?;
-    };
-    this.api.savePendingKey = (fingerprint, value) async {
-      final raw = await this.storage.read(key: 'credit_pending_commands');
-      final entries = raw == null
-          ? <String, dynamic>{}
-          : jsonDecode(raw) as Map<String, dynamic>;
+    this.api.loadPendingKey = (name) async =>
+        (await _pendingCommands())[name]?['key'] as String?;
+    this.api.savePendingKey = (name, value) async {
+      final entries = await _pendingCommands();
       if (value == null) {
-        entries.remove(fingerprint);
+        entries.remove(name);
       } else {
-        entries[fingerprint] = value;
+        final kept = entries[name];
+        entries[name] = {
+          'key': value,
+          // A retry keeps the first attempt's time, so the key still expires a day after it.
+          'at': kept?['key'] == value
+              ? kept!['at']
+              : clock().millisecondsSinceEpoch,
+        };
       }
-      await this.storage.write(
-        key: 'credit_pending_commands',
-        value: jsonEncode(entries),
-      );
+      if (entries.isEmpty) {
+        await this.storage.delete(key: _pendingKey);
+      } else {
+        await this.storage.write(key: _pendingKey, value: jsonEncode(entries));
+      }
     };
   }
 
+  static const _pendingKey = 'credit_pending_commands';
+
+  /// Replaced in tests to move time on.
+  DateTime Function() clock = DateTime.now;
+
+  /// Unexpired pending commands, by account and request hash. Anything older, unreadable or
+  /// in the old token-bearing format is left out (and so dropped on the next save).
+  Future<Map<String, Map<String, dynamic>>> _pendingCommands() async {
+    final raw = await storage.read(key: _pendingKey);
+    if (raw == null) return {};
+    Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } on FormatException {
+      return {};
+    }
+    if (decoded is! Map) return {};
+    final now = clock().millisecondsSinceEpoch;
+    return {
+      for (final MapEntry(:key, :value) in decoded.entries)
+        if (key is String &&
+            value is Map &&
+            value['key'] is String &&
+            value['at'] is int &&
+            now - (value['at'] as int) < pendingKeyLifetime.inMilliseconds)
+          key: value.cast<String, dynamic>(),
+    };
+  }
+
+  // ---- Biometric lock ----
+
+  final _locked = ValueNotifier<bool>(false);
+  bool _biometricOn = false;
+  DateTime? _backgroundedAt;
+
+  /// Fires when the lock closes or opens, so the router can re-check where it is.
+  Listenable get lockChanges => _locked;
+
+  /// True when biometric login is off, or after the borrower confirmed it's them.
+  bool get unlocked => !_locked.value;
+
+  /// Asks the phone for a face or fingerprint match; replaced in tests.
+  Future<bool> Function(String reason) confirmIdentity = confirmBiometric;
+
+  /// A push or deep link that arrived while locked (or before the session was restored).
+  String? pendingRoute;
+
+  void lock() => _locked.value = true;
+  void unlock() => _locked.value = false;
+
+  /// Opens [route] now if the borrower may see it, otherwise keeps it for after the unlock.
+  void openRoute(String route, void Function(String route) open) {
+    if (signedIn && unlocked) {
+      open(route);
+    } else {
+      pendingRoute = route;
+    }
+  }
+
+  String? takePendingRoute() {
+    final route = pendingRoute;
+    pendingRoute = null;
+    return route;
+  }
+
+  void appPaused(DateTime now) => _backgroundedAt ??= now;
+
+  void appResumed(DateTime now) {
+    final since = _backgroundedAt;
+    _backgroundedAt = null;
+    if (since != null &&
+        signedIn &&
+        _biometricOn &&
+        now.difference(since) >= relockAfter) {
+      lock();
+    }
+  }
+
   Future<void> restoreSession() async {
-    api.token = await storage.read(key: 'credit_session');
-    if (api.token == null) return;
+    // Already restored: the lock screen came back after time in the background.
+    if (signedIn && _currentUser.id.isNotEmpty) return;
+    final token = await storage.read(key: 'credit_session');
+    if (token == null) return;
+    // Lock before the token is in place, so nothing protected opens in between.
+    _biometricOn = await biometricEnabled;
+    if (_biometricOn) lock();
+    api.token = token;
     try {
       await refreshAccount();
       unawaited(registerDevice());
     } on ApiException catch (error) {
       if (error.status != 401 && error.status != 403) rethrow;
-      api.token = null;
-      await storage.delete(key: 'credit_session');
+      await _clearLocal();
     }
   }
 
@@ -272,6 +384,9 @@ class AppState extends ChangeNotifier {
 
   Future<void> _storeSession(Object? session) async {
     _session(session as Map<String, dynamic>);
+    // Signing in with the phone number and PIN is the confirmation.
+    unlock();
+    _biometricOn = await biometricEnabled;
     await storage.write(key: 'credit_session', value: api.token);
     unawaited(registerDevice());
   }
@@ -323,17 +438,22 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  String get _firstOfferKey => 'first_offer_seen:${_currentUser.id}';
+
+  /// Per account: someone else signing in on this phone still sees their first offer.
   Future<bool> get firstOfferSeen async =>
-      await storage.read(key: 'first_offer_seen') != null;
+      await storage.read(key: _firstOfferKey) != null;
 
   Future<void> markFirstOfferSeen() =>
-      storage.write(key: 'first_offer_seen', value: 'true');
+      storage.write(key: _firstOfferKey, value: 'true');
 
   Future<bool> get biometricEnabled async =>
       await storage.read(key: 'biometric_enabled') == 'true';
 
-  Future<void> setBiometricEnabled(bool enabled) =>
-      storage.write(key: 'biometric_enabled', value: '$enabled');
+  Future<void> setBiometricEnabled(bool enabled) async {
+    _biometricOn = enabled;
+    await storage.write(key: 'biometric_enabled', value: '$enabled');
+  }
 
   Future<String?> get avatarPath => storage.read(key: 'avatar_path');
 
@@ -364,6 +484,7 @@ class AppState extends ChangeNotifier {
       );
     }
     api.token = session['token'] as String;
+    api.account = me['id'] as String;
     _signedInPhone = me['phone_number'] as String? ?? '';
     marketingSubscribed = me['marketing_opt_in'] == true;
     creditProfileCompleted = me['credit_profile_completed'] == true;
@@ -385,35 +506,76 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Signs out on this phone whatever the network says. Telling the server (logout, push
+  /// device removal) is best effort: offline, timed out or an already-expired session (401)
+  /// must not leave the session or the borrower's data behind.
   Future<void> signOut() async {
-    await _unregisterDevice();
-    await api.request('POST', '/v1/auth/logout');
-    api.token = null;
-    await storage.delete(key: 'credit_session');
-    // The photo belongs to this borrower; the next person on this phone starts without it.
-    final avatar = await storage.read(key: 'avatar_path');
-    await storage.delete(key: 'avatar_path');
-    if (avatar != null) {
+    if (api.token != null) {
       try {
-        await File(avatar).delete();
-      } catch (_) {}
+        await Future.wait([
+          _unregisterDevice(),
+          api.request('POST', '/v1/auth/logout'),
+        ]).timeout(const Duration(seconds: 8));
+      } catch (error) {
+        debugPrint('Server sign-out skipped: $error');
+      }
     }
+    await _clearLocal();
+  }
+
+  /// Forgets the session and everything belonging to the borrower, in memory and on disk.
+  /// Keeps only phone-level choices (intro slides seen, push explainer shown).
+  Future<void> _clearLocal() async {
+    api
+      ..token = null
+      ..account = null
+      ..forgetPendingKeys();
+    _locked.value = false;
+    _biometricOn = false;
+    _backgroundedAt = null;
+    pendingRoute = null;
+    _pushToken = null;
+    _currentUser = _noUser;
+    _signedInPhone = '';
+    onboardingCompleted = false;
+    creditProfileCompleted = false;
+    marketingOptIn = false;
+    _marketingChanged = false;
+    marketingSubscribed = false;
+    referralCode = '';
+    nextApplicationsCursor = null;
+    dashboardError = null;
     borrowingLimit = null;
     limitDetails = null;
     applications = [];
     loans = [];
     notifications.clear();
+    String? avatar;
+    try {
+      avatar = await storage.read(key: 'avatar_path');
+    } catch (_) {}
+    for (final key in [
+      'credit_session',
+      _pendingKey,
+      'avatar_path',
+      'biometric_enabled',
+    ]) {
+      try {
+        await storage.delete(key: key);
+      } catch (error) {
+        debugPrint('Could not remove $key: $error');
+      }
+    }
+    // The photo belongs to this borrower; the next person on this phone starts without it.
+    if (avatar != null) {
+      try {
+        await File(avatar).delete();
+      } catch (_) {}
+    }
     notifyListeners();
   }
 
-  UserModel _currentUser = const UserModel(
-    id: '',
-    fullName: '',
-    email: '',
-    phoneNumber: '',
-    kycStatus: KycStatus.notStarted,
-    creditLimit: 0,
-  );
+  UserModel _currentUser = _noUser;
 
   UserModel get currentUser => _currentUser;
 }

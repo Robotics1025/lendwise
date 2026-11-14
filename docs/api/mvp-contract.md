@@ -1,6 +1,6 @@
 # MVP API contract
 
-Types: `packages/api-types/src/index.ts`. Amounts are decimal strings in UGX; timestamps are ISO 8601 UTC; dates are `YYYY-MM-DD`. Errors use `{error, detail}` with 401/403/404/409/422; FastAPI schema validation errors use `{detail: [...]}`. All state-changing calls require an `Idempotency-Key` header (8–128 characters).
+Types: `packages/api-types/src/index.ts`. Amounts are decimal strings in UGX; timestamps are ISO 8601 UTC; dates are `YYYY-MM-DD`. Errors use `{error, detail}` with 401/403/404/409/422; FastAPI schema validation errors use `{detail: [...]}`. All state-changing calls require an `Idempotency-Key` header (8–128 characters); a missing required key is FastAPI's `422 {detail: [...]}`. Exemptions (key optional, accepted when sent): `POST /v1/me/support/tickets` and `POST /v1/me/data-requests` (their one-open/limit rules stop duplicates; a key replays), `POST /v1/me/support/tickets/{id}/close` (closing twice changes nothing), and `POST /v1/loans/{id}/payout` and `POST /v1/loans/{id}/payments/{payment_id}/reconcile` (state guards: a release needs a held or failed payout, and reconciling only asks the provider about open payments, never resending money blindly). Business dates (due dates, days overdue, ages) are Kampala calendar dates (UTC+3), ADR 0025.
 
 **Endpoints (all under the existing `/v1`; auth via current dev headers):**
 
@@ -8,11 +8,11 @@ Types: `packages/api-types/src/index.ts`. Amounts are decimal strings in UGX; ti
 |---|---|---|
 | `GET /v1/loan-products/published` | public | → `PublishedProduct[]` (open for applications only) |
 | `POST /v1/loan-quotes` | public | `{product_id, product_version, amount, term_months}` → `Quote` |
-| `POST /v1/loan-applications` | borrower | existing + `applicant: ApplicantDetails` → `ApplicationView`; the backend copies `nin`, `date_of_birth` and `mobile_money_number` into the stored `ApplicantProfile` from the borrower's account; only `applicant.purpose` is required, and `income_source`, `monthly_income`, `existing_loans` and `weekly_affordable_repayment` are optional and returned as `null` when not sent (ADR 0014); identity must be `pending` or `verified` (else `403 {error: "identity_not_submitted"}`); one loan at a time: `409 {error: "loan_in_progress"}` while an application is submitted or in review, an offer is open, or a loan is awaiting payout or active (ADR 0018) |
+| `POST /v1/loan-applications` | borrower | existing + `applicant: ApplicantDetails` → `ApplicationView`; the backend copies `nin`, `date_of_birth` and `mobile_money_number` into the stored `ApplicantProfile` from the borrower's account; only `applicant.purpose` is required, and `income_source`, `monthly_income`, `existing_loans` and `weekly_affordable_repayment` are optional and returned as `null` when not sent (ADR 0014); `income_source` is one of `salary`, `business`, `farming`, `casual`, `remittances`, `pension`, `other` (the older `salaried` is still accepted and returned as `salary`); each declared amount is at most `1000000000` (`422`, naming the field) (ADR 0025); identity must be `pending` or `verified` (else `403 {error: "identity_not_submitted"}`); one loan at a time: `409 {error: "loan_in_progress"}` while an application is submitted or in review, an offer is open, or a loan is awaiting payout or active (ADR 0018) |
 | `GET /v1/me/loan-applications?cursor&limit` | borrower | → `Page<ApplicationView>` |
 | `GET /v1/loan-applications?status&assignee&cursor&limit` | loan_officer, credit_manager, auditor | → `Page<ApplicationView>` |
-| `POST /v1/loan-applications/{id}/assignment` | loan_officer (self), credit_manager (anyone) | `{assignee_id}` + Idempotency-Key → `ApplicationView` |
-| `POST /v1/loan-applications/{id}/decision` | loan_officer, credit_manager | `{outcome, reason_codes: string[1..4], note}` + Idempotency-Key → `ApplicationView` (approve issues offer; approve → `409 {error: "identity_not_verified"}` unless the borrower's identity is `verified`) |
+| `POST /v1/loan-applications/{id}/assignment` | loan_officer (self), credit_manager (anyone) | `{assignee_id}` + Idempotency-Key → `ApplicationView`. The assignee must be a staff account (`422 {error: "assignee_not_found"}`) with the loan_officer or credit_manager role (`422 {error: "assignee_cannot_review"}`) that is switched on (`409 {error: "assignee_inactive"}`) (ADR 0025) |
+| `POST /v1/loan-applications/{id}/decision` | loan_officer, credit_manager | `{outcome, reason_codes: string[1..4], note}` + Idempotency-Key → `ApplicationView` (approve issues offer; approve → `409 {error: "identity_not_verified"}` unless the borrower's identity is `verified`; approve checks the borrower's current limit again: `403 {error: "borrowing_frozen"}`, `422 {error: "amount_above_limit", limit}`, `409 {error: "limit_currency_mismatch"}` when the limit is in another currency (also on submit), ADR 0025) |
 | `POST /v1/loan-applications/{id}/offer/acceptance` | borrower (owner) | `{quote_total_repayable, confirmation_text}` + Idempotency-Key → `ApplicationView` |
 | `GET /v1/loan-applications/{id}/activity` | staff | → `ActivityItem[]` |
 | `GET /v1/reason-codes` | staff | → `ReasonCode[]` |
@@ -151,6 +151,7 @@ Day products: interest = principal × monthly_interest_rate × term / 30 (flat, 
 | `PATCH /v1/limit-policies/{version}` | product_manager (author) edits a draft |
 | `POST /v1/limit-policies/{version}/publication` | product_approver who is not the author + Idempotency-Key → published (previous published version retired) |
 | Product publication | `422 {error: "rate_above_cap", cap}` when `monthly_interest_rate` > `INTEREST_CAP_MONTHLY` (backend env, default `2.8`) |
+| Product draft, revision and publication | `422 {error: "fee_above_limit", detail}` when a fixed fee is not below `min_amount`, a percentage fee or all percentage fees together exceed 30%, or the fees on `min_amount` would take the whole amount (ADR 0025; a sanity limit, not approved fee policy) |
 
 Draft seed policy (placeholder, needs client approval): levels UGX 100,000 · 200,000 · 400,000 · 700,000 · 1,000,000 · 2,000,000;
 start level 1; promote one level per on-time full repayment; `default_after_days` 30. Seed products (placeholders): "Quick loan"
@@ -220,7 +221,8 @@ strings in `currency`.
 - `POST /v1/me/loans/{id}/repayments` (borrower session, `Idempotency-Key`) takes `{amount,
   pay_from?}` and returns the `Loan`. The provider asks the payer to approve; only a confirmed
   payment lowers `balance`. A second request while one waits is `409`; more than the balance is
-  `422`. `pay_from` (ADR 0015) is any MTN or Airtel Uganda number typed as `07XXXXXXXX`,
+  `422`. Less than UGX 500 is `422 {error: "repayment_below_minimum", minimum: "500"}` unless it
+  pays the whole balance (ADR 0025). `pay_from` (ADR 0015) is any MTN or Airtel Uganda number typed as `07XXXXXXXX`,
   `2567XXXXXXXX` or `+2567XXXXXXXX`; the collection goes there instead of to `pay_to`. Another
   network or a malformed number is `422` ("only MTN and Airtel mobile money numbers are
   supported"). `pay_from` is part of the idempotency fingerprint.
@@ -375,7 +377,8 @@ answers within 30 days (`due_at`). Wording and deadlines are DRAFT until counsel
 - `GET /v1/data-requests?status=&limit=` (admin, operations, auditor) returns
   `StaffDataRequest[]`, soonest due first. `status` is `received`, `completed` or `refused`
   (`422` otherwise).
-- `POST /v1/data-requests/{id}/decision` (admin, operations) takes `{outcome: "completed" |
+- `POST /v1/data-requests/{id}/decision` (admin, operations; `Idempotency-Key` required: the
+  same key and body replays the first answer, another body is `409 idempotency_conflict`) takes `{outcome: "completed" |
   "refused", note: string 1–1000}` (the note is shown to the borrower) and returns the
   `StaffDataRequest`. A decided request is `409`; an unknown id is `404`. Each submission and
   decision is written to an append-only audit log in the same transaction.
@@ -403,8 +406,9 @@ or websocket delivery of messages is later work.
 - `GET /v1/me/support/tickets` returns `{items: Ticket[]}`, most recent activity first.
 - `GET /v1/me/support/tickets/{id}` returns `TicketDetail` and marks staff messages read
   (`unread_count` becomes `0`).
-- `POST /v1/me/support/tickets/{id}/messages` takes `{body: string 1–2000}` (trimmed) and returns
-  `201 SupportMessage`. The ticket becomes `open`. A closed ticket is
+- `POST /v1/me/support/tickets/{id}/messages` (`Idempotency-Key` required) takes `{body: string
+  1–2000}` (trimmed) and returns `201 SupportMessage`. The same key and body replays the first
+  message; the same key with another body is `409 idempotency_conflict`. The ticket becomes `open`. A closed ticket is
   `409 {error: "support_ticket_closed"}`.
 - `POST /v1/me/support/tickets/{id}/close` returns the `Ticket` with `status: "closed"` (closing
   a closed ticket changes nothing).
@@ -414,12 +418,12 @@ or websocket delivery of messages is later work.
   `open`, `answered` or `closed` (`422` otherwise); a malformed cursor is `422`.
 - `GET /v1/support/tickets/{id}` (same roles) returns `StaffTicketDetail`. When a responder reads
   it, the borrower's messages are marked read for staff; an auditor's read changes nothing.
-- `POST /v1/support/tickets/{id}/messages` (operations, loan officer, credit manager, admin)
-  takes `{body: string 1–2000}` and returns `201 SupportMessage` with `author: "staff"` and
+- `POST /v1/support/tickets/{id}/messages` (operations, loan officer, credit manager, admin;
+  `Idempotency-Key` required, replays as above) takes `{body: string 1–2000}` and returns `201 SupportMessage` with `author: "staff"` and
   `author_name` the staff member's display name, or "LendWise support" without one. The ticket
   becomes `answered`; a closed ticket is `409 support_ticket_closed`. The borrower gets a
   `support_reply` notification (see Notifications).
-- `POST /v1/support/tickets/{id}/status` (same roles) takes `{status: "open" | "answered" |
+- `POST /v1/support/tickets/{id}/status` (same roles; `Idempotency-Key` required) takes `{status: "open" | "answered" |
   "closed"}` and returns the `StaffTicket`. Staff replies and status changes are written to an
   append-only audit log in the same transaction.
 

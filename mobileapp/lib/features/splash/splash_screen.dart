@@ -38,8 +38,13 @@ class _SplashScreenState extends State<SplashScreen>
   late final _word = _phase(0.55, 0.85, Curves.easeOutCubic);
   late final _tagline = _phase(0.72, 1, Curves.easeOut);
 
+  bool _locked = false;
+
   Future<void> _start() async {
-    setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _locked = false;
+    });
     try {
       await _restoring;
       if (!mounted) return;
@@ -48,15 +53,34 @@ class _SplashScreenState extends State<SplashScreen>
           await state.biometricEnabled &&
           !await confirmBiometric('Open LendWise')) {
         if (mounted) {
-          setState(() => _error = "We couldn't confirm it's you. Try again.");
+          setState(() {
+            _error = "We couldn't confirm it's you. Try again.";
+            _locked = true;
+          });
         }
         return;
       }
+      // Someone who has signed in on this phone before skips the intro slides.
+      final returning = !state.signedIn && await state.welcomeSeen;
       if (!mounted) return;
-      context.go(state.signedIn ? '/dashboard/home' : '/auth/start');
+      context.go(
+        state.signedIn
+            ? '/dashboard/home'
+            : returning
+            ? '/auth/login'
+            : '/auth/start',
+      );
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     }
+  }
+
+  /// Fingerprint failed or was cancelled: sign in again with the phone number and PIN instead.
+  Future<void> _usePhone() async {
+    try {
+      await widget.appState.signOut();
+    } catch (_) {}
+    if (mounted) context.go('/auth/login');
   }
 
   void _retry() {
@@ -135,7 +159,7 @@ class _SplashScreenState extends State<SplashScreen>
                 ),
                 const SizedBox(height: 36),
                 SizedBox(
-                  height: 72,
+                  height: 110,
                   child: _error != null
                       ? Column(
                           children: [
@@ -149,6 +173,13 @@ class _SplashScreenState extends State<SplashScreen>
                               onPressed: _retry,
                               child: const Text('Retry'),
                             ),
+                            if (_locked)
+                              TextButton(
+                                onPressed: _usePhone,
+                                child: const Text(
+                                  'Sign in with your phone number instead',
+                                ),
+                              ),
                           ],
                         )
                       : _controller.isCompleted

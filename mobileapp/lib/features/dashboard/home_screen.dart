@@ -169,16 +169,29 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _max;
   String? _limit;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadMax();
     _loadLimit();
     widget.appState.notifications.refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Staff may verify the ID or approve a loan while the app is in the background.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_refresh());
   }
 
   Future<void> _loadLimit() async {
@@ -415,6 +428,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _refresh() async {
     final state = widget.appState;
+    // The ID status lives on the account, so read it first: a verified ID unlocks the rest.
+    try {
+      await state.refreshAccount();
+    } catch (_) {}
+    await _loadLimit();
     await Future.wait([
       if (state.currentUser.kycStatus == KycStatus.verified)
         state.refreshDashboard(),

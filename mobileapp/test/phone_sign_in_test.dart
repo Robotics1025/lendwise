@@ -133,9 +133,7 @@ void main() {
       await tester.enterText(find.byType(TextField), '1234');
       await tester.pump();
       expect(find.textContaining('too easy'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), '4071');
-      await tester.pump();
-      expect(find.text('Confirm your PIN'), findsOneWidget);
+      // One entry creates the account and signs in: no repeat PIN.
       await tester.enterText(find.byType(TextField), '4071');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));

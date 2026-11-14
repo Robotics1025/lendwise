@@ -15,7 +15,7 @@ const _codeLength = 6;
 const _resendSeconds = 60;
 const _pinLength = 4;
 
-enum _PinMode { enter, create, confirm, reset }
+enum _PinMode { enter, create, reset }
 
 /// Sign-up and sign-in are the same: a phone number, then the code sent to it by SMS.
 class PhoneSignInScreen extends StatefulWidget {
@@ -47,7 +47,6 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   bool _codeSent = false;
   _PinMode? _pinMode;
   String? _idToken;
-  String _firstPin = '';
   bool _busy = false;
   int _shake = 0;
   String? _error;
@@ -133,18 +132,9 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
       case _PinMode.enter:
         _signIn(() => state.signInWithPhone(_idToken!, pin));
       case _PinMode.create:
+        // One entry is enough: the PIN can be reset later with the phone and NIN.
         final problem = pinProblem(pin);
         if (problem != null) return _fail(problem);
-        setState(() {
-          _firstPin = pin;
-          _pinMode = _PinMode.confirm;
-          _pin.clear();
-        });
-      case _PinMode.confirm:
-        if (pin != _firstPin) {
-          setState(() => _pinMode = _PinMode.create);
-          return _fail("Those PINs didn't match. Try again.");
-        }
         _signIn(() => state.signInWithPhone(_idToken!, pin));
       case _PinMode.reset:
         final problem = pinProblem(pin);
@@ -532,7 +522,6 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
         'Create your PIN',
         "You'll use this 4-digit PIN to log in.",
       ),
-      _PinMode.confirm => ('Confirm your PIN', 'Enter the same PIN again.'),
       _PinMode.reset => (
         'Reset your PIN',
         'If you have added your National ID, enter its number first.',

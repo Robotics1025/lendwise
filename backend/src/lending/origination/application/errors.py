@@ -45,6 +45,13 @@ class BorrowingFrozen(CodedError):
     error_code = "borrowing_frozen"
 
 
+class LimitCurrencyMismatch(CodedError):
+    """The borrower's limit is in another currency than the loan; it cannot be compared."""
+
+    status_code = 409
+    error_code = "limit_currency_mismatch"
+
+
 class LimitsUnavailable(CodedError):
     """No limit policy is in force, so no application can be checked against a limit."""
 

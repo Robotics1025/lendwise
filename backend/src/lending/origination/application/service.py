@@ -29,6 +29,7 @@ from lending.origination.application.errors import (
     BorrowingFrozen,
     IdentityNotSubmitted,
     IdentityNotVerified,
+    LimitCurrencyMismatch,
     LimitsUnavailable,
     LoanInProgress,
     TermNotOffered,
@@ -282,6 +283,7 @@ class OriginationService:
                     raise IdentityNotVerified(
                         "the borrower's identity must be verified before approval"
                     )
+                self._check_limit(application.borrower_id, application.amount, staff=True)
                 # Priced on the version the borrower applied under, even if since superseded.
                 quote = compute_quote(
                     self._terms(application.product_id, application.product_version),
@@ -484,19 +486,31 @@ class OriginationService:
         if not member.active:
             raise AssigneeInactive("this staff member's account is switched off")
 
-    def _check_limit(self, borrower_id: str, amount: Money) -> None:
+    def _check_limit(self, borrower_id: str, amount: Money, *, staff: bool = False) -> None:
         """Refuse a frozen borrower, or an amount above their limit (ADR 0007).
 
+        Checked when the borrower applies and again when staff approve, since the limit or a
+        freeze may have changed in between. `staff` words the message for the reviewer.
         The product's own range still applies on top (checked by the aggregate).
         """
         current = self._limits.get(borrower_id)
         if current is None:
             raise LimitsUnavailable("borrowing limits are not available yet; try again later")
         if current.frozen:
-            raise BorrowingFrozen("repay your overdue loan in full before applying again")
-        if amount.currency == current.limit.currency and amount > current.limit:
+            raise BorrowingFrozen(
+                "this borrower's borrowing is frozen until they repay a defaulted loan"
+                if staff
+                else "repay your overdue loan in full before applying again"
+            )
+        if amount.currency != current.limit.currency:
+            raise LimitCurrencyMismatch(
+                f"the borrowing limit is in {current.limit.currency}, not {amount.currency}; "
+                "it cannot be checked"
+            )
+        if amount > current.limit:
+            whose = "the borrower's" if staff else "your"
             raise AmountAboveLimit(
-                f"the amount is above your borrowing limit of {current.limit}",
+                f"the amount is above {whose} borrowing limit of {current.limit}",
                 limit=f"{current.limit.amount:f}",
             )
 

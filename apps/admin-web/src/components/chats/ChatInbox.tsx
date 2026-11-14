@@ -197,7 +197,7 @@ export function ChatInbox({ tab, onTabChange, selectedId, onSelect, readsCustome
                     selected && "bg-muted before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary hover:bg-muted",
                   )}
                 >
-                  <PersonAvatar name={names[t.borrower_id] ?? null} size="lg" />
+                  <PersonAvatar name={names[t.borrower_id] ?? null} size="lg" accountId={readsCustomers ? t.borrower_id : undefined} />
                   <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5">
                     <span className="flex items-baseline gap-2">
                       <span className={cn("min-w-0 flex-1 truncate text-sm text-foreground", fresh ? "font-semibold" : "font-medium")}>{titleOf(t)}</span>

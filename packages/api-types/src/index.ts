@@ -34,7 +34,11 @@ export interface Referrals { invite_code: string | null; signed_up: number; veri
 export interface Me { id: string; roles: Role[]; email: string | null; /** The number a borrower signs in with. */ phone_number: string | null; email_verified: boolean; display_name: string | null;
   mobile_money_number: string | null; onboarding_completed: boolean; identity_status: IdentityStatus;
   /** null before onboarding, and for accounts onboarded before profiles existed (send them back to onboarding). */
-  profile: BorrowerProfile | null }
+  profile: BorrowerProfile | null;
+  /** The borrower's chosen profile photo version (ADR 0021); null when there is none. */
+  avatar_version: number | null }
+/** `PUT /v1/me/avatar`: what was stored (a 512x512 JPEG). */
+export interface AvatarUpload { version: number; updated_at: string; width: number; height: number }
 export type EmploymentStatus = "employed" | "self_employed" | "student" | "unemployed" | "other";
 export type IncomeSource = "salary" | "business" | "farming" | "remittances" | "pension" | "other";
 /** Self-declared at onboarding (ADR 0008). Text is whitespace-collapsed by the server. */
@@ -187,7 +191,9 @@ export interface Customer { id: string; full_name: string | null; email: string 
   onboarding_completed_at: string | null; profile: CustomerProfile | null; identity: CustomerIdentity;
   /** `identity.*` audit entries, newest first. */ identity_history: AuditLogEntry[];
   consents: CustomerConsent[]; marketing_opt_in: boolean; referral_code_used: string | null;
-  /** Borrowers who signed up with this borrower's invite code. */ referred: ReferredFriend[] }
+  /** Borrowers who signed up with this borrower's invite code. */ referred: ReferredFriend[];
+  /** Profile photo chosen by the borrower, not ID evidence (ADR 0021); null when none. Image at `/v1/customers/{id}/avatar`. */
+  avatar_version: number | null }
 
 export type NotificationKind =
   | "identity_verified" | "identity_rejected" | "application_received" | "loan_approved"

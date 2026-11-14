@@ -111,6 +111,7 @@ export function customer(overrides: Partial<Customer> = {}): Customer {
     marketing_opt_in: false,
     referral_code_used: null,
     referred: [],
+    avatar_version: null,
     ...overrides,
   };
 }

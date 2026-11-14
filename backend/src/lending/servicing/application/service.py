@@ -15,7 +15,7 @@ from datetime import date, datetime
 from uuid import UUID, uuid4
 
 from lending.servicing.application.contracts import DueLoanFacts
-from lending.servicing.application.errors import CardCheckoutFailed
+from lending.servicing.application.errors import CardCheckoutFailed, RepaymentTooSmall
 from lending.servicing.application.ports import (
     AcceptedOffer,
     AcceptedOffers,
@@ -51,6 +51,7 @@ from lending.servicing.domain.loan import (
     LoanStatus,
     LoanTerms,
     PaymentAttempt,
+    RepaymentBelowMinimum,
 )
 from lending.shared.application.errors import (
     Conflict,
@@ -222,7 +223,10 @@ class ServicingService:
             except InvalidMoney as error:
                 raise InvalidRequest(str(error)) from error
             msisdn = "" if method == CARD else loan.payout.msisdn if number is None else number
-            payment = loan.start_repayment(attempt_id, money, msisdn, self._now(), method)
+            try:
+                payment = loan.start_repayment(attempt_id, money, msisdn, self._now(), method)
+            except RepaymentBelowMinimum as error:
+                raise RepaymentTooSmall(str(error), minimum=f"{error.minimum.amount:f}") from None
             uow.loans.update(loan)
             return loan, payment
 

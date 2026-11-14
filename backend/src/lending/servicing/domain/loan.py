@@ -34,6 +34,20 @@ class InvalidLoan(DomainError):
     pass
 
 
+# Smallest part-repayment, per currency: below it the provider's charges outweigh the payment.
+# Paying off the whole balance is always allowed, even when it is smaller. An operational
+# limit, not lending policy.
+MIN_PART_REPAYMENT = {"UGX": Decimal(500)}
+
+
+class RepaymentBelowMinimum(InvalidLoan):
+    def __init__(self, minimum: Money) -> None:
+        super().__init__(
+            f"pay at least {minimum.currency} {minimum.amount:,}, or the whole balance"
+        )
+        self.minimum = minimum
+
+
 class LoanStatus(StrEnum):
     AWAITING_PAYOUT = "awaiting_payout"
     PAYOUT_FAILED = "payout_failed"
@@ -415,6 +429,9 @@ class Loan(AggregateRoot):
             raise InvalidLoan("repay a positive amount in the loan currency")
         if amount > self.balance:
             raise InvalidLoan(f"you owe {self.currency} {self.balance.amount}; pay at most that")
+        minimum = MIN_PART_REPAYMENT.get(self.currency)
+        if minimum is not None and amount.amount < minimum and amount != self.balance:
+            raise RepaymentBelowMinimum(Money(minimum, self.currency))
         attempt = PaymentAttempt(
             attempt_id, "repayment", amount, msisdn, AttemptStatus.PENDING, at, at, method
         )

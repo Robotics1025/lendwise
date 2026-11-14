@@ -200,3 +200,19 @@ def test_a_full_repayment_after_midnight_in_kampala_on_the_last_due_date_is_late
     h.clock.current = datetime(2027, 1, 1, 21, 30, tzinfo=UTC)
     h.service.repay(ME, loan.id, "110000", "key-00000099")
     assert h.outcomes.closed == [(loan.id, BORROWER, "repaid_late")]
+
+
+def test_a_tiny_part_repayment_is_refused_with_the_minimum(
+    servicing_uow: Callable[[], UnitOfWork],
+) -> None:
+    from lending.servicing.application.errors import RepaymentTooSmall
+
+    h = Harness(uow_factory=servicing_uow)
+    h.offers.items.append(offer())
+    [loan] = h.service.my_loans(ME)
+    with pytest.raises(RepaymentTooSmall) as raised:
+        h.service.repay(ME, loan.id, "100", "key-00000200")
+    assert raised.value.status_code == 422
+    assert raised.value.extra() == {"minimum": "500"}
+    assert all(kind != "repayment" for kind, _, _ in h.money.requests.values())
+    assert h.service.my_loan(ME, loan.id).payments[-1].kind == "payout"

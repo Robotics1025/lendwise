@@ -12,10 +12,11 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../auth/sms_code.dart';
 import 'face_capture_screen.dart';
+import 'home_address_form.dart';
 import 'id_reader.dart';
 import 'selfie_quality.dart';
 import '../../data/credit_api.dart';
-import '../../data/uganda_districts.dart';
+import '../../data/admin_units.dart';
 import '../../providers/app_state.dart';
 
 const _maxPhotoBytes = 5 * 1024 * 1024;
@@ -38,7 +39,18 @@ String uploadErrorMessage(Object? body) {
 /// Account setup: both sides of the ID, its details, the borrower's profile and consents.
 class IdentitySubmissionScreen extends StatefulWidget {
   final AppState appState;
-  const IdentitySubmissionScreen({super.key, required this.appState});
+
+  /// Finds the phone's place for "Use my current location"; faked in tests.
+  final AddressLocator addressLocator;
+
+  /// Reads the district / county / sub county / parish lists; faked in tests.
+  final Future<AdminUnits> Function()? loadAdminUnits;
+  const IdentitySubmissionScreen({
+    super.key,
+    required this.appState,
+    this.addressLocator = const DeviceAddressLocator(),
+    this.loadAdminUnits,
+  });
   @override
   State<IdentitySubmissionScreen> createState() =>
       _IdentitySubmissionScreenState();
@@ -50,13 +62,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
   final _surname = TextEditingController();
   final _given = TextEditingController();
   final _other = TextEditingController();
-  final _county = TextEditingController();
-  final _subCounty = TextEditingController();
-  final _parish = TextEditingController();
-  final _village = TextEditingController();
-  final _road = TextEditingController();
-  final _building = TextEditingController();
-  String? _district;
+  HomeAddressController? _homeController;
   int? _birthMonth;
   int? _birthDay;
   int? _birthYear;
@@ -97,22 +103,13 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     _poll?.cancel();
     _nin.dispose();
     _card.dispose();
-    for (final controller in [
-      _surname,
-      _given,
-      _other,
-      _county,
-      _subCounty,
-      _parish,
-      _village,
-      _road,
-      _building,
-    ]) {
+    for (final controller in [_surname, _given, _other]) {
       controller.dispose();
     }
     for (final controller in _text.values) {
       controller.dispose();
     }
+    _homeController?.dispose();
     super.dispose();
   }
 
@@ -612,21 +609,15 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       _gender != null &&
       internationalPhone(_value('money')) != null;
 
-  String get _addressLine => [
-    _road.text.trim(),
-    _building.text.trim(),
-    _village.text.trim(),
-    _parish.text.trim(),
-    _subCounty.text.trim(),
-    _county.text.trim(),
-  ].where((part) => part.isNotEmpty).join(', ');
+  /// Created when the address step is first shown, so its lists load only then.
+  HomeAddressController get _home => _homeController ??= HomeAddressController(
+    loadUnits: widget.loadAdminUnits,
+  )..addListener(() => setState(() => _error = null));
+
+  String get _addressLine => _home.value.line;
 
   bool get _addressValid =>
-      _district != null &&
-      _addressLine.length >= 2 &&
-      _addressLine.length <= 200 &&
-      _road.text.trim().isNotEmpty &&
-      _agreed;
+      _home.value.complete && _addressLine.length <= 200 && _agreed;
 
   Future<void> _saveIdentity() => widget.appState.api.request(
     'PUT',
@@ -675,7 +666,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
             },
             'profile': {
               'nationality': 'Ugandan',
-              'district': _district,
+              'district': _home.value.district,
               'address': _addressLine,
               'gender': _gender,
             },
@@ -869,19 +860,6 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     );
   }
 
-  Future<void> _pickDistrict() async {
-    final picked = await showBlurSheet<String>(
-      context,
-      builder: (_) => _SearchSheet(
-        title: 'District',
-        hint: 'Search for District',
-        options: ugandaDistricts,
-        selected: _district,
-      ),
-    );
-    if (picked != null) setState(() => _district = picked);
-  }
-
   Widget _address() => _page(
     index: 6,
     action: 'Submit',
@@ -891,55 +869,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
         'Home address',
         body: 'Enter your current home address',
       ),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 18),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: _pickDistrict,
-          child: InputDecorator(
-            decoration: InputDecoration(
-              filled: false,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 18,
-                vertical: 18,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: context.lw.textMuted),
-              ),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _district ?? 'District',
-                    style: TextStyle(
-                      color: _district == null
-                          ? context.lw.textMuted
-                          : context.lw.text,
-                      fontSize: 17,
-                    ),
-                  ),
-                ),
-                Icon(
-                  LucideIcons400.chevronDown,
-                  color: context.lw.text,
-                  size: 20,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-      for (final (controller, label) in [
-        (_county, 'County / Division'),
-        (_subCounty, 'Sub county'),
-        (_parish, 'Parish'),
-        (_village, 'Village'),
-        (_road, 'Road / Landmark'),
-        (_building, 'Building Name, Room # (optional)'),
-      ])
-        _plainBox(controller, label),
+      HomeAddressForm(controller: _home, locator: widget.addressLocator),
       CheckboxListTile(
         contentPadding: EdgeInsets.zero,
         controlAffinity: ListTileControlAffinity.leading,
@@ -953,32 +883,6 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
         onChanged: (value) => setState(() => _agreed = value!),
       ),
     ],
-  );
-
-  Widget _plainBox(TextEditingController controller, String label) => Padding(
-    padding: const EdgeInsets.only(bottom: 18),
-    child: TextField(
-      controller: controller,
-      onChanged: (_) => setState(() => _error = null),
-      style: TextStyle(color: context.lw.text, fontSize: 17),
-      decoration: InputDecoration(
-        labelText: label,
-        filled: false,
-        labelStyle: TextStyle(color: context.lw.textMuted),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 18,
-          vertical: 16,
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: context.lw.textMuted),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: context.lwPrimary, width: 1.5),
-        ),
-      ),
-    ),
   );
 
   Widget _tipRow(IconData icon, String title, String body) => Row(
@@ -1209,102 +1113,6 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     if (!_uploaded.contains('selfie')) return _selfie();
     if (_setup == 0) return _personal();
     return _address();
-  }
-}
-
-class _SearchSheet extends StatefulWidget {
-  final String title;
-  final String hint;
-  final List<String> options;
-  final String? selected;
-  const _SearchSheet({
-    required this.title,
-    required this.hint,
-    required this.options,
-    required this.selected,
-  });
-
-  @override
-  State<_SearchSheet> createState() => _SearchSheetState();
-}
-
-class _SearchSheetState extends State<_SearchSheet> {
-  String _query = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final matches = widget.options
-        .where((option) => option.contains(_query.trim().toUpperCase()))
-        .toList();
-    return SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.76,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.title,
-                    style: TextStyle(
-                      color: context.lw.text,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              onChanged: (value) => setState(() => _query = value),
-              style: TextStyle(color: context.lw.text, fontSize: 17),
-              decoration: InputDecoration(
-                hintText: widget.hint,
-                hintStyle: TextStyle(color: context.lw.textMuted),
-                prefixIcon: Icon(LucideIcons400.search, color: context.lw.text),
-                filled: true,
-                fillColor: context.lw.surfaceRaised,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: ListView.separated(
-                itemCount: matches.length,
-                separatorBuilder: (_, _) =>
-                    Divider(height: 1, color: context.lw.surfaceRaised),
-                itemBuilder: (_, index) {
-                  final option = matches[index];
-                  final chosen = option == widget.selected;
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      option,
-                      style: TextStyle(
-                        color: chosen
-                            ? context.lw.brandGreenText
-                            : context.lw.text,
-                      ),
-                    ),
-                    trailing: chosen
-                        ? Icon(
-                            LucideIcons400.check,
-                            color: context.lw.brandGreenText,
-                          )
-                        : null,
-                    onTap: () => Navigator.of(context).pop(option),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 

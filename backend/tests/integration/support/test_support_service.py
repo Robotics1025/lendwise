@@ -109,7 +109,7 @@ def test_borrowers_list_their_own_tickets_newest_activity_first(
     _open(service, OTHER)
     assert [t.id for t in service.my_tickets(BORROWER).items] == [newer, older]
     clock.current = T0 + timedelta(minutes=2)
-    service.post_message(BORROWER, older, "Any news?")
+    service.post_message(BORROWER, older, "Any news?", "key-00001-auto")
     assert [t.id for t in service.my_tickets(BORROWER).items] == [older, newer]
 
 
@@ -117,7 +117,7 @@ def test_someone_elses_or_an_unknown_ticket_is_not_found(service: SupportService
     ticket = _open(service)
     for call in (
         lambda: service.my_ticket(OTHER, ticket),
-        lambda: service.post_message(OTHER, ticket, "Hi"),
+        lambda: service.post_message(OTHER, ticket, "Hi", "key-00002-auto"),
         lambda: service.close(OTHER, ticket),
         lambda: service.my_ticket(BORROWER, "not-a-uuid"),
         lambda: service.ticket(OPS, "00000000-0000-4000-8000-000000000000"),
@@ -131,7 +131,7 @@ def test_a_staff_reply_is_unread_until_the_borrower_opens_the_ticket(
 ) -> None:
     ticket = _open(service)
     clock.current = T0 + timedelta(minutes=3)
-    reply = service.reply(OPS, ticket, "We are checking with the network")
+    reply = service.reply(OPS, ticket, "We are checking with the network", "key-00003-auto")
     assert (reply.author, reply.author_name) == ("staff", "Amina")
     [listed] = service.my_tickets(BORROWER).items
     assert (listed.status, listed.unread_count) == ("answered", 1)
@@ -150,13 +150,15 @@ def test_a_staff_member_without_a_name_signs_as_lendwise_support(
     service: SupportService,
 ) -> None:
     ticket = _open(service)
-    assert service.reply(OFFICER, ticket, "Hello").author_name == "LendWise support"
+    assert (
+        service.reply(OFFICER, ticket, "Hello", "key-00004-auto").author_name == "LendWise support"
+    )
 
 
 def test_a_borrower_message_reopens_and_staff_unread_counts_it(service: SupportService) -> None:
     ticket = _open(service)
-    service.reply(OPS, ticket, "Done")
-    message = service.post_message(BORROWER, ticket, "Not yet")
+    service.reply(OPS, ticket, "Done", "key-00005-auto")
+    message = service.post_message(BORROWER, ticket, "Not yet", "key-00006-auto")
     assert (message.author, message.author_name, message.body) == ("borrower", None, "Not yet")
     [item] = service.list_tickets(OPS).items
     assert (item.status, item.borrower_id, item.staff_unread_count) == ("open", "borrower-1", 1)
@@ -170,9 +172,9 @@ def test_auditors_read_without_marking_anything(service: SupportService) -> None
     assert service.ticket(AUDITOR, ticket).staff_unread_count == 1
     assert service.list_tickets(AUDITOR).items[0].staff_unread_count == 1
     with pytest.raises(PermissionDenied):
-        service.reply(AUDITOR, ticket, "Hello")
+        service.reply(AUDITOR, ticket, "Hello", "key-00007-auto")
     with pytest.raises(PermissionDenied):
-        service.set_status(AUDITOR, ticket, "closed")
+        service.set_status(AUDITOR, ticket, "closed", "key-00008-auto")
     with pytest.raises(PermissionDenied):
         service.list_tickets(PRODUCT)
     with pytest.raises(PermissionDenied):
@@ -184,18 +186,18 @@ def test_closed_tickets_take_no_messages_until_staff_reopen(service: SupportServ
     assert service.close(BORROWER, ticket).status == "closed"
     assert service.close(BORROWER, ticket).status == "closed"
     with pytest.raises(TicketClosed):
-        service.post_message(BORROWER, ticket, "Hello?")
+        service.post_message(BORROWER, ticket, "Hello?", "key-00009-auto")
     with pytest.raises(TicketClosed):
-        service.reply(OPS, ticket, "Hello")
-    assert service.set_status(OPS, ticket, "open").status == "open"
-    service.post_message(BORROWER, ticket, "Thanks")
+        service.reply(OPS, ticket, "Hello", "key-00010-auto")
+    assert service.set_status(OPS, ticket, "open", "key-00011-auto").status == "open"
+    service.post_message(BORROWER, ticket, "Thanks", "key-00012-auto")
 
 
 def test_staff_actions_are_audited(service: SupportService, support_store: Store) -> None:
     ticket = _open(service)
-    service.reply(OPS, ticket, "Hello")
-    service.set_status(OPS, ticket, "closed")
-    service.set_status(OPS, ticket, "closed")  # no change, no entry
+    service.reply(OPS, ticket, "Hello", "key-00013-auto")
+    service.set_status(OPS, ticket, "closed", "key-00014-auto")
+    service.set_status(OPS, ticket, "closed", "key-00015-auto")  # no change, no entry
     with support_store.unit_of_work() as uow:
         entries = uow.audit.for_ticket(UUID(ticket))
     assert [(e.actor_id, e.action, dict(e.detail).get("status")) for e in entries] == [
@@ -209,7 +211,7 @@ def test_a_staff_reply_reaches_the_outbox_for_notifications(
     service: SupportService, support_store: Store
 ) -> None:
     ticket = _open(service)
-    service.reply(OPS, ticket, "x" * 150)
+    service.reply(OPS, ticket, "x" * 150, "key-00016-auto")
     records = support_store.outbox_feed().after(0, 100)
     assert [r.event_type for r in records] == ["TicketOpened", "StaffReplied"]
     payload = records[-1].payload
@@ -223,7 +225,7 @@ def test_staff_page_through_tickets_by_status(service: SupportService, clock: Fi
         clock.current = T0 + timedelta(minutes=minute)
         ids.append(_open(service, actor))
     clock.current = T0 + timedelta(minutes=10)
-    service.reply(OPS, ids[0], "Answer")
+    service.reply(OPS, ids[0], "Answer", "key-00017-auto")
     first = service.list_tickets(OPS, limit=2)
     assert [t.id for t in first.items] == [ids[0], ids[3]]
     assert first.next_cursor is not None

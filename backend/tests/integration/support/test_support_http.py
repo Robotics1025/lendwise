@@ -21,6 +21,12 @@ PRODUCT = {"X-Dev-Actor-Id": "pm-1", "X-Dev-Actor-Roles": "product_manager"}
 SECRET = "test-jobs-secret-0123456789"
 TICKETS = "/v1/me/support/tickets"
 STAFF = "/v1/support/tickets"
+_KEYS = iter(range(1, 100_000))
+
+
+def keyed(headers: dict[str, str]) -> dict[str, str]:
+    """`headers` with a fresh Idempotency-Key (required on messages and status)."""
+    return {**headers, "Idempotency-Key": f"support-test-{next(_KEYS):06d}"}
 
 
 @pytest.fixture
@@ -96,7 +102,7 @@ def test_a_staff_reply_is_unread_then_read_and_notifies_the_borrower(client: Tes
     me = _borrower(client)
     ticket = _open(client, me)
     reply = client.post(
-        f"{STAFF}/{ticket['id']}/messages", json={"body": "We are on it."}, headers=OPS
+        f"{STAFF}/{ticket['id']}/messages", json={"body": "We are on it."}, headers=keyed(OPS)
     )
     assert reply.status_code == 201, reply.text
     assert (reply.json()["author"], reply.json()["author_name"]) == ("staff", "LendWise support")
@@ -119,16 +125,18 @@ def test_a_staff_reply_is_unread_then_read_and_notifies_the_borrower(client: Tes
 def test_borrower_messages_reopen_and_closed_tickets_refuse_messages(client: TestClient) -> None:
     me = _borrower(client)
     ticket = _open(client, me)
-    client.post(f"{STAFF}/{ticket['id']}/messages", json={"body": "Done"}, headers=MANAGER)
+    client.post(f"{STAFF}/{ticket['id']}/messages", json={"body": "Done"}, headers=keyed(MANAGER))
     message = client.post(
-        f"{TICKETS}/{ticket['id']}/messages", json={"body": " Not yet "}, headers=me
+        f"{TICKETS}/{ticket['id']}/messages", json={"body": " Not yet "}, headers=keyed(me)
     )
     assert message.status_code == 201
     assert (message.json()["author"], message.json()["body"]) == ("borrower", "Not yet")
     assert client.get(TICKETS, headers=me).json()["items"][0]["status"] == "open"
     closed = client.post(f"{TICKETS}/{ticket['id']}/close", headers=me)
     assert closed.status_code == 200 and closed.json()["status"] == "closed"
-    again = client.post(f"{TICKETS}/{ticket['id']}/messages", json={"body": "Hi"}, headers=me)
+    again = client.post(
+        f"{TICKETS}/{ticket['id']}/messages", json={"body": "Hi"}, headers=keyed(me)
+    )
     assert again.status_code == 409 and again.json()["error"] == "support_ticket_closed"
 
 
@@ -166,9 +174,11 @@ def test_bodies_are_validated(client: TestClient) -> None:
     ):
         assert client.post(TICKETS, json=body, headers=me).status_code == 422, body
     ticket = _open(client, me)
-    empty = client.post(f"{TICKETS}/{ticket['id']}/messages", json={"body": ""}, headers=me)
+    empty = client.post(f"{TICKETS}/{ticket['id']}/messages", json={"body": ""}, headers=keyed(me))
     assert empty.status_code == 422
-    status = client.post(f"{STAFF}/{ticket['id']}/status", json={"status": "gone"}, headers=OPS)
+    status = client.post(
+        f"{STAFF}/{ticket['id']}/status", json={"status": "gone"}, headers=keyed(OPS)
+    )
     assert status.status_code == 422
 
 
@@ -178,7 +188,7 @@ def test_other_borrowers_and_unknown_ids_get_404(client: TestClient) -> None:
     ticket = _open(client, me)
     assert client.get(f"{TICKETS}/{ticket['id']}", headers=other).status_code == 404
     assert (
-        client.post(f"{TICKETS}/{ticket['id']}/messages", json={"body": "x"}, headers=other)
+        client.post(f"{TICKETS}/{ticket['id']}/messages", json={"body": "x"}, headers=keyed(other))
     ).status_code == 404
     assert client.post(f"{TICKETS}/{ticket['id']}/close", headers=other).status_code == 404
     assert client.get(f"{TICKETS}/nope", headers=me).status_code == 404
@@ -202,7 +212,9 @@ def test_staff_list_read_and_change_status(client: TestClient) -> None:
     assert detail["borrower_id"] == body["items"][0]["borrower_id"]
     assert len(detail["messages"]) == 2 and detail["staff_unread_count"] == 0
 
-    changed = client.post(f"{STAFF}/{first['id']}/status", json={"status": "closed"}, headers=OPS)
+    changed = client.post(
+        f"{STAFF}/{first['id']}/status", json={"status": "closed"}, headers=keyed(OPS)
+    )
     assert changed.status_code == 200 and changed.json()["status"] == "closed"
     closed = client.get(STAFF, params={"status": "closed"}, headers=AUDITOR).json()["items"]
     assert [t["id"] for t in closed] == [first["id"]]
@@ -214,12 +226,58 @@ def test_permissions(client: TestClient) -> None:
     url = f"{STAFF}/{ticket['id']}"
     assert client.get(STAFF, headers=AUDITOR).status_code == 200
     assert client.get(url, headers=AUDITOR).status_code == 200
-    assert client.post(f"{url}/messages", json={"body": "x"}, headers=AUDITOR).status_code == 403
     assert (
-        client.post(f"{url}/status", json={"status": "closed"}, headers=AUDITOR).status_code == 403
+        client.post(f"{url}/messages", json={"body": "x"}, headers=keyed(AUDITOR)).status_code
+        == 403
+    )
+    assert (
+        client.post(f"{url}/status", json={"status": "closed"}, headers=keyed(AUDITOR)).status_code
+        == 403
     )
     assert client.get(STAFF, headers=PRODUCT).status_code == 403
     assert client.get(STAFF, headers=me).status_code == 403
     assert client.get(TICKETS, headers=OPS).status_code == 403
     assert client.get(TICKETS).status_code == 401
     assert client.get(STAFF).status_code == 401
+
+
+def test_messages_replies_and_status_need_a_key_and_replay_with_it(client: TestClient) -> None:
+    me = _borrower(client)
+    ticket = _open(client, me)
+    mine = f"{TICKETS}/{ticket['id']}/messages"
+    staff = f"{STAFF}/{ticket['id']}"
+
+    assert client.post(mine, json={"body": "Hi"}, headers=me).status_code == 422
+    assert client.post(f"{staff}/messages", json={"body": "Hi"}, headers=OPS).status_code == 422
+    assert client.post(f"{staff}/status", json={"status": "closed"}, headers=OPS).status_code == 422
+
+    borrower_key = {**me, "Idempotency-Key": "support-msg-0001"}
+    first = client.post(mine, json={"body": "Any news?"}, headers=borrower_key)
+    again = client.post(mine, json={"body": "Any news?"}, headers=borrower_key)
+    assert first.status_code == again.status_code == 201 and again.json() == first.json()
+    staff_key = {**OPS, "Idempotency-Key": "support-reply-0001"}
+    reply = client.post(f"{staff}/messages", json={"body": "Checking"}, headers=staff_key)
+    reply_again = client.post(f"{staff}/messages", json={"body": "Checking"}, headers=staff_key)
+    assert reply.status_code == reply_again.status_code == 201
+    assert reply_again.json() == reply.json()
+    messages = client.get(f"{TICKETS}/{ticket['id']}", headers=me).json()["messages"]
+    assert [m["body"] for m in messages][-2:] == ["Any news?", "Checking"]
+    reused = client.post(f"{staff}/messages", json={"body": "Different"}, headers=staff_key)
+    assert reused.status_code == 409 and reused.json()["error"] == "idempotency_conflict"
+
+    status_key = {**OPS, "Idempotency-Key": "support-status-0001"}
+    closed = client.post(f"{staff}/status", json={"status": "closed"}, headers=status_key)
+    replayed = client.post(f"{staff}/status", json={"status": "closed"}, headers=status_key)
+    assert closed.status_code == replayed.status_code == 200
+    assert replayed.json() == closed.json()
+
+
+def test_payout_release_and_reconcile_accept_an_optional_key(client: TestClient) -> None:
+    schema = client.get("/openapi.json").json()
+    for path, method in (
+        ("/v1/loans/{loan_id}/payout", "post"),
+        ("/v1/loans/{loan_id}/payments/{payment_id}/reconcile", "post"),
+    ):
+        params = schema["paths"][path][method]["parameters"]
+        [key] = [p for p in params if p["name"] == "Idempotency-Key"]
+        assert key["required"] is False

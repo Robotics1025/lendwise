@@ -30,6 +30,7 @@ me_router = APIRouter(prefix="/v1/me/support/tickets", tags=["support"])
 staff_router = APIRouter(prefix="/v1/support/tickets", tags=["support"])
 
 CurrentActor = Annotated[Actor, Depends(current_actor)]
+IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)]
 OptionalIdempotencyKey = Annotated[
     str | None, Header(alias="Idempotency-Key", min_length=8, max_length=128)
 ]
@@ -100,9 +101,9 @@ def my_ticket(ticket_id: str, actor: CurrentActor, service: Service) -> JSONResp
     "/{ticket_id}/messages", status_code=http_status.HTTP_201_CREATED, response_model=MessageView
 )
 def post_message(
-    ticket_id: str, body: MessageBody, actor: CurrentActor, service: Service
+    ticket_id: str, body: MessageBody, actor: CurrentActor, service: Service, key: IdempotencyKey
 ) -> JSONResponse:
-    view = service.post_message(actor, ticket_id, body.body)
+    view = service.post_message(actor, ticket_id, body.body, key)
     return _render(view, http_status.HTTP_201_CREATED)
 
 
@@ -133,13 +134,15 @@ def ticket(ticket_id: str, actor: CurrentActor, service: Service) -> JSONRespons
 @staff_router.post(
     "/{ticket_id}/messages", status_code=http_status.HTTP_201_CREATED, response_model=MessageView
 )
-def reply(ticket_id: str, body: MessageBody, actor: CurrentActor, service: Service) -> JSONResponse:
-    view = service.reply(actor, ticket_id, body.body)
+def reply(
+    ticket_id: str, body: MessageBody, actor: CurrentActor, service: Service, key: IdempotencyKey
+) -> JSONResponse:
+    view = service.reply(actor, ticket_id, body.body, key)
     return _render(view, http_status.HTTP_201_CREATED)
 
 
 @staff_router.post("/{ticket_id}/status", response_model=StaffTicketView)
 def set_status(
-    ticket_id: str, body: StatusBody, actor: CurrentActor, service: Service
+    ticket_id: str, body: StatusBody, actor: CurrentActor, service: Service, key: IdempotencyKey
 ) -> JSONResponse:
-    return _render(service.set_status(actor, ticket_id, body.status))
+    return _render(service.set_status(actor, ticket_id, body.status, key))

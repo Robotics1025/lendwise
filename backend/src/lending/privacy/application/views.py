@@ -89,3 +89,10 @@ class StaffDataRequestView:
     def to_dict(self) -> dict[str, object]:
         result: dict[str, object] = to_primitive(self)
         return result
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict(), sort_keys=True)
+
+    @classmethod
+    def from_json(cls, raw: str) -> StaffDataRequestView:
+        return from_primitive(cls, json.loads(raw))

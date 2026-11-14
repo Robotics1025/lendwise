@@ -167,3 +167,36 @@ def test_due_facts_contract_lists_the_next_unpaid_instalment(
     assert (facts.due_date, facts.amount_due, facts.days_overdue) == ("2026-12-01", "55000", 0)
     [late] = h.service.due_facts(date(2026, 12, 4))
     assert late.days_overdue == 3
+
+
+def test_overdue_days_count_kampala_dates_between_midnight_and_three(
+    servicing_uow: Callable[[], UnitOfWork],
+) -> None:
+    from datetime import UTC, datetime
+
+    h = Harness(uow_factory=servicing_uow)
+    h.offers.items.append(offer())
+    h.service.my_loans(ME)
+    # 01:30 on 2 December in Kampala is still 1 December in UTC; the first instalment
+    # (due 1 December) is one day overdue in Kampala.
+    h.clock.current = datetime(2026, 12, 1, 22, 30, tzinfo=UTC)
+    [loan] = h.service.my_loans(ME)
+    assert loan.days_overdue == 1 and loan.amount_overdue == "55000"
+    assert loan.instalments[0].status == "overdue"
+    [staff_view] = h.service.list_loans(OFFICER, "active")
+    assert staff_view.days_overdue == 1
+
+
+def test_a_full_repayment_after_midnight_in_kampala_on_the_last_due_date_is_late(
+    servicing_uow: Callable[[], UnitOfWork],
+) -> None:
+    from datetime import UTC, datetime
+
+    h = Harness(uow_factory=servicing_uow)
+    h.offers.items.append(offer())
+    [loan] = h.service.my_loans(ME)
+    # The last instalment is due 1 January 2027. 00:30 on 2 January in Kampala is still
+    # 1 January in UTC, but the borrower paid a day late.
+    h.clock.current = datetime(2027, 1, 1, 21, 30, tzinfo=UTC)
+    h.service.repay(ME, loan.id, "110000", "key-00000099")
+    assert h.outcomes.closed == [(loan.id, BORROWER, "repaid_late")]

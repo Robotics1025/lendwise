@@ -194,6 +194,43 @@ def test_submission_rejects_an_underage_applicant(personal_loan_v1: ProductTerms
         )
 
 
+def test_the_18th_birthday_counts_from_midnight_in_kampala(
+    personal_loan_v1: ProductTerms,
+) -> None:
+    # 01:00 on 25 October in Kampala is still 24 October in UTC; the applicant is 18.
+    at = datetime(2026, 10, 24, 22, 0, tzinfo=UTC)
+    application = LoanApplication.submit(
+        id=uuid4(),
+        borrower_id="borrower-1",
+        terms=personal_loan_v1,
+        amount=Money.of("1000000", "UGX"),
+        term=6,
+        term_unit="month",
+        submitted_at=at,
+        applicant=profile(date_of_birth="2008-10-25"),
+        sla_due_at=at + timedelta(days=1),
+    )
+    assert application.submitted_at == at
+
+
+def test_the_application_layer_can_give_the_local_submission_date(
+    personal_loan_v1: ProductTerms,
+) -> None:
+    with pytest.raises(InvalidApplication, match="date_of_birth"):
+        LoanApplication.submit(
+            id=uuid4(),
+            borrower_id="borrower-1",
+            terms=personal_loan_v1,
+            amount=Money.of("1000000", "UGX"),
+            term=6,
+            term_unit="month",
+            submitted_at=SUBMITTED,
+            submitted_on=date(2026, 10, 24),
+            applicant=profile(date_of_birth="2008-10-25"),
+            sla_due_at=SUBMITTED + timedelta(days=1),
+        )
+
+
 # --- SLA business hours --------------------------------------------------------------------
 
 

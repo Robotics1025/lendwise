@@ -61,6 +61,7 @@ from lending.shared.application.errors import (
 )
 from lending.shared.application.ports import Clock, IdempotencyRecord, fingerprint
 from lending.shared.application.security import Actor, Role, require_role
+from lending.shared.domain.calendar import kampala_date
 from lending.shared.domain.mobile_money import normalise_mobile_money_number
 from lending.shared.domain.money import InvalidMoney, Money
 
@@ -167,7 +168,7 @@ class ServicingService:
                 self.process(loan.id)
         with self._uow_factory() as uow:
             loans = uow.loans.for_borrower(actor.id)
-        today = self._clock.now().date()
+        today = self._today()
         return [LoanView.of(loan, today) for loan in loans]
 
     def my_loan(self, actor: Actor, loan_id: str) -> LoanView:
@@ -176,7 +177,7 @@ class ServicingService:
         if any(a.open for a in (*loan.payouts, *loan.repayments)):
             self.process(loan.id)
             loan = self._get_for(actor, loan_id)
-        return LoanView.of(loan, self._clock.now().date())
+        return LoanView.of(loan, self._today())
 
     def repay(
         self,
@@ -270,7 +271,7 @@ class ServicingService:
         self.open_accepted(None)
         with self._uow_factory() as uow:
             loans = uow.loans.list(status, max(1, min(limit, MAX_PAGE)), borrower_id)
-        today = self._clock.now().date()
+        today = self._today()
         full = _full_numbers(actor)
         return [staff_loan_view(loan, today, full_numbers=full) for loan in loans]
 
@@ -372,7 +373,7 @@ class ServicingService:
             uow.commit()
         self._call_provider(loan.id, released.id, "payout")
         with self._uow_factory() as uow:
-            return LoanView.of(self._load(uow, loan_id), self._clock.now().date())
+            return LoanView.of(self._load(uow, loan_id), self._today())
 
     # --- Contract for other contexts -------------------------------------------------------
 
@@ -473,7 +474,7 @@ class ServicingService:
         return self._clock.now()
 
     def _today(self) -> date:
-        return self._clock.now().date()
+        return kampala_date(self._clock.now())
 
     def _send(self, attempt: PaymentAttempt) -> AttemptStatus:
         reference = str(attempt.id)
@@ -637,7 +638,7 @@ class ServicingService:
                 if replay is not None:
                     return replay
                 loan, payment = attempt(uow)
-                view = LoanView.of(loan, self._clock.now().date())
+                view = LoanView.of(loan, self._today())
                 uow.idempotency.put(
                     scope, key, IdempotencyRecord(print_, str(payment.id), view.to_json())
                 )

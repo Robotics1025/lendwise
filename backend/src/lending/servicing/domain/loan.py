@@ -19,6 +19,7 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
 
+from lending.shared.domain.calendar import kampala_date
 from lending.shared.domain.model import (
     AggregateRoot,
     DomainError,
@@ -481,7 +482,8 @@ class Loan(AggregateRoot):
         if self.balance.amount == 0:
             self.status, self.closed_at = LoanStatus.REPAID, at
             last_due = self.terms.instalments[-1].due_date
-            outcome = Outcome.REPAID_ON_TIME if at.date() <= last_due else Outcome.REPAID_LATE
+            on_time = kampala_date(at) <= last_due
+            outcome = Outcome.REPAID_ON_TIME if on_time else Outcome.REPAID_LATE
             self._record(
                 LoanRepaid(
                     occurred_at=at, loan_id=self.id, borrower_id=self.borrower_id, outcome=outcome

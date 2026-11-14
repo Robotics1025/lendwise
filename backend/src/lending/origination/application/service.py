@@ -175,6 +175,7 @@ class OriginationService:
                     term=command.term,
                     term_unit=command.term_unit,
                     submitted_at=now,
+                    submitted_on=now.astimezone(self._settings.timezone).date(),
                     applicant=profile,
                     sla_due_at=business_deadline(
                         now, self._settings.sla_business_hours, self._settings.calendar

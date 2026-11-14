@@ -50,15 +50,25 @@ bool isProtected(String path) =>
       (prefix) => path == prefix || path.startsWith(prefix),
     );
 
+/// Where a request for [location] really goes. Signed out: sign in. Signed in but behind the
+/// biometric lock: the lock screen (`/`), keeping [location] to open once unlocked.
+String? guardRedirect(AppState appState, Uri location) {
+  if (!isProtected(location.path)) return null;
+  if (!appState.signedIn) return '/auth/login';
+  if (!appState.unlocked) {
+    appState.pendingRoute = location.toString();
+    return '/';
+  }
+  return null;
+}
+
 class AppRouter {
   static GoRouter createRouter(AppState appState) {
     return GoRouter(
       initialLocation: '/',
-      redirect: (context, state) {
-        final path = state.uri.path;
-        if (!appState.signedIn && isProtected(path)) return '/auth/login';
-        return null;
-      },
+      // Re-check the current page when the lock closes (back from the background).
+      refreshListenable: appState.lockChanges,
+      redirect: (context, state) => guardRedirect(appState, state.uri),
       routes: [
         GoRoute(
           path: '/',

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
@@ -21,9 +22,21 @@ class CreditApi {
   final http.Client client;
   final String baseUrl;
   String? token;
+
+  /// The signed-in account's id. Pending idempotency keys are filed under it, never the token.
+  String? account;
   final Map<String, String> _keys = {};
   Future<String?> Function(String)? loadPendingKey;
   Future<void> Function(String, String?)? savePendingKey;
+
+  /// Where a command's idempotency key is filed: the account and a hash of the request,
+  /// so neither the session token nor what was sent is stored in plain text.
+  String pendingName(String method, String path, String? body) =>
+      '${account ?? 'anonymous'}:'
+      '${sha256.convert(utf8.encode('$method|$path|${body ?? ''}'))}';
+
+  /// Drops keys held in memory, for sign-out.
+  void forgetPendingKeys() => _keys.clear();
 
   CreditApi({http.Client? client, String? baseUrl})
     : client = client ?? IOClient(HttpClient()..idleTimeout = _idleTimeout),
@@ -48,12 +61,13 @@ class CreditApi {
     bool idempotent = false,
   }) async {
     final encoded = body == null ? null : jsonEncode(body);
-    final fingerprint = '$baseUrl:$token:$method:$path:$encoded';
+    final fingerprint = pendingName(method, path, encoded);
     if (idempotent) {
       final saved = await loadPendingKey?.call(fingerprint);
       _keys[fingerprint] =
           saved ??
-          _keys[fingerprint] ??
+          // With a store, an expired key is gone from it and must not come back from memory.
+          (loadPendingKey == null ? _keys[fingerprint] : null) ??
           List.generate(
             24,
             (_) =>
@@ -74,6 +88,11 @@ class CreditApi {
           .send(request)
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 20));
+      // Any answer short of a server error settles the command; a retry is then a new one.
+      if (idempotent && response.statusCode < 500) {
+        await savePendingKey?.call(fingerprint, null);
+        _keys.remove(fingerprint);
+      }
       dynamic data;
       try {
         data = response.body.isEmpty ? null : jsonDecode(response.body);
@@ -90,10 +109,6 @@ class CreditApi {
               : 'Request could not be completed (${response.statusCode}). Check your information and retry.',
           response.statusCode,
         );
-      }
-      if (idempotent) {
-        await savePendingKey?.call(fingerprint, null);
-        _keys.remove(fingerprint);
       }
       return data;
     } on TimeoutException {

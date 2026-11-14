@@ -45,6 +45,7 @@ const ugandaDistricts = [
   'KABERAMAIDO',
   'KAGADI',
   'KAKUMIRO',
+  'KALAKI',
   'KALANGALA',
   'KALIRO',
   'KALUNGU',

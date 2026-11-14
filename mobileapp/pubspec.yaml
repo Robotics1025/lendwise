@@ -59,6 +59,7 @@ dependencies:
   flutter_local_notifications: ^23.0.1
   url_launcher: ^6.3.3
   phosphor_flutter: ^2.1.0
+  geocoding: ^5.0.1
 
 dev_dependencies:
   flutter_test:
@@ -90,6 +91,8 @@ flutter:
     - assets/icons/
     # DRAFT legal texts copied from docs/legal (see docs/legal/README.md); not approved yet.
     - assets/legal/
+    # Uganda district / county / sub county / parish tree; see assets/admin_units/README.md.
+    - assets/admin_units/uganda_admin_units.json.gz
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

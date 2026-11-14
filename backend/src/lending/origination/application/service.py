@@ -23,6 +23,9 @@ from lending.origination.application.contracts import (
 )
 from lending.origination.application.errors import (
     AmountAboveLimit,
+    AssigneeCannotReview,
+    AssigneeInactive,
+    AssigneeNotFound,
     BorrowingFrozen,
     IdentityNotSubmitted,
     IdentityNotVerified,
@@ -36,6 +39,7 @@ from lending.origination.application.ports import (
     BorrowingLimits,
     OpenLoans,
     ProductCatalog,
+    StaffDirectory,
     UnitOfWork,
 )
 from lending.origination.application.queries import (
@@ -112,11 +116,13 @@ class OriginationService:
         reason_codes: ReasonCodeCatalog,
         identities: BorrowerIdentities,
         limits: BorrowingLimits,
+        staff: StaffDirectory,
         open_loans: OpenLoans | None = None,
         one_loan_at_a_time: bool = True,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._uow_factory = uow_factory
+        self._staff = staff
         self._open_loans = open_loans
         # Off only for the demo seed, which shows one application in every status.
         self._one_at_a_time = one_loan_at_a_time
@@ -250,6 +256,7 @@ class OriginationService:
             raise PermissionDenied("loan officers may only assign applications to themselves")
 
         def attempt(uow: UnitOfWork) -> LoanApplication:
+            self._check_assignee(command.assignee_id)
             application = self._load(uow, command.application_id)
             application.assign(command.assignee_id, at=self._clock.now(), assigned_by=actor.id)
             uow.applications.update(application)
@@ -463,6 +470,19 @@ class OriginationService:
                 )
         if self._open_loans is not None and self._open_loans.has_open_loan(borrower_id):
             raise LoanInProgress("repay your current loan before taking another one")
+
+    def _check_assignee(self, assignee_id: str) -> None:
+        """Only an active loan officer or credit manager can take an application."""
+        member = self._staff.get(assignee_id)
+        if member is None:
+            raise AssigneeNotFound("no staff member has that id")
+        if not member.roles & {Role.LOAN_OFFICER.value, Role.CREDIT_MANAGER.value}:
+            raise AssigneeCannotReview(
+                "this staff member cannot review applications; choose a loan officer "
+                "or a credit manager"
+            )
+        if not member.active:
+            raise AssigneeInactive("this staff member's account is switched off")
 
     def _check_limit(self, borrower_id: str, amount: Money) -> None:
         """Refuse a frozen borrower, or an amount above their limit (ADR 0007).

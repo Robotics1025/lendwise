@@ -397,6 +397,8 @@ class PillField extends StatelessWidget {
   final bool obscure;
   final int? maxLength;
   final ValueChanged<String>? onChanged;
+  final List<TextInputFormatter>? inputFormatters;
+  final String? errorText;
   const PillField({
     super.key,
     required this.controller,
@@ -405,6 +407,8 @@ class PillField extends StatelessWidget {
     this.obscure = false,
     this.maxLength,
     this.onChanged,
+    this.inputFormatters,
+    this.errorText,
   });
 
   @override
@@ -419,9 +423,12 @@ class PillField extends StatelessWidget {
       obscureText: obscure,
       maxLength: maxLength,
       onChanged: onChanged,
+      inputFormatters: inputFormatters,
       style: TextStyle(color: context.lw.text, fontSize: 18),
       decoration: InputDecoration(
         labelText: hint,
+        errorText: errorText,
+        errorMaxLines: 3,
         counterText: '',
         filled: false,
         floatingLabelStyle: TextStyle(color: context.lw.text),

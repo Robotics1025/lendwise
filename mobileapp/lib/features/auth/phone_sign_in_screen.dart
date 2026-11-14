@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/validation/form_rules.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/credit_api.dart';
 import '../../data/phone_auth.dart';
@@ -48,6 +50,9 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   _PinMode? _pinMode;
   String? _idToken;
   bool _busy = false;
+
+  /// For a PIN reset on an account that has no National ID on file yet.
+  bool _noNin = false;
   int _shake = 0;
   String? _error;
 
@@ -62,6 +67,14 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
   }
 
   String? get _number => internationalPhone(_phone.text);
+
+  int get _phoneDigits => _phone.text.replaceAll(RegExp(r'\D'), '').length;
+
+  /// Shown once all 10 digits are typed but they are not a Uganda mobile number.
+  String? get _phoneProblem =>
+      _phoneDigits >= 10 && _number == null ? ugandaNumberHint : null;
+
+  bool get _resetReady => _noNin || ninValid(_nin.text);
 
   void _codeArrived() {
     if (!mounted) return;
@@ -137,9 +150,10 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
         if (problem != null) return _fail(problem);
         _signIn(() => state.signInWithPhone(_idToken!, pin));
       case _PinMode.reset:
+        if (!_resetReady) return;
         final problem = pinProblem(pin);
         if (problem != null) return _fail(problem);
-        _signIn(() => state.resetPin(_idToken!, pin, _nin.text));
+        _signIn(() => state.resetPin(_idToken!, pin, _noNin ? '' : _nin.text));
     }
   }
 
@@ -160,6 +174,8 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     if (_pinMode == _PinMode.reset) {
       setState(() {
         _pinMode = _PinMode.enter;
+        _noNin = false;
+        _nin.clear();
         _error = null;
         _pin.clear();
       });
@@ -377,6 +393,8 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
                     style: TextStyle(color: context.lw.text, fontSize: 18),
                     decoration: InputDecoration(
                       hintText: '0XX-XXX-XXXX',
+                      errorText: _phoneProblem,
+                      errorMaxLines: 2,
                       filled: false,
                       hintStyle: TextStyle(color: context.lw.textMuted),
                       contentPadding: const EdgeInsets.symmetric(
@@ -411,6 +429,9 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
         label: 'Continue',
         busy: _busy,
         onPressed: _number == null ? null : _send,
+        disabledReason: _phoneProblem == null
+            ? 'Enter your 10-digit phone number.'
+            : null,
       ),
       const SizedBox(height: 12),
       Text.rich(
@@ -462,6 +483,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     required Key key,
     bool hidden = false,
     bool autofocus = true,
+    bool enabled = true,
   }) => Shake(
     trigger: _shake,
     child: Stack(
@@ -499,8 +521,12 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
               key: key,
               controller: controller,
               autofocus: autofocus,
-              enabled: !_busy,
+              enabled: enabled && !_busy,
               keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(length),
+              ],
               autofillHints: hidden ? null : const [AutofillHints.oneTimeCode],
               obscureText: hidden,
               maxLength: length,
@@ -531,8 +557,30 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
       children: [
         _heading(title, body),
         if (mode == _PinMode.reset) ...[
-          PillField(controller: _nin, hint: 'National ID number'),
-          const SizedBox(height: 24),
+          if (!_noNin) ...[
+            PillField(
+              key: const ValueKey('reset-nin'),
+              controller: _nin,
+              hint: 'National ID number',
+              maxLength: 14,
+              inputFormatters: ninFormatters,
+              errorText: ninProblem(_nin.text),
+              onChanged: (_) => setState(() => _error = null),
+            ),
+            Center(
+              child: TextButton(
+                onPressed: () => setState(() {
+                  _noNin = true;
+                  _nin.clear();
+                }),
+                child: Text(
+                  "I haven't added my National ID yet",
+                  style: TextStyle(color: context.lw.textMuted),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
           Center(
             child: Text(
               'New 4-digit PIN',
@@ -547,8 +595,18 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
           length: _pinLength,
           hidden: true,
           autofocus: mode != _PinMode.reset,
+          enabled: mode != _PinMode.reset || _resetReady,
           onChanged: _pinChanged,
         ),
+        if (mode == _PinMode.reset && !_resetReady)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              'Enter your National ID number first.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: context.lw.textMuted, fontSize: 14),
+            ),
+          ),
         ErrorLine(_error),
         const SizedBox(height: 22),
         if (_busy)

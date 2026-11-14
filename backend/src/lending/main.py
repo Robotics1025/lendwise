@@ -39,6 +39,7 @@ from lending.credit.infrastructure.postgres import PostgresCreditStore
 from lending.credit.presentation.http import borrowers_router as borrower_limits_router
 from lending.credit.presentation.http import me_router as my_limit_router
 from lending.credit.presentation.http import policies_router as limit_policies_router
+from lending.identity.application.avatar_service import AvatarService
 from lending.identity.application.customer_service import CustomerService
 from lending.identity.application.ports import (
     DocumentStore,
@@ -83,6 +84,8 @@ from lending.identity.infrastructure.mail import (
 from lending.identity.infrastructure.passwords import Argon2PasswordHasher
 from lending.identity.infrastructure.postgres import PostgresIdentityStore
 from lending.identity.infrastructure.verifiers import ManualReviewVerifier
+from lending.identity.presentation.avatar_http import me_router as my_avatar_router
+from lending.identity.presentation.avatar_http import staff_router as customer_avatar_router
 from lending.identity.presentation.customer_http import router as customers_router
 from lending.identity.presentation.http import router as identity_router
 from lending.identity.presentation.payment_methods_http import router as payment_methods_router
@@ -757,6 +760,7 @@ def create_app(
     identity_verification_service: IdentityVerificationService | None = None,
     staff_service: StaffService | None = None,
     customer_service: CustomerService | None = None,
+    avatar_service: AvatarService | None = None,
     credit_service: CreditService | None = None,
     servicing_service: ServicingService | None = None,
     notification_service: NotificationService | None = None,
@@ -768,9 +772,9 @@ def create_app(
     """Wire the HTTP app. Identity and its verification must share one store, so pass both
     or neither (neither: in-memory, with an ephemeral encryption key; tests only).
 
-    Staff administration and the staff customer reads also share that store: they are built
-    alongside the in-memory identity services, and otherwise mounted only when
-    `staff_service` / `customer_service` is passed.
+    Staff administration, the staff customer reads and profile photos also share that store:
+    they are built alongside the in-memory identity services, and otherwise mounted only when
+    `staff_service` / `customer_service` / `avatar_service` is passed.
 
     `jobs` adds `POST /internal/jobs/run` (see `install_jobs_endpoint`).
 
@@ -784,11 +788,17 @@ def create_app(
     if (identity_service is None) != (identity_verification_service is None):
         raise ValueError("pass identity_service and identity_verification_service together")
     if identity_service is None or identity_verification_service is None:
-        if staff_service is not None or customer_service is not None:
-            raise ValueError("staff and customer services need the identity store they share")
-        identity_service, identity_verification_service, staff_service, customer_service = (
-            in_memory_identity_services(SystemClock(), InMemoryEmailSender())
-        )
+        if any(s is not None for s in (staff_service, customer_service, avatar_service)):
+            raise ValueError(
+                "staff, customer and avatar services need the identity store they share"
+            )
+        (
+            identity_service,
+            identity_verification_service,
+            staff_service,
+            customer_service,
+            avatar_service,
+        ) = in_memory_identity_services(SystemClock(), InMemoryEmailSender())
     if credit_service is None:
         # No policy is published in this default store, so limit reads answer 503 until one is.
         credit_service = CreditService(
@@ -840,6 +850,7 @@ def create_app(
     app.state.identity_verification_service = identity_verification_service
     app.state.staff_service = staff_service
     app.state.customer_service = customer_service
+    app.state.avatar_service = avatar_service
     install_error_handlers(app)
     app.include_router(quotes_router)
     app.include_router(loan_products_router)
@@ -869,6 +880,9 @@ def create_app(
         app.include_router(staff_router)
     if customer_service is not None:
         app.include_router(customers_router)
+    if avatar_service is not None:
+        app.include_router(my_avatar_router)
+        app.include_router(customer_avatar_router)
 
     @app.get("/health")
     @app.get("/healthz")
@@ -1227,11 +1241,22 @@ def identity_verification_service(
     )
 
 
+def avatar_service(
+    uow_factory: Callable[[], IdentityUnitOfWork], clock: Clock, documents: DocumentStore
+) -> AvatarService:
+    """Borrower profile photos (ADR 0021), stored encrypted beside the ID documents."""
+    return AvatarService(
+        uow_factory=uow_factory, clock=clock, documents=documents, images=PillowImageSanitizer()
+    )
+
+
 def in_memory_identity_services(
     clock: Clock, email: EmailSender
-) -> tuple[IdentityService, IdentityVerificationService, StaffService, CustomerService]:
-    """Accounts, identity verification, staff and customer reads in memory; images under a
-    throwaway key."""
+) -> tuple[
+    IdentityService, IdentityVerificationService, StaffService, CustomerService, AvatarService
+]:
+    """Accounts, identity verification, staff and customer reads and profile photos in memory;
+    images under a throwaway key."""
     uow_factory = InMemoryIdentityStore().unit_of_work
     identity = IdentityService(
         uow_factory=uow_factory,
@@ -1247,6 +1272,7 @@ def in_memory_identity_services(
         identity_verification_service(uow_factory, clock, documents),
         staff_service(uow_factory, clock, email),
         CustomerService(uow_factory=uow_factory),
+        avatar_service(uow_factory, clock, documents),
     )
 
 
@@ -1608,6 +1634,7 @@ def _compose(
         identity_verification_service=verification,
         staff_service=staff,
         customer_service=CustomerService(uow_factory=identity_uow),
+        avatar_service=avatar_service(identity_uow, clock, documents),
         credit_service=credit,
         servicing_service=servicing,
         notification_service=notifications.service,

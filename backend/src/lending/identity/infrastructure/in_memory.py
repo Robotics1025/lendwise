@@ -29,6 +29,7 @@ from lending.identity.domain.account import (
     VerificationToken,
     with_used,
 )
+from lending.identity.domain.avatar import Avatar
 from lending.identity.domain.customer_search import CustomerQuery
 from lending.identity.domain.payment_methods import PaymentMethod
 from lending.identity.domain.verification import IdentityStatus, IdentityVerification
@@ -47,6 +48,7 @@ class _State:
     verifications: dict[UUID, IdentityVerification] = field(default_factory=dict)
     audit: list[AuditEntry] = field(default_factory=list)
     payment_methods: dict[UUID, PaymentMethod] = field(default_factory=dict)
+    avatars: dict[UUID, Avatar] = field(default_factory=dict)
     idempotency: dict[tuple[str, str], IdempotencyRecord] = field(default_factory=dict)
     outbox: list[DomainEvent] = field(default_factory=list)
 
@@ -290,6 +292,26 @@ class _PaymentMethods:
         return True
 
 
+class _Avatars:
+    def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
+        self._uow = uow
+
+    def get(self, account_id: UUID) -> Avatar | None:
+        return self._uow.work.avatars.get(account_id)
+
+    def save(self, avatar: Avatar) -> None:
+        current = self._uow.work.avatars.get(avatar.account_id)
+        expected = 0 if current is None else current.version
+        if avatar.version != expected + 1:
+            raise Conflict("the profile photo changed since it was read")
+        if avatar.account_id not in self._uow.work.accounts:
+            raise Conflict("no such account")
+        self._uow.work.avatars[avatar.account_id] = avatar
+
+    def remove(self, account_id: UUID) -> Avatar | None:
+        return self._uow.work.avatars.pop(account_id, None)
+
+
 class _Idempotency:
     def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
         self._uow = uow
@@ -324,6 +346,7 @@ class InMemoryIdentityUnitOfWork:
         self._verifications = _Verifications(self)
         self._audit = _Audit(self)
         self._payment_methods = _PaymentMethods(self)
+        self._avatars = _Avatars(self)
         self._idempotency = _Idempotency(self)
         self._outbox = _Outbox(self)
 
@@ -342,6 +365,10 @@ class InMemoryIdentityUnitOfWork:
     @property
     def payment_methods(self) -> _PaymentMethods:
         return self._payment_methods
+
+    @property
+    def avatars(self) -> _Avatars:
+        return self._avatars
 
     @property
     def idempotency(self) -> _Idempotency:

@@ -10,6 +10,7 @@ from typing import Protocol, Self
 from uuid import UUID
 
 from lending.identity.domain.account import Account, Session, VerificationToken
+from lending.identity.domain.avatar import Avatar
 from lending.identity.domain.payment_methods import PaymentMethod
 from lending.identity.domain.registry_review import RegistryAnswer
 from lending.identity.domain.verification import (
@@ -169,6 +170,23 @@ class PaymentMethods(Protocol):
         ...
 
 
+class Avatars(Protocol):
+    """The borrower's chosen profile photo metadata (ADR 0021); the image is a stored blob."""
+
+    def get(self, account_id: UUID) -> Avatar | None: ...
+
+    def save(self, avatar: Avatar) -> None:
+        """Store a first avatar (version 1) or replace version `avatar.version - 1`.
+
+        Fails with `Conflict` at commit (or sooner) if another write got there first.
+        """
+        ...
+
+    def remove(self, account_id: UUID) -> Avatar | None:
+        """Delete the account's avatar metadata; the removed avatar, or None if it had none."""
+        ...
+
+
 # --- Identity verification ----------------------------------------------------------------
 
 
@@ -260,6 +278,13 @@ class ImageSanitizer(Protocol):
         """
         ...
 
+    def square(self, data: bytes, image_type: ImageType) -> SanitizedImage:
+        """Like `sanitize`, then centre-cropped to the avatar square (ADR 0021).
+
+        Raises `UnsupportedImage` as `sanitize` does and `ImageTooSmall` below the minimum.
+        """
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class SubmittedIdentity:
@@ -332,6 +357,9 @@ class UnitOfWork(Protocol):
 
     @property
     def payment_methods(self) -> PaymentMethods: ...
+
+    @property
+    def avatars(self) -> Avatars: ...
 
     @property
     def idempotency(self) -> IdempotencyStore: ...

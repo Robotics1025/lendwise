@@ -300,8 +300,10 @@ role; phone numbers show their last three digits unless the reader has the `oper
   onboarding_completed_at, profile, identity: {status, nin_masked, card_number_masked,
   submitted_at, decided_at, decided_by, reason_code}, identity_history: AuditLogEntry[],
   consents: {kind, granted, recorded_at, notice_version}[], marketing_opt_in,
-  referral_code_used, referred: {id, phone, joined_at}[]}`. Staff accounts and unknown ids `404`.
-  The admin console reads the customer's loans with `GET /v1/loans?borrower_id=`.
+  referral_code_used, referred: {id, phone, joined_at}[], avatar_version}`. Staff accounts and
+  unknown ids `404`. The admin console reads the customer's loans with `GET /v1/loans?borrower_id=`.
+- `GET /v1/customers/{id}/avatar` (same readers and admin) → the borrower's profile photo, see
+  "Profile photo" below.
 - `GET /v1/audit-log?account_id=&cursor=&limit=` (auditor, admin, credit manager) →
   `Page<AuditLogEntry>` `{id, occurred_at, actor_id, action, account_id, detail}`, newest first
   (`limit` 1-100, default 50). Covers identity and staff-account actions. A non-UUID
@@ -314,6 +316,23 @@ accepted_at, activated_at, closed_at, instalments: {number, due_date, amount, st
 "due" | "overdue"}[], payments: {id, kind: "payout" | "repayment", amount, status: "held" |
 "pending" | "succeeded" | "failed" | "unknown", created_at, updated_at}[]}`. No late charges are
 applied.
+
+## Profile photo (ADR 0021)
+
+A picture the borrower chooses for their account. It is **not** ID evidence (that is the identity
+`profile_photo` document) and staff see it labelled "Profile photo (chosen by borrower, not
+verified)". Stored encrypted like ID documents, as a metadata-free 512x512 JPEG.
+
+| Endpoint | Rule |
+|---|---|
+| `PUT /v1/me/avatar` | borrower, `multipart/form-data` with `file` (JPEG, PNG or WebP by magic bytes, ≤ 5 MB, ≤ 40 MP, ≥ 128 px on the short side) → `200 {version, updated_at, width, height}`. Re-encoded (EXIF/GPS stripped), centre-cropped square, 512x512 JPEG q85. Replaces the earlier photo and bumps `version`. `413 {error: "file_too_large"}`, `415 {error: "unsupported_image"}`, `422 {error: "image_too_small"}`; staff or development callers without an account `403 {error: "account_required"}` |
+| `GET /v1/me/avatar` | borrower → `image/jpeg` with `Cache-Control: private, no-cache`, `ETag: "v<version>"`, `X-Content-Type-Options: nosniff`; a matching `If-None-Match` → `304`; `404` when there is none |
+| `DELETE /v1/me/avatar` | borrower → `204` (also when there is none) |
+| `GET /v1/customers/{id}/avatar` | loan_officer, credit_manager, operations, auditor, admin → as `GET /v1/me/avatar`; staff accounts, unknown ids and borrowers without a photo `404`. Views are not audited |
+
+`Me` and `Customer` gain `avatar_version: int | null` (null when there is no photo); apps fetch
+the image again when it changes. Uploads and deletes are recorded in the audit log as
+`account.avatar_updated` (detail `version`, `sha256`) and `account.avatar_removed`.
 
 ## Notifications (ADR 0012)
 

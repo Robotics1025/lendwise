@@ -228,6 +228,7 @@ def test_me_echoes_id_and_roles(client: TestClient) -> None:
         "onboarding_completed": False,
         "identity_status": "not_started",
         "profile": None,
+        "avatar_version": None,
     }
 
 

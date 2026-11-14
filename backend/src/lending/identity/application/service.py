@@ -259,8 +259,9 @@ class IdentityService:
                 raise PasswordAlreadySetError(str(error)) from None
             uow.accounts.update(account)
             status = identity_status(uow, account.id)
+            avatar = avatar_version(uow, account.id)
             uow.commit()
-        return MeView.of_account(account, status)
+        return MeView.of_account(account, status, avatar)
 
     def login(self, email: str, password: str) -> SessionView:
         try:
@@ -405,8 +406,9 @@ class IdentityService:
             uow.accounts.update(account)
             uow.audit.append(AuditEntry(now, actor.id, "credit_profile_saved", account.id))
             status = identity_status(uow, account.id)
+            avatar = avatar_version(uow, account.id)
             uow.commit()
-        return MeView.of_account(account, status)
+        return MeView.of_account(account, status, avatar)
 
     def set_marketing(self, actor: Actor, subscribed: bool) -> MeView:
         """A borrower subscribes to or leaves marketing messages."""
@@ -420,8 +422,9 @@ class IdentityService:
             action = "marketing_subscribed" if subscribed else "marketing_unsubscribed"
             uow.audit.append(AuditEntry(now, actor.id, action, account.id))
             status = identity_status(uow, account.id)
+            avatar = avatar_version(uow, account.id)
             uow.commit()
-        return MeView.of_account(account, status)
+        return MeView.of_account(account, status, avatar)
 
     def my_referrals(self, actor: Actor) -> ReferralsView:
         """Friends who signed up with this borrower's invite code (their phone number).
@@ -688,7 +691,9 @@ class IdentityService:
             account = uow.accounts.get(account_id)
             if account is None:
                 return MeView.of_actor(actor)
-            return MeView.of_account(account, identity_status(uow, account.id))
+            return MeView.of_account(
+                account, identity_status(uow, account.id), avatar_version(uow, account.id)
+            )
 
     def complete_onboarding(
         self,
@@ -715,8 +720,9 @@ class IdentityService:
             )
             uow.accounts.update(account)
             status = identity_status(uow, account.id)
+            avatar = avatar_version(uow, account.id)
             uow.commit()
-        return MeView.of_account(account, status)
+        return MeView.of_account(account, status, avatar)
 
     def phone_verification(self, actor: Actor) -> PhoneVerificationView:
         if not actor.has(Role.BORROWER):
@@ -817,13 +823,20 @@ def start_session(uow: UnitOfWork, account: Account, now: datetime) -> SessionVi
     return SessionView(
         token=secret,
         expires_at=session.expires_at.isoformat(),
-        me=MeView.of_account(account, identity_status(uow, account.id)),
+        me=MeView.of_account(
+            account, identity_status(uow, account.id), avatar_version(uow, account.id)
+        ),
     )
 
 
 def identity_status(uow: UnitOfWork, account_id: UUID) -> IdentityStatus:
     verification = uow.verifications.get(account_id)
     return IdentityStatus.NOT_STARTED if verification is None else verification.status
+
+
+def avatar_version(uow: UnitOfWork, account_id: UUID) -> int | None:
+    avatar = uow.avatars.get(account_id)
+    return None if avatar is None else avatar.version
 
 
 def actor_of(account: Account) -> Actor:

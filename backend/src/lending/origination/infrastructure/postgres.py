@@ -62,7 +62,7 @@ from lending.origination.application.queries import (
     decode_cursor,
     encode_cursor,
 )
-from lending.origination.domain.applicant import ApplicantProfile, IncomeSource
+from lending.origination.domain.applicant import ApplicantProfile
 from lending.origination.domain.loan_application import (
     ApplicationStatus,
     Decision,
@@ -74,6 +74,7 @@ from lending.origination.domain.quote import FeeCharge, Instalment, Quote
 from lending.origination.infrastructure.event_payload import aggregate_id, to_json
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
+from lending.shared.domain.income import parse_income_source
 from lending.shared.domain.model import DomainEvent
 from lending.shared.domain.money import Money
 from lending.shared.infrastructure.outbox_feed import PostgresOutboxFeed
@@ -245,7 +246,9 @@ def _applicant_from(data: Mapping[str, Any]) -> ApplicantProfile:
         date_of_birth=date.fromisoformat(data["date_of_birth"]),
         mobile_money_number=data["mobile_money_number"],
         income_source=(
-            None if data.get("income_source") is None else IncomeSource(data["income_source"])
+            None
+            if data.get("income_source") is None
+            else parse_income_source(data["income_source"])
         ),
         monthly_income=_optional_money_from(data.get("monthly_income")),
         existing_loans=_optional_money_from(data.get("existing_loans")),

@@ -1319,7 +1319,7 @@ class _ShiftedClock:
 DEMO_BORROWER_ID = UUID("00000000-0000-4000-8000-00000000de01")
 DEMO_OFFICER = Actor("demo-officer-1", frozenset({Role.LOAN_OFFICER}))
 _DEMO_PROFILE = ApplicantInput(
-    income_source="salaried",
+    income_source="salary",
     monthly_income="1500000",
     existing_loans="0",
     purpose="Demo application",

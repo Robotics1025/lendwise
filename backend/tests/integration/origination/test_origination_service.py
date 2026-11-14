@@ -102,6 +102,20 @@ def events_of(store: InMemoryOriginationStore, kind: type) -> list[object]:
 # --- Submission ---------------------------------------------------------------------------
 
 
+def test_older_income_source_spelling_is_stored_as_the_shared_value(
+    service: OriginationService, borrower: Actor
+) -> None:
+    view = service.submit(borrower, submit_cmd(applicant=applicant_input(income_source="salaried")))
+    assert view.applicant is not None and view.applicant.income_source == "salary"
+
+
+def test_a_declared_income_above_one_billion_is_refused_by_name(
+    service: OriginationService, borrower: Actor
+) -> None:
+    with pytest.raises(InvalidApplication, match=r"applicant\.monthly_income"):
+        service.submit(borrower, submit_cmd(applicant=applicant_input(monthly_income="1000000001")))
+
+
 def test_submit_persists_application_and_outbox_event_together(
     service: OriginationService, store: InMemoryOriginationStore, borrower: Actor
 ) -> None:

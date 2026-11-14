@@ -110,7 +110,8 @@ def test_profile_parses_primitives_into_typed_values() -> None:
     parsed = profile()
 
     assert parsed.date_of_birth == date(1990, 5, 17)
-    assert parsed.income_source is IncomeSource.SALARIED
+    # `salaried` is the older spelling of `salary` (ADR 0025).
+    assert parsed.income_source is IncomeSource.SALARY
     assert parsed.monthly_income == Money.of("1500000", "UGX")
     assert parsed.weekly_affordable_repayment == Money.of("60000", "UGX")
 
@@ -132,6 +133,9 @@ def test_profile_parses_primitives_into_typed_values() -> None:
         ("monthly_income", "100.5"),
         ("existing_loans", "abc"),
         ("weekly_affordable_repayment", "-5"),
+        ("monthly_income", "1000000001"),
+        ("existing_loans", "1000000001"),
+        ("weekly_affordable_repayment", "1000000001"),
         ("purpose", "ab"),
         ("purpose", "x" * 201),
         ("purpose", "   "),
@@ -152,6 +156,29 @@ def test_missing_profile_field_is_rejected_by_name(field: str) -> None:
     del fields[field]
     with pytest.raises(InvalidApplication, match=field):
         ApplicantProfile.parse(fields, currency="UGX")
+
+
+@pytest.mark.parametrize(
+    "field", ["monthly_income", "existing_loans", "weekly_affordable_repayment"]
+)
+def test_declared_amounts_up_to_one_billion_are_accepted(field: str) -> None:
+    assert getattr(profile(**{field: "1000000000"}), field) == Money.of("1000000000", "UGX")
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("salaried", IncomeSource.SALARY),
+        ("salary", IncomeSource.SALARY),
+        ("casual", IncomeSource.CASUAL),
+        ("remittances", IncomeSource.REMITTANCES),
+        ("pension", IncomeSource.PENSION),
+    ],
+)
+def test_income_source_takes_onboarding_values_and_the_older_spelling(
+    raw: str, expected: IncomeSource
+) -> None:
+    assert profile(income_source=raw).income_source is expected
 
 
 def test_income_answers_are_optional() -> None:

@@ -44,7 +44,20 @@ class ApplicantRequest(_Strict):
 
     purpose: str = Field(max_length=200)
     # Optional since ADR 0014: the app asks only for the purpose.
-    income_source: Literal["salaried", "business", "farming", "casual", "other"] | None = None
+    # `salaried` is the older spelling of `salary`, still accepted (ADR 0025).
+    income_source: (
+        Literal[
+            "salary",
+            "business",
+            "farming",
+            "casual",
+            "remittances",
+            "pension",
+            "other",
+            "salaried",
+        ]
+        | None
+    ) = None
     monthly_income: str | None = Field(default=None, pattern=AMOUNT_PATTERN)
     existing_loans: str | None = Field(default=None, pattern=AMOUNT_PATTERN)
     weekly_affordable_repayment: str | None = Field(default=None, pattern=AMOUNT_PATTERN)

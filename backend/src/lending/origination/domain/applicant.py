@@ -9,9 +9,11 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
-from enum import StrEnum
+from decimal import Decimal
 
 from lending.origination.domain.product_terms import InvalidApplication
+from lending.shared.domain.income import IncomeSource as IncomeSource
+from lending.shared.domain.income import parse_income_source
 from lending.shared.domain.model import DomainError
 from lending.shared.domain.money import Money
 
@@ -25,12 +27,9 @@ FIELDS = ("nin", "date_of_birth", "mobile_money_number", "purpose")
 OPTIONAL_MONEY = ("monthly_income", "existing_loans", "weekly_affordable_repayment")
 
 
-class IncomeSource(StrEnum):
-    SALARIED = "salaried"
-    BUSINESS = "business"
-    FARMING = "farming"
-    CASUAL = "casual"
-    OTHER = "other"
+# Highest declared monthly income, other-loan repayments or weekly repayment: a sanity limit
+# against typing errors (one billion shillings), not lending policy.
+MAX_DECLARED_AMOUNT = Decimal(1_000_000_000)
 
 
 def _invalid(field: str, rule: str) -> InvalidApplication:
@@ -45,7 +44,7 @@ def _text(field: str, raw: object) -> str:
 
 def _income_source(raw: object) -> IncomeSource:
     try:
-        return IncomeSource(_text("income_source", raw))
+        return parse_income_source(_text("income_source", raw))
     except ValueError:
         raise _invalid(
             "income_source", f"must be one of {[s.value for s in IncomeSource]}"
@@ -90,7 +89,7 @@ class ApplicantProfile:
             )
         if self.income_source is not None:
             try:
-                object.__setattr__(self, "income_source", IncomeSource(self.income_source))
+                object.__setattr__(self, "income_source", parse_income_source(self.income_source))
             except ValueError:
                 raise _invalid(
                     "income_source", f"must be one of {[s.value for s in IncomeSource]}"
@@ -99,6 +98,10 @@ class ApplicantProfile:
             value = getattr(self, field)
             if value is not None and (not isinstance(value, Money) or value.amount < 0):
                 raise _invalid(field, "must be a non-negative amount")
+            if value is not None and value.amount > MAX_DECLARED_AMOUNT:
+                raise _invalid(
+                    field, f"must be at most {MAX_DECLARED_AMOUNT:,} (check for extra zeros)"
+                )
         purpose = self.purpose.strip() if isinstance(self.purpose, str) else ""
         if not PURPOSE_LENGTH[0] <= len(purpose) <= PURPOSE_LENGTH[1]:
             raise _invalid("purpose", "must be 3 to 200 characters")

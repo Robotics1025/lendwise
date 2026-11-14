@@ -4,7 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../providers/app_state.dart';
 
-/// After the first application, explains why notifications help, then asks the system once.
+/// Soon after the first sign-in, explains why notifications help, then asks the system once.
 Future<void> maybeAskForPush(BuildContext context, AppState appState) async {
   if (await appState.pushPrompted || await appState.push.permitted) return;
   if (!context.mounted) return;
@@ -31,7 +31,7 @@ Future<void> maybeAskForPush(BuildContext context, AppState appState) async {
           ),
           const SizedBox(height: 18),
           Text(
-            'Know the moment we decide',
+            'Stay in the loop',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: sheet.lw.text,
@@ -41,7 +41,7 @@ Future<void> maybeAskForPush(BuildContext context, AppState appState) async {
           ),
           const SizedBox(height: 10),
           Text(
-            'Turn on notifications to hear about your decision, when your money is sent, and a reminder before each payment is due. No spam.',
+            'Turn on notifications to hear when your ID is checked, when we decide on your loan, when your money is sent, and a reminder before each payment is due. No spam.',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: sheet.lw.textMuted,

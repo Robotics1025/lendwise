@@ -167,13 +167,13 @@ void main() {
     );
     await tester.tap(find.text('applied'));
     await settle(tester);
-    expect(find.text('Know the moment we decide'), findsOneWidget);
+    expect(find.text('Stay in the loop'), findsOneWidget);
     await tester.tap(find.text('Turn on notifications'));
     await settle(tester);
     expect(push.allowed, true);
     expect(backend.calls, contains('POST /v1/me/devices'));
     await tester.tap(find.text('applied'));
     await settle(tester);
-    expect(find.text('Know the moment we decide'), findsNothing);
+    expect(find.text('Stay in the loop'), findsNothing);
   });
 }

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/push_messaging.dart';
+import '../notifications/push_prompt.dart';
 import '../../core/widgets/brand_icons.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/models/user_model.dart';
@@ -180,6 +182,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _loadMax();
     _loadLimit();
     widget.appState.notifications.refresh();
+    // Ask for notifications early: the ID check result is the first thing worth a push.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      // Only when this build has push (Firebase configured).
+      if (mounted && widget.appState.push is! NoPushMessaging) {
+        await maybeAskForPush(context, widget.appState);
+      }
+    });
   }
 
   @override

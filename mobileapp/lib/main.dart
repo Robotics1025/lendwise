@@ -28,20 +28,40 @@ class CoolCreditApp extends StatefulWidget {
   State<CoolCreditApp> createState() => _CoolCreditAppState();
 }
 
-class _CoolCreditAppState extends State<CoolCreditApp> {
+class _CoolCreditAppState extends State<CoolCreditApp>
+    with WidgetsBindingObserver {
   late final _router = AppRouter.createRouter(widget.appState);
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final state = widget.appState;
     state.push.start(
-      open: (route) {
-        if (state.signedIn) _router.push(route);
-      },
+      // Locked or not yet restored: the route waits until the borrower is let in.
+      open: (route) => state.openRoute(route, _router.push),
       received: state.notifications.refresh,
       tokenChanged: state.registerDevice,
     );
+  }
+
+  /// Back from the background after [AppState.relockAfter], biometric login asks again.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
+    final state = widget.appState;
+    switch (lifecycle) {
+      case AppLifecycleState.hidden || AppLifecycleState.paused:
+        state.appPaused(state.clock());
+      case AppLifecycleState.resumed:
+        state.appResumed(state.clock());
+      default:
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   @override

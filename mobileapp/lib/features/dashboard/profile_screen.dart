@@ -8,6 +8,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/widgets/brand_icons.dart';
+import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/models/user_model.dart';
 import '../../providers/app_state.dart';
@@ -53,6 +54,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
           if (mounted) setState(() => _version = info.version);
         })
         .catchError((Object _) {});
+  }
+
+  /// Asks first, then always ends on the sign-in screen: [AppState.signOut] clears this
+  /// phone even when the server cannot be reached.
+  Future<void> _logOut() async {
+    final router = GoRouter.of(context);
+    final confirmed = await confirmSheet(
+      context,
+      title: 'Log out of LendWise?',
+      body: "You'll sign in again with your phone number and PIN.",
+      confirm: 'Log out',
+      cancel: 'Cancel',
+      destructive: true,
+    );
+    if (!confirmed) return;
+    try {
+      await widget.appState.signOut();
+    } finally {
+      router.go('/auth/login');
+    }
   }
 
   /// The photo stays on this phone; the API has no profile picture.
@@ -248,11 +269,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   PhosphorIconsDuotone.signOut,
                   'Log out',
                   tone: IconTone.danger,
-                  () async {
-                    final router = GoRouter.of(context);
-                    await widget.appState.signOut();
-                    router.go('/auth/login');
-                  },
+                  _logOut,
                 ),
                 if (_version.isNotEmpty)
                   Padding(

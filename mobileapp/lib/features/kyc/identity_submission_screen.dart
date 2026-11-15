@@ -786,7 +786,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
             'mobile_money_number': _moneyNumber!.substring(1),
             'consents': {
               ..._consents,
-              'marketing': widget.appState.marketingOptIn,
+              'marketing': widget.appState.onboardingMarketingConsent,
             },
             'profile': {
               'nationality': 'Ugandan',

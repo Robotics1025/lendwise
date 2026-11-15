@@ -480,6 +480,9 @@ class _OfferReviewScreenState extends State<OfferReviewScreen> {
                 label: 'Accept offer',
                 busy: _busy,
                 onPressed: _confirmed && !expired ? () => _accept(offer) : null,
+                disabledReason: expired
+                    ? 'This offer has expired.'
+                    : 'Tick the confirmation above to accept.',
               ),
             ),
           ],

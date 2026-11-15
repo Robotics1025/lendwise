@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
 import '../../core/config/support_contacts.dart';
 import '../../core/widgets/detail_page.dart';
+import '../../core/validation/form_rules.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/credit_api.dart';
 import '../../providers/app_state.dart';
@@ -791,6 +792,15 @@ class _AssistantChatState extends State<AssistantChat> {
                     child: TextField(
                       key: const ValueKey('assistant-input'),
                       controller: _message,
+                      inputFormatters: const [
+                        CodePointLimitFormatter(messageMaxLength),
+                      ],
+                      buildCounter: (
+                        context, {
+                        required currentLength,
+                        required maxLength,
+                        required isFocused,
+                      }) => messageCounter(context, _message.text),
                       enabled: canType,
                       minLines: 1,
                       maxLines: 5,

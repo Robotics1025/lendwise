@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/mobile_money.dart';
@@ -256,6 +257,25 @@ class CodePointLimitFormatter extends TextInputFormatter {
       selection: TextSelection.collapsed(offset: text.length),
     );
   }
+}
+
+/// Longest support or chat message, in code points, as the backend counts.
+const messageMaxLength = 2000;
+
+/// A message box's counter for [text]: hidden until it nears the limit, so short chats stay
+/// clean. Use from `TextField.buildCounter`.
+Widget? messageCounter(BuildContext context, String text) {
+  final used = text.runes.length;
+  if (used < messageMaxLength - 200) return null;
+  return Text(
+    codePointCounter(text, messageMaxLength),
+    style: TextStyle(
+      fontSize: 12,
+      color: used >= messageMaxLength
+          ? Theme.of(context).colorScheme.error
+          : Theme.of(context).hintColor,
+    ),
+  );
 }
 
 /// "123 / 2000" for a counter under a message box.

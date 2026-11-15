@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
+import '../../core/validation/form_rules.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/credit_api.dart';
 import '../../providers/app_state.dart';
 import 'loan_offer_screen.dart';
+
+/// The amount offered first: halfway between [min] and [max], rounded down to 1,000.
+int suggestedAmount(double min, double max) {
+  final middle = ((min + max) / 2 / 1000).floor() * 1000;
+  return middle.clamp(min.ceil(), max.floor());
+}
 
 /// One large amount field, bounded by the product and the borrower's limit.
 class LoanAmountScreen extends StatefulWidget {
@@ -70,7 +76,10 @@ class _LoanAmountScreenState extends State<LoanAmountScreen> {
         _product = product;
         _min = min;
         _max = max;
-        _amount.text = max >= min ? max.round().toString() : '';
+        // A middle amount, not the most: borrowing the maximum should be a choice.
+        _amount.text = max >= min
+            ? groupThousands(suggestedAmount(min, max))
+            : '';
         _loading = false;
       });
     } on ApiException catch (error) {
@@ -90,12 +99,18 @@ class _LoanAmountScreenState extends State<LoanAmountScreen> {
     }
   }
 
-  double? get _value => double.tryParse(_amount.text);
+  double? get _value => parseAmount(_amount.text)?.toDouble();
 
   bool get _valid {
     final value = _value;
     return value != null && value >= _min && value <= _max;
   }
+
+  String get _range =>
+      'Enter between ${shillings(_min.round())} and ${shillings(_max.round())}.';
+
+  /// Shown under the amount once something out of range is typed.
+  String? get _amountProblem => _amount.text.isEmpty || _valid ? null : _range;
 
   Future<void> _next() async {
     final product = _product!;
@@ -186,7 +201,11 @@ class _LoanAmountScreenState extends State<LoanAmountScreen> {
                 child: TextField(
                   controller: _amount,
                   keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  inputFormatters: [
+                    ThousandsFormatter(
+                      maxDigits: _max.round().toString().length,
+                    ),
+                  ],
                   onChanged: (_) => setState(() => _error = null),
                   style: TextStyle(
                     color: context.lw.text,
@@ -205,12 +224,14 @@ class _LoanAmountScreenState extends State<LoanAmountScreen> {
             ],
           ),
           Divider(height: 28, color: context.lw.textMuted),
+          ErrorLine(_amountProblem),
           ErrorLine(_error),
           const SizedBox(height: 24),
           PrimaryButton(
             label: 'Next',
             busy: _busy,
             onPressed: _valid ? _next : null,
+            disabledReason: _amountProblem == null && !_valid ? _range : null,
           ),
         ],
       ),

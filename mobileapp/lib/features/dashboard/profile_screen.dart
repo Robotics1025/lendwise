@@ -1,14 +1,14 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../../core/widgets/brand_icons.dart';
 import '../../core/widgets/lendwise_ui.dart';
+import '../../data/credit_api.dart';
 import '../../data/models/user_model.dart';
 import '../../providers/app_state.dart';
 
@@ -28,26 +28,44 @@ String localPhone(String international) {
   return '${digits.substring(0, 3)}-${digits.substring(3, 6)}-${digits.substring(6)}';
 }
 
+/// Lets the borrower choose a photo from the gallery, at most 1024 px on a side.
+Future<Uint8List?> pickAvatarFromGallery() async {
+  final picked = await ImagePicker().pickImage(
+    source: ImageSource.gallery,
+    imageQuality: 85,
+    maxWidth: 1024,
+    maxHeight: 1024,
+  );
+  return picked?.readAsBytes();
+}
+
 class ProfileScreen extends StatefulWidget {
   final AppState appState;
-  const ProfileScreen({super.key, required this.appState});
+
+  /// Chooses the photo to upload; the gallery picker unless a test fakes it.
+  final Future<Uint8List?> Function() pickAvatar;
+  const ProfileScreen({
+    super.key,
+    required this.appState,
+    this.pickAvatar = pickAvatarFromGallery,
+  });
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  String? _avatar;
+  Uint8List? _avatar;
+  int? _shownVersion;
+  double? _progress; // share uploaded while sending a new photo
+  String? _avatarError;
   String _version = '';
 
   @override
   void initState() {
     super.initState();
-    widget.appState.avatarPath.then((path) {
-      if (mounted && path != null && File(path).existsSync()) {
-        setState(() => _avatar = path);
-      }
-    });
+    widget.appState.addListener(_avatarChanged);
+    _loadAvatar();
     PackageInfo.fromPlatform()
         .then((info) {
           if (mounted) setState(() => _version = info.version);
@@ -55,20 +73,59 @@ class _ProfileScreenState extends State<ProfileScreen> {
         .catchError((Object _) {});
   }
 
-  /// The photo stays on this phone; the API has no profile picture.
+  @override
+  void dispose() {
+    widget.appState.removeListener(_avatarChanged);
+    super.dispose();
+  }
+
+  /// Fetch again when `Me.avatar_version` changes (a new photo from another phone).
+  void _avatarChanged() {
+    if (_progress == null && widget.appState.avatarVersion != _shownVersion) {
+      _loadAvatar();
+    }
+  }
+
+  Future<void> _loadAvatar() async {
+    final wanted = widget.appState.avatarVersion;
+    _shownVersion = wanted;
+    try {
+      final bytes = await widget.appState.loadAvatar();
+      if (mounted) setState(() => _avatar = bytes);
+    } catch (error) {
+      debugPrint('Profile photo not loaded: $error');
+    }
+  }
+
+  /// The photo is kept on the server, so it follows the borrower to a new phone (ADR 0021).
   Future<void> _pickAvatar() async {
-    final picked = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 80,
-      maxWidth: 800,
-    );
-    if (picked == null) return;
-    final folder = await getApplicationDocumentsDirectory();
-    final target =
-        '${folder.path}/avatar-${DateTime.now().millisecondsSinceEpoch}.jpg';
-    await File(picked.path).copy(target);
-    await widget.appState.setAvatarPath(target);
-    if (mounted) setState(() => _avatar = target);
+    final bytes = await widget.pickAvatar();
+    if (bytes == null || !mounted) return;
+    setState(() {
+      _progress = 0;
+      _avatarError = null;
+    });
+    try {
+      final stored = await widget.appState.uploadAvatar(
+        bytes,
+        onProgress: (sent) {
+          if (mounted) setState(() => _progress = sent);
+        },
+      );
+      _shownVersion = widget.appState.avatarVersion;
+      if (mounted) setState(() => _avatar = stored);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _avatarError = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () =>
+              _avatarError = 'The photo could not be saved. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _progress = null);
+    }
   }
 
   Widget _heading(String text) => Padding(
@@ -111,15 +168,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _divider() => Divider(height: 26, color: context.lw.surfaceRaised);
 
   Widget _avatarButton() {
-    final path = _avatar;
+    final photo = _avatar;
+    final progress = _progress;
+    final error = _avatarError;
     return Center(
+      child: Column(
+        children: [
+          _avatarStack(photo, progress),
+          if (progress != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Uploading photo ${(progress * 100).round()}%',
+              style: TextStyle(color: context.lw.textMuted, fontSize: 14),
+            ),
+          ],
+          if (error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              error,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFFB42318), fontSize: 14),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _avatarStack(Uint8List? photo, double? progress) {
+    return SizedBox(
+      width: 100,
+      height: 100,
       child: Stack(
         children: [
           CircleAvatar(
+            key: const ValueKey('profile-avatar'),
             radius: 50,
             backgroundColor: context.lw.surfaceRaised,
-            backgroundImage: path == null ? null : FileImage(File(path)),
-            child: path != null
+            backgroundImage: photo == null ? null : MemoryImage(photo),
+            child: photo != null
                 ? null
                 : Icon(
                     LucideIcons400.userRound,
@@ -127,15 +214,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     color: context.lw.text,
                   ),
           ),
+          if (progress != null)
+            Positioned.fill(
+              child: CircularProgressIndicator(value: progress, strokeWidth: 4),
+            ),
           Positioned(
             right: 0,
             bottom: 0,
             child: PressScale(
               child: Semantics(
                 button: true,
-                label: 'Add a profile photo',
+                label: photo == null
+                    ? 'Add a profile photo'
+                    : 'Change profile photo',
                 child: GestureDetector(
-                  onTap: _pickAvatar,
+                  onTap: progress == null ? _pickAvatar : null,
                   child: CircleAvatar(
                     radius: 16,
                     backgroundColor: context.lw.brandMint,

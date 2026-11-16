@@ -20,9 +20,18 @@ ALIASES = {
     "yaml": "pyyaml",
     "PIL": "pillow",
     "argon2": "argon2-cffi",
+    "langchain_groq": "langchain-groq",
+    "langchain_core": "langchain-core",
 }
 # Installed with a runtime dependency (fastapi brings pydantic and starlette).
-TRANSITIVE = {"pydantic", "starlette", "sqlalchemy", "typing_extensions"}
+TRANSITIVE = {
+    "pydantic",
+    "starlette",
+    "sqlalchemy",
+    "typing_extensions",
+    "langchain_core",
+    "langchain-core",
+}
 
 
 def runtime_distributions() -> set[str]:

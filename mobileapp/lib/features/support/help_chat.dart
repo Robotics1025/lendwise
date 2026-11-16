@@ -5,58 +5,41 @@ import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import '../../core/config/support_contacts.dart';
 import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/lendwise_ui.dart';
+import '../../data/assistant_api.dart';
 import '../../data/credit_api.dart';
 import '../../providers/app_state.dart';
 import '../dashboard/loan_widgets.dart';
 import 'support_screens.dart';
 
-/// Topics the assistant offers: API category, label, icon, the subject a ticket gets, and a
-/// quick answer to try first (null when only a person can help).
-const assistantTopics = [
-  (
-    'loan',
-    'My loan',
-    LucideIcons400.wallet,
-    'Question about my loan',
-    'Your loan, its balance and every payment date are under My loans. The offer you accepted shows the exact total and fees.',
-  ),
-  (
-    'repayment',
-    'Repaying',
-    LucideIcons400.arrowUpRight,
-    'Repayment problem',
-    'Tap Repay on Home, choose how much and how to pay, then approve the request on your phone with your PIN. A repayment can take a few minutes to show.',
-  ),
-  (
-    'payout',
-    'Money not received',
-    LucideIcons400.arrowDownLeft,
-    'Money not received',
-    'Payouts usually arrive within minutes. You owe nothing until the money reaches you, and the app tells you if it could not be sent.',
-  ),
-  ('account', 'My account', LucideIcons400.userRound, 'Account question', null),
-  (
-    'id_check',
-    'ID check',
-    LucideIcons400.idCard,
-    'ID check',
-    'ID checks usually finish within a day. If we could not read your photos, Home shows Fix now so you can upload clear ones.',
-  ),
-  (
-    'other',
-    'Technical problem',
-    LucideIcons400.smartphone,
-    'Technical problem',
-    null,
-  ),
-  (
-    'other',
-    'Something else',
-    LucideIcons400.messageCircle,
-    'Help request',
-    null,
-  ),
+/// What a request to our team can be about: API category, then the label shown back to the
+/// borrower and the subject the ticket gets.
+const ticketTopics = {
+  'loan': ('My loan', 'Question about my loan'),
+  'repayment': ('Repaying', 'Repayment problem'),
+  'payout': ('Money not received', 'Money not received'),
+  'account': ('My account', 'Account question'),
+  'id_check': ('ID check', 'ID check'),
+  'other': ('Something else', 'Help request'),
+};
+
+/// The longest message the assistant takes, in Unicode code points.
+const assistantMessageLimit = 1000;
+
+final _knownRoutes = [
+  RegExp(r'^/dashboard/(home|help|menu|profile)$'),
+  RegExp(r'^/(loans|applications|transactions|notifications|invite|legal)$'),
+  RegExp(r'^/(loans|applications)/[A-Za-z0-9_-]+$'),
+  RegExp(r'^/loans/[A-Za-z0-9_-]+/(repay|overdue|payout-help)$'),
+  RegExp(r'^/credit/level$'),
+  RegExp(r'^/support/history$'),
+  RegExp(r'^/profile/(settings|help|privacy|terms|payment-methods|security)$'),
+  RegExp(r'^/loan/choose-amount$'),
 ];
+
+/// Whether [route] is a screen of this app the assistant may send the borrower to. Anything
+/// else it suggests (a web address, a sign-in or staff path) is not offered.
+bool isKnownAppRoute(String route) =>
+    _knownRoutes.any((known) => known.hasMatch(route));
 
 /// The Help tab: one chat. An open conversation shows straight away; otherwise the assistant
 /// asks what the issue is and opens a request with our team.
@@ -120,15 +103,38 @@ class _SupportTabState extends State<SupportTab> {
 }
 
 /// One entry in the assistant's chat.
-typedef _Line = ({
-  bool mine,
-  String text,
-  DateTime at,
-  List<_Choice> choices,
-  bool chips, // short answers as chips; otherwise a list of rows
-  List<(String, String)>
-  summary, // label, value: shown in an "Is this correct?" box
-});
+class _Line {
+  final bool mine;
+  final String text;
+  final DateTime at;
+  final List<AssistantSource> sources;
+
+  /// Short answers shown as chips, and longer ones as a list of rows. Both go away once
+  /// the borrower has moved on.
+  List<_Choice> chips;
+  List<_Choice> rows;
+
+  /// Label and value, shown in an "Is this correct?" box.
+  final List<(String, String)> summary;
+
+  /// The ticket the assistant handed this to.
+  final String? ticketId;
+
+  /// Whether this reports a failure, so a newer one replaces it.
+  final bool fallback;
+
+  _Line({
+    required this.mine,
+    required this.text,
+    DateTime? at,
+    this.sources = const [],
+    this.chips = const [],
+    this.rows = const [],
+    this.summary = const [],
+    this.ticketId,
+    this.fallback = false,
+  }) : at = at ?? DateTime.now();
+}
 
 typedef _Choice = ({
   IconData? icon,
@@ -137,11 +143,13 @@ typedef _Choice = ({
   Key? key,
 });
 
-enum _Stage { hello, topic, answer, describe, confirm, sending, done }
+/// Talking to the assistant, or the steps of a request to our team: say what happened,
+/// confirm it, send it.
+enum _Stage { chat, describe, confirm, sending }
 
-/// A support chat in the usual pattern: the borrower says hello, the assistant greets them and
-/// offers topics, gives a quick answer where one exists, takes the issue, shows it back for
-/// confirmation, then opens a request. Runs in the app; only the confirmed issue is sent.
+/// The support chat. The assistant greets the borrower when Help opens and answers from the
+/// help articles; every reply can carry sources and next steps. A request to our team is
+/// always one tap away: the borrower describes the issue, confirms it, and a ticket opens.
 class AssistantChat extends StatefulWidget {
   final AppState appState;
   final ValueChanged<String> onTicket;
@@ -161,10 +169,19 @@ class _AssistantChatState extends State<AssistantChat> {
   final _message = TextEditingController();
   final _scroll = ScrollController();
   final List<_Line> _lines = [];
-  _Stage _stage = _Stage.hello;
-  int? _topic;
+  late final _assistant = AssistantApi(widget.appState.api);
+  _Stage _stage = _Stage.chat;
+  String? _topic; // what the assistant thinks the conversation is about
+  String _category = 'other'; // what the request being written is filed under
   String? _issue;
-  bool _typing = false;
+  bool _typing = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _message.addListener(_onTyped);
+    _start();
+  }
 
   @override
   void dispose() {
@@ -173,12 +190,19 @@ class _AssistantChatState extends State<AssistantChat> {
     super.dispose();
   }
 
-  String get _firstName {
-    final name = widget.appState.currentUser.fullName.trim();
-    if (name.isEmpty || name == 'Welcome') return '';
-    final first = name.split(' ').first;
-    return ' ${first[0].toUpperCase()}${first.substring(1).toLowerCase()}';
+  void _onTyped() {
+    if (mounted) setState(() {});
   }
+
+  int get _length => _message.text.runes.length;
+
+  bool get _canType =>
+      !_typing && (_stage == _Stage.chat || _stage == _Stage.describe);
+
+  bool get _canSend =>
+      _canType &&
+      _message.text.trim().isNotEmpty &&
+      _length <= assistantMessageLimit;
 
   void _toEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -193,39 +217,24 @@ class _AssistantChatState extends State<AssistantChat> {
   }
 
   void _clearChoices() {
-    for (var i = 0; i < _lines.length; i++) {
-      final l = _lines[i];
-      _lines[i] = (
-        mine: l.mine,
-        text: l.text,
-        at: l.at,
-        choices: const [],
-        chips: l.chips,
-        summary: l.summary,
-      );
+    for (final line in _lines) {
+      line
+        ..chips = const []
+        ..rows = const [];
     }
   }
 
   void _me(String text) {
     setState(() {
       _clearChoices();
-      _lines.add((
-        mine: true,
-        text: text,
-        at: DateTime.now(),
-        choices: const [],
-        chips: false,
-        summary: const [],
-      ));
+      _lines.add(_Line(mine: true, text: text));
     });
     _toEnd();
   }
 
-  /// Shows "typing…", then the assistant's message.
+  /// Shows "typing…", then a message of the app's own (the ticket steps).
   Future<void> _say(
     String text, {
-    List<_Choice> choices = const [],
-    bool chips = false,
     List<(String, String)> summary = const [],
   }) async {
     setState(() => _typing = true);
@@ -234,72 +243,187 @@ class _AssistantChatState extends State<AssistantChat> {
     if (!mounted) return;
     setState(() {
       _typing = false;
-      _lines.add((
-        mine: false,
-        text: text,
-        at: DateTime.now(),
-        choices: choices,
-        chips: chips,
-        summary: summary,
-      ));
+      _lines.add(_Line(mine: false, text: text, summary: summary));
     });
     _toEnd();
   }
 
-  Future<void> _offerTopics(String text) async {
-    _stage = _Stage.topic;
-    await _say(
-      text,
-      choices: [
-        for (final (index, topic) in assistantTopics.indexed)
-          (
-            icon: topic.$3,
-            label: topic.$2,
-            onTap: () => _pickTopic(index),
-            key: ValueKey('topic-$index'),
+  /// An assistant message as a chat line. Only a [live] one (the latest) keeps its buttons.
+  _Line _line(AssistantMessage message, {required bool live}) {
+    final actions = live ? message.actions : const <AssistantAction>[];
+    return _Line(
+      mine: message.mine,
+      text: message.text,
+      at: message.at,
+      sources: message.sources,
+      ticketId: message.ticketId,
+      chips: [
+        for (final action in actions)
+          if (action.kind == AssistantAction.chooseTopic)
+            (
+              icon: null,
+              label: action.label,
+              key: ValueKey('action-${action.kind}-${action.value}'),
+              onTap: () => _chooseTopic(action),
+            ),
+      ],
+      rows: [
+        for (final action in actions)
+          if (action.kind == AssistantAction.openTicket)
+            (
+              icon: LucideIcons400.messageCircle,
+              label: action.label,
+              key: ValueKey('action-${action.kind}-${action.value}'),
+              onTap: () => _startTicket(action.label, action.value),
+            )
+          else if (action.kind == AssistantAction.openScreen &&
+              isKnownAppRoute(action.value))
+            (
+              icon: LucideIcons400.arrowUpRight,
+              label: action.label,
+              key: ValueKey('action-${action.kind}-${action.value}'),
+              onTap: () => _openScreen(action.value),
+            ),
+      ],
+    );
+  }
+
+  /// Restores this session's conversation, or starts one: the assistant says hello.
+  Future<void> _start() async {
+    final state = widget.appState;
+    final id = state.assistantConversation;
+    if (id != null) {
+      try {
+        final thread = await _assistant.conversation(id);
+        if (!mounted) return;
+        if (thread.isNotEmpty) {
+          setState(() {
+            _typing = false;
+            for (final (index, message) in thread.indexed) {
+              _lines.add(_line(message, live: index == thread.length - 1));
+            }
+          });
+          _toEnd();
+          return;
+        }
+        state.assistantConversation = null;
+      } on ApiException catch (error) {
+        if (!mounted) return;
+        // Gone on the server: start a new one. Anything else: say so, with a way on.
+        if (error.status != 404) return _failed(error);
+        state.assistantConversation = null;
+      } catch (error) {
+        if (!mounted) return;
+        return _failed(error);
+      }
+    }
+    await _ask('');
+  }
+
+  /// Sends [text] to the assistant and shows its reply. [shown] is the borrower's bubble;
+  /// if sending fails it is taken back, and typed text returns to the input.
+  Future<void> _ask(String text, {String? shown, bool typed = false}) async {
+    final state = widget.appState;
+    final mine = shown == null ? null : _Line(mine: true, text: shown);
+    setState(() {
+      _typing = true;
+      if (mine != null) _lines.add(mine);
+    });
+    _toEnd();
+    try {
+      final reply = await _assistant.send(
+        conversationId: state.assistantConversation,
+        text: text,
+      );
+      state.assistantConversation = reply.conversationId;
+      if (!mounted) return;
+      setState(() {
+        _typing = false;
+        _topic = reply.topic ?? _topic;
+        _clearChoices();
+        _lines.add(_line(reply.message, live: true));
+      });
+    } catch (error) {
+      if (error is ApiException && error.status == 404) {
+        state.assistantConversation = null;
+      }
+      if (!mounted) return;
+      _lines.remove(mine);
+      if (typed && _message.text.isEmpty) _message.text = text;
+      _failed(error);
+    }
+    _toEnd();
+  }
+
+  /// Says plainly what went wrong and offers our team, so the chat never dead-ends.
+  void _failed(Object error) {
+    final status = error is ApiException ? error.status : null;
+    final code = error is ApiException ? error.code : null;
+    final text = switch ((status, code)) {
+      (429, _) || (_, 'assistant_rate_limited') =>
+        'I am getting a lot of messages right now. Wait a minute and send it again, '
+            'or talk to our team.',
+      (422, _) || (_, 'message_too_long') =>
+        'That message is too long for me. Shorten it and send it again, '
+            'or talk to our team.',
+      (404, _) =>
+        'I lost track of our conversation. Send your message again to start afresh, '
+            'or talk to our team.',
+      (null, _) =>
+        'I cannot connect right now. Check your connection and try again, '
+            'or talk to our team.',
+      _ =>
+        'Something went wrong on our side. Try again in a moment, '
+            'or talk to our team.',
+    };
+    setState(() {
+      _typing = false;
+      _lines
+        ..removeWhere((line) => line.fallback)
+        ..add(
+          _Line(
+            mine: false,
+            text: text,
+            fallback: true,
+            rows: [
+              (
+                icon: LucideIcons400.messageCircle,
+                label: 'Talk to our team',
+                key: const ValueKey('assistant-team'),
+                onTap: () => _startTicket('Talk to our team'),
+              ),
+            ],
           ),
-      ],
+        );
+    });
+    _toEnd();
+  }
+
+  void _chooseTopic(AssistantAction action) {
+    if (_typing || _stage != _Stage.chat) return;
+    _ask(
+      action.value.isEmpty ? action.label : action.value,
+      shown: action.label,
     );
   }
 
-  Future<void> _pickTopic(int index) async {
-    if (_stage != _Stage.topic) return;
-    final topic = assistantTopics[index];
-    _topic = index;
-    _me(topic.$2);
-    final answer = topic.$5;
-    if (answer == null) return _askIssue();
-    _stage = _Stage.answer;
-    await _say(
-      '$answer\n\nDid this answer your question?',
-      chips: true,
-      choices: [
-        (
-          icon: null,
-          label: 'Yes, thanks',
-          key: const ValueKey('answer-helped'),
-          onTap: () async {
-            if (_stage != _Stage.answer) return;
-            _me('Yes, thanks');
-            await _offerTopics('Great! Anything else I can help with?');
-          },
-        ),
-        (
-          icon: null,
-          label: 'Talk to someone',
-          key: const ValueKey('answer-person'),
-          onTap: () async {
-            if (_stage != _Stage.answer) return;
-            _me('Talk to someone');
-            await _askIssue();
-          },
-        ),
-      ],
-    );
+  void _openScreen(String route) {
+    if (!isKnownAppRoute(route)) return;
+    // Tabs replace what is showing; other screens open on top so Back returns to the chat.
+    route.startsWith('/dashboard/') ? context.go(route) : context.push(route);
   }
 
-  Future<void> _askIssue() async {
+  /// Starts a request to our team: [said] is the borrower's bubble, [category] the API
+  /// category if the assistant named one.
+  Future<void> _startTicket(String said, [String? category]) async {
+    if (_typing || _stage != _Stage.chat) return;
+    _category = ticketTopics.containsKey(category)
+        ? category!
+        : ticketTopics.containsKey(_topic)
+        ? _topic!
+        : 'other';
     _stage = _Stage.describe;
+    _me(said);
     await _say(
       'What happened? Include the amount, the date and the phone number you used.',
     );
@@ -308,11 +432,10 @@ class _AssistantChatState extends State<AssistantChat> {
   Future<void> _showSummary(String issue) async {
     _issue = issue;
     _stage = _Stage.confirm;
-    final topic = assistantTopics[_topic!];
     await _say(
       'Is this correct?',
       summary: [
-        ('Topic', topic.$2),
+        ('Topic', ticketTopics[_category]!.$1),
         ('Issue', issue),
         ('Reply to', 'This chat and a notification'),
       ],
@@ -323,28 +446,24 @@ class _AssistantChatState extends State<AssistantChat> {
     if (_stage != _Stage.confirm) return;
     _me('Cancel');
     _issue = null;
-    _askIssue();
+    _stage = _Stage.chat;
+    _say(
+      'Okay, nothing was sent. Ask me anything else, or tap Talk to a person.',
+    );
   }
 
   Future<void> _send() async {
+    if (!_canSend) return;
     final text = _message.text.trim();
-    if (text.isEmpty || _typing) return;
     switch (_stage) {
-      case _Stage.hello:
+      case _Stage.chat:
         _message.clear();
-        _me(text);
-        await _offerTopics(
-          'Hello$_firstName 👋 How are you? How can I help you today?',
-        );
-      case _Stage.topic || _Stage.answer:
-        _message.clear();
-        _me(text);
-        await _say('Please pick one of the options above so I can help you.');
+        await _ask(text, shown: text, typed: true);
       case _Stage.describe:
         _message.clear();
         _me(text);
         await _showSummary(text);
-      case _Stage.confirm || _Stage.sending || _Stage.done:
+      case _Stage.confirm || _Stage.sending:
         break;
     }
   }
@@ -352,7 +471,6 @@ class _AssistantChatState extends State<AssistantChat> {
   Future<void> _confirm() async {
     if (_stage != _Stage.confirm || _issue == null) return;
     _me('Confirm');
-    final topic = assistantTopics[_topic!];
     setState(() {
       _stage = _Stage.sending;
       _typing = true;
@@ -362,12 +480,15 @@ class _AssistantChatState extends State<AssistantChat> {
         'POST',
         '/v1/me/support/tickets',
         idempotent: true,
-        body: {'category': topic.$1, 'subject': topic.$4, 'message': _issue},
+        body: {
+          'category': _category,
+          'subject': ticketTopics[_category]!.$2,
+          'message': _issue,
+        },
       );
       final id = '${(ticket as Map)['id']}';
       if (!mounted) return;
       setState(() => _typing = false);
-      _stage = _Stage.done;
       await _say(
         'Done. Request ${ticket['reference']} is open. An agent will reply here, '
         'and we will notify you.',
@@ -403,15 +524,185 @@ class _AssistantChatState extends State<AssistantChat> {
     child: const LendwiseMark(size: 15),
   );
 
+  /// A short answer as a pill.
+  Widget _chip(_Choice choice) => Semantics(
+    container: true,
+    button: true,
+    label: choice.label,
+    onTap: choice.onTap,
+    excludeSemantics: true,
+    child: Material(
+      key: choice.key,
+      color: _grey,
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: choice.onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+          child: Text(
+            choice.label,
+            style: TextStyle(
+              color: context.lw.text,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// A next step as a row with an icon and a chevron.
+  Widget _row(_Choice choice) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Semantics(
+      container: true,
+      button: true,
+      label: choice.label,
+      onTap: choice.onTap,
+      excludeSemantics: true,
+      child: Material(
+        key: choice.key,
+        color: _grey,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: choice.onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (choice.icon != null) ...[
+                  Icon(choice.icon, size: 17, color: context.lw.brandGreenText),
+                  const SizedBox(width: 10),
+                ],
+                Flexible(
+                  child: Text(
+                    choice.label,
+                    style: TextStyle(
+                      color: context.lw.text,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Icon(
+                  LucideIcons400.chevronRight,
+                  size: 16,
+                  color: context.lw.textMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// Where an answer came from.
+  Widget _source(AssistantSource source) {
+    final label = 'From: ${source.title}';
+    return Semantics(
+      container: true,
+      label: label,
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: _grey,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              LucideIcons400.bookOpen,
+              size: 12,
+              color: context.lw.textMuted,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(color: context.lw.textMuted, fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// "We've passed this to our team": opens the ticket's conversation.
+  Widget _handoff(String ticketId) {
+    final lw = context.lw;
+    const title = "We've passed this to our team";
+    return Semantics(
+      container: true,
+      button: true,
+      label: '$title. Open the conversation',
+      onTap: () => widget.onTicket(ticketId),
+      excludeSemantics: true,
+      child: Material(
+        key: const ValueKey('assistant-handoff'),
+        color: lw.brandMint.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => widget.onTicket(ticketId),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Icon(
+                  LucideIcons400.usersRound,
+                  size: 18,
+                  color: lw.brandGreenText,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          color: lw.text,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Open the conversation',
+                        style: TextStyle(color: lw.textMuted, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  LucideIcons400.chevronRight,
+                  size: 16,
+                  color: lw.textMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _bubble(_Line line) {
     final lw = context.lw;
     final width = MediaQuery.sizeOf(context).width;
     final body = Container(
       padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
       decoration: BoxDecoration(
-        color: line.mine
-            ? (context.isDark ? lw.surfaceRaised : Colors.white)
-            : (context.isDark ? lw.surfaceRaised : Colors.white),
+        color: context.isDark ? lw.surfaceRaised : Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: line.mine
             ? Border.all(color: lw.brandMint.withValues(alpha: 0.6))
@@ -421,10 +712,23 @@ class _AssistantChatState extends State<AssistantChat> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            line.text,
-            style: TextStyle(color: lw.text, fontSize: 15, height: 1.4),
+          Semantics(
+            container: true,
+            label: '${line.mine ? 'You' : 'Assistant'} said: ${line.text}',
+            excludeSemantics: true,
+            child: Text(
+              line.text,
+              style: TextStyle(color: lw.text, fontSize: 15, height: 1.4),
+            ),
           ),
+          if (line.sources.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [for (final source in line.sources) _source(source)],
+            ),
+          ],
           if (line.summary.isNotEmpty) ...[
             const SizedBox(height: 10),
             Container(
@@ -463,88 +767,21 @@ class _AssistantChatState extends State<AssistantChat> {
               ),
             ),
           ],
-          if (line.choices.isNotEmpty) ...[
+          if (line.ticketId != null) ...[
             const SizedBox(height: 10),
-            if (line.chips)
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final choice in line.choices)
-                    Material(
-                      key: choice.key,
-                      color: _grey,
-                      shape: const StadiumBorder(),
-                      child: InkWell(
-                        customBorder: const StadiumBorder(),
-                        onTap: choice.onTap,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 9,
-                          ),
-                          child: Text(
-                            choice.label,
-                            style: TextStyle(
-                              color: lw.text,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              )
-            else
-              for (final choice in line.choices)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Material(
-                    key: choice.key,
-                    color: _grey,
-                    borderRadius: BorderRadius.circular(12),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: choice.onTap,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 11,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (choice.icon != null) ...[
-                              Icon(
-                                choice.icon,
-                                size: 17,
-                                color: lw.brandGreenText,
-                              ),
-                              const SizedBox(width: 10),
-                            ],
-                            Flexible(
-                              child: Text(
-                                choice.label,
-                                style: TextStyle(
-                                  color: lw.text,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Icon(
-                              LucideIcons400.chevronRight,
-                              size: 16,
-                              color: lw.textMuted,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+            _handoff(line.ticketId!),
+          ],
+          if (line.chips.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [for (final choice in line.chips) _chip(choice)],
+            ),
+          ],
+          if (line.rows.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            for (final choice in line.rows) _row(choice),
           ],
         ],
       ),
@@ -598,20 +835,24 @@ class _AssistantChatState extends State<AssistantChat> {
       children: [
         _avatar(),
         const SizedBox(width: 8),
-        Container(
-          key: const ValueKey('assistant-typing'),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-          decoration: BoxDecoration(
-            color: context.isDark ? context.lw.surfaceRaised : Colors.white,
-            borderRadius: BorderRadius.circular(18),
+        Semantics(
+          container: true,
+          label: 'Assistant is typing',
+          child: Container(
+            key: const ValueKey('assistant-typing'),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            decoration: BoxDecoration(
+              color: context.isDark ? context.lw.surfaceRaised : Colors.white,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: const _TypingDots(),
           ),
-          child: const _TypingDots(),
         ),
       ],
     ),
   );
 
-  /// Shown until the borrower says hello.
+  /// Shown above the first message.
   Widget _intro() {
     final lw = context.lw;
     return Padding(
@@ -639,7 +880,7 @@ class _AssistantChatState extends State<AssistantChat> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Say hello to start. Our team is available ${SupportContacts.hours}.',
+            'Ask a question below. Our team is available ${SupportContacts.hours}.',
             textAlign: TextAlign.center,
             style: TextStyle(color: lw.textMuted, fontSize: 14, height: 1.4),
           ),
@@ -697,16 +938,57 @@ class _AssistantChatState extends State<AssistantChat> {
     );
   }
 
+  /// The way to a person, under the title at all times.
+  PreferredSizeWidget _personBar() {
+    final lw = context.lw;
+    final free = !_typing && _stage == _Stage.chat;
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(46),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Rather not chat with the assistant?',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: lw.textMuted, fontSize: 13),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton.icon(
+              key: const ValueKey('assistant-person'),
+              style: TextButton.styleFrom(
+                backgroundColor: context.isDark
+                    ? lw.surfaceRaised
+                    : Colors.white,
+                foregroundColor: lw.brandGreenText,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                shape: const StadiumBorder(),
+                textStyle: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onPressed: free ? () => _startTicket('Talk to a person') : null,
+              icon: const Icon(LucideIcons400.userRound, size: 16),
+              label: const Text('Talk to a person'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final lw = context.lw;
     final background = context.isDark ? lw.surface : const Color(0xFFF1F2F4);
-    final canType =
-        !_typing &&
-        (_stage == _Stage.hello ||
-            _stage == _Stage.describe ||
-            _stage == _Stage.topic ||
-            _stage == _Stage.answer);
+    final tooLong = _length > assistantMessageLimit;
     return Scaffold(
       backgroundColor: background,
       appBar: AppBar(
@@ -746,6 +1028,7 @@ class _AssistantChatState extends State<AssistantChat> {
           ),
           const SizedBox(width: 6),
         ],
+        bottom: _personBar(),
       ),
       body: SafeArea(
         child: Column(
@@ -767,7 +1050,7 @@ class _AssistantChatState extends State<AssistantChat> {
                               padding: const EdgeInsets.symmetric(vertical: 8),
                               child: Center(
                                 child: Text(
-                                  shortDate(DateTime.now().toIso8601String()),
+                                  shortDate(_lines.first.at.toIso8601String()),
                                   style: TextStyle(
                                     color: lw.textMuted,
                                     fontSize: 12,
@@ -784,57 +1067,65 @@ class _AssistantChatState extends State<AssistantChat> {
             ),
             if (_stage == _Stage.confirm && !_typing) _confirmBar(),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey('assistant-input'),
-                      controller: _message,
-                      enabled: canType,
-                      minLines: 1,
-                      maxLines: 5,
-                      textCapitalization: TextCapitalization.sentences,
-                      onSubmitted: (_) => _send(),
-                      style: TextStyle(color: lw.text),
-                      decoration: InputDecoration(
-                        hintText: switch (_stage) {
-                          _Stage.describe => 'Describe what happened',
-                          _Stage.confirm => 'Confirm or cancel above',
-                          _ => 'Ask something',
-                        },
-                        filled: true,
-                        fillColor: context.isDark
-                            ? lw.surfaceRaised
-                            : Colors.white,
-                        contentPadding: const EdgeInsets.fromLTRB(
-                          20,
-                          14,
-                          8,
-                          14,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          borderSide: BorderSide.none,
-                        ),
-                        suffixIcon: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: IconButton.filled(
-                            key: const ValueKey('assistant-send'),
-                            tooltip: 'Send',
-                            style: IconButton.styleFrom(
-                              backgroundColor: lw.brandMint,
-                              foregroundColor: lw.brandNavy,
-                              disabledBackgroundColor: lw.surfaceRaised,
-                            ),
-                            onPressed: canType ? _send : null,
-                            icon: const Icon(LucideIcons400.arrowUp, size: 20),
-                          ),
-                        ),
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+              child: TextField(
+                key: const ValueKey('assistant-input'),
+                controller: _message,
+                enabled: _canType,
+                minLines: 1,
+                maxLines: 5,
+                textCapitalization: TextCapitalization.sentences,
+                onSubmitted: (_) => _send(),
+                style: TextStyle(color: lw.text),
+                decoration: InputDecoration(
+                  hintText: switch (_stage) {
+                    _Stage.describe => 'Describe what happened',
+                    _Stage.confirm => 'Confirm or cancel above',
+                    _ => 'Ask something',
+                  },
+                  filled: true,
+                  fillColor: context.isDark ? lw.surfaceRaised : Colors.white,
+                  contentPadding: const EdgeInsets.fromLTRB(20, 14, 8, 14),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(28),
+                    borderSide: BorderSide.none,
+                  ),
+                  suffixIcon: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: IconButton.filled(
+                      key: const ValueKey('assistant-send'),
+                      tooltip: 'Send',
+                      style: IconButton.styleFrom(
+                        backgroundColor: lw.brandMint,
+                        foregroundColor: lw.brandNavy,
+                        disabledBackgroundColor: lw.surfaceRaised,
                       ),
+                      onPressed: _canSend ? _send : null,
+                      icon: const Icon(LucideIcons400.arrowUp, size: 20),
                     ),
                   ),
-                ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 30, 8),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  '$_length/$assistantMessageLimit',
+                  key: const ValueKey('assistant-counter'),
+                  semanticsLabel: tooLong
+                      ? 'Message too long: $_length of '
+                            '$assistantMessageLimit characters'
+                      : '$_length of $assistantMessageLimit characters',
+                  style: TextStyle(
+                    color: tooLong
+                        ? Theme.of(context).colorScheme.error
+                        : lw.textMuted,
+                    fontSize: 11,
+                    fontWeight: tooLong ? FontWeight.w700 : FontWeight.w400,
+                  ),
+                ),
               ),
             ),
           ],

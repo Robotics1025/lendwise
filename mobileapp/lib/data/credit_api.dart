@@ -10,7 +10,10 @@ import 'package:http/io_client.dart';
 class ApiException implements Exception {
   final String message;
   final int? status;
-  const ApiException(this.message, [this.status]);
+
+  /// The API's machine-readable `error`, such as `assistant_rate_limited`, when it sent one.
+  final String? code;
+  const ApiException(this.message, [this.status, this.code]);
   @override
   String toString() => message;
 }
@@ -108,6 +111,9 @@ class CreditApi {
               ? detail
               : 'Request could not be completed (${response.statusCode}). Check your information and retry.',
           response.statusCode,
+          data is Map && data['error'] is String
+              ? data['error'] as String
+              : null,
         );
       }
       return data;

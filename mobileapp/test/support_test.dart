@@ -61,64 +61,6 @@ void main() {
     expect(find.text('at /support/tickets/t-1'), findsOneWidget);
   });
 
-  testWidgets(
-    'the assistant asks the topic, offers an answer, then opens a request',
-    (tester) async {
-      phone(tester);
-      Map<String, dynamic>? sent;
-      final backend = FakeBackend()
-        ..json('GET /v1/me/support/tickets', {'items': []})
-        ..on('POST /v1/me/support/tickets', (http.Request request) {
-          sent = jsonDecode(request.body) as Map<String, dynamic>;
-          return http.Response(jsonEncode(ticket(status: 'open')), 201);
-        })
-        ..on('GET /v1/me/support/tickets/t-1', (_) => ticket(status: 'open'));
-      await tester.pumpWidget(
-        routed(
-          probeRouter(Scaffold(body: SupportTab(appState: backend.state()))),
-        ),
-      );
-      await settle(tester);
-      expect(find.textContaining('Say hello to start'), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const ValueKey('assistant-input')),
-        'Hello',
-      );
-      await tester.tap(find.byKey(const ValueKey('assistant-send')));
-      await tester.pump(const Duration(seconds: 2));
-      expect(find.textContaining('How can I help you today?'), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const ValueKey('topic-1')));
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.byKey(const ValueKey('topic-1')));
-      await tester.pump(const Duration(seconds: 2));
-      expect(find.textContaining('Tap Repay on Home'), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const ValueKey('answer-person')));
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.byKey(const ValueKey('answer-person')));
-      await tester.pump(const Duration(seconds: 2));
-      expect(find.textContaining('What happened?'), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const ValueKey('assistant-input')),
-        'I paid 5,000 today and it is not showing.',
-      );
-      await tester.tap(find.byKey(const ValueKey('assistant-send')));
-      await tester.pump(const Duration(seconds: 2));
-      expect(find.text('Is this correct?'), findsOneWidget);
-      expect(sent, isNull);
-      await tester.tap(find.byKey(const ValueKey('assistant-confirm')));
-      await tester.pump(const Duration(seconds: 4));
-      await settle(tester);
-      expect(sent, {
-        'category': 'repayment',
-        'subject': 'Repayment problem',
-        'message': 'I paid 5,000 today and it is not showing.',
-      });
-      expect(find.text('LendWise Support'), findsOneWidget);
-      expect(find.text('Repayment not showing'), findsOneWidget);
-      await close(tester);
-    },
-  );
-
   testWidgets('Help opens an open conversation straight away', (tester) async {
     phone(tester);
     final backend = FakeBackend()
@@ -132,7 +74,8 @@ void main() {
       ),
     );
     await settle(tester);
-    expect(find.textContaining('Say hello to start'), findsNothing);
+    expect(find.byKey(const ValueKey('assistant-input')), findsNothing);
+    expect(backend.calls, isNot(contains('POST /v1/me/assistant/messages')));
     expect(find.text('Repayment not showing'), findsOneWidget);
     await close(tester);
   });

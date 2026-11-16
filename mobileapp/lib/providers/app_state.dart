@@ -204,6 +204,9 @@ class AppState extends ChangeNotifier {
   }
 
   String? nextApplicationsCursor;
+
+  /// The Help assistant conversation of this session, so reopening Help continues it.
+  String? assistantConversation;
   bool _refreshingDashboard = false;
   bool onboardingCompleted = false;
   bool get signedIn => api.token != null;
@@ -534,6 +537,7 @@ class AppState extends ChangeNotifier {
     _biometricOn = false;
     _backgroundedAt = null;
     pendingRoute = null;
+    assistantConversation = null;
     _pushToken = null;
     _currentUser = _noUser;
     _signedInPhone = '';

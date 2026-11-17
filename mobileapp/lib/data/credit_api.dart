@@ -7,6 +7,8 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
+import 'api_errors.dart';
+
 class ApiException implements Exception {
   final String message;
   final int? status;
@@ -105,11 +107,8 @@ class CreditApi {
         );
       }
       if (response.statusCode >= 400) {
-        final detail = data is Map ? data['detail'] : null;
         throw ApiException(
-          detail is String
-              ? detail
-              : 'Request could not be completed (${response.statusCode}). Check your information and retry.',
+          apiErrorMessage(response.statusCode, data),
           response.statusCode,
           data is Map && data['error'] is String
               ? data['error'] as String

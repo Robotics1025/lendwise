@@ -319,18 +319,42 @@ class PrimaryButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool accent;
   final bool busy;
+
+  /// Shown under the button while it is disabled, so the borrower knows what is missing.
+  final String? disabledReason;
   const PrimaryButton({
     super.key,
     required this.label,
     required this.onPressed,
     this.accent = false,
     this.busy = false,
+    this.disabledReason,
   });
 
   @override
   Widget build(BuildContext context) {
     final background = accent ? context.lw.brandMint : context.lwPrimary;
     final foreground = accent ? context.lw.brandNavy : context.lwOnPrimary;
+    final reason = disabledReason;
+    final button = _button(context, background, foreground);
+    if (onPressed != null || busy || reason == null) return button;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        button,
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            reason,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: context.lw.textMuted, fontSize: 14),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _button(BuildContext context, Color background, Color foreground) {
     return PressScale(
       child: SizedBox(
         width: double.infinity,
@@ -373,6 +397,8 @@ class PillField extends StatelessWidget {
   final bool obscure;
   final int? maxLength;
   final ValueChanged<String>? onChanged;
+  final List<TextInputFormatter>? inputFormatters;
+  final String? errorText;
   const PillField({
     super.key,
     required this.controller,
@@ -381,6 +407,8 @@ class PillField extends StatelessWidget {
     this.obscure = false,
     this.maxLength,
     this.onChanged,
+    this.inputFormatters,
+    this.errorText,
   });
 
   @override
@@ -395,9 +423,12 @@ class PillField extends StatelessWidget {
       obscureText: obscure,
       maxLength: maxLength,
       onChanged: onChanged,
+      inputFormatters: inputFormatters,
       style: TextStyle(color: context.lw.text, fontSize: 18),
       decoration: InputDecoration(
         labelText: hint,
+        errorText: errorText,
+        errorMaxLines: 3,
         counterText: '',
         filled: false,
         floatingLabelStyle: TextStyle(color: context.lw.text),

@@ -4,13 +4,17 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/validation/form_rules.dart';
 import '../../core/widgets/lendwise_ui.dart';
-import '../auth/sms_code.dart';
+import '../../data/api_errors.dart';
+import '../../data/mobile_money.dart';
+import '../dashboard/legal_screen.dart';
 import 'face_capture_screen.dart';
 import 'home_address_form.dart';
 import 'id_reader.dart';
@@ -24,17 +28,20 @@ const _maxPhotoBytes = 5 * 1024 * 1024;
 /// Plain words for why the server refused a photo.
 String uploadErrorMessage(Object? body) {
   final data = body is Map ? body : const {};
-  return switch (data['error']) {
-    'image_too_small' => 'This photo is too small to read. Take a new one close to the card, using the camera.',
-    'unsupported_image' =>
-      'That file is not a photo we can use. Try a JPEG or PNG.',
-    'file_too_large' => 'Choose a photo smaller than 5 MB.',
-    _ =>
-      data['detail'] is String
-          ? data['detail'] as String
-          : 'Upload failed. Please try again.',
-  };
+  if (data['error'] == null && data['detail'] is! String) {
+    return 'Upload failed. Please try again.';
+  }
+  return apiErrorMessage(400, data);
 }
+
+/// Why a photo of the ID cannot be used, before it is sent.
+String idPhotoProblemMessage(SelfieProblem problem) => switch (problem) {
+  SelfieProblem.tooDark =>
+    'This photo is too dark to read. Take it again in good light.',
+  SelfieProblem.blurry =>
+    'This photo is blurry. Hold the phone steady and take it again.',
+  SelfieProblem.noFace => 'Take a clear photo of the whole card.',
+};
 
 /// Account setup: both sides of the ID, its details, the borrower's profile and consents.
 class IdentitySubmissionScreen extends StatefulWidget {
@@ -72,10 +79,16 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     for (final key in ['money']) key: TextEditingController(),
   };
   String? _gender;
-  bool _agreed = false;
+  IdReading? _reading;
+
+  /// Separate consents, each sent as its own flag.
+  final _consents = <String, bool>{
+    'privacy_notice': false,
+    'credit_reference_check': false,
+    'identity_verification': false,
+    'accurate_information': false,
+  };
   bool _verifying = false;
-  XFile? _selfiePhoto;
-  bool _fixing = false;
   int _setup = 0;
   bool _busy = true;
   bool _loading = true;
@@ -89,7 +102,8 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
   @override
   void initState() {
     super.initState();
-    _text['money']!.text = widget.appState.phoneNumber;
+    final login = widget.appState.phoneNumber;
+    _text['money']!.text = login.isEmpty ? '' : displayMsisdn(login);
     _run(_load).whenComplete(() {
       if (mounted) setState(() => _loading = false);
     });
@@ -158,8 +172,13 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       maxWidth: 2400,
     );
     if (photo == null) return;
+    final id = kind == 'id_front' || kind == 'id_back';
+    if (id) {
+      final problem = await compute(selfieProblem, await photo.readAsBytes());
+      if (problem != null) throw ApiException(idPhotoProblemMessage(problem));
+    }
     await _upload(kind, photo);
-    if (kind == 'id_front' || kind == 'id_back') await _prefillFrom(photo);
+    if (id) await _prefillFrom(photo);
   });
 
   /// Fills the details from the ID. Numbers confirmed by a check digit replace earlier guesses;
@@ -175,6 +194,10 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     }
 
     setState(() {
+      _reading = IdReading(
+        surname: reading.surname ?? _reading?.surname,
+        givenName: reading.givenName ?? _reading?.givenName,
+      );
       fill(_nin, reading.nin);
       fill(_card, reading.cardNumber);
       fill(_surname, reading.surname);
@@ -222,22 +245,47 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     ).push<XFile>(MaterialPageRoute(builder: (_) => const FaceCaptureScreen()));
     if (photo == null) return;
     await _run(() async {
+      final problem = await _checkSelfie(photo);
+      if (problem != null) {
+        if (mounted) setState(() => _retry = (photo: photo, problem: problem));
+        return;
+      }
       await _upload('selfie', photo);
-      _selfiePhoto = photo;
     });
-    if (_fixing && mounted && _error == null) {
-      setState(() => _fixing = false);
-      await _submit();
-    }
   }
 
   int get _total => 6;
+
+  /// Leaving asks first: photos already sent are kept, but typed details are not.
+  Future<void> _leave() async {
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Leave account setup?'),
+        content: const Text(
+          'Photos you sent are kept, but details you typed here will be lost.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Stay'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: const Text('Leave'),
+          ),
+        ],
+      ),
+    );
+    if (leave == true && mounted) context.go('/dashboard/home');
+  }
 
   Widget _page({
     required int index,
     required List<Widget> children,
     required String action,
     required VoidCallback? onPressed,
+    String? disabledReason,
   }) => Scaffold(
     backgroundColor: context.lw.surface,
     appBar: AppBar(
@@ -247,7 +295,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       leading: IconButton(
         tooltip: 'Back',
         icon: Icon(LucideIcons400.arrowLeft, color: context.lw.text),
-        onPressed: () => context.go('/dashboard/home'),
+        onPressed: _leave,
       ),
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(8),
@@ -270,7 +318,12 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
             ),
             ErrorLine(_error),
             const SizedBox(height: 14),
-            PrimaryButton(label: action, busy: _busy, onPressed: onPressed),
+            PrimaryButton(
+              label: action,
+              busy: _busy,
+              onPressed: onPressed,
+              disabledReason: disabledReason,
+            ),
           ],
         ),
       ),
@@ -364,9 +417,13 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
 
   Widget _gap() => const SizedBox(height: 18);
 
-  bool get _detailsValid =>
-      RegExp(r'^C[MF][A-Z0-9]{12}$').hasMatch(_nin.text.trim().toUpperCase()) &&
-      RegExp(r'^\d{9}$').hasMatch(_card.text.trim());
+  bool get _detailsValid => ninValid(_nin.text) && cardValid(_card.text);
+
+  String? get _detailsReason {
+    if (!ninValid(_nin.text)) return 'Enter your 14-character NIN.';
+    if (!cardValid(_card.text)) return 'Enter your 9-digit card number.';
+    return null;
+  }
 
   Widget _boxField(
     TextEditingController controller,
@@ -375,12 +432,21 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     TextInputType? keyboardType,
     int? maxLength,
     bool upperCase = false,
+    List<TextInputFormatter>? formatters,
+    String? errorText,
+    String? warning,
+    bool readOnly = false,
+    Widget? suffix,
+    Key? key,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 24),
     child: TextField(
+      key: key,
       controller: controller,
       keyboardType: keyboardType,
       maxLength: maxLength,
+      readOnly: readOnly,
+      inputFormatters: formatters,
       textCapitalization: upperCase
           ? TextCapitalization.characters
           : TextCapitalization.none,
@@ -388,9 +454,15 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       style: TextStyle(color: context.lw.text, fontSize: 17),
       decoration: InputDecoration(
         labelText: label,
-        helperText: helper,
+        helperText: warning ?? helper,
+        errorText: errorText,
+        errorMaxLines: 3,
+        suffixIcon: suffix,
         helperMaxLines: 2,
-        helperStyle: TextStyle(color: context.lw.textMuted, fontSize: 14),
+        helperStyle: TextStyle(
+          color: warning != null ? context.lw.danger : context.lw.textMuted,
+          fontSize: 14,
+        ),
         counterText: '',
         filled: false,
         labelStyle: TextStyle(color: context.lw.textMuted),
@@ -414,7 +486,8 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
   Widget _details() => _page(
     index: 3,
     action: 'Confirm',
-    onPressed: _detailsValid ? () => setState(() => _detailsDone = true) : null,
+    onPressed: _detailsValid ? _confirmDetails : null,
+    disabledReason: _detailsReason,
     children: [
       if (_status == 'rejected') ...[
         const ErrorLine('We could not verify your details. Please check them.'),
@@ -438,6 +511,8 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
         'National ID Number (left side of the card)',
         maxLength: 14,
         upperCase: true,
+        formatters: ninFormatters,
+        errorText: ninProblem(_nin.text),
       ),
       _boxField(
         _card,
@@ -445,6 +520,8 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
         'Card Number (bottom right of the card - numbers only)',
         keyboardType: TextInputType.number,
         maxLength: 9,
+        formatters: cardFormatters,
+        errorText: cardProblem(_card.text),
       ),
     ],
   );
@@ -491,7 +568,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
         IconButton(
           tooltip: 'Close',
           icon: Icon(LucideIcons400.x, color: context.lw.text),
-          onPressed: () => context.go('/dashboard/home'),
+          onPressed: _leave,
         ),
       ],
     ),
@@ -589,11 +666,20 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     if (_birthYear == null || _birthMonth == null || _birthDay == null) {
       return null;
     }
-    final now = DateTime.now();
-    final passed =
-        now.month > _birthMonth! ||
-        (now.month == _birthMonth! && now.day >= _birthDay!);
-    return now.year - _birthYear! - (passed ? 0 : 1);
+    return ageOn(DateTime.now(), _birthYear!, _birthMonth!, _birthDay!);
+  }
+
+  bool get _birthKnown =>
+      _birthYear != null && _birthMonth != null && _birthDay != null;
+
+  /// Phone accounts are paid out to the number they signed in with.
+  bool get _phoneAccount => widget.appState.phoneNumber.isNotEmpty;
+
+  /// The payout number as +2567XXXXXXXX, once it is a complete MTN or Airtel number.
+  String? get _moneyNumber {
+    final raw = _phoneAccount ? widget.appState.phoneNumber : _value('money');
+    final msisdn = normaliseMsisdn(raw);
+    return msisdn != null && networkOf(msisdn) != null ? msisdn : null;
   }
 
   String get _fullName => [
@@ -602,12 +688,50 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     _surname.text.trim(),
   ].where((part) => part.isNotEmpty).join(' ');
 
-  bool get _personalValid =>
-      _surname.text.trim().length >= 2 &&
-      _given.text.trim().length >= 2 &&
-      _age != null &&
-      _gender != null &&
-      internationalPhone(_value('money')) != null;
+  List<String> get _names => [_given.text, _other.text, _surname.text];
+
+  /// Why Continue is disabled on the personal step, or null when it is ready.
+  String? get _personalReason {
+    if (_surname.text.trim().isEmpty || _given.text.trim().isEmpty) {
+      return 'Enter your surname and given name.';
+    }
+    if (nameProblem(_surname.text) != null ||
+        nameProblem(_given.text) != null ||
+        nameProblem(_other.text, required: false) != null ||
+        fullNameProblem(_names) != null) {
+      return 'Check your names.';
+    }
+    if (_age == null) return 'Choose your date of birth.';
+    if (ageProblem(_age) != null) return ageProblem(_age);
+    if (_gender == null) return 'Choose your gender.';
+    if (ninGenderProblem(_nin.text, _gender) != null) {
+      return 'Your gender and NIN do not match.';
+    }
+    if (_moneyNumber == null) {
+      return 'Enter an MTN or Airtel Mobile Money number.';
+    }
+    return null;
+  }
+
+  /// Saves the ID details, staying on this step if the server refuses them.
+  Future<bool> _saveOnStep() async {
+    var saved = false;
+    await _run(() async {
+      await _saveIdentity();
+      saved = true;
+    });
+    return saved;
+  }
+
+  Future<void> _confirmDetails() async {
+    // The date of birth is often read from the ID; without it, details are saved on the next step.
+    if (_birthKnown && !await _saveOnStep()) return;
+    if (mounted) setState(() => _detailsDone = true);
+  }
+
+  Future<void> _continuePersonal() async {
+    if (await _saveOnStep() && mounted) _next(1);
+  }
 
   /// Created when the address step is first shown, so its lists load only then.
   HomeAddressController get _home => _homeController ??= HomeAddressController(
@@ -616,8 +740,22 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
 
   String get _addressLine => _home.value.line;
 
+  bool get _agreed => _consents.values.every((agreed) => agreed);
+
   bool get _addressValid =>
-      _home.value.complete && _addressLine.length <= 200 && _agreed;
+      _home.value.complete &&
+      _home.value.withinLimits &&
+      _addressLine.length <= 200 &&
+      _agreed;
+
+  String? get _addressReason {
+    if (!_home.value.complete) return 'Fill in your home address.';
+    if (!_home.value.withinLimits || _addressLine.length > 200) {
+      return 'Your address is too long.';
+    }
+    if (!_agreed) return 'Tick each agreement to continue.';
+    return null;
+  }
 
   Future<void> _saveIdentity() => widget.appState.api.request(
     'PUT',
@@ -629,39 +767,25 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     },
   );
 
-  Future<SelfieProblem?> _checkSelfie() async {
-    final photo = _selfiePhoto;
-    if (photo == null) return null;
+  Future<SelfieProblem?> _checkSelfie(XFile photo) async {
     final problem = await compute(selfieProblem, await photo.readAsBytes());
     if (problem != null) return problem;
     return await photoShowsOneFace(photo.path) ? null : SelfieProblem.noFace;
   }
 
-  /// After the home address: check the selfie, then send everything for staff to review.
+  /// After the home address: send everything for staff to review.
   Future<void> _submit() async {
     setState(() => _verifying = true);
     await _run(() async {
-      final problem = await _checkSelfie();
-      if (problem != null) {
-        if (mounted) {
-          setState(() => _retry = (photo: _selfiePhoto!, problem: problem));
-        }
-        return;
-      }
-      await _saveIdentity();
       if (!widget.appState.onboardingCompleted) {
         await widget.appState.api.request(
           'POST',
           '/v1/me/onboarding',
           body: {
             'full_name': _fullName,
-            'mobile_money_number': internationalPhone(_value('money'))!
-                .substring(1),
+            'mobile_money_number': _moneyNumber!.substring(1),
             'consents': {
-              'privacy_notice': _agreed,
-              'credit_reference_check': _agreed,
-              'accurate_information': _agreed,
-              'identity_verification': _agreed,
+              ..._consents,
               'marketing': widget.appState.onboardingMarketingConsent,
             },
             'profile': {
@@ -697,8 +821,10 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
     T? value,
     List<T> options,
     String Function(T) text,
-    ValueChanged<T> changed,
-  ) => DropdownButtonFormField<T>(
+    ValueChanged<T> changed, {
+    Key? key,
+  }) => DropdownButtonFormField<T>(
+    key: key,
     initialValue: value,
     isExpanded: true,
     dropdownColor: context.lw.surfaceRaised,
@@ -738,10 +864,23 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
       'December',
     ];
     final age = _age;
+    final days = daysInMonth(_birthYear, _birthMonth);
+    void clampDay() {
+      if (_birthDay != null &&
+          _birthDay! > daysInMonth(_birthYear, _birthMonth)) {
+        _birthDay = null;
+      }
+    }
+
+    final ageError = ageProblem(age);
+    final genderError = ninGenderProblem(_nin.text, _gender);
+    final nameTooLong = fullNameProblem(_names);
+    final reason = _personalReason;
     return _page(
       index: 5,
       action: 'Continue',
-      onPressed: _personalValid ? () => _next(1) : null,
+      onPressed: reason == null ? _continuePersonal : null,
+      disabledReason: reason,
       children: [
         const SectionHeading(
           'Personal details',
@@ -752,18 +891,33 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
           'Surname',
           'Surname as it appears on the card',
           upperCase: true,
+          formatters: nameFormatters,
+          maxLength: nameMaxLength,
+          errorText: nameProblem(_surname.text),
+          warning: differsFromId(_surname.text, _reading?.surname)
+              ? 'This is different from your ID (${_reading!.surname}). Check it matches the card.'
+              : null,
         ),
         _boxField(
           _given,
           'Given Name',
           'Given name as it appears on the card',
           upperCase: true,
+          formatters: nameFormatters,
+          maxLength: nameMaxLength,
+          errorText: nameProblem(_given.text),
+          warning: differsFromId(_given.text, _reading?.givenName)
+              ? 'This is different from your ID (${_reading!.givenName}). Check it matches the card.'
+              : null,
         ),
         _boxField(
           _other,
           'Other name (optional)',
           'Other given names',
           upperCase: true,
+          formatters: nameFormatters,
+          maxLength: nameMaxLength,
+          errorText: nameProblem(_other.text, required: false) ?? nameTooLong,
         ),
         Text(
           'Date of birth',
@@ -779,7 +933,10 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
                 _birthMonth,
                 [for (var m = 1; m <= 12; m++) m],
                 (m) => months[m - 1],
-                (m) => _birthMonth = m,
+                (m) {
+                  _birthMonth = m;
+                  clampDay();
+                },
               ),
             ),
             const SizedBox(width: 8),
@@ -788,9 +945,10 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
               child: _dropdown<int>(
                 'Day',
                 _birthDay,
-                [for (var d = 1; d <= 31; d++) d],
+                [for (var d = 1; d <= days; d++) d],
                 (d) => '$d',
                 (d) => _birthDay = d,
+                key: ValueKey('day-$days-$_birthDay'),
               ),
             ),
             const SizedBox(width: 8),
@@ -799,14 +957,19 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
               child: _dropdown<int>(
                 'Year',
                 _birthYear,
-                [for (var y = year - 18; y >= year - 75; y--) y],
+                [for (var y = year - 18; y >= year - 76; y--) y],
                 (y) => '$y',
-                (y) => _birthYear = y,
+                (y) {
+                  _birthYear = y;
+                  clampDay();
+                },
               ),
             ),
           ],
         ),
-        if (age != null)
+        if (ageError != null)
+          ErrorLine(ageError)
+        else if (age != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
@@ -849,38 +1012,96 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
             ],
           ],
         ),
+        ErrorLine(genderError),
         const SizedBox(height: 24),
-        _boxField(
-          _text['money']!,
-          'Mobile Money number',
-          'Where your loan will be sent',
-          keyboardType: TextInputType.phone,
-        ),
+        _moneyField(),
       ],
     );
   }
+
+  Widget _moneyField() {
+    final network = networkOf(
+      _phoneAccount ? widget.appState.phoneNumber : _value('money'),
+    );
+    return _boxField(
+      _text['money']!,
+      'Mobile Money number',
+      _phoneAccount
+          ? 'Payouts go to the number you signed in with'
+          : 'Where your loan will be sent (MTN or Airtel)',
+      key: const ValueKey('money'),
+      keyboardType: TextInputType.phone,
+      readOnly: _phoneAccount,
+      formatters: _phoneAccount ? null : [UgandaNumberFormatter()],
+      errorText: _phoneAccount ? null : mobileMoneyProblem(_value('money')),
+      suffix: Padding(
+        padding: const EdgeInsets.all(8),
+        child: NetworkBadge(network, size: 36),
+      ),
+    );
+  }
+
+  Widget _consent(String key, String text, LegalDocument? notice) =>
+      CheckboxListTile(
+        key: ValueKey('consent-$key'),
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        activeColor: context.lwPrimary,
+        checkColor: context.lwOnPrimary,
+        value: _consents[key],
+        title: Text(
+          text,
+          style: TextStyle(color: context.lw.text, fontSize: 15),
+        ),
+        subtitle: notice == null
+            ? null
+            : Align(
+                alignment: Alignment.centerLeft,
+                child: GestureDetector(
+                  onTap: () => context.push(notice.route),
+                  child: Text(
+                    'Read the ${notice.title.toLowerCase()}',
+                    style: TextStyle(
+                      color: context.lw.brandGreenText,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
+              ),
+        onChanged: (value) => setState(() => _consents[key] = value!),
+      );
 
   Widget _address() => _page(
     index: 6,
     action: 'Submit',
     onPressed: _addressValid ? _submit : null,
+    disabledReason: _addressReason,
     children: [
       const SectionHeading(
         'Home address',
         body: 'Enter your current home address',
       ),
       HomeAddressForm(controller: _home, locator: widget.addressLocator),
-      CheckboxListTile(
-        contentPadding: EdgeInsets.zero,
-        controlAffinity: ListTileControlAffinity.leading,
-        activeColor: context.lwPrimary,
-        checkColor: context.lwOnPrimary,
-        value: _agreed,
-        title: Text(
-          'I agree to the privacy policy, credit reference checks and verification of my ID, and my details are accurate.',
-          style: TextStyle(color: context.lw.text, fontSize: 15),
-        ),
-        onChanged: (value) => setState(() => _agreed = value!),
+      const SizedBox(height: 8),
+      _consent(
+        'privacy_notice',
+        'I have read the privacy notice.',
+        LegalDocument.privacy,
+      ),
+      _consent(
+        'credit_reference_check',
+        'LendWise may check my credit history with a credit reference bureau.',
+        LegalDocument.dataProtection,
+      ),
+      _consent(
+        'identity_verification',
+        'LendWise may verify my National ID and selfie.',
+        LegalDocument.dataProtection,
+      ),
+      _consent(
+        'accurate_information',
+        'The information I have given is true and accurate.',
+        LegalDocument.terms,
       ),
     ],
   );
@@ -1031,10 +1252,7 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
                   PrimaryButton(
                     label: 'Fix now',
                     onPressed: () {
-                      setState(() {
-                        _retry = null;
-                        _fixing = true;
-                      });
+                      setState(() => _retry = null);
                       _takeSelfie();
                     },
                   ),
@@ -1049,6 +1267,17 @@ class _IdentitySubmissionScreenState extends State<IdentitySubmissionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final settled = _loading || _status == 'pending' || _status == 'verified';
+    return PopScope(
+      canPop: settled,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: _screen(),
+    );
+  }
+
+  Widget _screen() {
     if (_status == 'pending' || _status == 'verified') {
       return WaitingPage(
         title: 'Waiting until uploaded documents are verified…',

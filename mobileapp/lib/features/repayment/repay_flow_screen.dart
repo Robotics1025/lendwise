@@ -15,6 +15,9 @@ enum _Step { amount, method, confirm }
 
 enum _Choice { full, due, part }
 
+/// The smallest part payment; the full balance can always be paid, however small.
+const minimumPartPayment = 500;
+
 int _whole(Object? value) =>
     double.tryParse('$value'.replaceAll(',', ''))?.round() ?? 0;
 
@@ -55,6 +58,23 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
     _Choice.due => _due,
     _Choice.part => int.tryParse(_part.text.replaceAll(',', '')) ?? 0,
   };
+
+  /// What is sent: the server's own balance string for "pay in full", so nothing is rounded.
+  String get _amountToSend =>
+      _choice == _Choice.full ? '${_loan['balance']}' : '$_amount';
+
+  /// Shown under the part amount while it cannot be paid.
+  String? get _partProblem {
+    if (_choice != _Choice.part || _part.text.isEmpty) return null;
+    final amount = _amount;
+    if (amount > _balance) {
+      return 'Enter an amount up to ${shillings(_balance)}.';
+    }
+    if (amount < minimumPartPayment && amount != _balance) {
+      return 'The smallest payment is ${shillings(minimumPartPayment)}, or pay the full balance.';
+    }
+    return null;
+  }
 
   /// The number money is collected from: a saved method or the typed one.
   String? get _payFrom {
@@ -117,6 +137,10 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
           );
           return;
         }
+        if (_partProblem != null) {
+          setState(() => _error = _partProblem);
+          return;
+        }
         setState(() => _step = _Step.method);
       case _Step.method:
         if (_methodId == 'card') {
@@ -162,7 +186,7 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
       final card = _methodId == 'card';
       final after = await widget.appState.repay(
         widget.loanId,
-        '$_amount',
+        _amountToSend,
         method: card ? 'card' : null,
         // The loan's own number is the default, so only another number is sent.
         payFrom: card || _payFrom == '${_loan['pay_to']}' ? null : _payFrom,
@@ -404,6 +428,7 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
                   keyboardType: TextInputType.number,
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(12),
                     const _ThousandsFormatter(),
                   ],
                   onChanged: (_) => setState(() => _error = null),
@@ -415,6 +440,8 @@ class _RepayFlowScreenState extends State<RepayFlowScreen> {
                   decoration: InputDecoration(
                     prefixText: 'UGX  ',
                     hintText: '0',
+                    errorText: _partProblem,
+                    errorMaxLines: 2,
                     filled: true,
                     fillColor: context.lw.surfaceRaised,
                     border: OutlineInputBorder(

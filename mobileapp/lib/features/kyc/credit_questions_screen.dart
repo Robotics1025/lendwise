@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
+import '../../core/validation/form_rules.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/credit_api.dart';
 import '../../providers/app_state.dart';
@@ -282,7 +284,8 @@ class _CreditQuestionsScreenState extends State<CreditQuestionsScreen> {
     _field.text = question.kind == _Kind.contact
         ? _answers['${question.key}_name'] ?? ''
         : _answers[question.key] ?? '';
-    _phone.text = _answers['${question.key}_phone'] ?? '';
+    final saved = _answers['${question.key}_phone'];
+    _phone.text = saved == null ? '' : '0${saved.substring(4)}';
     setState(() {
       _step = step;
       _error = null;
@@ -336,22 +339,70 @@ class _CreditQuestionsScreenState extends State<CreditQuestionsScreen> {
     }
   }
 
-  bool get _canContinue {
+  /// Longest answer each text question takes, matching the backend.
+  static const _maxLength = {
+    'job_role': 100,
+    'other_income': 300,
+    'email': 254,
+  };
+  static const _contactNameMax = 100;
+
+  /// The problem with what is typed in the text field, shown under it.
+  String? get _textProblem {
     final question = _question;
-    if (question.optional) return true;
+    if (question.kind != _Kind.text) return null;
+    if (question.key == 'email') return emailProblem(_field.text);
+    return lengthProblem(
+      _field.text,
+      min: 2,
+      max: _maxLength[question.key] ?? 100,
+    );
+  }
+
+  /// The problem with the contact number, shown under it.
+  String? get _contactProblem {
+    final question = _question;
+    if (question.kind != _Kind.contact) return null;
+    final digits = _phone.text.replaceAll(RegExp(r'\D'), '');
+    final number = internationalPhone(_phone.text);
+    if (number == null) {
+      return digits.length >= 10 ? ugandaNumberHint : null;
+    }
+    final own = internationalPhone(widget.appState.phoneNumber);
+    if (number == own) return "Use someone else's number, not your own.";
+    final other = question.key == 'family' ? 'reference' : 'family';
+    if (_answers['${other}_phone'] == number) {
+      return 'Use a different number from your $other contact.';
+    }
+    return null;
+  }
+
+  /// Why Next is disabled, or null when the step can be left.
+  String? get _reason {
+    final question = _question;
+    if (_textProblem != null) return 'Check your answer.';
+    if (question.optional) return null;
     return switch (question.kind) {
-      _Kind.contact =>
-        internationalPhone(_phone.text) != null &&
-            _field.text.trim().length >= 2,
-      _Kind.search => _answers[question.key] != null,
-      _ => _field.text.trim().length >= 2,
+      _Kind.contact when internationalPhone(_phone.text) == null =>
+        "Enter your contact's phone number.",
+      _Kind.contact when _contactProblem != null => 'Check the phone number.',
+      _Kind.contact when _field.text.trim().length < 2 =>
+        "Enter your contact's full name.",
+      _Kind.search when _answers[question.key] == null =>
+        'Choose one to continue.',
+      _Kind.text when _field.text.trim().length < 2 =>
+        'Type at least 2 characters.',
+      _ => null,
     };
   }
+
+  bool get _canContinue => _reason == null;
 
   void _next() {
     final question = _question;
     if (question.kind == _Kind.contact) {
-      _answers['${question.key}_phone'] = _phone.text.trim();
+      // Stored as +2567XXXXXXXX, so the two contacts and the borrower's own compare exactly.
+      _answers['${question.key}_phone'] = internationalPhone(_phone.text)!;
       _answers['${question.key}_name'] = _field.text.trim();
     } else if (question.kind == _Kind.text) {
       final text = _field.text.trim();
@@ -414,7 +465,10 @@ class _CreditQuestionsScreenState extends State<CreditQuestionsScreen> {
             : null;
         if (number != null) {
           _phone.text = number;
-          _field.text = contact.fullName ?? '';
+          final name = contact.fullName ?? '';
+          _field.text = name.length > _contactNameMax
+              ? name.substring(0, _contactNameMax)
+              : name;
         }
       });
     } catch (_) {
@@ -487,15 +541,25 @@ class _CreditQuestionsScreenState extends State<CreditQuestionsScreen> {
     TextEditingController controller,
     String label, {
     TextInputType? type,
+    int? maxLength,
+    String? errorText,
+    List<TextInputFormatter>? formatters,
+    Key? key,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
     child: TextField(
+      key: key,
       controller: controller,
       keyboardType: type,
+      maxLength: maxLength,
+      inputFormatters: formatters,
       onChanged: (_) => setState(() => _error = null),
       style: TextStyle(color: context.lw.text, fontSize: 17),
       decoration: InputDecoration(
         labelText: label,
+        errorText: errorText,
+        errorMaxLines: 3,
+        counterText: '',
         filled: false,
         labelStyle: TextStyle(color: context.lw.textMuted),
         contentPadding: const EdgeInsets.symmetric(
@@ -572,11 +636,35 @@ class _CreditQuestionsScreenState extends State<CreditQuestionsScreen> {
                   ),
                 ),
               ),
-              _box(_phone, 'Phone number', type: TextInputType.phone),
-              _box(_field, "Contact's full name"),
+              _box(
+                _phone,
+                'Phone number',
+                key: const ValueKey('contact-phone'),
+                type: TextInputType.phone,
+                formatters: [UgandaNumberFormatter()],
+                errorText: _contactProblem,
+              ),
+              _box(
+                _field,
+                "Contact's full name",
+                key: const ValueKey('contact-name'),
+                maxLength: _contactNameMax,
+              ),
             ],
           ),
-          _ => _box(_field, question.hint),
+          _ => _box(
+            _field,
+            question.hint,
+            key: ValueKey('text-${question.key}'),
+            type: question.key == 'email'
+                ? TextInputType.emailAddress
+                : TextInputType.text,
+            maxLength: question.key == 'email'
+                ? _maxLength['email']
+                // Room past the limit, so a long paste is explained rather than cut.
+                : (_maxLength[question.key] ?? 100) + 20,
+            errorText: _textProblem,
+          ),
         },
         ErrorLine(_error),
         const SizedBox(height: 14),
@@ -585,6 +673,7 @@ class _CreditQuestionsScreenState extends State<CreditQuestionsScreen> {
               ? 'Skip'
               : 'Next',
           onPressed: _canContinue ? _next : null,
+          disabledReason: _reason,
         ),
       ],
     );

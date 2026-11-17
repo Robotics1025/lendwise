@@ -28,6 +28,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<Map<String, dynamic>> _requests = [];
   String _version = '';
 
+  /// Email receipts are offered only once the account has a verified email address.
+  bool _emailVerified = false;
+
   static const _channels = [
     ('push', 'App notifications', 'Decisions, payouts and payment reminders'),
     ('sms', 'Text messages', 'Important updates by SMS'),
@@ -39,6 +42,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _loadPreferences();
     _loadRequests();
+    _loadEmailStatus();
     PackageInfo.fromPlatform()
         .then((info) {
           if (mounted) {
@@ -61,6 +65,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (_) {
       if (mounted) setState(() => _preferencesAvailable = false);
     }
+  }
+
+  Future<void> _loadEmailStatus() async {
+    try {
+      final me = await widget.appState.api.request('GET', '/v1/me');
+      final verified =
+          me is Map &&
+          me['email_verified'] == true &&
+          '${me['email'] ?? ''}'.isNotEmpty;
+      if (mounted) setState(() => _emailVerified = verified);
+    } catch (_) {}
   }
 
   Future<void> _loadRequests() async {
@@ -195,18 +210,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
           )
         else
           for (final (key, title, body) in _channels)
-            SwitchListTile(
-              key: ValueKey('pref-$key'),
-              contentPadding: EdgeInsets.zero,
-              activeThumbColor: context.lw.brandMint,
-              title: Text(title, style: TextStyle(color: context.lw.text)),
-              subtitle: Text(
-                body,
-                style: TextStyle(color: context.lw.textMuted),
+            if (key != 'email' || _emailVerified)
+              SwitchListTile(
+                key: ValueKey('pref-$key'),
+                contentPadding: EdgeInsets.zero,
+                activeThumbColor: context.lw.brandMint,
+                title: Text(title, style: TextStyle(color: context.lw.text)),
+                subtitle: Text(
+                  body,
+                  style: TextStyle(color: context.lw.textMuted),
+                ),
+                value: preferences[key] ?? true,
+                onChanged: _busy ? null : (value) => _setChannel(key, value),
               ),
-              value: preferences[key] ?? true,
-              onChanged: _busy ? null : (value) => _setChannel(key, value),
-            ),
         SwitchListTile(
           key: const ValueKey('pref-marketing'),
           contentPadding: EdgeInsets.zero,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/credit_api.dart';
@@ -95,8 +96,18 @@ class _ChangePinSheetState extends State<_ChangePinSheet> {
     super.dispose();
   }
 
+  /// Shown under the new PIN once all 4 digits are in.
+  String? get _nextProblem =>
+      _next.text.length < 4 ? null : newPinProblem(_current.text, _next.text);
+
+  String? get _reason {
+    if (_current.text.length != 4) return 'Enter your current 4-digit PIN.';
+    if (_next.text.length != 4) return 'Enter a new 4-digit PIN.';
+    return _nextProblem;
+  }
+
   Future<void> _save() async {
-    final problem = pinProblem(_next.text);
+    final problem = newPinProblem(_current.text, _next.text);
     if (problem != null) return setState(() => _error = problem);
     setState(() {
       _busy = true;
@@ -139,6 +150,8 @@ class _ChangePinSheetState extends State<_ChangePinSheet> {
             keyboardType: TextInputType.number,
             obscure: true,
             maxLength: 4,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: (_) => setState(() => _error = null),
           ),
           const SizedBox(height: 16),
           PillField(
@@ -147,6 +160,9 @@ class _ChangePinSheetState extends State<_ChangePinSheet> {
             keyboardType: TextInputType.number,
             obscure: true,
             maxLength: 4,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            errorText: _nextProblem,
+            onChanged: (_) => setState(() => _error = null),
           ),
           ErrorLine(_error),
           const SizedBox(height: 18),
@@ -154,7 +170,12 @@ class _ChangePinSheetState extends State<_ChangePinSheet> {
         PrimaryButton(
           label: _done ? 'Done' : 'Save',
           busy: _busy,
-          onPressed: _done ? () => Navigator.of(context).pop() : _save,
+          onPressed: _done
+              ? () => Navigator.of(context).pop()
+              : _reason == null
+              ? _save
+              : null,
+          disabledReason: _done ? null : _reason,
         ),
       ],
     ),

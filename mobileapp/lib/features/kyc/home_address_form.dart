@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:lucide_icons_flutter/lucide_icons_400.dart';
@@ -36,6 +37,11 @@ class HomeAddress {
       ].every((part) => part != null && part.trim().isNotEmpty) &&
       village.trim().isNotEmpty;
 
+  /// No typed part is longer than the form allows.
+  bool get withinLimits =>
+      village.length <= villageMaxLength &&
+      building.length <= buildingMaxLength;
+
   /// Everything below the district, smallest part first, as the API expects.
   String get line => [
     building,
@@ -45,6 +51,10 @@ class HomeAddress {
     county ?? '',
   ].map((part) => part.trim()).where((part) => part.isNotEmpty).join(', ');
 }
+
+const villageMaxLength = 60;
+const buildingMaxLength = 80;
+const placeNameMaxLength = 60;
 
 /// Holds the address while the borrower fills it in, so it survives scrolling.
 class HomeAddressController extends ChangeNotifier {
@@ -429,11 +439,16 @@ class _HomeAddressFormState extends State<HomeAddressForm> {
               chosen: _c.setParish,
             ),
           ),
-          for (final (field, controller, label) in [
-            ('village', _c.village, 'Village'),
-            ('building', _c.building, 'Building Name, Room # (optional)'),
+          for (final (field, controller, label, max) in [
+            ('village', _c.village, 'Village', villageMaxLength),
+            (
+              'building',
+              _c.building,
+              'Building Name, Room # (optional)',
+              buildingMaxLength,
+            ),
           ])
-            _text(field, controller, label),
+            _text(field, controller, label, max),
         ],
       );
     },
@@ -506,33 +521,42 @@ class _HomeAddressFormState extends State<HomeAddressForm> {
     );
   }
 
-  Widget _text(String field, TextEditingController controller, String label) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 18),
-        child: TextField(
-          key: ValueKey('address-$field'),
-          controller: controller,
-          textCapitalization: TextCapitalization.words,
-          style: TextStyle(color: context.lw.text, fontSize: 17),
-          decoration: InputDecoration(
-            labelText: label,
-            filled: false,
-            labelStyle: TextStyle(color: context.lw.textMuted),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 18,
-              vertical: 16,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: context.lw.textMuted),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: context.lwPrimary, width: 1.5),
-            ),
-          ),
+  Widget _text(
+    String field,
+    TextEditingController controller,
+    String label,
+    int max,
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: 18),
+    child: TextField(
+      key: ValueKey('address-$field'),
+      controller: controller,
+      textCapitalization: TextCapitalization.words,
+      // A little room past the limit, so a long paste is explained rather than cut.
+      inputFormatters: [LengthLimitingTextInputFormatter(max + 20)],
+      style: TextStyle(color: context.lw.text, fontSize: 17),
+      decoration: InputDecoration(
+        labelText: label,
+        errorText: controller.text.trim().length > max
+            ? 'Too long. Use at most $max characters.'
+            : null,
+        filled: false,
+        labelStyle: TextStyle(color: context.lw.textMuted),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 16,
         ),
-      );
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: context.lw.textMuted),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: context.lwPrimary, width: 1.5),
+        ),
+      ),
+    ),
+  );
 }
 
 /// A searchable list in a bottom sheet; pops with the chosen option.
@@ -678,7 +702,9 @@ class _TypeNameSheetState extends State<_TypeNameSheet> {
 
   void _done() {
     final name = _name.text.trim().replaceAll(RegExp(r'\s+'), ' ');
-    if (name.length >= 2) Navigator.of(context).pop(name.toUpperCase());
+    if (name.length >= 2 && name.length <= placeNameMaxLength) {
+      Navigator.of(context).pop(name.toUpperCase());
+    }
   }
 
   @override
@@ -709,9 +735,15 @@ class _TypeNameSheetState extends State<_TypeNameSheet> {
           textCapitalization: TextCapitalization.words,
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) => _done(),
+          inputFormatters: [
+            LengthLimitingTextInputFormatter(placeNameMaxLength + 20),
+          ],
           style: TextStyle(color: context.lw.text, fontSize: 17),
           decoration: InputDecoration(
             labelText: widget.title,
+            errorText: _name.text.trim().length > placeNameMaxLength
+                ? 'Too long. Use at most $placeNameMaxLength characters.'
+                : null,
             filled: false,
             labelStyle: TextStyle(color: context.lw.textMuted),
             enabledBorder: OutlineInputBorder(
@@ -727,7 +759,14 @@ class _TypeNameSheetState extends State<_TypeNameSheet> {
         const SizedBox(height: 18),
         PrimaryButton(
           label: 'Use this name',
-          onPressed: _name.text.trim().length >= 2 ? _done : null,
+          onPressed:
+              _name.text.trim().length >= 2 &&
+                  _name.text.trim().length <= placeNameMaxLength
+              ? _done
+              : null,
+          disabledReason: _name.text.trim().length > placeNameMaxLength
+              ? 'That name is too long.'
+              : 'Type at least 2 letters.',
         ),
       ],
     ),

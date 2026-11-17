@@ -2,6 +2,8 @@ import 'dart:async';
 
 import '../../data/phone_auth.dart';
 
+export '../../core/validation/form_rules.dart' show pinProblem, newPinProblem;
+
 /// Sends an SMS code and turns it into the proof the backend verifies.
 class SmsCode {
   final PhoneAuthentication phone;
@@ -55,19 +57,6 @@ String? internationalPhone(String raw) {
   if (digits.startsWith('256')) digits = '+$digits';
   if (RegExp(r'^7\d{8}$').hasMatch(digits)) digits = '+256$digits';
   return RegExp(r'^\+2567\d{8}$').hasMatch(digits) ? digits : null;
-}
-
-/// Why a PIN would be refused, matching the backend's rule; null when it is acceptable.
-String? pinProblem(String pin) {
-  if (!RegExp(r'^\d{4}$').hasMatch(pin)) return 'Enter exactly 4 digits.';
-  const digits = '0123456789';
-  final reversed = digits.split('').reversed.join();
-  if (pin.split('').toSet().length == 1 ||
-      digits.contains(pin) ||
-      reversed.contains(pin)) {
-    return 'That PIN is too easy to guess. Choose another.';
-  }
-  return null;
 }
 
 /// A number from the phone's contacts as the app shows it (0772123456), or null if unusable.

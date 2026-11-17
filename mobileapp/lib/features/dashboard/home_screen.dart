@@ -157,6 +157,7 @@ class _CreditUsageSheetState extends State<_CreditUsageSheet> {
         PrimaryButton(
           label: 'Next',
           onPressed: _confirmed ? () => Navigator.of(context).pop(true) : null,
+          disabledReason: 'Tap "Yes, I confirm" to continue.',
         ),
       ],
     ),

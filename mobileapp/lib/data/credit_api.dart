@@ -15,7 +15,16 @@ class ApiException implements Exception {
 
   /// The API's machine-readable `error`, such as `assistant_rate_limited`, when it sent one.
   final String? code;
-  const ApiException(this.message, [this.status, this.code]);
+
+  /// Per-field messages from a validation error, keyed by the API's dotted path
+  /// (`profile.address`), so a screen can show each under its own field.
+  final Map<String, String> fields;
+  const ApiException(
+    this.message, [
+    this.status,
+    this.code,
+    this.fields = const {},
+  ]);
   @override
   String toString() => message;
 }
@@ -113,6 +122,7 @@ class CreditApi {
           data is Map && data['error'] is String
               ? data['error'] as String
               : null,
+          apiFieldErrors(data),
         );
       }
       return data;

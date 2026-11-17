@@ -40,6 +40,28 @@ const _byCode = {
   'support_ticket_limit': 'You have too many open conversations. Wait for a reply before starting another.',
   'data_request_open':
       'You already have a request like this open. We will reply to it soon.',
+  'phone_not_verified': 'Please verify your phone number first. Loans are only sent to a verified number.',
+  'payout_number_mismatch':
+      'Your payout number must be the number you signed in with.',
+  'unknown_district': 'Choose your district from the list.',
+  'identity_mismatch':
+      'That National ID number does not match the one on your account.',
+  'term_not_allowed':
+      'That repayment period is not offered for this loan. Choose another.',
+  'term_too_short': 'That repayment period is too short for this amount. Choose a longer one.',
+  'repayment_below_minimum':
+      'The smallest payment is UGX 500, or pay the full balance.',
+  'identity_not_submitted': 'Send your ID for checking first.',
+  'assistant_rate_limited':
+      'You are sending messages quickly. Wait a moment, then try again.',
+  'invalid_phone_token':
+      'Your phone check has expired. Sign in again with a new SMS code.',
+  'authentication_required': 'Your session has ended. Sign in again.',
+  'card_checkout_unavailable': 'Card payments are not available right now. Pay with Mobile Money instead.',
+  'invalid_credentials': 'That email or password is not correct.',
+  'invalid_or_expired_token': 'This link has expired or was already used.',
+  'phone_not_configured':
+      'Phone sign-in is not available right now. Try again later.',
 };
 
 /// The field's last part in words: `profile.home_address` -> "Home address".

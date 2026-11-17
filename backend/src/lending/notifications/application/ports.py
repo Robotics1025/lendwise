@@ -208,6 +208,7 @@ class UnfinishedSignup:
 
     borrower_id: str
     signed_up_at: datetime
+    name: str = ""  # as the borrower gave it; "" when not known yet
 
 
 class UnfinishedSignups(Protocol):

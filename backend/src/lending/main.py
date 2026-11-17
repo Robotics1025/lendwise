@@ -536,7 +536,7 @@ class IdentityUnfinishedSignups:
 
     def unfinished_between(self, start: datetime, end: datetime) -> list[UnfinishedSignup]:
         return [
-            UnfinishedSignup(f.account_id, f.signed_up_at)
+            UnfinishedSignup(f.account_id, f.signed_up_at, f.name)
             for f in self._verification.unfinished_signups(start, end)
         ]
 

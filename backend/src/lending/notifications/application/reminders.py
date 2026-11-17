@@ -97,7 +97,7 @@ class ReminderJob:
                 source_key=f"reminder:signup:{signup.borrower_id}:{step}",
                 borrower_id=signup.borrower_id,
                 kind=K.FINISH_SIGNUP,
-                params={"days": str(step)},
+                params={"days": str(step), "name": signup.name},
             )
         return sent
 

@@ -169,6 +169,7 @@ _UNSUBMITTED = frozenset({IdentityStatus.NOT_STARTED, IdentityStatus.IN_PROGRESS
 class UnfinishedSignupFacts:
     account_id: str
     signed_up_at: datetime
+    name: str = ""  # the name they gave, or "" before they reached that step
 
 
 class IdentityVerificationService:
@@ -500,7 +501,7 @@ class IdentityVerificationService:
                 fresh = [a for a in page if a.created_at >= start]
                 statuses = uow.verifications.statuses([a.id for a in fresh])
                 found += [
-                    UnfinishedSignupFacts(str(a.id), a.created_at)
+                    UnfinishedSignupFacts(str(a.id), a.created_at, a.display_name or "")
                     for a in fresh
                     if statuses.get(a.id, IdentityStatus.NOT_STARTED) in _UNSUBMITTED
                 ]

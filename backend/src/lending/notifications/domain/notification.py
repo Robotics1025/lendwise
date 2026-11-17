@@ -127,23 +127,24 @@ def _overdue(params: Mapping[str, str]) -> tuple[str, str]:
     )
 
 
-def _finish_signup(days: str) -> tuple[str, str]:
+def _finish_signup(days: str, name: str) -> tuple[str, str]:
+    """Warm, short, about what the borrower gets; never promises a loan or an amount."""
     if days == "7":
         return (
-            "Your account is still waiting",
-            "You are one step from your first loan. Add your National ID and a selfie, and we "
-            "will check them for you. If something is stopping you, ask us in Help.",
+            f"{name}, still need some money? 💰" if name else "Still need some money? 💰",
+            "Your LendWise account is almost ready. Finish your ID check today and you can "
+            "apply in minutes. Stuck? Tap Help and we will guide you.",
         )
     if days == "3":
         return (
-            "Finish setting up your account",
-            "Add your National ID details and photos so we can confirm it is you. It takes "
-            "about 3 minutes.",
+            "Only 3 minutes left ⏱️",
+            "Snap your National ID and a quick selfie, and we will check them for you. Then "
+            "you can see what you can borrow.",
         )
     return (
-        "Welcome to LendWise",
-        "You are almost done. Finish your sign-up and send your ID for checking, so you can "
-        "apply for a loan.",
+        f"Hi {name} 👋 you're almost there" if name else "You're almost there 👋",
+        "One last step: add your National ID so we know it's you. Then you can apply for "
+        "your first loan, straight to your mobile money.",
     )
 
 
@@ -259,7 +260,9 @@ def render(kind: NotificationKind, params: Mapping[str, str]) -> Message:
                 f"/support/tickets/{params.get('ticket_id', '')}",
             )
         case K.FINISH_SIGNUP:
-            title, body = _finish_signup(params.get("days", "1"))
+            title, body = _finish_signup(
+                params.get("days", "1"), params.get("name", "").strip()[:40]
+            )
             return Message(title, body, "/kyc/documents")
     raise InvalidNotification(f"unknown notification kind {kind!r}")  # pragma: no cover
 

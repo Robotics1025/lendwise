@@ -282,12 +282,13 @@ def test_an_offer_close_to_expiry_is_reminded_once(harness: Harness) -> None:
 
 def test_unfinished_sign_up_is_reminded_on_days_one_three_and_seven(harness: Harness) -> None:
     harness.service.register_device(ME, "device-token-1", "android")
-    harness.signups.signups = [UnfinishedSignup(BORROWER, NOW)]
+    harness.signups.signups = [UnfinishedSignup(BORROWER, NOW, "Amina")]
     sent = [harness.reminders.run(NOW + timedelta(days=day)) for day in range(0, 10)]
     assert sent == [0, 1, 0, 1, 0, 0, 0, 1, 0, 0]
     items = harness.service.my_notifications(ME, None).items
     assert {n.kind for n in items} == {NotificationKind.FINISH_SIGNUP.value}
     assert len({n.body for n in items}) == 3
+    assert any("Amina" in n.title for n in items)
     assert all(n.data["route"] == "/kyc/documents" for n in items)
     assert len(harness.push.sent) == 3 and harness.sms.sent == []  # push + inbox, no SMS cost
 

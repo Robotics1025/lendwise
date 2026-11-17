@@ -183,6 +183,32 @@ void main() {
       );
     });
 
+    test('every borrower-facing backend code has its own sentence', () {
+      const codes = {
+        'phone_not_verified': 'verify your phone',
+        'payout_number_mismatch': 'number you signed in with',
+        'unknown_district': 'district',
+        'identity_mismatch': 'National ID',
+        'term_not_allowed': 'repayment period',
+        'term_too_short': 'repayment period',
+        'repayment_below_minimum': 'UGX 500',
+        'identity_not_submitted': 'Send your ID',
+        'assistant_rate_limited': 'moment',
+        'invalid_phone_token': 'Sign in again',
+        'authentication_required': 'Sign in again',
+        'card_checkout_unavailable': 'Mobile Money',
+        'invalid_credentials': 'email or password',
+        'invalid_or_expired_token': 'expired',
+      };
+      for (final entry in codes.entries) {
+        expect(
+          apiErrorMessage(422, {'error': entry.key, 'detail': 'raw'}),
+          contains(entry.value),
+          reason: entry.key,
+        );
+      }
+    });
+
     test('validation fields are listed with their names', () {
       final body = {
         'error': 'invalid_request',
@@ -226,6 +252,33 @@ void main() {
         ),
       );
     });
+
+    test(
+      'CreditApi keeps per-field messages for screens to show in place',
+      () async {
+        final api = CreditApi(
+          baseUrl: 'https://api.example.test',
+          client: MockClient(
+            (_) async => http.Response(
+              '{"error":"invalid_request","detail":"Check the details.",'
+              '"fields":[{"field":"profile.address","message":"Address is too long."}]}',
+              422,
+            ),
+          ),
+        );
+        await expectLater(
+          api.request('PUT', '/v1/me/identity', body: {}),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.code, 'code', 'invalid_request')
+                .having((e) => e.fields, 'fields', {
+                  'profile.address': 'Address is too long.',
+                })
+                .having((e) => e.message, 'message', 'Address is too long.'),
+          ),
+        );
+      },
+    );
   });
 
   testWidgets('a disabled button says why, an enabled one does not', (

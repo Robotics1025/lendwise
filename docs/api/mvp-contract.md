@@ -152,10 +152,11 @@ Day products: interest = principal × monthly_interest_rate × term / 30 (flat, 
 | `POST /v1/limit-policies/{version}/publication` | product_approver who is not the author + Idempotency-Key → published (previous published version retired) |
 | Product publication | `422 {error: "rate_above_cap", cap}` when `monthly_interest_rate` > `INTEREST_CAP_MONTHLY` (backend env, default `2.8`) |
 | Product draft, revision and publication | `422 {error: "fee_above_limit", detail}` when a fixed fee is not below `min_amount`, a percentage fee or all percentage fees together exceed 30%, or the fees on `min_amount` would take the whole amount (ADR 0025; a sanity limit, not approved fee policy) |
+| Product draft, revision and publication | `422 {error: "term_too_short", minimum, term_unit, detail}` when an allowed term gives less than 61 days to repay in full: day terms below 61, month terms below 3 (week terms below 9 if a week unit is added). Owner decision 2026-11-15 for the Google Play Personal Loan policy (ADR 0026). Stored versions still load; publication re-checks them |
 
 Draft seed policy (placeholder, needs client approval): levels UGX 100,000 · 200,000 · 400,000 · 700,000 · 1,000,000 · 2,000,000;
 start level 1; promote one level per on-time full repayment; `default_after_days` 30. Seed products (placeholders): "Quick loan"
-(day, allowed_terms [7, 14, 30], single, 2.5%/month, UGX 50,000–2,000,000) and the existing "Personal loan" (month, [1..12], monthly_instalments).
+(day, allowed_terms [61, 75, 90], single, 2.5%/month, UGX 50,000–2,000,000) and "Personal loan" (month, [3..12], monthly_instalments); every term gives at least 61 days to repay (ADR 0026).
 
 ## Borrower phone sign-in (ADR 0009)
 

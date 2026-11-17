@@ -18,7 +18,11 @@ from lending.loan_products.application.commands import (
     TermsInput,
 )
 from lending.loan_products.application.contracts import PublishedFee, PublishedTerms
-from lending.loan_products.application.errors import FeeAboveLimit, RateAboveCap
+from lending.loan_products.application.errors import (
+    FeeAboveLimit,
+    RateAboveCap,
+    TermTooShort,
+)
 from lending.loan_products.application.service import LoanProductService, to_terms
 from lending.loan_products.domain.events import (
     LoanProductPublished,
@@ -48,7 +52,7 @@ def fixture_terms(**overrides: object) -> TermsInput:
         "min_amount": "100000",
         "max_amount": "5000000",
         "term_unit": "month",
-        "allowed_terms": list(range(1, 13)),
+        "allowed_terms": list(range(3, 13)),
         "repayment_style": "monthly_instalments",
         "monthly_interest_rate": "1.5",
         "interest_basis": "reducing",
@@ -331,7 +335,7 @@ def test_get_terms_returns_primitive_contract(
         min_amount="100000",
         max_amount="5000000",
         term_unit="month",
-        allowed_terms=tuple(range(1, 13)),
+        allowed_terms=tuple(range(3, 13)),
         repayment_style="monthly_instalments",
         monthly_interest_rate="1.5000",
         annual_interest_rate="18.0000",
@@ -604,7 +608,7 @@ def test_day_product_draft_round_trips_through_the_published_contract(
         maker,
         draft_cmd(
             term_unit="day",
-            allowed_terms=(7, 14, 30),
+            allowed_terms=(61, 75, 90),
             repayment_style="single",
             interest_basis="flat",
             min_amount="50000",
@@ -617,11 +621,11 @@ def test_day_product_draft_round_trips_through_the_published_contract(
     terms = service.get_terms(PRODUCT, 1)
     assert (terms.term_unit, terms.allowed_terms, terms.repayment_style) == (
         "day",
-        (7, 14, 30),
+        (61, 75, 90),
         "single",
     )
     [published] = service.list_published()
-    assert published.allowed_terms == (7, 14, 30) and published.term_unit == "day"
+    assert published.allowed_terms == (61, 75, 90) and published.term_unit == "day"
 
 
 # --- Fee limits ----------------------------------------------------------------------------
@@ -676,5 +680,61 @@ def test_publish_rechecks_fees_on_a_draft_saved_before_the_limit(
         ),
     )
     with pytest.raises(FeeAboveLimit):
+        service.publish_version(checker, publish_cmd())
+    assert service.get_product(maker, PRODUCT).versions[0].status == "draft"
+
+
+# --- Minimum full-repayment period (ADR 0026) ---------------------------------------------
+
+
+def test_a_draft_with_a_term_shorter_than_61_days_is_refused(
+    service: LoanProductService, store: InMemoryLoanProductStore, maker: Actor
+) -> None:
+    with pytest.raises(TermTooShort, match="61 days") as raised:
+        service.draft_version(
+            maker,
+            draft_cmd(
+                term_unit="day",
+                allowed_terms=(30, 61),
+                repayment_style="single",
+                interest_basis="flat",
+                fees=(),
+            ),
+        )
+    assert raised.value.status_code == 422
+    assert raised.value.error_code == "term_too_short"
+    assert raised.value.extra() == {"minimum": 61, "term_unit": "day"}
+    assert PRODUCT not in store.products
+
+
+def test_a_revision_with_a_two_month_term_is_refused(
+    service: LoanProductService, maker: Actor
+) -> None:
+    service.draft_version(maker, draft_cmd())
+    with pytest.raises(TermTooShort, match="3 months"):
+        service.revise_draft(
+            maker,
+            ReviseDraft(
+                idempotency_key="rev-term",
+                product_id=PRODUCT,
+                version=1,
+                terms=fixture_terms(allowed_terms=(2, 3, 6)),
+            ),
+        )
+
+
+def test_publish_rechecks_terms_on_a_draft_saved_before_the_rule(
+    service: LoanProductService, store: InMemoryLoanProductStore, maker: Actor, checker: Actor
+) -> None:
+    from dataclasses import replace as replace_terms
+
+    service.draft_version(maker, draft_cmd())
+    # A draft stored before the 61-day rule, with a one-month term.
+    product = store.products[PRODUCT]
+    version = product.versions[0]
+    product._versions[0] = replace_terms(
+        version, terms=replace_terms(version.terms, allowed_terms=(1, 3))
+    )
+    with pytest.raises(TermTooShort):
         service.publish_version(checker, publish_cmd())
     assert service.get_product(maker, PRODUCT).versions[0].status == "draft"

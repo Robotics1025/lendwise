@@ -89,6 +89,24 @@ def test_seed_runs_twice_without_duplicating_people(client: TestClient) -> None:
     assert len(second) == len(first)
 
 
+def test_seed_applies_only_with_terms_of_at_least_61_days(client: TestClient) -> None:
+    load_seeder().seed(client)
+    applications = client.get("/v1/loan-applications?limit=100", headers=OFFICER).json()["items"]
+    assert applications
+    for application in applications:
+        days_per_unit = {"day": 1, "month": 30}[application["term_unit"]]
+        assert application["term"] * days_per_unit >= 61
+
+
+def test_seed_skips_published_products_with_terms_under_61_days() -> None:
+    seeder = load_seeder()
+    stale = {"product_id": "old-quick", "term_unit": "day", "allowed_terms": [7, 14, 30]}
+    fine = {"product_id": "personal-loan", "term_unit": "month", "allowed_terms": [3, 6]}
+    assert seeder.pick_product([stale, fine]) == fine
+    with pytest.raises(SystemExit, match="61 days"):
+        seeder.pick_product([stale])
+
+
 def test_seed_refuses_a_non_local_server() -> None:
     seeder = load_seeder()
     with pytest.raises(SystemExit):

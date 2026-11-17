@@ -159,7 +159,7 @@ def test_published_products_list_the_seeded_dev_products(dev_client: TestClient)
         "min_amount": "50000",
         "max_amount": "2000000",
         "term_unit": "day",
-        "allowed_terms": [7, 14, 30],
+        "allowed_terms": [61, 75, 90],
         "repayment_style": "single",
         "monthly_interest_rate": "2.5000",
         "annual_interest_rate": "30.0000",
@@ -173,7 +173,7 @@ def test_published_products_list_the_seeded_dev_products(dev_client: TestClient)
         "min_amount": "100000",
         "max_amount": "5000000",
         "term_unit": "month",
-        "allowed_terms": list(range(1, 13)),
+        "allowed_terms": list(range(3, 13)),
         "repayment_style": "monthly_instalments",
         "monthly_interest_rate": "2.5000",
         "annual_interest_rate": "30.0000",
@@ -190,18 +190,18 @@ def test_dev_app_quotes_the_seeded_product(dev_client: TestClient) -> None:
 
 
 def test_dev_app_quotes_the_seeded_day_product_as_one_payment(dev_client: TestClient) -> None:
-    # 100,000 x 2.5% x 14 / 30 = 1,166.67 -> 1,167 (half up); due 14 days after today.
+    # 100,000 x 2.5% x 61 / 30 = 5,083.33 -> 5,083 (half up); due 61 days after today.
     response = dev_client.post(
-        QUOTES, json=quote_body(product_id="quick-loan", amount="100000", term=14, term_unit="day")
+        QUOTES, json=quote_body(product_id="quick-loan", amount="100000", term=61, term_unit="day")
     )
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert (body["term"], body["term_unit"], body["interest_basis"]) == (14, "day", "flat")
-    assert body["total_interest"] == "1167"
-    assert body["total_repayable"] == "101167"
+    assert (body["term"], body["term_unit"], body["interest_basis"]) == (61, "day", "flat")
+    assert body["total_interest"] == "5083"
+    assert body["total_repayable"] == "105083"
     [instalment] = body["instalments"]
-    assert instalment["amount"] == "101167" and instalment["principal"] == "100000"
+    assert instalment["amount"] == "105083" and instalment["principal"] == "100000"
     assert instalment["due_date"] == body["first_due_date"]
 
 

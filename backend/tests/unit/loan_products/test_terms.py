@@ -14,6 +14,7 @@ from hypothesis import strategies as st
 from lending.loan_products.application.contracts import PublishedTerms
 from lending.loan_products.domain.loan_product import LoanProduct
 from lending.loan_products.domain.terms import (
+    MIN_TERM_BY_UNIT,
     Fee,
     FeeKind,
     InterestBasis,
@@ -22,6 +23,7 @@ from lending.loan_products.domain.terms import (
     TermUnit,
     VersionTerms,
     fee_problem,
+    term_problem,
 )
 from lending.shared.domain.money import Money
 from tests.support import SUBMITTED_AT
@@ -372,3 +374,52 @@ def test_fixed_and_percentage_fees_together_must_leave_something_to_pay_out() ->
     problem = fee_problem(fixture_terms(fees=(pct("30"), fixed("70000"))))
     assert problem is not None and "whole amount" in problem
     assert fee_problem(fixture_terms(fees=(pct("30"), fixed("69999")))) is None
+
+
+# --- Minimum full-repayment period (ADR 0026, checked on draft, revise and publish) ---------
+
+
+def test_the_shortest_terms_follow_the_sixty_one_day_rule() -> None:
+    assert MIN_TERM_BY_UNIT == {"day": 61, "week": 9, "month": 3}
+
+
+@pytest.mark.parametrize(
+    ("unit", "style", "basis", "terms"),
+    [
+        ("day", "single", InterestBasis.FLAT, (7, 61, 90)),
+        ("day", "single", InterestBasis.FLAT, (60,)),
+        ("month", "monthly_instalments", InterestBasis.REDUCING, (1, 3, 6)),
+        ("month", "monthly_instalments", InterestBasis.REDUCING, (2,)),
+    ],
+)
+def test_a_term_below_the_minimum_is_a_problem(
+    unit: str, style: str, basis: InterestBasis, terms: tuple[int, ...]
+) -> None:
+    problem = term_problem(
+        fixture_terms(
+            term_unit=unit, repayment_style=style, interest_basis=basis, allowed_terms=terms
+        )
+    )
+    assert problem is not None
+    assert f"{terms[0]} {unit}" in problem and "61 days" in problem
+
+
+@pytest.mark.parametrize(
+    ("unit", "style", "basis", "terms"),
+    [
+        ("day", "single", InterestBasis.FLAT, (61, 90)),
+        ("month", "monthly_instalments", InterestBasis.REDUCING, (3, 6, 12)),
+    ],
+)
+def test_terms_at_or_above_the_minimum_pass(
+    unit: str, style: str, basis: InterestBasis, terms: tuple[int, ...]
+) -> None:
+    terms_ = fixture_terms(
+        term_unit=unit, repayment_style=style, interest_basis=basis, allowed_terms=terms
+    )
+    assert term_problem(terms_) is None
+
+
+def test_short_terms_still_load_from_storage() -> None:
+    # Older versions are not refused by the value object, only by draft and publish.
+    assert fixture_terms(allowed_terms=(1, 2)).allowed_terms == (1, 2)

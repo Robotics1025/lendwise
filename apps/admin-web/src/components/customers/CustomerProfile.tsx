@@ -44,7 +44,7 @@ import { getCustomer, listDataRequests, listLoans } from "@/lib/servicing-api";
 import { BorrowerLimitPanel, limitSummary, type LimitLoad } from "../borrower-limit/BorrowerLimitPanel";
 import { DetailSkeleton } from "../requests/ApplicationDetail";
 import { idCheckHref } from "../requests/IdentityList";
-import { PersonAvatar } from "../requests/parts";
+import { AVATAR_LABEL, PersonAvatar } from "../requests/parts";
 import { useMe } from "../shell/MeContext";
 import { RecordTitle } from "@/lib/record-title";
 
@@ -275,7 +275,7 @@ export function CustomerProfile({ customerId }: { customerId: string }) {
       title={
         <span className="flex items-center gap-3">
           <RecordTitle title={c.full_name} />
-          <PersonAvatar name={c.full_name} size="xl" />
+          <PersonAvatar name={c.full_name} size="xl" accountId={c.id} avatarVersion={c.avatar_version} />
           <span className="min-w-0 break-words">{c.full_name ?? "Name not given yet"}</span>
         </span>
       }
@@ -290,6 +290,7 @@ export function CustomerProfile({ customerId }: { customerId: string }) {
           {c.email ? <span className="break-all">{c.email}</span> : null}
           {c.sign_in_phone ? <span className="font-mono">{c.sign_in_phone}</span> : null}
           <span>Joined {formatDay(c.created_at)}</span>
+          {c.avatar_version !== null ? <span>{AVATAR_LABEL}</span> : null}
         </span>
       }
       actions={

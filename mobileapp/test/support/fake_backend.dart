@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lendwise_mobile/core/theme/app_theme.dart';
+import 'package:lendwise_mobile/data/avatar_store.dart';
 import 'package:lendwise_mobile/data/credit_api.dart';
 import 'package:lendwise_mobile/data/push_messaging.dart';
 import 'package:lendwise_mobile/providers/app_state.dart';
@@ -41,6 +42,12 @@ class FakeBackend {
   AppState state({PushMessaging push = const NoPushMessaging()}) {
     final state = AppState(api: api(), push: push);
     state.api.token = 'test-session-token';
+    // Real file I/O never completes inside a widget test's fake clock.
+    state.avatars = AvatarStore(
+      state.api,
+      state.storage,
+      cache: MemoryAvatarCache(),
+    );
     return state;
   }
 }

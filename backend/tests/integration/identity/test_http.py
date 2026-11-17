@@ -51,6 +51,7 @@ ME_FIELDS = {
     "onboarding_completed",
     "identity_status",
     "profile",
+    "avatar_version",
 }
 OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
 DEV_BORROWER = {"X-Dev-Actor-Id": "borrower-1", "X-Dev-Actor-Roles": "borrower"}
@@ -224,6 +225,7 @@ def test_session_shape_and_me(client: TestClient, mailbox: InMemoryEmailSender) 
         "onboarding_completed": False,
         "identity_status": "not_started",
         "profile": None,
+        "avatar_version": None,
     }
 
 

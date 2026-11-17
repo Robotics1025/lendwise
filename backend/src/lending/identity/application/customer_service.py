@@ -120,6 +120,7 @@ class CustomerService:
             if account is None or BORROWER_ROLE not in account.roles:
                 raise NotFound(f"customer {customer_id} not found")
             verification = uow.verifications.get(key)
+            avatar = uow.avatars.get(key)
             history = [
                 r
                 for r in uow.audit.page(key, None, HISTORY_SHOWN)
@@ -137,7 +138,12 @@ class CustomerService:
                 ]
             )
         return CustomerView.of(
-            account, verification, history, referred, full_numbers=_full_numbers(actor)
+            account,
+            verification,
+            history,
+            referred,
+            full_numbers=_full_numbers(actor),
+            avatar_version=None if avatar is None else avatar.version,
         )
 
     def audit_log(

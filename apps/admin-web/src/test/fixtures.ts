@@ -15,6 +15,7 @@ export function staffMe(roles: Role[] = ["loan_officer"], overrides: Partial<Me>
     onboarding_completed: true,
     identity_status: "not_started",
     profile: null,
+    avatar_version: null,
     ...overrides,
   };
 }

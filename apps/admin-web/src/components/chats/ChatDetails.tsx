@@ -100,7 +100,13 @@ export function ChatDetails({ ticket, customer, onClose, headingId }: { ticket: 
             </>
           ) : (
             <>
-              <PersonAvatar name={customer?.full_name ?? null} size="xl" className="size-16" />
+              <PersonAvatar
+                name={customer?.full_name ?? null}
+                size="xl"
+                className="size-16"
+                accountId={customer ? customer.id : undefined}
+                avatarVersion={customer?.avatar_version}
+              />
               <p className="mt-2 text-base font-semibold text-foreground">{name}</p>
               {customer ? <StatusBadge kind="identity" status={customer.identity.status} /> : <p className="font-mono text-xs text-muted-foreground">{borrowerId}</p>}
             </>

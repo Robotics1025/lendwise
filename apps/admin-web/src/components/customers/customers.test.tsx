@@ -112,6 +112,22 @@ describe("CustomerProfile", () => {
     expect(repaymentNumbers(loans, "**********789")).toEqual(["**********999"]);
   });
 
+  it("shows the borrower's chosen photo with its not-verified label", async () => {
+    stub(handler({ "/api/customers/acc-sarah": () => jsonResponse(200, customer({ avatar_version: 2 })) }));
+    renderAs(<CustomerProfile customerId="acc-sarah" />, staffMe(["credit_manager"]));
+    expect(await screen.findByRole("heading", { level: 1, name: "Sarah Namutebi" })).toBeInTheDocument();
+    expect(screen.getByTestId("person-avatar-photo")).toHaveAttribute("src", "/api/customers/acc-sarah/avatar?v=2");
+    expect(screen.getByText("Profile photo (chosen by borrower, not verified)")).toBeInTheDocument();
+  });
+
+  it("shows initials and no photo label when the borrower has no photo", async () => {
+    stub(handler());
+    renderAs(<CustomerProfile customerId="acc-sarah" />, staffMe(["credit_manager"]));
+    expect(await screen.findByRole("heading", { level: 1, name: "Sarah Namutebi" })).toBeInTheDocument();
+    expect(screen.queryByTestId("person-avatar-photo")).toBeNull();
+    expect(screen.queryByText("Profile photo (chosen by borrower, not verified)")).toBeNull();
+  });
+
   it("shows the header, figures, identity and payment methods, axe clean", async () => {
     const user = userEvent.setup();
     stub(handler());

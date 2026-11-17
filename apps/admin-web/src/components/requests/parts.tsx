@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+
 import { StatusBadge } from "@/components/app/StatusBadge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { slaState } from "@/lib/sla";
@@ -12,11 +16,51 @@ export function initialsOf(name: string | null | undefined): string {
   return `${first}${last}`.toUpperCase() || "?";
 }
 
-/** A person's initials in a mint circle (decorative: the name is always next to it). */
-export function PersonAvatar({ name, size = "default", className }: { name: string | null | undefined; size?: "sm" | "default" | "lg" | "xl"; className?: string }) {
+export const AVATAR_LABEL = "Profile photo (chosen by borrower, not verified)";
+
+/** Where the console reads a borrower's profile photo; the version busts the browser cache. */
+export function avatarUrl(accountId: string, version?: number): string {
+  const base = `/api/customers/${encodeURIComponent(accountId)}/avatar`;
+  return version === undefined ? base : `${base}?v=${version}`;
+}
+
+/**
+ * A person's initials in a mint circle (decorative: the name is always next to it). With an
+ * `accountId`, the borrower's chosen profile photo (ADR 0021) is shown over the initials when
+ * it loads; `avatarVersion` null means there is none, undefined means "not known, try". Never
+ * ID evidence, so it is never used in the identity review.
+ */
+export function PersonAvatar({
+  name,
+  size = "default",
+  className,
+  accountId,
+  avatarVersion,
+}: {
+  name: string | null | undefined;
+  size?: "sm" | "default" | "lg" | "xl";
+  className?: string;
+  accountId?: string;
+  avatarVersion?: number | null;
+}) {
+  const src = accountId && avatarVersion !== null ? avatarUrl(accountId, avatarVersion) : null;
+  const [failed, setFailed] = useState<string | null>(null);
+  const showImage = src !== null && failed !== src;
   return (
     <Avatar aria-hidden="true" size={size === "xl" ? "lg" : size} className={cn(size === "xl" && "size-14", className)}>
       <AvatarFallback className={cn("bg-accent font-semibold text-accent-foreground", size === "xl" && "text-lg")}>{initialsOf(name)}</AvatarFallback>
+      {showImage ? (
+        // A plain <img>: shown over the initials, removed if it cannot load (no photo, no access).
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt=""
+          title={AVATAR_LABEL}
+          data-testid="person-avatar-photo"
+          onError={() => setFailed(src)}
+          className="absolute inset-0 size-full rounded-full object-cover"
+        />
+      ) : null}
     </Avatar>
   );
 }

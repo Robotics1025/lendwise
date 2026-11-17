@@ -1,10 +1,12 @@
-import 'dart:io';
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../data/avatar_store.dart';
 import '../data/biometric.dart';
 import '../data/models/user_model.dart';
 import '../data/credit_api.dart';
@@ -458,10 +460,35 @@ class AppState extends ChangeNotifier {
     await storage.write(key: 'biometric_enabled', value: '$enabled');
   }
 
-  Future<String?> get avatarPath => storage.read(key: 'avatar_path');
+  /// The profile photo, kept on the server (ADR 0021). Tests swap in a memory cache.
+  late AvatarStore avatars = AvatarStore(api, storage);
 
-  Future<void> setAvatarPath(String path) async {
-    await storage.write(key: 'avatar_path', value: path);
+  /// `Me.avatar_version`: null while the borrower has no photo.
+  int? avatarVersion;
+
+  /// The borrower's photo bytes, downloaded when its version changed; null when none.
+  Future<Uint8List?> loadAvatar() async {
+    final migrated = await avatars.migrateLegacy(avatarVersion);
+    if (migrated != avatarVersion) {
+      avatarVersion = migrated;
+      notifyListeners();
+    }
+    return avatars.load(currentUser.id, avatarVersion);
+  }
+
+  /// Uploads a new photo; [onProgress] gets the share sent (0 to 1).
+  Future<Uint8List?> uploadAvatar(
+    Uint8List bytes, {
+    void Function(double sent)? onProgress,
+  }) async {
+    avatarVersion = await avatars.upload(bytes, onProgress: onProgress);
+    notifyListeners();
+    return avatars.load(currentUser.id, avatarVersion);
+  }
+
+  Future<void> deleteAvatar() async {
+    await avatars.remove(currentUser.id);
+    avatarVersion = null;
     notifyListeners();
   }
 
@@ -491,6 +518,7 @@ class AppState extends ChangeNotifier {
     _signedInPhone = me['phone_number'] as String? ?? '';
     marketingSubscribed = me['marketing_opt_in'] == true;
     creditProfileCompleted = me['credit_profile_completed'] == true;
+    avatarVersion = me['avatar_version'] as int?;
     onboardingCompleted =
         me['onboarding_completed'] == true && me['profile'] != null;
     _currentUser = UserModel(
@@ -549,6 +577,7 @@ class AppState extends ChangeNotifier {
     referralCode = '';
     nextApplicationsCursor = null;
     dashboardError = null;
+    avatarVersion = null;
     borrowingLimit = null;
     limitDetails = null;
     applications = [];
@@ -571,6 +600,11 @@ class AppState extends ChangeNotifier {
       }
     }
     // The photo belongs to this borrower; the next person on this phone starts without it.
+    try {
+      await avatars.clearCache();
+    } catch (error) {
+      debugPrint('Could not clear the photo cache: $error');
+    }
     if (avatar != null) {
       try {
         await File(avatar).delete();

@@ -1,5 +1,5 @@
 """PostgreSQL identity storage (schema `identity`). Tables match migrations 0003-5, 0008,
-0010-17 and 0019.
+0010-17, 0019, 0022 and 0023.
 
 One transaction per unit of work: statements run on the unit of work's connection and become
 visible only on `commit()`. Unique violations (email, Google subject) surface as `Conflict`;
@@ -76,6 +76,7 @@ from lending.identity.domain.account import (
     TokenPurpose,
     VerificationToken,
 )
+from lending.identity.domain.avatar import Avatar
 from lending.identity.domain.customer_search import CustomerQuery
 from lending.identity.domain.payment_methods import PaymentMethod
 from lending.identity.domain.verification import (
@@ -312,6 +313,28 @@ payment_methods = Table(
     ),
     UniqueConstraint("account_id", "msisdn", name="uq_payment_methods_account_msisdn"),
     Index("ix_payment_methods_account", "account_id", "created_at"),
+)
+
+# The borrower's chosen profile photo (migration 0023, ADR 0021). The image is a Fernet-encrypted
+# blob in the document store under `storage_key`.
+account_avatars = Table(
+    "account_avatars",
+    metadata,
+    Column("account_id", PG_UUID(as_uuid=True), ForeignKey(accounts.c.id), primary_key=True),
+    Column("storage_key", Text, nullable=False),
+    Column("sha256", CHAR(64), nullable=False),
+    Column("width", Integer, nullable=False),
+    Column("height", Integer, nullable=False),
+    Column("size_bytes", Integer, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint(
+        f"storage_key ~ '^{_UUID_PATTERN}/{_UUID_PATTERN}$'", name="ck_account_avatars_storage_key"
+    ),
+    CheckConstraint(
+        "width > 0 AND height > 0 AND size_bytes > 0 AND version > 0",
+        name="ck_account_avatars_positive",
+    ),
 )
 
 idempotency_keys = Table(
@@ -983,6 +1006,57 @@ class _PaymentMethods(_Repo):
         return bool(result.rowcount == 1)
 
 
+def _avatar_from(row: Row[Any]) -> Avatar:
+    return Avatar(
+        account_id=row.account_id,
+        storage_key=row.storage_key,
+        sha256=row.sha256,
+        width=row.width,
+        height=row.height,
+        size_bytes=row.size_bytes,
+        version=row.version,
+        updated_at=_utc(row.updated_at),
+    )
+
+
+class _Avatars(_Repo):
+    def get(self, account_id: UUID) -> Avatar | None:
+        row = self._run(
+            select(account_avatars).where(account_avatars.c.account_id == account_id)
+        ).one_or_none()
+        return None if row is None else _avatar_from(row)
+
+    def save(self, avatar: Avatar) -> None:
+        values = {
+            "storage_key": avatar.storage_key,
+            "sha256": avatar.sha256,
+            "width": avatar.width,
+            "height": avatar.height,
+            "size_bytes": avatar.size_bytes,
+            "version": avatar.version,
+            "updated_at": avatar.updated_at,
+        }
+        if avatar.version == 1:
+            # A concurrent first upload makes this a unique violation, i.e. `Conflict`.
+            self._run(insert(account_avatars).values(account_id=avatar.account_id, **values))
+            return
+        a = account_avatars.c
+        result = self._run(
+            update(account_avatars)
+            .where(a.account_id == avatar.account_id, a.version == avatar.version - 1)
+            .values(**values)
+        )
+        if result.rowcount != 1:
+            raise Conflict("the profile photo changed since it was read")
+
+    def remove(self, account_id: UUID) -> Avatar | None:
+        a = account_avatars.c
+        row = self._run(
+            delete(account_avatars).where(a.account_id == account_id).returning(account_avatars)
+        ).one_or_none()
+        return None if row is None else _avatar_from(row)
+
+
 class _Idempotency(_Repo):
     def get(self, scope: str, key: str) -> IdempotencyRecord | None:
         i = idempotency_keys.c
@@ -1037,6 +1111,7 @@ class PostgresIdentityUnitOfWork:
         self._verifications = _Verifications(self)
         self._audit = _Audit(self)
         self._payment_methods = _PaymentMethods(self)
+        self._avatars = _Avatars(self)
         self._idempotency = _Idempotency(self)
         self._outbox = _Outbox(self)
 
@@ -1055,6 +1130,10 @@ class PostgresIdentityUnitOfWork:
     @property
     def payment_methods(self) -> _PaymentMethods:
         return self._payment_methods
+
+    @property
+    def avatars(self) -> _Avatars:
+        return self._avatars
 
     @property
     def idempotency(self) -> _Idempotency:

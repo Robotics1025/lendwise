@@ -187,6 +187,8 @@ class CustomerView:
     marketing_opt_in: bool
     referral_code_used: str | None
     referred: tuple[ReferredFriendView, ...]
+    # The borrower's chosen profile photo (ADR 0021): not ID evidence. None when there is none.
+    avatar_version: int | None
 
     @classmethod
     def of(
@@ -197,6 +199,7 @@ class CustomerView:
         referred: list[Account],
         *,
         full_numbers: bool,
+        avatar_version: int | None = None,
     ) -> CustomerView:
         onboarding = account.onboarding
         return cls(
@@ -235,6 +238,7 @@ class CustomerView:
                 for f in referred
                 if f.login_phone is not None
             ),
+            avatar_version=avatar_version,
         )
 
     def to_dict(self) -> dict[str, Any]:

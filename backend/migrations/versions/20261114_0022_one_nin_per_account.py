@@ -6,8 +6,7 @@ Create Date: 2026-11-14
 
 Frozen snapshot: does not import the application's table definitions.
 The NIN and card number pattern CHECKs already exist (migration 0004).
-MERGE NOTE: 0021 is reserved for the profile-photo branch (account_avatars). When both land,
-re-parent this revision onto 0021 so the history stays linear.
+The profile-photo table (account_avatars) landed after this as 0023; 0021 is unused.
 """
 
 from collections.abc import Sequence

@@ -89,9 +89,13 @@ class MeView:
     identity_status: str
     # None until onboarded, and for onboardings recorded before profiles existed (re-onboard).
     profile: ProfileView | None
+    # The borrower's profile photo version (ADR 0021); None when there is none.
+    avatar_version: int | None
 
     @classmethod
-    def of_account(cls, account: Account, identity_status: IdentityStatus) -> MeView:
+    def of_account(
+        cls, account: Account, identity_status: IdentityStatus, avatar_version: int | None
+    ) -> MeView:
         return cls(
             id=str(account.id),
             roles=tuple(sorted(account.roles)),
@@ -109,6 +113,7 @@ class MeView:
                 if account.onboarding is None or account.onboarding.profile is None
                 else ProfileView.of(account.onboarding.profile)
             ),
+            avatar_version=avatar_version,
         )
 
     @classmethod
@@ -127,6 +132,7 @@ class MeView:
             onboarding_completed=False,
             identity_status=IdentityStatus.NOT_STARTED.value,
             profile=None,
+            avatar_version=None,
         )
 
 

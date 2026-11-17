@@ -114,6 +114,8 @@ from lending.notifications.application.ports import (
     ExpiringOffers,
     PushSender,
     SmsSender,
+    UnfinishedSignup,
+    UnfinishedSignups,
 )
 from lending.notifications.application.ports import EmailSender as NotifyEmailSender
 from lending.notifications.application.relay import OutboxRelay
@@ -526,6 +528,19 @@ class IdentityBorrowerContacts:
         )
 
 
+class IdentityUnfinishedSignups:
+    """Notifications' `UnfinishedSignups` port, served by the identity context's contract."""
+
+    def __init__(self, verification: IdentityVerificationService) -> None:
+        self._verification = verification
+
+    def unfinished_between(self, start: datetime, end: datetime) -> list[UnfinishedSignup]:
+        return [
+            UnfinishedSignup(f.account_id, f.signed_up_at)
+            for f in self._verification.unfinished_signups(start, end)
+        ]
+
+
 class ServicingDueLoans:
     """Notifications' `DueLoans` port, served by the servicing context's contract."""
 
@@ -677,6 +692,7 @@ def notifications_context(
     contacts: BorrowerContacts,
     due: DueLoans,
     offers: ExpiringOffers,
+    signups: UnfinishedSignups | None = None,
 ) -> Notifications:
     notifier = Notifier(
         notifications=store.notifications,
@@ -697,7 +713,7 @@ def notifications_context(
             clock=clock,
         ),
         relay=OutboxRelay(feeds=feeds, cursors=store.cursors, notifier=notifier, clock=clock),
-        reminders=ReminderJob(loans=due, offers=offers, notifier=notifier),
+        reminders=ReminderJob(loans=due, offers=offers, notifier=notifier, signups=signups),
     )
 
 
@@ -1688,6 +1704,7 @@ def _compose(
         contacts=IdentityBorrowerContacts(verification),
         due=ServicingDueLoans(servicing),
         offers=OriginationExpiringOffers(origination),
+        signups=IdentityUnfinishedSignups(verification),
     )
     jobs = JobRunner(
         clock=clock,

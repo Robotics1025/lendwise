@@ -8,6 +8,8 @@ the loan, the instalment and the reminder (`reminder:<loan>:<instalment>:<kind>[
 - `repayment_overdue` on days 1, 3 and 7 after it. If the job did not run on one of those
   days, the latest step reached is sent (never a backlog of several).
 - `offer_expiring` once when an approved offer has less than a day left.
+- `finish_signup` on days 1, 3 and 7 after sign-up to a borrower who has not sent their ID for
+  checking yet (push and inbox only). As with overdue steps, a missed day sends only the latest.
 
 "Today" is the borrower's day in Uganda (UTC+3). Reminders go out only between 08:00 and 20:00
 there, so nobody is woken by one; at night the job does nothing and the next run catches up.
@@ -18,12 +20,23 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 
 from lending.notifications.application.notifier import Notifier
-from lending.notifications.application.ports import DueLoan, DueLoans, ExpiringOffers
-from lending.notifications.domain.notification import OVERDUE_DAYS, NotificationKind
+from lending.notifications.application.ports import (
+    DueLoan,
+    DueLoans,
+    ExpiringOffers,
+    UnfinishedSignups,
+)
+from lending.notifications.domain.notification import (
+    OVERDUE_DAYS,
+    SIGNUP_REMINDER_DAYS,
+    NotificationKind,
+)
 
 K = NotificationKind
 KAMPALA = timezone(timedelta(hours=3), "EAT")
 OFFER_WARNING = timedelta(hours=24)
+# Look back one day past the last sign-up step, so a day the job missed is still caught.
+SIGNUP_LOOKBACK = timedelta(days=SIGNUP_REMINDER_DAYS[-1] + 1)
 
 
 class ReminderJob:
@@ -36,7 +49,9 @@ class ReminderJob:
         tz: timezone = KAMPALA,
         quiet_before: int = 8,
         quiet_from: int = 20,
+        signups: UnfinishedSignups | None = None,
     ) -> None:
+        self._signups = signups
         self._loans = loans
         self._offers = offers
         self._notifier = notifier
@@ -64,6 +79,25 @@ class ReminderJob:
                     "currency": offer.currency,
                     "expires_at": offer.expires_at,
                 },
+            )
+        sent += self._signup_reminders(now)
+        return sent
+
+    def _signup_reminders(self, now: datetime) -> int:
+        if self._signups is None:
+            return 0
+        sent = 0
+        for signup in self._signups.unfinished_between(now - SIGNUP_LOOKBACK, now):
+            days = (now - signup.signed_up_at).days
+            reached = [day for day in SIGNUP_REMINDER_DAYS if days >= day]
+            if not reached:
+                continue
+            step = max(reached)
+            sent += self._notifier.notify(
+                source_key=f"reminder:signup:{signup.borrower_id}:{step}",
+                borrower_id=signup.borrower_id,
+                kind=K.FINISH_SIGNUP,
+                params={"days": str(step)},
             )
         return sent
 

@@ -31,6 +31,7 @@ from lending.identity.application.errors import (
 )
 from lending.identity.application.ports import (
     AuditEntry,
+    CustomerPosition,
     DocumentStore,
     IdentityVerifier,
     ImageSanitizer,
@@ -157,6 +158,17 @@ def _account_id(raw: str) -> UUID | None:
         return UUID(raw)
     except ValueError:
         return None
+
+
+_LAST_ID = UUID(int=(1 << 128) - 1)
+_SIGNUP_PAGE = 200
+_UNSUBMITTED = frozenset({IdentityStatus.NOT_STARTED, IdentityStatus.IN_PROGRESS})
+
+
+@dataclass(frozen=True, slots=True)
+class UnfinishedSignupFacts:
+    account_id: str
+    signed_up_at: datetime
 
 
 class IdentityVerificationService:
@@ -473,6 +485,28 @@ class IdentityVerificationService:
             email=email,
             marketing_opt_in=account.marketing_opt_in,
         )
+
+    def unfinished_signups(self, start: datetime, end: datetime) -> list[UnfinishedSignupFacts]:
+        """Borrowers who signed up in `[start, end)` and have never submitted their identity.
+
+        Read by the notifications context to remind them to finish (ADR 0012). Rejected
+        identities are left out: the rejection notice already told them what to fix.
+        """
+        found: list[UnfinishedSignupFacts] = []
+        before = CustomerPosition(end, _LAST_ID)
+        with self._uow_factory() as uow:
+            while True:
+                page = uow.accounts.search_borrowers(None, before, _SIGNUP_PAGE)
+                fresh = [a for a in page if a.created_at >= start]
+                statuses = uow.verifications.statuses([a.id for a in fresh])
+                found += [
+                    UnfinishedSignupFacts(str(a.id), a.created_at)
+                    for a in fresh
+                    if statuses.get(a.id, IdentityStatus.NOT_STARTED) in _UNSUBMITTED
+                ]
+                if len(page) < _SIGNUP_PAGE or len(fresh) < len(page):
+                    return found
+                before = CustomerPosition(page[-1].created_at, page[-1].id)
 
     # --- Internals -------------------------------------------------------------------------
 

@@ -8,6 +8,7 @@ other contexts through the store's read-only `outbox_feed()`.
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -132,3 +133,18 @@ def test_contact_contract(
     assert contact.marketing_opt_in is False
     assert kyc.borrower_contact("nope") is None
     assert kyc.borrower_contact(OFFICER.id) is None
+
+
+def test_unfinished_sign_ups_contract(
+    kyc: IdentityVerificationService, identity_uow: Callable[[], UnitOfWork], clock: FixedClock
+) -> None:
+    """Borrowers who signed up in the window and have not sent their ID (ADR 0012 reminders)."""
+    done = new_borrower(identity_uow, clock, "done@example.com")
+    submitted(kyc, done)
+    waiting = new_borrower(identity_uow, clock, "waiting@example.com")
+    started = new_borrower(identity_uow, clock, "started@example.com", onboard=False)
+    now = clock.now()
+    found = kyc.unfinished_signups(now - timedelta(days=1), now + timedelta(seconds=1))
+    assert {s.account_id for s in found} == {waiting.id, started.id}
+    assert all(s.signed_up_at == now for s in found)
+    assert kyc.unfinished_signups(now + timedelta(seconds=1), now + timedelta(days=1)) == []

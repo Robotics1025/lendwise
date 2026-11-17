@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from lending.notifications.application.ports import DueLoan, ExpiringOffer
+from lending.notifications.application.ports import DueLoan, ExpiringOffer, UnfinishedSignup
 from lending.notifications.domain.notification import NotificationKind, Preferences
 from lending.shared.application.errors import InvalidRequest, NotFound, PermissionDenied
 from lending.shared.application.security import Actor, Role
@@ -278,6 +278,25 @@ def test_an_offer_close_to_expiry_is_reminded_once(harness: Harness) -> None:
     [item] = harness.service.my_notifications(ME, None).items
     assert item.kind == NotificationKind.OFFER_EXPIRING.value
     assert item.data["route"] == f"/applications/{APPLICATION}"
+
+
+def test_unfinished_sign_up_is_reminded_on_days_one_three_and_seven(harness: Harness) -> None:
+    harness.service.register_device(ME, "device-token-1", "android")
+    harness.signups.signups = [UnfinishedSignup(BORROWER, NOW)]
+    sent = [harness.reminders.run(NOW + timedelta(days=day)) for day in range(0, 10)]
+    assert sent == [0, 1, 0, 1, 0, 0, 0, 1, 0, 0]
+    items = harness.service.my_notifications(ME, None).items
+    assert {n.kind for n in items} == {NotificationKind.FINISH_SIGNUP.value}
+    assert len({n.body for n in items}) == 3
+    assert all(n.data["route"] == "/kyc/documents" for n in items)
+    assert len(harness.push.sent) == 3 and harness.sms.sent == []  # push + inbox, no SMS cost
+
+
+def test_sign_up_reminders_look_back_a_little_over_a_week(harness: Harness) -> None:
+    harness.reminders.run(NOW)
+    [(start, end)] = harness.signups.asked
+    assert end == NOW
+    assert start == NOW - timedelta(days=8)
 
 
 # --- Inbox, devices and preferences --------------------------------------------------------

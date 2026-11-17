@@ -10,6 +10,7 @@ import '../../data/credit_api.dart';
 import '../../providers/app_state.dart';
 import '../dashboard/loan_widgets.dart';
 import 'support_screens.dart';
+import 'reply_text.dart';
 
 /// What a request to our team can be about: API category, then the label shown back to the
 /// borrower and the subject the ticket gets.
@@ -714,10 +715,16 @@ class _AssistantChatState extends State<AssistantChat> {
         children: [
           Semantics(
             container: true,
-            label: '${line.mine ? 'You' : 'Assistant'} said: ${line.text}',
+            label:
+                '${line.mine ? 'You' : 'Assistant'} said: ${plainReply(line.text)}',
             excludeSemantics: true,
-            child: Text(
-              line.text,
+            child: Text.rich(
+              TextSpan(
+                children: replySpans(
+                  line.text,
+                  bold: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
               style: TextStyle(color: lw.text, fontSize: 15, height: 1.4),
             ),
           ),

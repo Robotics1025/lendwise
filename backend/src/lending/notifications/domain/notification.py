@@ -48,6 +48,7 @@ class NotificationKind(StrEnum):
     LIMIT_INCREASED = "limit_increased"
     REFERRAL_JOINED = "referral_joined"
     SUPPORT_REPLY = "support_reply"
+    FINISH_SIGNUP = "finish_signup"
 
 
 class Channel(StrEnum):
@@ -66,6 +67,8 @@ SMS_KINDS = TRANSACTIONAL_SMS | frozenset(
 # Promotional: outside the inbox only with marketing consent.
 MARKETING_KINDS = frozenset({K.LIMIT_INCREASED, K.REFERRAL_JOINED})
 OVERDUE_DAYS = (1, 3, 7)
+# Days after sign-up on which a borrower who has not sent their ID is reminded (push + inbox).
+SIGNUP_REMINDER_DAYS = (1, 3, 7)
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _NAMESPACE = uuid.UUID("6f3a1c52-9a0e-4d8e-9a43-2b8f0d7c0b12")
@@ -121,6 +124,26 @@ def _overdue(params: Mapping[str, str]) -> tuple[str, str]:
         "Repayment reminder",
         f"Your repayment of {amount} was due on {due}. If you have already paid, thank you. "
         "If not, you can pay in the app.",
+    )
+
+
+def _finish_signup(days: str) -> tuple[str, str]:
+    if days == "7":
+        return (
+            "Your account is still waiting",
+            "You are one step from your first loan. Add your National ID and a selfie, and we "
+            "will check them for you. If something is stopping you, ask us in Help.",
+        )
+    if days == "3":
+        return (
+            "Finish setting up your account",
+            "Add your National ID details and photos so we can confirm it is you. It takes "
+            "about 3 minutes.",
+        )
+    return (
+        "Welcome to LendWise",
+        "You are almost done. Finish your sign-up and send your ID for checking, so you can "
+        "apply for a loan.",
     )
 
 
@@ -235,6 +258,9 @@ def render(kind: NotificationKind, params: Mapping[str, str]) -> Message:
                 preview or "We replied to your help request.",
                 f"/support/tickets/{params.get('ticket_id', '')}",
             )
+        case K.FINISH_SIGNUP:
+            title, body = _finish_signup(params.get("days", "1"))
+            return Message(title, body, "/kyc/documents")
     raise InvalidNotification(f"unknown notification kind {kind!r}")  # pragma: no cover
 
 

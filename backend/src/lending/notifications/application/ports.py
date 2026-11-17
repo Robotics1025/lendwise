@@ -200,3 +200,17 @@ class ExpiringOffer:
 
 class ExpiringOffers(Protocol):
     def expiring_before(self, now: datetime, cutoff: datetime) -> list[ExpiringOffer]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class UnfinishedSignup:
+    """A borrower who signed up but has not sent their ID for checking yet (identity context)."""
+
+    borrower_id: str
+    signed_up_at: datetime
+
+
+class UnfinishedSignups(Protocol):
+    def unfinished_between(self, start: datetime, end: datetime) -> list[UnfinishedSignup]:
+        """Borrowers who signed up in `[start, end)` and have not submitted their identity."""
+        ...

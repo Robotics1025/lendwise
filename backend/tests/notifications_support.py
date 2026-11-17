@@ -14,6 +14,7 @@ from lending.notifications.application.ports import (
     NotificationRepository,
     PreferencesRepository,
     RelayCursors,
+    UnfinishedSignup,
 )
 from lending.notifications.application.relay import OutboxRelay
 from lending.notifications.application.reminders import ReminderJob
@@ -91,6 +92,16 @@ class OffersStub:
         return [o for o in self.offers if now < datetime.fromisoformat(o.expires_at) <= cutoff]
 
 
+class SignupsStub:
+    def __init__(self) -> None:
+        self.signups: list[UnfinishedSignup] = []
+        self.asked: list[tuple[datetime, datetime]] = []
+
+    def unfinished_between(self, start: datetime, end: datetime) -> list[UnfinishedSignup]:
+        self.asked.append((start, end))
+        return [s for s in self.signups if start <= s.signed_up_at < end]
+
+
 class Harness:
     def __init__(self, store: Store, feeds: dict[str, OutboxFeed] | None = None) -> None:
         self.store = store
@@ -122,4 +133,7 @@ class Harness:
         )
         self.due = DueLoansStub()
         self.offers = OffersStub()
-        self.reminders = ReminderJob(loans=self.due, offers=self.offers, notifier=self.notifier)
+        self.signups = SignupsStub()
+        self.reminders = ReminderJob(
+            loans=self.due, offers=self.offers, notifier=self.notifier, signups=self.signups
+        )

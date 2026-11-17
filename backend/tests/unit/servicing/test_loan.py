@@ -19,6 +19,7 @@ from lending.servicing.domain.loan import (
     LoanRepaid,
     LoanStatus,
     Outcome,
+    RepaymentBelowMinimum,
 )
 from lending.shared.domain.model import StateConflict
 from lending.shared.domain.money import Money
@@ -131,6 +132,27 @@ def test_a_failed_repayment_leaves_the_balance() -> None:
 def test_repayment_must_be_positive_and_at_most_the_balance(amount: int) -> None:
     with pytest.raises(InvalidLoan):
         active_loan().start_repayment(uuid4(), ugx(amount), PHONE, AT)
+
+
+@pytest.mark.parametrize("amount", [1, 499])
+def test_a_part_repayment_below_the_minimum_is_refused(amount: int) -> None:
+    with pytest.raises(RepaymentBelowMinimum, match="at least UGX 500, or the whole balance"):
+        active_loan().start_repayment(uuid4(), ugx(amount), PHONE, AT)
+
+
+def test_a_part_repayment_at_the_minimum_is_accepted() -> None:
+    attempt = active_loan().start_repayment(uuid4(), ugx(500), PHONE, AT)
+    assert attempt.amount == ugx(500)
+
+
+def test_a_balance_below_the_minimum_can_still_be_paid_off() -> None:
+    loan = active_loan()
+    repay(loan, 109700)
+    assert loan.balance == ugx(300)
+    with pytest.raises(RepaymentBelowMinimum):
+        loan.start_repayment(uuid4(), ugx(200), PHONE, AT)
+    repay(loan, 300)
+    assert loan.status is LoanStatus.REPAID
 
 
 def test_one_repayment_waits_at_a_time() -> None:

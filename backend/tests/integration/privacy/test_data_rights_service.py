@@ -77,7 +77,7 @@ def test_a_new_request_of_a_kind_is_allowed_once_the_last_is_decided(
     service: DataRightsService, clock: Clock
 ) -> None:
     first = service.submit(BORROWER, "access", None, None)
-    service.decide(OPS, first.id, "completed", "Sent")
+    service.decide(OPS, first.id, "completed", "Sent", "key-00001-auto")
     clock.at = T0 + timedelta(minutes=1)
     second = service.submit(BORROWER, "access", None, None)
     assert second.id != first.id
@@ -114,7 +114,7 @@ def test_staff_list_by_status_soonest_due_first(service: DataRightsService, cloc
     newer = service.submit(OTHER, "access", None, None)
     for reader in (OPS, ADMIN, AUDITOR):
         assert [v.id for v in service.list_requests(reader, None)] == [older.id, newer.id]
-    service.decide(ADMIN, older.id, "completed", "done")
+    service.decide(ADMIN, older.id, "completed", "done", "key-00002-auto")
     assert [v.id for v in service.list_requests(AUDITOR, "received")] == [newer.id]
     assert [v.id for v in service.list_requests(AUDITOR, "completed")] == [older.id]
     with pytest.raises(InvalidRequest):
@@ -128,7 +128,9 @@ def test_staff_see_who_decided_and_overdue_requests(
     clock.at = T0 + timedelta(days=31)
     [late] = service.list_requests(OPS, None)
     assert late.overdue and late.borrower_id == BORROWER.id and late.decided_by is None
-    decided = service.decide(OPS, request.id, "refused", "We could not confirm it is you")
+    decided = service.decide(
+        OPS, request.id, "refused", "We could not confirm it is you", "key-00003-auto"
+    )
     assert (decided.status, decided.decided_by, decided.overdue) == ("refused", "ops-1", False)
     [mine] = service.my_requests(BORROWER)
     assert (mine.status, mine.note) == ("refused", "We could not confirm it is you")
@@ -138,7 +140,7 @@ def test_only_admin_and_operations_decide(service: DataRightsService) -> None:
     request = service.submit(BORROWER, "access", None, None)
     for actor in (AUDITOR, OFFICER, BORROWER):
         with pytest.raises(PermissionDenied):
-            service.decide(actor, request.id, "completed", "done")
+            service.decide(actor, request.id, "completed", "done", "key-00004-auto")
     with pytest.raises(PermissionDenied):
         service.list_requests(OFFICER, None)
     with pytest.raises(PermissionDenied):
@@ -147,22 +149,24 @@ def test_only_admin_and_operations_decide(service: DataRightsService) -> None:
 
 def test_a_decision_is_final_and_unknown_ids_are_not_found(service: DataRightsService) -> None:
     request = service.submit(BORROWER, "access", None, None)
-    service.decide(OPS, request.id, "completed", "done")
+    service.decide(OPS, request.id, "completed", "done", "key-00005-auto")
     with pytest.raises(StateConflict):
-        service.decide(OPS, request.id, "refused", "no")
+        service.decide(OPS, request.id, "refused", "no", "key-00006-auto")
     with pytest.raises(NotFound):
-        service.decide(OPS, "not-a-uuid", "completed", "done")
+        service.decide(OPS, "not-a-uuid", "completed", "done", "key-00007-auto")
     with pytest.raises(NotFound):
-        service.decide(OPS, "00000000-0000-4000-8000-000000000000", "completed", "done")
+        service.decide(
+            OPS, "00000000-0000-4000-8000-000000000000", "completed", "done", "key-00008-auto"
+        )
     with pytest.raises(InvalidRequest):
-        service.decide(OPS, request.id, "maybe", "done")
+        service.decide(OPS, request.id, "maybe", "done", "key-00009-auto")
 
 
 def test_every_change_is_audited(
     service: DataRightsService, privacy_uow: Callable[[], UnitOfWork]
 ) -> None:
     request = service.submit(BORROWER, "deletion", "Close my account", None)
-    service.decide(ADMIN, request.id, "completed", "Deleted what the law allows")
+    service.decide(ADMIN, request.id, "completed", "Deleted what the law allows", "key-00010-auto")
     with privacy_uow() as uow:
         entries = uow.audit.for_request(UUID(request.id))
     assert [(e.actor_id, e.action, e.borrower_id) for e in entries] == [

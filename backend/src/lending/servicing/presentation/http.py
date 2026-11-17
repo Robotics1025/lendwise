@@ -135,14 +135,28 @@ def loan_detail(loan_id: str, actor: CurrentActor, service: Service) -> LoanDeta
     return service.loan_detail(actor, loan_id)
 
 
+# Release and reconcile accept an `Idempotency-Key` but do not require one: their state
+# guards make a repeat harmless (a release needs a held or failed payout; reconciling only
+# asks the provider about open payments and never sends money blindly). See the API contract.
+OptionalIdempotencyKey = Annotated[
+    str | None, Header(alias="Idempotency-Key", min_length=8, max_length=128)
+]
+
+
 @staff_router.post("/{loan_id}/payout", response_model=LoanView)
-def release_payout(loan_id: str, actor: CurrentActor, service: Service) -> LoanView:
+def release_payout(
+    loan_id: str, actor: CurrentActor, service: Service, key: OptionalIdempotencyKey = None
+) -> LoanView:
     return service.release_payout(actor, loan_id)
 
 
 @staff_router.post("/{loan_id}/payments/{payment_id}/reconcile", response_model=LoanDetailView)
 def reconcile_payment(
-    loan_id: str, payment_id: str, actor: CurrentActor, service: Service
+    loan_id: str,
+    payment_id: str,
+    actor: CurrentActor,
+    service: Service,
+    key: OptionalIdempotencyKey = None,
 ) -> LoanDetailView:
     return service.reconcile_payment(actor, loan_id, payment_id)
 

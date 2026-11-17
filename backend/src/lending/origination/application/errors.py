@@ -45,6 +45,13 @@ class BorrowingFrozen(CodedError):
     error_code = "borrowing_frozen"
 
 
+class LimitCurrencyMismatch(CodedError):
+    """The borrower's limit is in another currency than the loan; it cannot be compared."""
+
+    status_code = 409
+    error_code = "limit_currency_mismatch"
+
+
 class LimitsUnavailable(CodedError):
     """No limit policy is in force, so no application can be checked against a limit."""
 
@@ -57,3 +64,24 @@ class LoanInProgress(CodedError):
 
     status_code = 409
     error_code = "loan_in_progress"
+
+
+class AssigneeNotFound(CodedError):
+    """The assignee is not a staff account."""
+
+    status_code = 422
+    error_code = "assignee_not_found"
+
+
+class AssigneeCannotReview(CodedError):
+    """The assignee is staff but is neither a loan officer nor a credit manager."""
+
+    status_code = 422
+    error_code = "assignee_cannot_review"
+
+
+class AssigneeInactive(CodedError):
+    """The assignee's staff account is deactivated."""
+
+    status_code = 409
+    error_code = "assignee_inactive"

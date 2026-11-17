@@ -14,7 +14,11 @@ from lending.loan_products.application.commands import (
     TermsInput,
 )
 from lending.loan_products.application.contracts import PublishedTerms
-from lending.loan_products.application.errors import DEFAULT_INTEREST_CAP_MONTHLY, RateAboveCap
+from lending.loan_products.application.errors import (
+    DEFAULT_INTEREST_CAP_MONTHLY,
+    FeeAboveLimit,
+    RateAboveCap,
+)
 from lending.loan_products.application.ports import UnitOfWork
 from lending.loan_products.application.views import (
     ProductView,
@@ -30,6 +34,7 @@ from lending.loan_products.domain.terms import (
     RepaymentStyle,
     TermUnit,
     VersionTerms,
+    fee_problem,
 )
 from lending.shared.application.errors import (
     Conflict,
@@ -75,6 +80,7 @@ class LoanProductService:
 
         def attempt(uow: UnitOfWork) -> tuple[LoanProduct, ProductVersion]:
             terms = to_terms(command.terms)
+            _check_fees(terms)
             now = self._clock.now()
             product = uow.products.get(command.product_id)
             if product is None:
@@ -94,6 +100,7 @@ class LoanProductService:
 
         def attempt(uow: UnitOfWork) -> tuple[LoanProduct, ProductVersion]:
             terms = to_terms(command.terms)
+            _check_fees(terms)
             product = self._load(uow, command.product_id, command.version)
             revised = product.revise_draft(
                 command.version, terms=terms, edited_by=actor.id, edited_at=self._clock.now()
@@ -113,6 +120,8 @@ class LoanProductService:
         def attempt(uow: UnitOfWork) -> tuple[LoanProduct, ProductVersion]:
             product = self._load(uow, command.product_id, command.version)
             candidate = product.find(command.version)
+            if candidate is not None and candidate.status is VersionStatus.DRAFT:
+                _check_fees(candidate.terms)
             if (
                 candidate is not None
                 and candidate.status is VersionStatus.DRAFT
@@ -259,6 +268,12 @@ class LoanProductService:
         if product is None or product.find(version) is None:
             raise NotFound(f"product {product_id} v{version} not found")
         return product
+
+
+def _check_fees(terms: VersionTerms) -> None:
+    problem = fee_problem(terms)
+    if problem is not None:
+        raise FeeAboveLimit(problem)
 
 
 def to_terms(data: TermsInput) -> VersionTerms:

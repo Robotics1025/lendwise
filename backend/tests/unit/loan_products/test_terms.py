@@ -21,6 +21,7 @@ from lending.loan_products.domain.terms import (
     RepaymentStyle,
     TermUnit,
     VersionTerms,
+    fee_problem,
 )
 from lending.shared.domain.money import Money
 from tests.support import SUBMITTED_AT
@@ -328,3 +329,46 @@ def test_fee_names_are_unique_within_a_version() -> None:
 def test_fee_kind_must_be_known() -> None:
     with pytest.raises(InvalidProduct, match="kind"):
         Fee(name="x", kind="bonus", value=Decimal("1"))  # type: ignore[arg-type]
+
+
+# --- Fee limits (checked on draft, revise and publish) -------------------------------------
+
+
+def fixed(value: str, name: str = "insurance") -> Fee:
+    return Fee(name=name, kind=FeeKind.FIXED, value=ugx(value))
+
+
+def pct(value: str, name: str = "processing") -> Fee:
+    return Fee(name=name, kind=FeeKind.PERCENTAGE, value=Decimal(value))
+
+
+def test_ordinary_fees_pass() -> None:
+    assert fee_problem(fixture_terms()) is None
+
+
+@pytest.mark.parametrize("value", ["100000", "100001"])
+def test_a_fixed_fee_must_be_below_the_smallest_loan(value: str) -> None:
+    problem = fee_problem(fixture_terms(fees=(fixed(value),)))
+    assert problem is not None and "less than the smallest loan amount" in problem
+
+
+def test_a_fixed_fee_just_below_the_smallest_loan_passes_alone() -> None:
+    assert fee_problem(fixture_terms(fees=(fixed("99999"),))) is None
+
+
+def test_a_percentage_fee_is_capped_at_thirty_percent() -> None:
+    assert fee_problem(fixture_terms(fees=(pct("30"),))) is None
+    problem = fee_problem(fixture_terms(fees=(pct("30.0001"),)))
+    assert problem is not None and "30%" in problem
+
+
+def test_percentage_fees_together_are_capped() -> None:
+    problem = fee_problem(fixture_terms(fees=(pct("20", "a"), pct("15", "b"))))
+    assert problem is not None and "add up" in problem
+
+
+def test_fixed_and_percentage_fees_together_must_leave_something_to_pay_out() -> None:
+    # 30% of 100,000 is 30,000; with a 70,000 fixed fee nothing is paid out.
+    problem = fee_problem(fixture_terms(fees=(pct("30"), fixed("70000"))))
+    assert problem is not None and "whole amount" in problem
+    assert fee_problem(fixture_terms(fees=(pct("30"), fixed("69999")))) is None

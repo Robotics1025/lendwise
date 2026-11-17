@@ -21,3 +21,10 @@ class RateAboveCap(CodedError):
 
     def extra(self) -> dict[str, object]:
         return {"cap": f"{self.cap:f}"}
+
+
+class FeeAboveLimit(CodedError):
+    """The fees would take too much of the loan (see `MAX_PERCENTAGE_FEE` in the domain)."""
+
+    status_code = 422
+    error_code = "fee_above_limit"

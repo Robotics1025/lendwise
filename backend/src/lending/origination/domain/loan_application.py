@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from uuid import UUID
 
@@ -43,6 +43,7 @@ from lending.origination.domain.product_terms import (
 )
 from lending.origination.domain.quote import Quote
 from lending.origination.domain.reason_codes import check_code_count
+from lending.shared.domain.calendar import kampala_date
 from lending.shared.domain.model import AggregateRoot, DomainError, StateConflict, require_utc
 from lending.shared.domain.money import Money
 
@@ -176,7 +177,9 @@ class LoanApplication(AggregateRoot):
         submitted_at: datetime,
         applicant: ApplicantProfile,
         sla_due_at: datetime,
+        submitted_on: date | None = None,
     ) -> LoanApplication:
+        """`submitted_on` is the local calendar date of `submitted_at` (Kampala by default)."""
         if not borrower_id:
             raise InvalidApplication("borrower is required")
         if not isinstance(applicant, ApplicantProfile):
@@ -186,7 +189,7 @@ class LoanApplication(AggregateRoot):
         if sla_due_at < submitted_at:
             raise InvalidApplication("the review deadline cannot predate the submission")
         ensure_within_terms(terms, amount, term, term_unit)
-        applicant.check_age(submitted_at.date())
+        applicant.check_age(submitted_on or kampala_date(submitted_at))
 
         application = cls(
             id=id,

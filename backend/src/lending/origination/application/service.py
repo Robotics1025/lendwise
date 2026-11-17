@@ -23,9 +23,13 @@ from lending.origination.application.contracts import (
 )
 from lending.origination.application.errors import (
     AmountAboveLimit,
+    AssigneeCannotReview,
+    AssigneeInactive,
+    AssigneeNotFound,
     BorrowingFrozen,
     IdentityNotSubmitted,
     IdentityNotVerified,
+    LimitCurrencyMismatch,
     LimitsUnavailable,
     LoanInProgress,
     TermNotOffered,
@@ -36,6 +40,7 @@ from lending.origination.application.ports import (
     BorrowingLimits,
     OpenLoans,
     ProductCatalog,
+    StaffDirectory,
     UnitOfWork,
 )
 from lending.origination.application.queries import (
@@ -112,11 +117,13 @@ class OriginationService:
         reason_codes: ReasonCodeCatalog,
         identities: BorrowerIdentities,
         limits: BorrowingLimits,
+        staff: StaffDirectory,
         open_loans: OpenLoans | None = None,
         one_loan_at_a_time: bool = True,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._uow_factory = uow_factory
+        self._staff = staff
         self._open_loans = open_loans
         # Off only for the demo seed, which shows one application in every status.
         self._one_at_a_time = one_loan_at_a_time
@@ -175,6 +182,7 @@ class OriginationService:
                     term=command.term,
                     term_unit=command.term_unit,
                     submitted_at=now,
+                    submitted_on=now.astimezone(self._settings.timezone).date(),
                     applicant=profile,
                     sla_due_at=business_deadline(
                         now, self._settings.sla_business_hours, self._settings.calendar
@@ -249,6 +257,7 @@ class OriginationService:
             raise PermissionDenied("loan officers may only assign applications to themselves")
 
         def attempt(uow: UnitOfWork) -> LoanApplication:
+            self._check_assignee(command.assignee_id)
             application = self._load(uow, command.application_id)
             application.assign(command.assignee_id, at=self._clock.now(), assigned_by=actor.id)
             uow.applications.update(application)
@@ -274,6 +283,7 @@ class OriginationService:
                     raise IdentityNotVerified(
                         "the borrower's identity must be verified before approval"
                     )
+                self._check_limit(application.borrower_id, application.amount, staff=True)
                 # Priced on the version the borrower applied under, even if since superseded.
                 quote = compute_quote(
                     self._terms(application.product_id, application.product_version),
@@ -463,19 +473,44 @@ class OriginationService:
         if self._open_loans is not None and self._open_loans.has_open_loan(borrower_id):
             raise LoanInProgress("repay your current loan before taking another one")
 
-    def _check_limit(self, borrower_id: str, amount: Money) -> None:
+    def _check_assignee(self, assignee_id: str) -> None:
+        """Only an active loan officer or credit manager can take an application."""
+        member = self._staff.get(assignee_id)
+        if member is None:
+            raise AssigneeNotFound("no staff member has that id")
+        if not member.roles & {Role.LOAN_OFFICER.value, Role.CREDIT_MANAGER.value}:
+            raise AssigneeCannotReview(
+                "this staff member cannot review applications; choose a loan officer "
+                "or a credit manager"
+            )
+        if not member.active:
+            raise AssigneeInactive("this staff member's account is switched off")
+
+    def _check_limit(self, borrower_id: str, amount: Money, *, staff: bool = False) -> None:
         """Refuse a frozen borrower, or an amount above their limit (ADR 0007).
 
+        Checked when the borrower applies and again when staff approve, since the limit or a
+        freeze may have changed in between. `staff` words the message for the reviewer.
         The product's own range still applies on top (checked by the aggregate).
         """
         current = self._limits.get(borrower_id)
         if current is None:
             raise LimitsUnavailable("borrowing limits are not available yet; try again later")
         if current.frozen:
-            raise BorrowingFrozen("repay your overdue loan in full before applying again")
-        if amount.currency == current.limit.currency and amount > current.limit:
+            raise BorrowingFrozen(
+                "this borrower's borrowing is frozen until they repay a defaulted loan"
+                if staff
+                else "repay your overdue loan in full before applying again"
+            )
+        if amount.currency != current.limit.currency:
+            raise LimitCurrencyMismatch(
+                f"the borrowing limit is in {current.limit.currency}, not {amount.currency}; "
+                "it cannot be checked"
+            )
+        if amount > current.limit:
+            whose = "the borrower's" if staff else "your"
             raise AmountAboveLimit(
-                f"the amount is above your borrowing limit of {current.limit}",
+                f"the amount is above {whose} borrowing limit of {current.limit}",
                 limit=f"{current.limit.amount:f}",
             )
 

@@ -1,7 +1,8 @@
 """HTTP API for data-rights requests (docs/api/mvp-contract.md "Data-rights requests").
 
 Translates requests to service calls; holds no business rules. `Idempotency-Key` is optional
-on submit: the one-open-request-per-kind rule already stops duplicates.
+on submit (the one-open-request-per-kind rule already stops duplicates) and required on a
+staff decision.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ me_router = APIRouter(prefix="/v1/me/data-requests", tags=["data-rights"])
 staff_router = APIRouter(prefix="/v1/data-requests", tags=["data-rights"])
 
 CurrentActor = Annotated[Actor, Depends(current_actor)]
+IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)]
 OptionalIdempotencyKey = Annotated[
     str | None, Header(alias="Idempotency-Key", min_length=8, max_length=128)
 ]
@@ -85,6 +87,6 @@ def list_requests(
 
 @staff_router.post("/{request_id}/decision", response_model=StaffDataRequestView)
 def decide(
-    request_id: str, body: DecisionBody, actor: CurrentActor, service: Service
+    request_id: str, body: DecisionBody, actor: CurrentActor, service: Service, key: IdempotencyKey
 ) -> JSONResponse:
-    return _render(service.decide(actor, request_id, body.outcome, body.note))
+    return _render(service.decide(actor, request_id, body.outcome, body.note, key))

@@ -44,6 +44,12 @@ class RepaymentStyle(StrEnum):
     MONTHLY_INSTALMENTS = "monthly_instalments"
 
 
+# Highest percentage fee, alone or all percentage fees together, as a percentage of the
+# principal. A sanity limit against typing errors (30 instead of 3.0), NOT approved fee policy:
+# the approved fee schedule and whether fees count toward the interest cap are open compliance
+# questions (ADR 0025). Changing this needs owner and compliance sign-off.
+MAX_PERCENTAGE_FEE = Decimal(30)
+
 # Upper bound on a term, per unit; a sanity limit, not lending policy.
 MAX_TERM = {TermUnit.DAY: 366, TermUnit.MONTH: 600}
 # Day products are repaid in one payment; month products in monthly instalments (ADR 0007).
@@ -214,3 +220,37 @@ class VersionTerms:
                 raise InvalidProduct(f"duplicate fee name {fee.name!r}")
             seen.add(key)
         return checked
+
+
+def fee_problem(terms: VersionTerms) -> str | None:
+    """Why the fees would leave a borrower with too little, or None when they are acceptable.
+
+    Checked when a version is drafted, revised and published (not on loading stored versions,
+    so a version saved before these rules still loads). Fees are taken from the amount paid
+    out, so on the smallest loan they must leave something to pay out.
+    """
+    percentages = [f.value for f in terms.fees if isinstance(f.value, Decimal)]
+    for fee in terms.fees:
+        if isinstance(fee.value, Decimal) and fee.value > MAX_PERCENTAGE_FEE:
+            return (
+                f"the {fee.name} fee of {fee.value:f}% is above the highest allowed "
+                f"percentage fee of {MAX_PERCENTAGE_FEE:f}%"
+            )
+        if isinstance(fee.value, Money) and fee.value >= terms.min_amount:
+            return (
+                f"the {fee.name} fee of {terms.currency} {fee.value.amount:f} must be less "
+                f"than the smallest loan amount of {terms.currency} {terms.min_amount.amount:f}"
+            )
+    if sum(percentages, _ZERO) > MAX_PERCENTAGE_FEE:
+        return (
+            f"the percentage fees add up to more than {MAX_PERCENTAGE_FEE:f}% of the amount "
+            "borrowed"
+        )
+    fixed = sum((f.value.amount for f in terms.fees if isinstance(f.value, Money)), _ZERO)
+    on_smallest = fixed + terms.min_amount.amount * sum(percentages, _ZERO) / _HUNDRED
+    if on_smallest >= terms.min_amount.amount:
+        return (
+            f"the fees on the smallest loan ({terms.currency} {terms.min_amount.amount:f}) "
+            "would take the whole amount; lower the fees or raise the smallest amount"
+        )
+    return None

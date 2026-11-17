@@ -19,5 +19,6 @@
 | [0018](0018-one-loan-at-a-time.md) | One loan at a time | Proposed |
 | [0019](0019-admin-on-nextjs-opennext.md) | The staff console runs on Next.js with OpenNext | Proposed |
 | [0020](0020-hosting-on-google-cloud.md) | Host LendWise on Google Cloud (Cloud Run, Scheduler, Secret Manager) | Proposed |
+| [0025](0025-audit-fixes-dates-assignment-fees-idempotency.md) | Kampala dates, assignee checks, fee limits, applicant caps, idempotency, minimum repayment | Proposed |
 
 An ADR moves from Proposed to Accepted only when the product owner approves it.

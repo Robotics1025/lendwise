@@ -134,22 +134,53 @@ class DataRightsService:
         return [StaffDataRequestView.of(r, now) for r in found]
 
     def decide(
-        self, actor: Actor, request_id: str, outcome: str, note: str
+        self, actor: Actor, request_id: str, outcome: str, note: str, idempotency_key: str
     ) -> StaffDataRequestView:
+        """Complete or refuse a request. A retry with the same key returns the first answer."""
         _require_any(actor, DECIDERS)
+        if not idempotency_key:
+            raise InvalidRequest("Idempotency-Key header is required")
         try:
             decision = Outcome(outcome)
         except ValueError:
             raise InvalidRequest(f"unknown outcome {outcome!r}") from None
+        scope = f"privacy.decide:{actor.id}"
+        print_ = fingerprint({"request_id": request_id, "outcome": decision.value, "note": note})
         now = self._clock.now()
-        with self._uow_factory() as uow:
-            request = self._load(uow, request_id)
-            request.decide(decision, note, actor.id, now)
-            uow.data_requests.update(request)
-            for entry in _audit(request, actor):
-                uow.audit.append(entry)
-            uow.commit()
-        return StaffDataRequestView.of(request, now)
+        try:
+            with self._uow_factory() as uow:
+                stored = self._decision_replay(uow, scope, idempotency_key, print_)
+                if stored is not None:
+                    return stored
+                request = self._load(uow, request_id)
+                request.decide(decision, note, actor.id, now)
+                uow.data_requests.update(request)
+                for entry in _audit(request, actor):
+                    uow.audit.append(entry)
+                view = StaffDataRequestView.of(request, now)
+                record = IdempotencyRecord(print_, str(request.id), view.to_json())
+                uow.idempotency.put(scope, idempotency_key, record)
+                uow.commit()
+                return view
+        except IdempotencyConflict:
+            raise
+        except Conflict:
+            with self._uow_factory() as uow:
+                stored = self._decision_replay(uow, scope, idempotency_key, print_)
+            if stored is not None:
+                return stored
+            raise
+
+    @staticmethod
+    def _decision_replay(
+        uow: UnitOfWork, scope: str, key: str, print_: str
+    ) -> StaffDataRequestView | None:
+        record = uow.idempotency.get(scope, key)
+        if record is None:
+            return None
+        if record.fingerprint != print_:
+            raise IdempotencyConflict("idempotency key was already used for a different request")
+        return StaffDataRequestView.from_json(record.response)
 
     # --- Helpers -------------------------------------------------------------------------
 

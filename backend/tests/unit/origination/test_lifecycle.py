@@ -110,7 +110,8 @@ def test_profile_parses_primitives_into_typed_values() -> None:
     parsed = profile()
 
     assert parsed.date_of_birth == date(1990, 5, 17)
-    assert parsed.income_source is IncomeSource.SALARIED
+    # `salaried` is the older spelling of `salary` (ADR 0025).
+    assert parsed.income_source is IncomeSource.SALARY
     assert parsed.monthly_income == Money.of("1500000", "UGX")
     assert parsed.weekly_affordable_repayment == Money.of("60000", "UGX")
 
@@ -132,6 +133,9 @@ def test_profile_parses_primitives_into_typed_values() -> None:
         ("monthly_income", "100.5"),
         ("existing_loans", "abc"),
         ("weekly_affordable_repayment", "-5"),
+        ("monthly_income", "1000000001"),
+        ("existing_loans", "1000000001"),
+        ("weekly_affordable_repayment", "1000000001"),
         ("purpose", "ab"),
         ("purpose", "x" * 201),
         ("purpose", "   "),
@@ -152,6 +156,29 @@ def test_missing_profile_field_is_rejected_by_name(field: str) -> None:
     del fields[field]
     with pytest.raises(InvalidApplication, match=field):
         ApplicantProfile.parse(fields, currency="UGX")
+
+
+@pytest.mark.parametrize(
+    "field", ["monthly_income", "existing_loans", "weekly_affordable_repayment"]
+)
+def test_declared_amounts_up_to_one_billion_are_accepted(field: str) -> None:
+    assert getattr(profile(**{field: "1000000000"}), field) == Money.of("1000000000", "UGX")
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("salaried", IncomeSource.SALARY),
+        ("salary", IncomeSource.SALARY),
+        ("casual", IncomeSource.CASUAL),
+        ("remittances", IncomeSource.REMITTANCES),
+        ("pension", IncomeSource.PENSION),
+    ],
+)
+def test_income_source_takes_onboarding_values_and_the_older_spelling(
+    raw: str, expected: IncomeSource
+) -> None:
+    assert profile(income_source=raw).income_source is expected
 
 
 def test_income_answers_are_optional() -> None:
@@ -190,6 +217,43 @@ def test_submission_rejects_an_underage_applicant(personal_loan_v1: ProductTerms
             term_unit="month",
             submitted_at=SUBMITTED,
             applicant=profile(date_of_birth="2010-01-01"),
+            sla_due_at=SUBMITTED + timedelta(days=1),
+        )
+
+
+def test_the_18th_birthday_counts_from_midnight_in_kampala(
+    personal_loan_v1: ProductTerms,
+) -> None:
+    # 01:00 on 25 October in Kampala is still 24 October in UTC; the applicant is 18.
+    at = datetime(2026, 10, 24, 22, 0, tzinfo=UTC)
+    application = LoanApplication.submit(
+        id=uuid4(),
+        borrower_id="borrower-1",
+        terms=personal_loan_v1,
+        amount=Money.of("1000000", "UGX"),
+        term=6,
+        term_unit="month",
+        submitted_at=at,
+        applicant=profile(date_of_birth="2008-10-25"),
+        sla_due_at=at + timedelta(days=1),
+    )
+    assert application.submitted_at == at
+
+
+def test_the_application_layer_can_give_the_local_submission_date(
+    personal_loan_v1: ProductTerms,
+) -> None:
+    with pytest.raises(InvalidApplication, match="date_of_birth"):
+        LoanApplication.submit(
+            id=uuid4(),
+            borrower_id="borrower-1",
+            terms=personal_loan_v1,
+            amount=Money.of("1000000", "UGX"),
+            term=6,
+            term_unit="month",
+            submitted_at=SUBMITTED,
+            submitted_on=date(2026, 10, 24),
+            applicant=profile(date_of_birth="2008-10-25"),
             sla_due_at=SUBMITTED + timedelta(days=1),
         )
 

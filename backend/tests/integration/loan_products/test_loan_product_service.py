@@ -18,7 +18,7 @@ from lending.loan_products.application.commands import (
     TermsInput,
 )
 from lending.loan_products.application.contracts import PublishedFee, PublishedTerms
-from lending.loan_products.application.errors import RateAboveCap
+from lending.loan_products.application.errors import FeeAboveLimit, RateAboveCap
 from lending.loan_products.application.service import LoanProductService, to_terms
 from lending.loan_products.domain.events import (
     LoanProductPublished,
@@ -622,3 +622,59 @@ def test_day_product_draft_round_trips_through_the_published_contract(
     )
     [published] = service.list_published()
     assert published.allowed_terms == (7, 14, 30) and published.term_unit == "day"
+
+
+# --- Fee limits ----------------------------------------------------------------------------
+
+
+def test_a_draft_with_a_fixed_fee_as_large_as_the_smallest_loan_is_refused(
+    service: LoanProductService, store: InMemoryLoanProductStore, maker: Actor
+) -> None:
+    with pytest.raises(FeeAboveLimit, match="less than the smallest loan amount") as raised:
+        service.draft_version(
+            maker, draft_cmd(fees=(FeeInput(name="insurance", kind="fixed", value="100000"),))
+        )
+    assert raised.value.status_code == 422
+    assert PRODUCT not in store.products
+
+
+def test_a_revision_with_a_percentage_fee_above_the_limit_is_refused(
+    service: LoanProductService, maker: Actor
+) -> None:
+    service.draft_version(maker, draft_cmd())
+    with pytest.raises(FeeAboveLimit, match="30"):
+        service.revise_draft(
+            maker,
+            ReviseDraft(
+                idempotency_key="rev-fee",
+                product_id=PRODUCT,
+                version=1,
+                terms=fixture_terms(
+                    fees=(FeeInput(name="processing", kind="percentage", value="31"),)
+                ),
+            ),
+        )
+
+
+def test_publish_rechecks_fees_on_a_draft_saved_before_the_limit(
+    service: LoanProductService, store: InMemoryLoanProductStore, maker: Actor, checker: Actor
+) -> None:
+    from dataclasses import replace as replace_terms
+
+    from lending.loan_products.domain.terms import Fee, FeeKind
+    from lending.shared.domain.money import Money
+
+    service.draft_version(maker, draft_cmd())
+    # A draft stored before the fee limit existed, with a fee bigger than the smallest loan.
+    product = store.products[PRODUCT]
+    version = product.versions[0]
+    product._versions[0] = replace_terms(
+        version,
+        terms=replace_terms(
+            version.terms,
+            fees=(Fee(name="insurance", kind=FeeKind.FIXED, value=Money.of("200000", "UGX")),),
+        ),
+    )
+    with pytest.raises(FeeAboveLimit):
+        service.publish_version(checker, publish_cmd())
+    assert service.get_product(maker, PRODUCT).versions[0].status == "draft"

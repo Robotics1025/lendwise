@@ -141,7 +141,12 @@ from lending.origination.application.commands import (
     SubmitApplication,
 )
 from lending.origination.application.expire_offers import OfferExpiryJob
-from lending.origination.application.ports import BorrowerIdentity, BorrowerLimit, UnitOfWork
+from lending.origination.application.ports import (
+    BorrowerIdentity,
+    BorrowerLimit,
+    StaffMember,
+    UnitOfWork,
+)
 from lending.origination.application.service import OriginationService
 from lending.origination.application.settings import OriginationSettings
 from lending.origination.application.views import ApplicationView
@@ -277,6 +282,34 @@ class AccountIdentityDirectory:
             date_of_birth=facts.date_of_birth,
             mobile_money_number=facts.mobile_money_number,
         )
+
+
+class AccountStaffDirectory:
+    """Origination's `StaffDirectory` port, served by the identity context's accounts.
+
+    With development headers on, a non-UUID id (such as `officer-1`) is a header-claimed
+    staff member who has no account; it counts as an active reviewer. Real account ids are
+    always looked up. The production app has no development headers.
+    """
+
+    REVIEW_ROLES = frozenset({Role.LOAN_OFFICER.value, Role.CREDIT_MANAGER.value})
+
+    def __init__(
+        self, uow_factory: Callable[[], IdentityUnitOfWork], *, dev_headers: bool = False
+    ) -> None:
+        self._uow_factory = uow_factory
+        self._dev_headers = dev_headers
+
+    def get(self, staff_id: str) -> StaffMember | None:
+        try:
+            account_id = UUID(staff_id)
+        except ValueError:
+            return StaffMember(staff_id, True, self.REVIEW_ROLES) if self._dev_headers else None
+        with self._uow_factory() as uow:
+            account = uow.accounts.get(account_id)
+        if account is None or not account.is_staff:
+            return None
+        return StaffMember(str(account.id), account.active, frozenset(account.roles))
 
 
 class CreditLimitDirectory:
@@ -1301,7 +1334,7 @@ class _ShiftedClock:
 DEMO_BORROWER_ID = UUID("00000000-0000-4000-8000-00000000de01")
 DEMO_OFFICER = Actor("demo-officer-1", frozenset({Role.LOAN_OFFICER}))
 _DEMO_PROFILE = ApplicantInput(
-    income_source="salaried",
+    income_source="salary",
     monthly_income="1500000",
     existing_loans="0",
     purpose="Demo application",
@@ -1545,6 +1578,9 @@ def _compose(
             reason_codes=reason_codes,
             identities=AccountIdentityDirectory(verification),
             limits=CreditLimitDirectory(credit),
+            # The demo seed (the only service built with one_at_a_time off) assigns to the
+            # fake demo officer, who has no account.
+            staff=AccountStaffDirectory(identity_uow, dev_headers=dev_headers or not one_at_a_time),
             open_loans=open_loans,
             one_loan_at_a_time=one_at_a_time,
         )

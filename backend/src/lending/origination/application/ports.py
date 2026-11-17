@@ -104,6 +104,23 @@ class BorrowingLimits(Protocol):
         ...
 
 
+@dataclass(frozen=True, slots=True)
+class StaffMember:
+    """A staff account as the identity context reports it, for assigning applications."""
+
+    id: str
+    active: bool
+    roles: frozenset[str]
+
+
+class StaffDirectory(Protocol):
+    """Staff accounts, provided by the identity context."""
+
+    def get(self, staff_id: str) -> StaffMember | None:
+        """None when no staff account has that id."""
+        ...
+
+
 class OpenLoans(Protocol):
     """Whether a borrower still has a loan being paid out or repaid (servicing's contract)."""
 

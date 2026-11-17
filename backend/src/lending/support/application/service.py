@@ -185,15 +185,22 @@ class SupportService:
         ticket = self._read(ticket_id, actor.id, Ticket.mark_read_by_borrower)
         return TicketDetailView.of(ticket)
 
-    def post_message(self, actor: Actor, ticket_id: str, body: str) -> MessageView:
+    def post_message(
+        self, actor: Actor, ticket_id: str, body: str, idempotency_key: str
+    ) -> MessageView:
+        """A retried post with the same key returns the first message instead of a copy."""
         require_role(actor, Role.BORROWER)
-        with self._uow_factory() as uow:
+
+        def attempt(uow: UnitOfWork) -> tuple[str, str]:
             ticket = self._load(uow, ticket_id, borrower_id=actor.id)
             message = self._write(lambda: ticket.post_from_borrower(body, self._clock.now()))
             uow.tickets.update(ticket)
             uow.outbox.append(ticket.pull_events())
-            uow.commit()
-        return MessageView.of(message)
+            return str(message.id), MessageView.of(message).to_json()
+
+        request = {"ticket_id": ticket_id, "body": body}
+        scope = f"support.message:{actor.id}"
+        return MessageView.from_json(self._once(scope, idempotency_key, request, attempt))
 
     def close(self, actor: Actor, ticket_id: str) -> TicketView:
         require_role(actor, Role.BORROWER)
@@ -238,31 +245,44 @@ class SupportService:
                 ticket = self._load(uow, ticket_id)
         return StaffTicketDetailView.of(ticket)
 
-    def reply(self, actor: Actor, ticket_id: str, body: str) -> MessageView:
+    def reply(self, actor: Actor, ticket_id: str, body: str, idempotency_key: str) -> MessageView:
+        """A retried reply with the same key returns the first reply instead of a copy."""
         _require_any(actor, RESPONDERS)
-        with self._uow_factory() as uow:
+
+        def attempt(uow: UnitOfWork) -> tuple[str, str]:
             ticket = self._load(uow, ticket_id)
             message = self._write(
                 lambda: ticket.reply_from_staff(
                     actor.id, actor.display_name, body, self._clock.now()
                 )
             )
-            self._save_staff_change(uow, ticket, actor)
-        return MessageView.of(message)
+            self._stage_staff_change(uow, ticket, actor)
+            return str(message.id), MessageView.of(message).to_json()
 
-    def set_status(self, actor: Actor, ticket_id: str, status: str) -> StaffTicketView:
+        request = {"ticket_id": ticket_id, "body": body}
+        scope = f"support.reply:{actor.id}"
+        return MessageView.from_json(self._once(scope, idempotency_key, request, attempt))
+
+    def set_status(
+        self, actor: Actor, ticket_id: str, status: str, idempotency_key: str
+    ) -> StaffTicketView:
         _require_any(actor, RESPONDERS)
         wanted = _status(status)
-        with self._uow_factory() as uow:
+
+        def attempt(uow: UnitOfWork) -> tuple[str, str]:
             ticket = self._load(uow, ticket_id)
             ticket.set_status(wanted, actor.id, self._clock.now())
-            self._save_staff_change(uow, ticket, actor)
-        return StaffTicketView.of(ticket)
+            self._stage_staff_change(uow, ticket, actor)
+            return str(ticket.id), StaffTicketView.of(ticket).to_json()
+
+        request = {"ticket_id": ticket_id, "status": wanted.value}
+        scope = f"support.status:{actor.id}"
+        return StaffTicketView.from_json(self._once(scope, idempotency_key, request, attempt))
 
     # --- Helpers -------------------------------------------------------------------------
 
     @staticmethod
-    def _save_staff_change(uow: UnitOfWork, ticket: Ticket, actor: Actor) -> None:
+    def _stage_staff_change(uow: UnitOfWork, ticket: Ticket, actor: Actor) -> None:
         events = ticket.pull_events()
         if not events:
             return
@@ -270,7 +290,49 @@ class SupportService:
         uow.outbox.append(events)
         for entry in _audit(events, ticket, actor):
             uow.audit.append(entry)
-        uow.commit()
+
+    def _once(
+        self,
+        scope: str,
+        key: str,
+        request: dict[str, str],
+        attempt: Callable[[UnitOfWork], tuple[str, str]],
+    ) -> str:
+        """Run `attempt` once per key and commit it with the key; return the response JSON.
+
+        `attempt` stages its changes and returns (resource id, response JSON). A repeated key
+        with the same request returns the stored response; with another request, 409.
+        """
+        if not key:
+            raise InvalidRequest("Idempotency-Key header is required")
+        print_ = fingerprint(request)
+        try:
+            with self._uow_factory() as uow:
+                stored = self._stored(uow, scope, key, print_)
+                if stored is not None:
+                    return stored
+                resource_id, response = attempt(uow)
+                uow.idempotency.put(scope, key, IdempotencyRecord(print_, resource_id, response))
+                uow.commit()
+                return response
+        except IdempotencyConflict:
+            raise
+        except Conflict:
+            # A concurrent request with the same key won: return what it stored.
+            with self._uow_factory() as uow:
+                stored = self._stored(uow, scope, key, print_)
+            if stored is not None:
+                return stored
+            raise
+
+    @staticmethod
+    def _stored(uow: UnitOfWork, scope: str, key: str, print_: str) -> str | None:
+        record = uow.idempotency.get(scope, key)
+        if record is None:
+            return None
+        if record.fingerprint != print_:
+            raise IdempotencyConflict("idempotency key was already used for a different request")
+        return record.response
 
     @staticmethod
     def _write(change: Callable[[], Message]) -> Message:

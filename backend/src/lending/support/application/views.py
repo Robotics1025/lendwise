@@ -46,6 +46,13 @@ class MessageView:
         result: dict[str, object] = to_primitive(self)
         return result
 
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict(), sort_keys=True)
+
+    @classmethod
+    def from_json(cls, raw: str) -> MessageView:
+        return from_primitive(cls, json.loads(raw))
+
 
 def _base(ticket: Ticket) -> dict[str, object]:
     last = ticket.last_message
@@ -135,6 +142,13 @@ class StaffTicketView(_Serializable):
             borrower_id=ticket.borrower_id,
             staff_unread_count=ticket.unread_for_staff,
         )
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict(), sort_keys=True)
+
+    @classmethod
+    def from_json(cls, raw: str) -> StaffTicketView:
+        return from_primitive(cls, json.loads(raw))
 
 
 @dataclass(frozen=True, slots=True)

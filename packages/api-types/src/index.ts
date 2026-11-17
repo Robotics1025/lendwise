@@ -14,7 +14,7 @@ export interface PublishedProduct { product_id: string; version: number; currenc
   annual_interest_rate: string; interest_basis: "reducing" | "flat"; fees: { name: string; kind: "fixed" | "percentage"; value: string }[]; published_at: string }
 export type ApplicationStatus = "submitted" | "in_review" | "approved" | "offer_accepted" | "rejected" | "offer_expired";
 export interface ApplicantProfile { nin: string; date_of_birth: string; mobile_money_number: string;
-  income_source: "salaried" | "business" | "farming" | "casual" | "other"; monthly_income: Money;
+  income_source: "salary" | "business" | "farming" | "casual" | "remittances" | "pension" | "other" | "salaried"; monthly_income: Money;
   existing_loans: Money; purpose: string; weekly_affordable_repayment: Money }
 export interface Offer { quote: Quote; issued_at: string; expires_at: string; accepted_at: string | null;
   confirmation_text_required: string }

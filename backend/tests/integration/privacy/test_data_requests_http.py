@@ -13,6 +13,12 @@ from lending.main import _compose
 OPS = {"X-Dev-Actor-Id": "ops-1", "X-Dev-Actor-Roles": "operations"}
 AUDITOR = {"X-Dev-Actor-Id": "auditor-1", "X-Dev-Actor-Roles": "auditor"}
 OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
+_KEYS = iter(range(1, 100_000))
+
+
+def keyed(headers: dict[str, str]) -> dict[str, str]:
+    """`headers` with a fresh Idempotency-Key (required on a decision)."""
+    return {**headers, "Idempotency-Key": f"privacy-test-{next(_KEYS):06d}"}
 
 
 @pytest.fixture
@@ -96,17 +102,18 @@ def test_staff_list_and_decide_with_permissions(client: TestClient) -> None:
 
     decision = {"outcome": "completed", "note": "Copy sent to your email"}
     path = f"/v1/data-requests/{created['id']}/decision"
-    assert client.post(path, json=decision, headers=AUDITOR).status_code == 403
-    assert client.post(path, json=decision, headers=me).status_code == 403
+    assert client.post(path, json=decision, headers=keyed(AUDITOR)).status_code == 403
+    assert client.post(path, json=decision, headers=keyed(me)).status_code == 403
     assert (
-        client.post(path, json={"outcome": "completed", "note": ""}, headers=OPS).status_code == 422
+        client.post(path, json={"outcome": "completed", "note": ""}, headers=keyed(OPS)).status_code
+        == 422
     )
-    decided = client.post(path, json=decision, headers=OPS)
+    decided = client.post(path, json=decision, headers=keyed(OPS))
     assert decided.status_code == 200, decided.text
     assert (decided.json()["status"], decided.json()["decided_by"]) == ("completed", "ops-1")
-    assert client.post(path, json=decision, headers=OPS).status_code == 409
+    assert client.post(path, json=decision, headers=keyed(OPS)).status_code == 409
     missing = "/v1/data-requests/00000000-0000-4000-8000-000000000000/decision"
-    assert client.post(missing, json=decision, headers=OPS).status_code == 404
+    assert client.post(missing, json=decision, headers=keyed(OPS)).status_code == 404
 
     [mine] = client.get("/v1/me/data-requests", headers=me).json()
     assert (mine["status"], mine["note"]) == ("completed", "Copy sent to your email")
@@ -118,3 +125,19 @@ def test_borrowers_see_only_their_own_requests(client: TestClient) -> None:
     client.post("/v1/me/data-requests", json={"kind": "access"}, headers=amina)
     assert client.get("/v1/me/data-requests", headers=brian).json() == []
     assert client.get("/v1/me/data-requests").status_code == 401
+
+
+def test_a_decision_needs_an_idempotency_key_and_replays_with_it(client: TestClient) -> None:
+    me = _borrower(client)
+    created = client.post("/v1/me/data-requests", json={"kind": "access"}, headers=me).json()
+    path = f"/v1/data-requests/{created['id']}/decision"
+    decision = {"outcome": "completed", "note": "Copy sent"}
+
+    assert client.post(path, json=decision, headers=OPS).status_code == 422
+    with_key = {**OPS, "Idempotency-Key": "privacy-decide-0001"}
+    first = client.post(path, json=decision, headers=with_key)
+    replay = client.post(path, json=decision, headers=with_key)
+    assert first.status_code == replay.status_code == 200
+    assert replay.json() == first.json()
+    other = client.post(path, json={**decision, "note": "Other"}, headers=with_key)
+    assert other.status_code == 409 and other.json()["error"] == "idempotency_conflict"

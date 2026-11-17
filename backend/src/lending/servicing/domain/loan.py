@@ -19,6 +19,7 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
 
+from lending.shared.domain.calendar import kampala_date
 from lending.shared.domain.model import (
     AggregateRoot,
     DomainError,
@@ -31,6 +32,20 @@ from lending.shared.domain.money import Money
 
 class InvalidLoan(DomainError):
     pass
+
+
+# Smallest part-repayment, per currency: below it the provider's charges outweigh the payment.
+# Paying off the whole balance is always allowed, even when it is smaller. An operational
+# limit, not lending policy.
+MIN_PART_REPAYMENT = {"UGX": Decimal(500)}
+
+
+class RepaymentBelowMinimum(InvalidLoan):
+    def __init__(self, minimum: Money) -> None:
+        super().__init__(
+            f"pay at least {minimum.currency} {minimum.amount:,}, or the whole balance"
+        )
+        self.minimum = minimum
 
 
 class LoanStatus(StrEnum):
@@ -414,6 +429,9 @@ class Loan(AggregateRoot):
             raise InvalidLoan("repay a positive amount in the loan currency")
         if amount > self.balance:
             raise InvalidLoan(f"you owe {self.currency} {self.balance.amount}; pay at most that")
+        minimum = MIN_PART_REPAYMENT.get(self.currency)
+        if minimum is not None and amount.amount < minimum and amount != self.balance:
+            raise RepaymentBelowMinimum(Money(minimum, self.currency))
         attempt = PaymentAttempt(
             attempt_id, "repayment", amount, msisdn, AttemptStatus.PENDING, at, at, method
         )
@@ -481,7 +499,8 @@ class Loan(AggregateRoot):
         if self.balance.amount == 0:
             self.status, self.closed_at = LoanStatus.REPAID, at
             last_due = self.terms.instalments[-1].due_date
-            outcome = Outcome.REPAID_ON_TIME if at.date() <= last_due else Outcome.REPAID_LATE
+            on_time = kampala_date(at) <= last_due
+            outcome = Outcome.REPAID_ON_TIME if on_time else Outcome.REPAID_LATE
             self._record(
                 LoanRepaid(
                     occurred_at=at, loan_id=self.id, borrower_id=self.borrower_id, outcome=outcome

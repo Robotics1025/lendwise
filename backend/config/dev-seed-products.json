@@ -1,5 +1,5 @@
 {
-  "_comment": "DEVELOPMENT FIXTURE ONLY, loaded by create_dev_app. NOT an approved lending policy: placeholders from design spec §13 and ADR 0007 (2.5%/month, no fees) until the client decides real rates, fees, terms and limits.",
+  "_comment": "DEVELOPMENT FIXTURE ONLY, loaded by create_dev_app. NOT an approved lending policy: PLACEHOLDER terms from design spec §13 and ADR 0007 (2.5%/month, no fees), with every term at least 61 days (ADR 0026), until the client decides real rates, fees, terms and limits.",
   "products": [
     {
       "product_id": "personal-loan",
@@ -9,7 +9,7 @@
         "min_amount": "100000",
         "max_amount": "5000000",
         "term_unit": "month",
-        "allowed_terms": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+        "allowed_terms": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
         "repayment_style": "monthly_instalments",
         "monthly_interest_rate": "2.5000",
         "interest_basis": "reducing",
@@ -24,7 +24,7 @@
         "min_amount": "50000",
         "max_amount": "2000000",
         "term_unit": "day",
-        "allowed_terms": [7, 14, 30],
+        "allowed_terms": [61, 75, 90],
         "repayment_style": "single",
         "monthly_interest_rate": "2.5000",
         "interest_basis": "flat",

@@ -22,6 +22,8 @@ from urllib.parse import urlparse
 import httpx
 from PIL import Image
 
+from lending.loan_products.domain.terms import MIN_TERM_BY_UNIT
+
 PIN = "2580"
 STAFF_REPLY = "Thanks for telling us. We are checking this now and will update you here."
 OFFICER = {"X-Dev-Actor-Id": "seed-officer", "X-Dev-Actor-Roles": "loan_officer"}
@@ -247,8 +249,21 @@ def _onboard_and_verify(
 
 
 def _product(client: httpx.Client) -> dict[str, Any]:
-    products = _ok(client.get("/v1/loan-products/published"), "products")
-    return next((p for p in products if p["term_unit"] == "day"), products[0])
+    return pick_product(_ok(client.get("/v1/loan-products/published"), "products"))
+
+
+def pick_product(products: list[dict[str, Any]]) -> dict[str, Any]:
+    """A published product whose every term gives at least 61 days (ADR 0026), day first.
+
+    An older database may still hold short PLACEHOLDER versions; those are skipped.
+    """
+    usable = [p for p in products if p["allowed_terms"][0] >= MIN_TERM_BY_UNIT[p["term_unit"]]]
+    if not usable:
+        raise SystemExit(
+            "no published product gives at least 61 days to repay (ADR 0026); publish compliant "
+            "PLACEHOLDER terms first, e.g. with a fresh database"
+        )
+    return next((p for p in usable if p["term_unit"] == "day"), usable[0])
 
 
 def _apply(

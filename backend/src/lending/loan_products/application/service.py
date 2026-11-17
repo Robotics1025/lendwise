@@ -18,6 +18,7 @@ from lending.loan_products.application.errors import (
     DEFAULT_INTEREST_CAP_MONTHLY,
     FeeAboveLimit,
     RateAboveCap,
+    TermTooShort,
 )
 from lending.loan_products.application.ports import UnitOfWork
 from lending.loan_products.application.views import (
@@ -27,6 +28,7 @@ from lending.loan_products.application.views import (
 )
 from lending.loan_products.domain.loan_product import LoanProduct, ProductVersion, VersionStatus
 from lending.loan_products.domain.terms import (
+    MIN_TERM_BY_UNIT,
     Fee,
     FeeKind,
     InterestBasis,
@@ -35,6 +37,7 @@ from lending.loan_products.domain.terms import (
     TermUnit,
     VersionTerms,
     fee_problem,
+    term_problem,
 )
 from lending.shared.application.errors import (
     Conflict,
@@ -80,7 +83,7 @@ class LoanProductService:
 
         def attempt(uow: UnitOfWork) -> tuple[LoanProduct, ProductVersion]:
             terms = to_terms(command.terms)
-            _check_fees(terms)
+            _check_limits(terms)
             now = self._clock.now()
             product = uow.products.get(command.product_id)
             if product is None:
@@ -100,7 +103,7 @@ class LoanProductService:
 
         def attempt(uow: UnitOfWork) -> tuple[LoanProduct, ProductVersion]:
             terms = to_terms(command.terms)
-            _check_fees(terms)
+            _check_limits(terms)
             product = self._load(uow, command.product_id, command.version)
             revised = product.revise_draft(
                 command.version, terms=terms, edited_by=actor.id, edited_at=self._clock.now()
@@ -121,7 +124,7 @@ class LoanProductService:
             product = self._load(uow, command.product_id, command.version)
             candidate = product.find(command.version)
             if candidate is not None and candidate.status is VersionStatus.DRAFT:
-                _check_fees(candidate.terms)
+                _check_limits(candidate.terms)
             if (
                 candidate is not None
                 and candidate.status is VersionStatus.DRAFT
@@ -270,7 +273,12 @@ class LoanProductService:
         return product
 
 
-def _check_fees(terms: VersionTerms) -> None:
+def _check_limits(terms: VersionTerms) -> None:
+    """Rules checked on draft, revision and publication, not on loading stored versions."""
+    problem = term_problem(terms)
+    if problem is not None:
+        unit = terms.term_unit.value
+        raise TermTooShort(problem, minimum=MIN_TERM_BY_UNIT[unit], term_unit=unit)
     problem = fee_problem(terms)
     if problem is not None:
         raise FeeAboveLimit(problem)

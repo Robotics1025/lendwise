@@ -42,7 +42,7 @@ def apply(client: TestClient, headers: dict[str, str], amount: str, key: str) ->
             "product_version": 1,
             "amount": amount,
             "currency": "UGX",
-            "term": 14,
+            "term": 61,
             "term_unit": "day",
             "applicant": APPLICANT,
         },
@@ -88,7 +88,7 @@ def test_borrower_applies_for_a_day_loan_within_their_limit(
     within = apply(dev_client, borrower, "100000", "apply-key-2")
     assert within.status_code == 201, within.text
     body = within.json()
-    assert (body["term"], body["term_unit"]) == (14, "day")
+    assert (body["term"], body["term_unit"]) == (61, "day")
 
 
 def test_demo_borrower_gets_an_audited_manual_limit(

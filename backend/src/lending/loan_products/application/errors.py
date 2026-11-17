@@ -28,3 +28,18 @@ class FeeAboveLimit(CodedError):
 
     status_code = 422
     error_code = "fee_above_limit"
+
+
+class TermTooShort(CodedError):
+    """A term gives less than 61 days to repay in full (ADR 0026, `MIN_TERM_BY_UNIT`)."""
+
+    status_code = 422
+    error_code = "term_too_short"
+
+    def __init__(self, detail: str, *, minimum: int, term_unit: str) -> None:
+        super().__init__(detail)
+        self.minimum = minimum
+        self.term_unit = term_unit
+
+    def extra(self) -> dict[str, object]:
+        return {"minimum": self.minimum, "term_unit": self.term_unit}

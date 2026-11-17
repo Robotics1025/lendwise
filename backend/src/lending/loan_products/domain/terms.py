@@ -50,6 +50,13 @@ class RepaymentStyle(StrEnum):
 # questions (ADR 0025). Changing this needs owner and compliance sign-off.
 MAX_PERCENTAGE_FEE = Decimal(30)
 
+# Owner decision 2026-11-15 (ADR 0026, Google Play Personal Loan policy): the full-repayment
+# period of every product is at least 61 days. Shortest allowed term per unit value; "week" is
+# listed so a future week unit is covered (9 weeks = 63 days). Checked on draft, revision and
+# publication, not when loading stored versions.
+MIN_REPAYMENT_DAYS = 61
+MIN_TERM_BY_UNIT: dict[str, int] = {"day": MIN_REPAYMENT_DAYS, "week": 9, "month": 3}
+
 # Upper bound on a term, per unit; a sanity limit, not lending policy.
 MAX_TERM = {TermUnit.DAY: 366, TermUnit.MONTH: 600}
 # Day products are repaid in one payment; month products in monthly instalments (ADR 0007).
@@ -220,6 +227,22 @@ class VersionTerms:
                 raise InvalidProduct(f"duplicate fee name {fee.name!r}")
             seen.add(key)
         return checked
+
+
+def term_problem(terms: VersionTerms) -> str | None:
+    """Why a term is shorter than the 61-day full-repayment rule, or None (ADR 0026).
+
+    Every allowed term must meet the minimum, so checking the shortest one is enough.
+    """
+    unit = terms.term_unit.value
+    minimum = MIN_TERM_BY_UNIT[unit]
+    if terms.min_term >= minimum:
+        return None
+    return (
+        f"the shortest term of {terms.min_term} {unit}(s) is too short: every loan must give "
+        f"at least {MIN_REPAYMENT_DAYS} days to repay in full, so {unit} terms must be at "
+        f"least {minimum} {unit}s"
+    )
 
 
 def fee_problem(terms: VersionTerms) -> str | None:

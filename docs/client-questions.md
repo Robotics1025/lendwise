@@ -67,7 +67,7 @@ becomes a setting in the system; no rebuild is needed.
 ## Borrowing limits and short loans (added 2026-10-28, ADR 0007)
 
 1. Starting limit for a new borrower, and the limit levels after each on-time repayment. (Placeholder: 100,000 → 200,000 → 400,000 → 700,000 → 1,000,000 → 2,000,000.)
-2. Loan terms to offer: days (7, 14, 30?), months (1–12?), or both?
+2. Loan terms to offer. Decided 2026-11-15 (ADR 0026): every term gives at least 61 days to repay in full (Google Play Personal Loan policy), so at least 61 days or 3 months. Still open: which terms within that, and whether a quick loan should be repaid in weekly instalments.
 3. Interest and fees per product. The legal cap for money lenders is 2.8% per month; do fees count towards it? Please confirm with your compliance adviser.
 4. What happens when a borrower repays late or defaults: keep the level, drop to the start level, or block new loans? After how many days overdue is a loan "defaulted"?
 5. Late fees: how much, and when? UMRA rules cap total charges on a defaulted loan at 50% of the amount lent.

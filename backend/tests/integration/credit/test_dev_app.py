@@ -27,6 +27,7 @@ APPLICANT = {
 def dev_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[TestClient]:
     monkeypatch.setenv("LENDING_ENV", "development")
     monkeypatch.setenv("KYC_STORAGE_DIR", str(tmp_path))
+    monkeypatch.setenv("LENDING_FAKE_SMS", "1")  # email borrowers prove their phone (ADR 0022)
     for name in ("DATABASE_URL", "SMTP_PASSWORD", "LENDING_SEED_DEMO", "INTEREST_CAP_MONTHLY"):
         monkeypatch.delenv(name, raising=False)
     with TestClient(create_dev_app()) as client:

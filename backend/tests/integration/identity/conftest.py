@@ -13,6 +13,7 @@ from lending.identity.application.service import IdentityService
 from lending.identity.application.settings import IdentitySettings, StaffSettings
 from lending.identity.application.staff_service import StaffService
 from lending.identity.application.views import SessionView
+from lending.identity.infrastructure.fake_sms import InMemoryPhoneTokenVerifier
 from lending.identity.infrastructure.in_memory import InMemoryIdentityStore
 from lending.identity.infrastructure.mail import InMemoryEmailSender
 from lending.identity.infrastructure.passwords import Argon2PasswordHasher
@@ -78,6 +79,7 @@ def settings() -> IdentitySettings:
     return IdentitySettings(
         borrower_portal_url="http://portal.test/",
         notice_versions=load_config("consents.json")["notices"],
+        districts=frozenset(load_config("uganda_districts.json")["districts"]),
     )
 
 
@@ -95,6 +97,8 @@ def identity(
         email=mailbox,
         settings=settings(),
         google=google,
+        # Email borrowers prove their payout phone before applying (ADR 0022).
+        phone=InMemoryPhoneTokenVerifier(),
     )
 
 

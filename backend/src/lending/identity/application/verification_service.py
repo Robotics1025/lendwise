@@ -17,12 +17,16 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from lending.identity.application.errors import (
+    NIN_IN_USE_DETAIL,
     AccountRequired,
     DocumentUnreadable,
+    DuplicateDocument,
     FileTooLarge,
     IdentityIncompleteError,
     IdentityLockedError,
     ImageTooSmall,
+    NinGenderMismatch,
+    NinInUse,
     UnsupportedImage,
 )
 from lending.identity.application.ports import (
@@ -72,12 +76,14 @@ from lending.shared.application.errors import (
 )
 from lending.shared.application.ports import Clock, IdempotencyRecord, fingerprint
 from lending.shared.application.security import Actor, Role
+from lending.shared.domain.national_id import NIN_GENDER_MISMATCH, nin_matches_gender
 
 logger = logging.getLogger(__name__)
 
 REVIEWER_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.AUDITOR)
 DECIDER_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER)
 MAX_LIMIT = 100
+UNIQUE_IMAGE_KINDS = frozenset({DocumentKind.ID_FRONT, DocumentKind.ID_BACK, DocumentKind.SELFIE})
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,6 +196,14 @@ class IdentityVerificationService:
         )
         now = self._clock.now()
         details.check_age(now.astimezone(self._settings.timezone).date())
+        gender = None
+        with self._uow_factory() as uow:
+            account = self._borrower_account(uow, actor)
+            profile = None if account.onboarding is None else account.onboarding.profile
+            gender = None if profile is None else profile.gender
+        if gender is not None and not nin_matches_gender(details.nin, gender.value):
+            raise NinGenderMismatch(NIN_GENDER_MISMATCH, field="nin")
+        self._refuse_nin_in_use(actor, account.id, details)
         with self._uow_factory() as uow:
             account = self._borrower_account(uow, actor)
             verification, is_new = self._load_or_start(uow, account.id)
@@ -254,6 +268,7 @@ class IdentityVerificationService:
         try:
             with self._uow_factory() as uow:
                 verification, is_new = self._load_or_start(uow, account.id)
+                self._refuse_duplicate(verification, document_kind, document.sha256)
                 previous = self._edit(lambda: verification.attach(document))
                 self._store(uow, verification, is_new)
                 uow.audit.append(
@@ -275,6 +290,11 @@ class IdentityVerificationService:
 
     def submit(self, actor: Actor) -> IdentityView:
         now = self._clock.now()
+        with self._uow_factory() as uow:
+            account = self._borrower_account(uow, actor)
+            current = uow.verifications.get(account.id)
+        if current is not None and current.details is not None and current.editable:
+            self._refuse_nin_in_use(actor, account.id, current.details)
         with self._uow_factory() as uow:
             account = self._borrower_account(uow, actor)
             verification = uow.verifications.get(account.id) or IdentityVerification(account.id)
@@ -433,6 +453,7 @@ class IdentityVerificationService:
             date_of_birth=None if details is None else details.date_of_birth.isoformat(),
             mobile_money_number=account.mobile_money_number,
             sign_in_phone=account.login_phone,
+            payout_number=account.payout_number,
         )
 
     def borrower_contact(self, account_id: str) -> BorrowerContactFacts | None:
@@ -444,9 +465,8 @@ class IdentityVerificationService:
             account = uow.accounts.get(key)
         if account is None or Role.BORROWER.value not in account.roles:
             return None
+        # Only an email the borrower proved; never the questionnaire's unverified one (ADR 0022).
         email = account.email if account.email_verified else None
-        if email is None and account.credit_profile is not None:
-            email = account.credit_profile.get("email")
         return BorrowerContactFacts(
             account_id=str(key),
             phone=account.login_phone or account.mobile_money_number,
@@ -500,6 +520,44 @@ class IdentityVerificationService:
             )
             uow.commit()
         return self._view(current)
+
+    def _refuse_nin_in_use(self, actor: Actor, account_id: UUID, details: IdentityDetails) -> None:
+        """409 `nin_in_use` when another account's pending or verified identity has this NIN.
+
+        The refusal is written to the audit log (its own transaction) so staff can follow up.
+        """
+        with self._uow_factory() as uow:
+            other = uow.verifications.holder_of(
+                details.nin, details.card_number, excluding=account_id
+            )
+            if other is None:
+                return
+            uow.audit.append(
+                AuditEntry(
+                    self._clock.now(),
+                    actor.id,
+                    "identity.nin_in_use",
+                    account_id,
+                    {"other_account_id": str(other)},
+                )
+            )
+            uow.commit()
+        raise NinInUse(NIN_IN_USE_DETAIL, field="nin")
+
+    @staticmethod
+    def _refuse_duplicate(
+        verification: IdentityVerification | None, kind: DocumentKind, sha256: str
+    ) -> None:
+        """One image may not stand for two of id_front, id_back and selfie (ADR 0022)."""
+        if verification is None or kind not in UNIQUE_IMAGE_KINDS:
+            return
+        for other_kind, other in verification.documents.items():
+            if other_kind != kind and other_kind in UNIQUE_IMAGE_KINDS and other.sha256 == sha256:
+                raise DuplicateDocument(
+                    f"This photo is already your {other_kind.value.replace('_', ' ')}. "
+                    "Take a new photo.",
+                    field="file",
+                )
 
     @staticmethod
     def _edit[T](change: Callable[[], T]) -> T:

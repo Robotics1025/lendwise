@@ -89,6 +89,19 @@ def test_bodies_are_validated(client: TestClient) -> None:
         assert client.post("/v1/me/data-requests", json=body, headers=me).status_code == 422
 
 
+def test_hidden_characters_in_details_are_a_422_not_a_500(client: TestClient) -> None:
+    me = _borrower(client)
+    response = client.post(
+        "/v1/me/data-requests",
+        json={"kind": "access", "details": "copy\u0000please"},
+        headers={**me, "Idempotency-Key": "nul-request-0001"},
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["fields"] == [
+        {"field": "details", "message": "details contains a character that is not allowed"}
+    ]
+
+
 def test_staff_list_and_decide_with_permissions(client: TestClient) -> None:
     me = _borrower(client)
     created = client.post("/v1/me/data-requests", json={"kind": "access"}, headers=me).json()

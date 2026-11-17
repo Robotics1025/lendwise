@@ -343,12 +343,13 @@ def test_devices_are_upserted_and_removed_only_by_their_owner(harness: Harness) 
 def test_preferences_default_on_and_marketing_lives_in_identity(harness: Harness) -> None:
     view = harness.service.preferences(ME)
     assert (view.push, view.sms, view.email, view.marketing) == (True, True, True, False)
-    harness.service.set_preferences(
+    saved = harness.service.set_preferences(
         ME, Preferences(push=True, sms=False, email=True, marketing=True)
     )
-    assert harness.contacts.marketing_calls == [(BORROWER, True)]
+    # Marketing is identity's consent (ADR 0022): the channel toggles never change it.
+    assert saved.marketing is False
     view = harness.service.preferences(ME)
-    assert (view.sms, view.marketing) == (False, True)
+    assert (view.sms, view.marketing) == (False, False)
 
 
 def test_staff_log_needs_a_staff_role_and_pages(harness: Harness) -> None:

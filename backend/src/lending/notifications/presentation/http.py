@@ -48,7 +48,9 @@ class PreferencesRequest(BaseModel):
     push: bool
     sms: bool
     email: bool
-    marketing: bool
+    # Accepted from older apps and ignored: marketing changes only via POST /v1/me/marketing,
+    # which also records the consent (ADR 0022).
+    marketing: bool | None = None
 
 
 @me_router.get("/notifications", response_model=NotificationListView)
@@ -96,7 +98,7 @@ def put_preferences(
 ) -> PreferencesView:
     return service.set_preferences(
         actor,
-        Preferences(push=body.push, sms=body.sms, email=body.email, marketing=body.marketing),
+        Preferences(push=body.push, sms=body.sms, email=body.email, marketing=False),
     )
 
 

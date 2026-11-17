@@ -177,7 +177,7 @@ def test_phone_sign_in_needs_sms_configured(
     mailbox: InMemoryEmailSender,
     personal_loan_v1: ProductTerms,
 ) -> None:
-    with build_client(identity_uow, clock, mailbox, personal_loan_v1, None) as unconfigured:
+    with build_client(identity_uow, clock, mailbox, personal_loan_v1, None, None) as unconfigured:
         response = sign_in(unconfigured)
     assert response.status_code == 503
     assert response.json()["error"] == "phone_not_configured"

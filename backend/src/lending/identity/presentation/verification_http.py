@@ -131,7 +131,13 @@ def read_identity_document(
     account_id: str, kind: DocumentKindParam, actor: CurrentActor, service: Service
 ) -> Response:
     document = service.read_document(actor, account_id, kind)
-    return Response(content=document.data, media_type=document.content_type, headers=NO_STORE)
+    headers = dict(NO_STORE)
+    if document.content_type == "application/pdf":
+        # A PDF is never rendered inline in the console's origin; it downloads, and any
+        # script in it is sandboxed (ADR 0022).
+        headers["Content-Disposition"] = f'attachment; filename="{kind}.pdf"'
+        headers["Content-Security-Policy"] = "sandbox"
+    return Response(content=document.data, media_type=document.content_type, headers=headers)
 
 
 @staff_router.post("/{account_id}/decision", response_model=IdentityReviewView)

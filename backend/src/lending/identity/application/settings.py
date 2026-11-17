@@ -15,6 +15,9 @@ class IdentitySettings:
     borrower_portal_url: str  # verification links point here: {url}/verify-email?token=...
     notice_versions: Mapping[str, str]  # consent kind -> version of the notice the person saw
     verification_emails_per_hour: int = 3
+    # Upper-case district names a profile may name (config/uganda_districts.json, ADR 0022).
+    # Empty only in tests that do not care; `lending.main` always loads the list.
+    districts: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         missing = [kind for kind in CONSENT_KINDS if kind not in self.notice_versions]

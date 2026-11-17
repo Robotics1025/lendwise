@@ -167,3 +167,46 @@ class StaffGoogleSignIn(CodedError):
 
     status_code = 403
     error_code = "staff_password_sign_in_only"
+
+
+# --- Borrower data integrity (ADR 0022) ---------------------------------------------------
+
+NIN_IN_USE_DETAIL = (
+    "This National ID is already linked to another LendWise account. Contact support."
+)
+
+
+class NinInUse(CodedError):
+    """The NIN (or ID card number) is on another account whose identity is pending or verified."""
+
+    status_code = 409
+    error_code = "nin_in_use"
+
+
+class NinGenderMismatch(CodedError):
+    status_code = 422
+    error_code = "nin_gender_mismatch"
+
+
+class ProfileLockedError(CodedError):
+    """Name or payout number changed while the identity is pending or verified."""
+
+    status_code = 409
+    error_code = "profile_locked"
+
+
+class PayoutNumberMismatchError(CodedError):
+    status_code = 422
+    error_code = "payout_number_mismatch"
+
+
+class UnknownDistrict(CodedError):
+    status_code = 422
+    error_code = "unknown_district"
+
+
+class DuplicateDocument(CodedError):
+    """The same image was uploaded for two of id_front, id_back and selfie."""
+
+    status_code = 422
+    error_code = "duplicate_document"

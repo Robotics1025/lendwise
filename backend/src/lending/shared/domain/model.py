@@ -7,7 +7,15 @@ from datetime import UTC, datetime
 
 
 class DomainError(Exception):
-    """A business rule was violated."""
+    """A business rule was violated.
+
+    `field` names the request field at fault (a dotted path such as `profile.district`) when
+    the rule knows it; the HTTP layer then lists it under `fields` (ADR 0022).
+    """
+
+    def __init__(self, *args: object, field: str | None = None) -> None:
+        super().__init__(*args)
+        self.field = field
 
 
 class StateConflict(DomainError):

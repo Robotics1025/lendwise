@@ -32,6 +32,7 @@ from lending.origination.application.errors import (
     LimitCurrencyMismatch,
     LimitsUnavailable,
     LoanInProgress,
+    PhoneNotVerified,
     TermNotOffered,
 )
 from lending.origination.application.ports import (
@@ -448,6 +449,11 @@ class OriginationService:
             raise IdentityNotSubmitted("submit your identity for verification before applying")
         if identity.mobile_money_number is None:
             raise IdentityNotSubmitted("complete your profile before applying")
+        if not identity.payout_number_proven:
+            raise PhoneNotVerified(
+                "Verify your mobile money number by SMS before you apply. "
+                "We send loans only to a number you have proven is yours."
+            )
         return identity
 
     def _check_one_at_a_time(self, uow: UnitOfWork, borrower_id: str, now: datetime) -> None:

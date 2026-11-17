@@ -110,14 +110,12 @@ class NotificationService:
         return PreferencesView.of(effective_preferences(self._preferences.get(actor.id), contact))
 
     def set_preferences(self, actor: Actor, wanted: Preferences) -> PreferencesView:
-        """Store the channel toggles; the marketing choice is recorded by identity."""
+        """Store the channel toggles. `wanted.marketing` is ignored: the marketing choice is a
+        consent that identity records (`POST /v1/me/marketing`, ADR 0022)."""
         require_role(actor, Role.BORROWER)
-        contact = self._contacts.contact_for(actor.id)
-        current = effective_preferences(self._preferences.get(actor.id), contact)
-        if wanted.marketing != current.marketing:
-            self._contacts.set_marketing(actor.id, wanted.marketing)
         self._preferences.put(actor.id, wanted)
-        return PreferencesView.of(wanted)
+        contact = self._contacts.contact_for(actor.id)
+        return PreferencesView.of(effective_preferences(wanted, contact))
 
     # --- Staff ---------------------------------------------------------------------------
 

@@ -182,6 +182,31 @@ def test_bodies_are_validated(client: TestClient) -> None:
     assert status.status_code == 422
 
 
+def test_hidden_characters_are_a_422_not_a_500(client: TestClient) -> None:
+    """NUL and other control or format characters never reach the database (ADR 0022)."""
+    me = _borrower(client)
+    for body in (
+        {"category": "loan", "subject": "Hel\u0000lo", "message": "Hi"},
+        {"category": "loan", "subject": "Hello", "message": "Hi\u0000"},
+        {"category": "loan", "subject": "Hello\u202e", "message": "Hi"},
+    ):
+        response = client.post(TICKETS, json=body, headers=me)
+        assert response.status_code == 422, response.text
+        assert response.json()["fields"][0]["field"] in ("subject", "message")
+    ticket = _open(client, me)
+    nul = client.post(
+        f"{TICKETS}/{ticket['id']}/messages", json={"body": "a\u0000"}, headers=keyed(me)
+    )
+    assert nul.status_code == 422
+    kept = client.post(
+        f"{TICKETS}/{ticket['id']}/messages",
+        json={"body": "line one\r\nline two"},
+        headers=keyed(me),
+    )
+    assert kept.status_code == 201, kept.text
+    assert kept.json()["body"] == "line one\nline two"
+
+
 def test_other_borrowers_and_unknown_ids_get_404(client: TestClient) -> None:
     me = _borrower(client)
     other = _borrower(client, "+256701000020")

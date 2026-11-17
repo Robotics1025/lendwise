@@ -30,11 +30,15 @@ from lending.identity.application.errors import (
     InvalidPhoneToken,
     InvalidPin,
     InvalidSession,
+    NinGenderMismatch,
     PasswordAlreadySetError,
+    PayoutNumberMismatchError,
     PhoneNotConfigured,
     PhoneNotRegistered,
     PinLocked,
+    ProfileLockedError,
     StaffGoogleSignIn,
+    UnknownDistrict,
 )
 from lending.identity.application.payment_methods import PaymentMethodService
 from lending.identity.application.ports import (
@@ -62,6 +66,8 @@ from lending.identity.domain.account import (
     CodePurpose,
     InvalidAccount,
     PasswordAlreadySet,
+    PayoutNumberMismatch,
+    ProfileLocked,
     Session,
     TokenPurpose,
     VerificationToken,
@@ -77,10 +83,11 @@ from lending.identity.domain.account import (
     parse_credit_profile,
 )
 from lending.identity.domain.events import ReferralJoined
-from lending.identity.domain.verification import IdentityStatus
+from lending.identity.domain.verification import SUBMITTED, IdentityStatus
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import Clock
 from lending.shared.application.security import Actor, Role
+from lending.shared.domain.national_id import NIN_GENDER_MISMATCH, nin_matches_gender
 
 logger = logging.getLogger(__name__)
 
@@ -401,7 +408,9 @@ class IdentityService:
         now = self._clock.now()
         with self._uow_factory() as uow:
             account = self._load_account(uow, actor)
-            account.credit_profile = parse_credit_profile(answers, account.login_phone)
+            account.credit_profile = parse_credit_profile(
+                answers, (account.login_phone, account.mobile_money_number)
+            )
             uow.accounts.update(account)
             uow.audit.append(AuditEntry(now, actor.id, "credit_profile_saved", account.id))
             status = identity_status(uow, account.id)
@@ -415,7 +424,9 @@ class IdentityService:
         now = self._clock.now()
         with self._uow_factory() as uow:
             account = self._load_account(uow, actor)
-            account.marketing_opt_in = subscribed
+            account.set_marketing(
+                subscribed, notice_version=self._settings.notice_versions["marketing"], at=now
+            )
             uow.accounts.update(account)
             action = "marketing_subscribed" if subscribed else "marketing_unsubscribed"
             uow.audit.append(AuditEntry(now, actor.id, action, account.id))
@@ -702,19 +713,47 @@ class IdentityService:
         if not actor.has(Role.BORROWER):
             raise AccountRequired("onboarding is for borrower accounts")
         borrower_profile = BorrowerProfile.parse(profile)
+        districts = self._settings.districts
+        if districts and borrower_profile.district not in districts:
+            raise UnknownDistrict("Choose your district from the list.", field="profile.district")
         now = self._clock.now()
         with self._uow_factory() as uow:
             account = self._load_account(uow, actor)
-            account.complete_onboarding(
-                full_name=full_name,
-                mobile_money_number=mobile_money_number,
-                consents=consents,
-                notice_versions=dict(self._settings.notice_versions),
-                profile=borrower_profile,
-                at=now,
-            )
+            verification = uow.verifications.get(account.id)
+            status = IdentityStatus.NOT_STARTED if verification is None else verification.status
+            details = None if verification is None else verification.details
+            gender = borrower_profile.gender
+            if (
+                details is not None
+                and gender is not None
+                and not nin_matches_gender(details.nin, gender.value)
+            ):
+                raise NinGenderMismatch(NIN_GENDER_MISMATCH, field="profile.gender")
+            try:
+                changed = account.complete_onboarding(
+                    full_name=full_name,
+                    mobile_money_number=mobile_money_number,
+                    consents=consents,
+                    notice_versions=dict(self._settings.notice_versions),
+                    profile=borrower_profile,
+                    at=now,
+                    identity_locked=status in SUBMITTED,
+                )
+            except ProfileLocked as error:
+                raise ProfileLockedError(str(error)) from None
+            except PayoutNumberMismatch as error:
+                raise PayoutNumberMismatchError(str(error), field=error.field) from None
             uow.accounts.update(account)
-            status = identity_status(uow, account.id)
+            if changed:
+                uow.audit.append(
+                    AuditEntry(
+                        now,
+                        actor.id,
+                        "onboarding_changed",
+                        account.id,
+                        {"fields": ",".join(changed)},
+                    )
+                )
             uow.commit()
         return MeView.of_account(account, status)
 

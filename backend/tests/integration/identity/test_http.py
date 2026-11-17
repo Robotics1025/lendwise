@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from lending.identity.application.ports import PhoneIdentity, PhoneTokenVerifier, UnitOfWork
 from lending.identity.application.service import IdentityService
+from lending.identity.infrastructure.fake_sms import InMemoryPhoneTokenVerifier
 from lending.identity.infrastructure.mail import InMemoryEmailSender
 from lending.main import AccountIdentityDirectory, create_app
 from lending.origination.domain.loan_application import ProductTerms
@@ -61,13 +62,17 @@ ONBOARDING = {
 }
 
 
+# Email borrowers prove their payout phone before applying (ADR 0022); tests do it by fake SMS.
+FAKE_PHONE = InMemoryPhoneTokenVerifier()
+
+
 def build_client(
     uow: Callable[[], UnitOfWork],
     clock: FixedClock,
     mailbox: InMemoryEmailSender,
     personal_loan_v1: ProductTerms,
     google: Any,
-    phone: PhoneTokenVerifier | None = None,
+    phone: PhoneTokenVerifier | None = FAKE_PHONE,
 ) -> TestClient:
     identity = IdentityService(
         uow_factory=uow,
@@ -132,8 +137,17 @@ def bearer(session: dict[str, Any]) -> dict[str, str]:
 
 
 def test_phone_verification_permissions_and_configuration(
-    client: TestClient, mailbox: InMemoryEmailSender
+    identity_uow: Callable[[], UnitOfWork],
+    clock: FixedClock,
+    mailbox: InMemoryEmailSender,
+    personal_loan_v1: ProductTerms,
+    google: Any,
 ) -> None:
+    with build_client(identity_uow, clock, mailbox, personal_loan_v1, google, None) as client:
+        _phone_verification_unconfigured(client, mailbox)
+
+
+def _phone_verification_unconfigured(client: TestClient, mailbox: InMemoryEmailSender) -> None:
     for method in (client.get, client.post):
         kwargs: dict[str, Any] = {"json": {"id_token": "test"}} if method == client.post else {}
         assert method("/v1/me/phone-verification", **kwargs).status_code == 401
@@ -451,7 +465,7 @@ def test_onboarding_profile_is_normalised(client: TestClient, mailbox: InMemoryE
     headers = bearer(signed_in(client, mailbox))
     profile = {
         **ONBOARDING_PROFILE,
-        "district": "  Kampala   Central ",
+        "district": "  kampala ",
         "employer": "   ",
         "employment_status": "self_employed",
         "income_source": "business",
@@ -463,7 +477,7 @@ def test_onboarding_profile_is_normalised(client: TestClient, mailbox: InMemoryE
     assert response.status_code == 200, response.text
     body = response.json()["profile"]
     assert (body["district"], body["employer"], body["monthly_income"]) == (
-        "Kampala Central",
+        "KAMPALA",
         None,
         "0",
     )
@@ -484,7 +498,11 @@ def _consents(**changes: Any) -> dict[str, Any]:
         (_profile(monthly_income="1200000.50"), "whole number of shillings"),
         (_profile(monthly_income="-5"), "whole number of shillings"),
         (_profile(monthly_income="1000000001"), "between 0 and 1000000000"),
-        (_profile(nationality="U"), "nationality must be 2 to 60"),
+        (_profile(nationality="U"), "nationality must be Ugandan"),
+        (_profile(district="Atlantis"), "Choose your district from the list."),
+        (_profile(address="Kira\u0000"), "address contains a character that is not allowed"),
+        ({**ONBOARDING, "full_name": "Amina 99"}, "full_name may contain only letters"),
+        ({**ONBOARDING, "mobile_money_number": "0712123456"}, "only MTN and Airtel"),
         (_profile(address="x" * 201), "address must be 2 to 200"),
         (_consents(accurate_information=False), "accurate_information is required"),
         (_consents(identity_verification=False), "identity_verification is required"),
@@ -504,7 +522,6 @@ def test_onboarding_domain_rules_are_422_with_detail(
     "body",
     [
         {**ONBOARDING, "mobile_money_number": 256772123456},
-        {**ONBOARDING, "mobile_money_number": "0772123456"},
         {**ONBOARDING, "full_name": "A"},
         {k: v for k, v in ONBOARDING.items() if k != "consents"},
         {k: v for k, v in ONBOARDING.items() if k != "profile"},

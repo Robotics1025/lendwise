@@ -323,6 +323,7 @@ def test_dev_app_starts_in_development(
 ) -> None:
     monkeypatch.setenv("LENDING_ENV", "development")
     monkeypatch.setenv("KYC_STORAGE_DIR", str(tmp_path))
+    monkeypatch.setenv("LENDING_FAKE_SMS", "1")  # email borrowers prove their phone (ADR 0022)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("SMTP_PASSWORD", raising=False)
     with TestClient(create_dev_app()) as dev_client:

@@ -70,6 +70,9 @@ class BorrowerIdentity:
     nin: str | None
     date_of_birth: str | None  # YYYY-MM-DD
     mobile_money_number: str | None
+    # Whether the borrower proved the number loans are paid to (sign-in phone or a verified
+    # phone, ADR 0022). Identity's contract always says; the default serves older fakes.
+    payout_number_proven: bool = True
 
     @property
     def submitted(self) -> bool:

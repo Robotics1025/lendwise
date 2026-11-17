@@ -19,6 +19,7 @@ class FeeInput:
 
 
 @dataclass(frozen=True, slots=True)
+# value object   of the  terms
 class TermsInput:
     currency: str
     min_amount: str

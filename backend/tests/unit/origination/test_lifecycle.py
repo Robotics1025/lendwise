@@ -122,6 +122,8 @@ def test_profile_parses_primitives_into_typed_values() -> None:
         ("nin", "CM9001234567"),  # too short
         ("nin", "cm90012345678a"),  # lower case
         ("nin", "1M90012345678A"),  # must start with two letters
+        ("nin", "XM90012345678A"),  # identity's rule: CM or CF (ADR 0022)
+        ("nin", "CA90012345678A"),
         ("date_of_birth", "17/05/1990"),
         ("date_of_birth", "2026-02-30"),
         ("mobile_money_number", "0772123456"),
@@ -139,6 +141,8 @@ def test_profile_parses_primitives_into_typed_values() -> None:
         ("purpose", "ab"),
         ("purpose", "x" * 201),
         ("purpose", "   "),
+        ("purpose", "School\u0000fees"),
+        ("purpose", "School\u202efees"),
     ],
 )
 def test_each_bad_profile_field_is_rejected_by_name(field: str, value: str) -> None:

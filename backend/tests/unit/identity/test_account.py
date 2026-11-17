@@ -193,13 +193,24 @@ def test_required_consents_must_be_given(kind: str) -> None:
     [
         ("full_name", "A"),
         ("full_name", "x" * 101),
-        ("mobile_money_number", "0772123456"),
+        ("full_name", "Amina 2"),
+        ("full_name", "Amina\x00"),
         ("mobile_money_number", "25677212345"),
+        ("mobile_money_number", "0712123456"),  # not MTN or Airtel
+        ("mobile_money_number", "+1555123456"),
     ],
 )
 def test_onboarding_profile_rules(field: str, value: str) -> None:
-    with pytest.raises(InvalidAccount, match=field):
+    with pytest.raises(InvalidAccount) as caught:
         onboard(account(), **{field: value})
+    assert caught.value.field == field
+
+
+@pytest.mark.parametrize("typed", ["0772123456", "+256772123456", "256 772 123 456"])
+def test_onboarding_accepts_typed_payout_number_forms(typed: str) -> None:
+    target = account()
+    onboard(target, mobile_money_number=typed)
+    assert target.mobile_money_number == "256772123456"
 
 
 def test_resubmitting_keeps_first_consent_timestamps_and_records_marketing_change() -> None:
@@ -254,7 +265,7 @@ def test_onboarding_records_the_borrower_profile_normalised() -> None:
     profile = target.onboarding.profile
     assert profile == BorrowerProfile(
         nationality="Ugandan",
-        district="Wakiso",
+        district="WAKISO",
         address="Kireka, Kira parish",
         employment_status=EmploymentStatus.EMPLOYED,
         occupation="Teacher",
@@ -278,12 +289,14 @@ def test_monthly_income_accepts_whole_shillings_up_to_one_billion(income: str) -
 @pytest.mark.parametrize(
     ("field", "value", "message"),
     [
-        ("nationality", "U", "nationality must be 2 to 60"),
-        ("nationality", "x" * 61, "nationality must be 2 to 60"),
+        ("nationality", "U", "nationality must be Ugandan"),
+        ("nationality", "Kenyan", "nationality must be Ugandan"),
+        ("address", "Kira\x00", "address contains a character"),
+        ("address", "Kira\u202eroad", "address contains a character"),
         ("district", " ", "district must be 2 to 60"),
         ("address", "x" * 201, "address must be 2 to 200"),
         ("occupation", "x", "occupation must be 2 to 100"),
-        ("employer", "x" * 151, "employer must be at most 150"),
+        ("employer", "x" * 151, "employer must be 0 to 150"),
         ("employment_status", "retired", "employment_status must be one of"),
         ("income_source", "lottery", "income_source must be one of"),
         ("monthly_income", "1200000.50", "whole number of shillings"),
@@ -293,7 +306,7 @@ def test_monthly_income_accepts_whole_shillings_up_to_one_billion(income: str) -
         ("monthly_income", "", "whole number of shillings"),
         ("monthly_income", 1200000, "whole number of shillings"),
         ("monthly_income", "1000000001", "between 0 and 1000000000"),
-        ("nationality", None, "nationality must be 2 to 60"),
+        ("nationality", None, "nationality must be Ugandan"),
     ],
 )
 def test_borrower_profile_rules(field: str, value: object, message: str) -> None:
@@ -534,3 +547,12 @@ def test_revoked_session_is_inactive() -> None:
     session = Session.start("h", uuid4(), NOW)
     session.revoke(NOW)
     assert not session.active(NOW)
+
+
+@pytest.mark.parametrize("typed", ["Ugandan", " ugandan ", "UG"])
+def test_nationality_is_ugandan(typed: str) -> None:
+    assert BorrowerProfile.parse({**PROFILE, "nationality": typed}).nationality == "Ugandan"
+
+
+def test_district_is_stored_upper_case() -> None:
+    assert BorrowerProfile.parse({**PROFILE, "district": " kampala "}).district == "KAMPALA"

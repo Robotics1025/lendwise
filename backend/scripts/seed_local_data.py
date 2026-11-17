@@ -137,7 +137,7 @@ PEOPLE = [
     Person(
         "Agnes Kyomuhendo",
         "+256700000111",
-        "Fort Portal",
+        "Kabarole",
         "Cook",
         "id_pending",
         nin_tail="444",
@@ -169,9 +169,10 @@ def _ok(response: httpx.Response, what: str) -> Any:
     return response.json() if response.content else None
 
 
-def _photo() -> bytes:
+def _photo(shade: int) -> bytes:
+    """A plain image; each kind gets its own shade (one identity never holds an image twice)."""
     out = io.BytesIO()
-    Image.new("RGB", (900, 600), (205, 214, 222)).save(out, format="JPEG")
+    Image.new("RGB", (900, 600), (shade, 214, 222)).save(out, format="JPEG")
     return out.getvalue()
 
 
@@ -231,8 +232,8 @@ def _onboard_and_verify(
         ),
         f"identity details {person.name}",
     )
-    photo = _photo()
-    for kind in ("id_front", "id_back"):
+    for shade, kind in ((205, "id_front"), (150, "id_back"), (100, "selfie")):
+        photo = _photo(shade)
         _ok(
             client.post(
                 "/v1/me/identity/documents",

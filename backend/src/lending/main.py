@@ -210,6 +210,7 @@ from lending.shared.presentation.auth import (
     DevHeaderAuthenticator,
     SessionAuthenticator,
 )
+from lending.shared.presentation.body_limit import BodyLimitMiddleware
 from lending.shared.presentation.errors import install_error_handlers
 from lending.support.application.assistant_service import AssistantService
 from lending.support.application.service import SupportService
@@ -281,6 +282,7 @@ class AccountIdentityDirectory:
             nin=facts.nin,
             date_of_birth=facts.date_of_birth,
             mobile_money_number=facts.mobile_money_number,
+            payout_number_proven=facts.payout_number is not None,
         )
 
 
@@ -376,7 +378,8 @@ class SignInPayoutNumbers:
         facts = self._verification.borrower_identity(borrower_id)
         if facts is None:
             return None
-        return facts.sign_in_phone or facts.mobile_money_number
+        # Only a proven number (ADR 0022): an email account must verify its phone first.
+        return facts.payout_number
 
 
 class CreditLoanOutcomes:
@@ -508,11 +511,8 @@ def credit_service(
 class IdentityBorrowerContacts:
     """Notifications' `BorrowerContacts` port, served by the identity context's contract."""
 
-    def __init__(
-        self, verification: IdentityVerificationService, identity: IdentityService
-    ) -> None:
+    def __init__(self, verification: IdentityVerificationService) -> None:
         self._verification = verification
-        self._identity = identity
 
     def contact_for(self, borrower_id: str) -> Contact | None:
         facts = self._verification.borrower_contact(borrower_id)
@@ -521,9 +521,6 @@ class IdentityBorrowerContacts:
         return Contact(
             phone=facts.phone, email=facts.email, marketing_opt_in=facts.marketing_opt_in
         )
-
-    def set_marketing(self, borrower_id: str, subscribed: bool) -> None:
-        self._identity.set_marketing(Actor(borrower_id, frozenset({Role.BORROWER})), subscribed)
 
 
 class ServicingDueLoans:
@@ -786,6 +783,10 @@ def start_jobs_loop(jobs: JobRunner, interval_seconds: float) -> threading.Event
     return stop
 
 
+# Routes that take file uploads; their bodies are size-limited before parsing (ADR 0022).
+UPLOAD_PATHS = ("/v1/me/identity/documents",)
+
+
 def create_app(
     *,
     origination_service: OriginationService,
@@ -854,7 +855,7 @@ def create_app(
             notifications=memory.notifications,
             devices=memory.devices,
             preferences=memory.preferences,
-            contacts=IdentityBorrowerContacts(identity_verification_service, identity_service),
+            contacts=IdentityBorrowerContacts(identity_verification_service),
             deliveries=memory.deliveries,
             clock=SystemClock(),
         )
@@ -888,6 +889,8 @@ def create_app(
     app.state.staff_service = staff_service
     app.state.customer_service = customer_service
     install_error_handlers(app)
+    # Upload routes refuse oversized bodies before multipart parsing (ADR 0022).
+    app.add_middleware(BodyLimitMiddleware, path_prefixes=UPLOAD_PATHS)
     app.include_router(quotes_router)
     app.include_router(loan_products_router)
     app.include_router(origination_router)
@@ -1151,6 +1154,7 @@ def identity_settings() -> IdentitySettings:
     return IdentitySettings(
         borrower_portal_url=os.environ.get("BORROWER_PORTAL_URL") or "http://localhost:3000",
         notice_versions=load_config("consents.json")["notices"],
+        districts=frozenset(load_config("uganda_districts.json")["districts"]),
     )
 
 
@@ -1172,9 +1176,11 @@ def staff_service(
     )
 
 
-def kyc_settings() -> KycSettings:
+def kyc_settings(*, selfie_by_default: bool = False) -> KycSettings:
+    """`KYC_REQUIRE_SELFIE`; unset means required in production, optional elsewhere (ADR 0022)."""
+    default = "true" if selfie_by_default else "false"
     return KycSettings(
-        require_selfie=(os.environ.get("KYC_REQUIRE_SELFIE") or "false").strip().lower() == "true"
+        require_selfie=(os.environ.get("KYC_REQUIRE_SELFIE") or default).strip().lower() == "true"
     )
 
 
@@ -1262,7 +1268,11 @@ def identity_verifier_from_env() -> IdentityVerifier:
 
 
 def identity_verification_service(
-    uow_factory: Callable[[], IdentityUnitOfWork], clock: Clock, documents: DocumentStore
+    uow_factory: Callable[[], IdentityUnitOfWork],
+    clock: Clock,
+    documents: DocumentStore,
+    *,
+    selfie_by_default: bool = False,
 ) -> IdentityVerificationService:
     return IdentityVerificationService(
         uow_factory=uow_factory,
@@ -1271,7 +1281,7 @@ def identity_verification_service(
         images=PillowImageSanitizer(),
         verifier=identity_verifier_from_env(),
         reason_codes=identity_review_codes(),
-        settings=kyc_settings(),
+        settings=kyc_settings(selfie_by_default=selfie_by_default),
     )
 
 
@@ -1342,10 +1352,13 @@ _DEMO_PROFILE = ApplicantInput(
 )
 
 
-def _demo_id_photo() -> bytes:
-    """A plain grey 800x600 JPEG standing in for an ID photo. Not a real document."""
+def _demo_id_photo(shade: int = 200) -> bytes:
+    """A plain grey 800x600 JPEG standing in for an ID photo. Not a real document.
+
+    Each kind gets its own shade: one identity may not hold the same image twice (ADR 0022).
+    """
     out = io.BytesIO()
-    Image.new("RGB", (800, 600), (200, 200, 200)).save(out, format="JPEG")
+    Image.new("RGB", (800, 600), (shade, shade, shade)).save(out, format="JPEG")
     return out.getvalue()
 
 
@@ -1392,6 +1405,8 @@ def seed_demo_borrower(
                 ),
                 at=clock.now(),
             )
+            # Loans are paid only to a proven number (ADR 0022); stands in for the SMS check.
+            account.verify_phone("+256700000000", at=clock.now())
             uow.accounts.add(account)
             uow.commit()
     borrower = Actor(str(DEMO_BORROWER_ID), frozenset({Role.BORROWER}))
@@ -1400,9 +1415,9 @@ def seed_demo_borrower(
         verification.save_details(
             borrower, nin="CMDEMO00000000", card_number="000000000", date_of_birth="1990-01-01"
         )
-        photo = _demo_id_photo()
-        verification.upload_document(borrower, kind="id_front", data=photo)
-        verification.upload_document(borrower, kind="id_back", data=photo)
+        verification.upload_document(borrower, kind="id_front", data=_demo_id_photo(200))
+        verification.upload_document(borrower, kind="id_back", data=_demo_id_photo(150))
+        verification.upload_document(borrower, kind="selfie", data=_demo_id_photo(100))
         status = verification.submit(borrower).status
     if status == "pending":
         verification.decide(
@@ -1544,7 +1559,10 @@ def _compose(
         ),
     )
     documents = kyc_document_store(engine, default=kyc_default)
-    verification = identity_verification_service(identity_uow, clock, documents)
+    # Production (no dev headers) requires a selfie unless KYC_REQUIRE_SELFIE=false.
+    verification = identity_verification_service(
+        identity_uow, clock, documents, selfie_by_default=not dev_headers
+    )
     staff = staff_service(identity_uow, clock, email)
     credit_store: InMemoryCreditStore | PostgresCreditStore = (
         PostgresCreditStore(engine) if engine is not None else InMemoryCreditStore()
@@ -1641,7 +1659,7 @@ def _compose(
         },
         senders=notification_senders_from_env(fake_notifications),
         clock=clock,
-        contacts=IdentityBorrowerContacts(verification, identity),
+        contacts=IdentityBorrowerContacts(verification),
         due=ServicingDueLoans(servicing),
         offers=OriginationExpiringOffers(origination),
     )

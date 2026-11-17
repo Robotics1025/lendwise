@@ -22,6 +22,7 @@ from lending.shared.domain.model import (
     StateConflict,
     require_utc,
 )
+from lending.shared.domain.text import InvalidText, clean_text
 
 SUBJECT_MIN, SUBJECT_MAX = 3, 80
 BODY_MAX = 2000
@@ -109,10 +110,11 @@ class TicketStatusChanged(DomainEvent):
 
 
 def _text(value: str, name: str, low: int, high: int) -> str:
-    cleaned = value.strip()
-    if not low <= len(cleaned) <= high:
-        raise InvalidTicket(f"{name} must be {low} to {high} characters")
-    return cleaned
+    """Clean text (ADR 0022): a subject is one line; a message keeps its line breaks."""
+    try:
+        return clean_text(value, field=name, low=low, high=high, multiline=name == "message")
+    except InvalidText as error:
+        raise InvalidTicket(str(error), field=name) from None
 
 
 class Ticket(AggregateRoot):

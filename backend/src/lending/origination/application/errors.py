@@ -59,6 +59,13 @@ class LimitsUnavailable(CodedError):
     error_code = "limit_policy_missing"
 
 
+class PhoneNotVerified(CodedError):
+    """An email account has not proven the phone its loan would be paid to (ADR 0022)."""
+
+    status_code = 409
+    error_code = "phone_not_verified"
+
+
 class LoanInProgress(CodedError):
     """One loan at a time: an application is in progress or a loan is not repaid (ADR 0018)."""
 

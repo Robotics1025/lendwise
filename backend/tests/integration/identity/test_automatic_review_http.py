@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from lending.identity.application.registry_verifier import RegistryVerifier
 from lending.identity.infrastructure.verifiers import ManualReviewVerifier
 from lending.main import _compose, check_production_settings, identity_verifier_from_env
-from tests.support_kyc import DETAILS, ONBOARDING, image_bytes, upload
+from tests.support_kyc import BACK, DETAILS, ONBOARDING, image_bytes, upload
 
 
 def app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **env: str) -> TestClient:
@@ -36,15 +36,15 @@ def app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **env: str) -> TestClie
 
 def submit(client: TestClient, nin: str) -> Any:
     session = client.post(
-        "/v1/auth/phone", json={"id_token": "dev-sms:+256701000123", "pin": "2580"}
+        "/v1/auth/phone", json={"id_token": "dev-sms:+256772123456", "pin": "2580"}
     ).json()
     me = {"Authorization": f"Bearer {session['token']}"}
     assert client.post("/v1/me/onboarding", json=ONBOARDING, headers=me).status_code == 200
     assert (
         client.put("/v1/me/identity", json={**DETAILS, "nin": nin}, headers=me).status_code == 200
     )
-    for kind in ("id_front", "id_back"):
-        assert upload(client, me, kind, image_bytes()).status_code == 201
+    assert upload(client, me, "id_front", image_bytes()).status_code == 201
+    assert upload(client, me, "id_back", image_bytes(color=BACK)).status_code == 201
     response = client.post("/v1/me/identity/submission", headers=me)
     assert response.status_code == 200, response.text
     return response.json()

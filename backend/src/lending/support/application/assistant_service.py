@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import re
+from collections import defaultdict, deque
 from collections.abc import Callable
-from datetime import datetime
+from dataclasses import replace
+from datetime import datetime, timedelta
 
-from lending.shared.application.errors import NotFound, PermissionDenied
+from lending.shared.application.errors import CodedError, NotFound, PermissionDenied
 from lending.shared.application.security import Actor, Role
 from lending.support.application.assistant_ports import (
     AssistantLlmGateway,
@@ -52,6 +55,27 @@ DEFAULT_TOPIC_ACTIONS = [
 ]
 
 
+RATE_LIMIT_MESSAGES = 20
+RATE_LIMIT_WINDOW = timedelta(minutes=10)
+
+# National ID numbers (CM/CF + 12) and Ugandan phone numbers in any common spelling.
+_NIN = re.compile(r"\bC[MF][A-Z0-9]{12}\b", re.IGNORECASE)
+_PHONE = re.compile(r"(?:\+?256|0)[\s-]?7\d{2}[\s-]?\d{3}[\s-]?\d{3}\b")
+_LONG_DIGITS = re.compile(r"\b\d{9,}\b")  # card numbers, ID card numbers
+
+
+class AssistantRateLimited(CodedError):
+    status_code = 429
+    error_code = "assistant_rate_limited"
+
+
+def redact(text: str) -> str:
+    """Hide ID and phone numbers before text leaves our system for the model."""
+    text = _NIN.sub("[ID number]", text)
+    text = _PHONE.sub("[phone number]", text)
+    return _LONG_DIGITS.sub("[number]", text)
+
+
 class AssistantService:
     def __init__(
         self,
@@ -65,6 +89,7 @@ class AssistantService:
         self._knowledge = knowledge
         self._llm = llm
         self._clock = clock
+        self._recent: dict[str, deque[datetime]] = defaultdict(deque)
 
     def send_message(
         self,
@@ -82,6 +107,8 @@ class AssistantService:
 
         now = self._clock()
         cleaned_text = text.strip()
+        if cleaned_text:
+            self._check_rate(actor.id, now)
 
         # If borrower opened Help tab (empty text and no conversation_id)
         if not cleaned_text and not conversation_id:
@@ -147,8 +174,8 @@ class AssistantService:
 
         # Generate reply
         gen_result = self._llm.generate_reply(
-            query=cleaned_text,
-            history=conv.messages[:-1],
+            query=redact(cleaned_text),
+            history=[replace(m, text=redact(m.text)) for m in conv.messages[:-1]],
             relevant_articles=articles,
         )
 
@@ -183,6 +210,17 @@ class AssistantService:
         self._store.save(conv)
 
         return (conv.id, reply_msg, conv.topic)
+
+    def _check_rate(self, borrower_id: str, now: datetime) -> None:
+        recent = self._recent[borrower_id]
+        while recent and now - recent[0] >= RATE_LIMIT_WINDOW:
+            recent.popleft()
+        if len(recent) >= RATE_LIMIT_MESSAGES:
+            raise AssistantRateLimited(
+                "You have sent a lot of messages. Please wait a few minutes, or tap"
+                " Talk to a person."
+            )
+        recent.append(now)
 
     def get_conversation(self, actor: Actor, conversation_id: str) -> list[AssistantMessage]:
         if not actor.has(Role.BORROWER):

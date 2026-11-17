@@ -169,10 +169,6 @@ class BorrowerContacts(Protocol):
 
     def contact_for(self, borrower_id: str) -> Contact | None: ...
 
-    def set_marketing(self, borrower_id: str, subscribed: bool) -> None:
-        """Record the borrower's marketing choice where consents live (identity)."""
-        ...
-
 
 @dataclass(frozen=True, slots=True)
 class DueLoan:

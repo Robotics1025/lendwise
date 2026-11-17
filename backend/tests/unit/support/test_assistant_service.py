@@ -111,3 +111,57 @@ def test_conversation_isolation_between_borrowers(service: AssistantService) -> 
     other_borrower = Actor(id="borrower-2", roles=frozenset({Role.BORROWER}))
     with pytest.raises(NotFound):
         service.get_conversation(other_borrower, conv_id)
+
+
+class _RecordingLlm(FallbackLlmGateway):
+    """Remembers what would have been sent to the model."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.queries: list[str] = []
+
+    def generate_reply(self, *, query, **kwargs):  # type: ignore[no-untyped-def]
+        self.queries.append(query)
+        self.queries.extend(m.text for m in kwargs.get("history", []))
+        return super().generate_reply(query=query, **kwargs)
+
+
+def test_id_and_phone_numbers_never_reach_the_model() -> None:
+    llm = _RecordingLlm()
+    svc = AssistantService(
+        store=InMemoryConversationStore(),
+        knowledge=MarkdownKnowledgeBase([]),
+        llm=llm,
+        clock=lambda: NOW,
+    )
+    svc.send_message(
+        BORROWER,
+        conversation_id=None,
+        text="My NIN is CM0301210C34WA and I paid from 0772123456 / +256 701 234 567",
+    )
+    first = svc.send_message(BORROWER, conversation_id=None, text="hello")[0]
+    svc.send_message(BORROWER, conversation_id=first, text="call me on 0772123456")
+    svc.send_message(BORROWER, conversation_id=first, text="still waiting")
+    assert all("0772123456" not in q for q in llm.queries)
+    sent = " ".join(llm.queries)
+    assert "CM0301210C34WA" not in sent
+    assert "0772123456" not in sent
+    assert "701 234 567" not in sent
+    assert "[ID number]" in sent and "[phone number]" in sent
+
+
+def test_a_borrower_is_limited_to_20_messages_in_10_minutes() -> None:
+    from lending.support.application.assistant_service import AssistantRateLimited
+
+    svc = AssistantService(
+        store=InMemoryConversationStore(),
+        knowledge=MarkdownKnowledgeBase([]),
+        llm=FallbackLlmGateway(),
+        clock=lambda: NOW,
+    )
+    for _ in range(20):
+        svc.send_message(BORROWER, conversation_id=None, text="How do I repay?")
+    with pytest.raises(AssistantRateLimited):
+        svc.send_message(BORROWER, conversation_id=None, text="How do I repay?")
+    other = Actor(id="borrower-2", roles=frozenset({Role.BORROWER}))
+    svc.send_message(other, conversation_id=None, text="How do I repay?")

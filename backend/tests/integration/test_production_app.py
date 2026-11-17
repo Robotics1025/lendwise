@@ -149,7 +149,7 @@ def test_migrate_needs_a_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_alembic_head_is_the_newest_migration() -> None:
-    assert alembic_head() == "0020"
+    assert alembic_head() == "0022"
 
 
 # --- Against PostgreSQL ---------------------------------------------------------------------
@@ -167,7 +167,7 @@ def production_db(production_env: pytest.MonkeyPatch, engine: Engine) -> Iterato
 def test_migrate_command_is_idempotent_at_head(production_db: Engine) -> None:
     out = io.StringIO()
     assert migrate_command(out) == 0
-    assert out.getvalue().strip() == "database migrated to 0020"
+    assert out.getvalue().strip() == "database migrated to 0022"
 
 
 @pytest.mark.postgres
@@ -186,10 +186,10 @@ def test_production_app_is_ready_without_dev_headers_or_seed_data(production_db:
 @pytest.mark.postgres
 def test_readyz_reports_pending_migrations(production_db: Engine) -> None:
     history = migration_history()
-    assert history is not None and history.head == "0020" and "0011" in history.older
+    assert history is not None and history.head == "0022" and "0011" in history.older
     assert database_readiness(production_db, history)() is None
     # This code is newer than the database: wait for `migrate`.
-    ahead = MigrationHistory(head="9999", older=history.older | {"0020"})
+    ahead = MigrationHistory(head="9999", older=history.older | {"0022"})
     assert database_readiness(production_db, ahead)() == "migrations_pending"
 
 
@@ -218,7 +218,8 @@ def test_demo_seed_stores_encrypted_images_in_postgres(
                 {"id": DEMO_BORROWER_ID},
             ).scalars()
         )
-    assert len(keys) == len(blobs) == 2
+    # ID front, back and the selfie (required in production, ADR 0022).
+    assert len(keys) == len(blobs) == 3
     assert all(not blob.startswith(b"\xff\xd8") for blob in blobs)
 
     # A restart (seeding again is a no-op) still reads the images: they live in the database.

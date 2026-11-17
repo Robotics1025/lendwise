@@ -40,6 +40,8 @@ def test_dev_app_uses_postgres_and_survives_restart(
 ) -> None:
     monkeypatch.setenv("LENDING_ENV", "development")
     monkeypatch.setenv("KYC_STORAGE_DIR", str(tmp_path))
+    # A loan needs an SMS-proven number (ADR 0022); the dev app proves it with fake SMS.
+    monkeypatch.setenv("LENDING_FAKE_SMS", "1")
     # A fixed key, so images stored before the restart can be read after it.
     monkeypatch.setenv("KYC_ENCRYPTION_KEY", Fernet.generate_key().decode())
     monkeypatch.setenv("DATABASE_URL", engine.url.render_as_string(hide_password=False))
@@ -52,7 +54,7 @@ def test_dev_app_uses_postgres_and_survives_restart(
         assert submit(first).status_code == 401
         submit_identity(first, borrower)
         created = submit(first, headers=borrower)
-        assert created.status_code == 201
+        assert created.status_code == 201, created.text
         app_id = created.json()["id"]
         account_id = created.json()["borrower_id"]
         assert decide_identity(first, account_id).status_code == 200

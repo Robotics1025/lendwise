@@ -18,9 +18,8 @@ from enum import StrEnum
 from uuid import UUID
 
 from lending.shared.domain.model import DomainError, StateConflict, require_utc
+from lending.shared.domain.national_id import CARD_NUMBER, NIN, NIN_RULE
 
-NIN = re.compile(r"C[MF][A-Z0-9]{12}")
-CARD_NUMBER = re.compile(r"[0-9]{9}")
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 MIN_AGE, MAX_AGE = 18, 75
 NOTE_MAX_LENGTH = 1000
@@ -123,7 +122,9 @@ def parse_date(raw: object) -> date:
             raise ValueError
         return date.fromisoformat(raw)
     except ValueError:
-        raise InvalidIdentity("date_of_birth must be a valid YYYY-MM-DD date") from None
+        raise InvalidIdentity(
+            "date_of_birth must be a valid YYYY-MM-DD date", field="date_of_birth"
+        ) from None
 
 
 def mask(value: str, *, keep: int) -> str:
@@ -141,13 +142,11 @@ class IdentityDetails:
     def __post_init__(self) -> None:
         nin = self.nin.strip().upper() if isinstance(self.nin, str) else ""
         if not NIN.fullmatch(nin):
-            raise InvalidIdentity(
-                "nin must be 14 characters: CM or CF followed by 12 letters or digits"
-            )
+            raise InvalidIdentity(f"nin {NIN_RULE}", field="nin")
         object.__setattr__(self, "nin", nin)
         card = self.card_number.strip() if isinstance(self.card_number, str) else ""
         if not CARD_NUMBER.fullmatch(card):
-            raise InvalidIdentity("card_number must be 9 digits")
+            raise InvalidIdentity("card_number must be 9 digits", field="card_number")
         object.__setattr__(self, "card_number", card)
         if not isinstance(self.date_of_birth, date) or isinstance(self.date_of_birth, datetime):
             raise InvalidIdentity("date_of_birth must be a date")
@@ -163,7 +162,9 @@ class IdentityDetails:
     def check_age(self, today: date) -> None:
         """`today` is the calendar date in Africa/Kampala, supplied by the application."""
         if not MIN_AGE <= age_on(self.date_of_birth, today) <= MAX_AGE:
-            raise InvalidIdentity(f"date_of_birth must give an age of {MIN_AGE} to {MAX_AGE}")
+            raise InvalidIdentity(
+                f"date_of_birth must give an age of {MIN_AGE} to {MAX_AGE}", field="date_of_birth"
+            )
 
     @property
     def nin_masked(self) -> str:

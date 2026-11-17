@@ -30,7 +30,7 @@ ONBOARDING_CONSENTS = {
 }
 ONBOARDING_PROFILE: dict[str, str | None] = {
     "nationality": "Ugandan",
-    "district": "Wakiso",
+    "district": "WAKISO",  # from config/uganda_districts.json
     "address": "Kireka, Kira parish",
     "employment_status": "employed",
     "occupation": "Teacher",

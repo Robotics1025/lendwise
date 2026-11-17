@@ -199,6 +199,11 @@ class IdentityVerifications(Protocol):
         """The identity status of each account that has a verification record."""
         ...
 
+    def holder_of(self, nin: str, card_number: str, *, excluding: UUID) -> UUID | None:
+        """Another account whose pending or verified identity has this NIN (any case) or card
+        number (ADR 0022). The database enforces the same with partial unique indexes."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class AuditEntry:

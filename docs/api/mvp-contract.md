@@ -1,6 +1,6 @@
 # MVP API contract
 
-Types: `packages/api-types/src/index.ts`. Amounts are decimal strings in UGX; timestamps are ISO 8601 UTC; dates are `YYYY-MM-DD`. Errors use `{error, detail}` with 401/403/404/409/422; FastAPI schema validation errors use `{detail: [...]}`. All state-changing calls require an `Idempotency-Key` header (8–128 characters); a missing required key is FastAPI's `422 {detail: [...]}`. Exemptions (key optional, accepted when sent): `POST /v1/me/support/tickets` and `POST /v1/me/data-requests` (their one-open/limit rules stop duplicates; a key replays), `POST /v1/me/support/tickets/{id}/close` (closing twice changes nothing), and `POST /v1/loans/{id}/payout` and `POST /v1/loans/{id}/payments/{payment_id}/reconcile` (state guards: a release needs a held or failed payout, and reconciling only asks the provider about open payments, never resending money blindly). Business dates (due dates, days overdue, ages) are Kampala calendar dates (UTC+3), ADR 0025.
+Types: `packages/api-types/src/index.ts`. Amounts are decimal strings in UGX; timestamps are ISO 8601 UTC; dates are `YYYY-MM-DD`. Errors use `{error, detail}` with 401/403/404/409/422, plus `fields: [{field, message}]` when the field at fault is known (ADR 0022). Schema validation errors are `422 {error: "invalid_request", detail, fields}`: `field` is a dotted path into the body (`profile.district`, or `body` for malformed JSON) and `message` is a plain sentence that never repeats the submitted value. See "Borrower data integrity" below. All state-changing calls require an `Idempotency-Key` header (8–128 characters); a missing required key is FastAPI's `422 {detail: [...]}`. Exemptions (key optional, accepted when sent): `POST /v1/me/support/tickets` and `POST /v1/me/data-requests` (their one-open/limit rules stop duplicates; a key replays), `POST /v1/me/support/tickets/{id}/close` (closing twice changes nothing), and `POST /v1/loans/{id}/payout` and `POST /v1/loans/{id}/payments/{payment_id}/reconcile` (state guards: a release needs a held or failed payout, and reconciling only asks the provider about open payments, never resending money blindly). Business dates (due dates, days overdue, ages) are Kampala calendar dates (UTC+3), ADR 0025.
 
 **Endpoints (all under the existing `/v1`; auth via current dev headers):**
 
@@ -40,7 +40,7 @@ to the backend as `Authorization: Bearer <token>`. Browsers never see or store t
 | `POST /v1/auth/google` | `{id_token}` — a **Firebase Authentication** ID token from `signInWithPopup(GoogleAuthProvider)` in the portal → `200 Session`; backend verifies it without any service account: RS256 signature against Google's securetoken JWKS (`https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`), `aud` = `FIREBASE_PROJECT_ID`, `iss` = `https://securetoken.google.com/<FIREBASE_PROJECT_ID>`, `exp`/`iat`/`auth_time` sane, `sub` non-empty, `firebase.sign_in_provider` = `google.com`, `email_verified` true; links to an existing account with the same verified email. If `FIREBASE_PROJECT_ID` is unset → `503 {error: "google_not_configured"}` |
 | `POST /v1/auth/logout` | bearer → `204` (revokes the session) |
 | `GET /v1/me` | bearer → `Me` (now includes `email`, `email_verified`, `display_name`, `profile`) |
-| `POST /v1/me/onboarding` | bearer + `{full_name, mobile_money_number, consents: {privacy_notice: true, credit_reference_check: true, accurate_information: true, identity_verification: true, marketing: boolean}, profile: BorrowerProfile}` → `200 Me` with `onboarding_completed: true` and `profile` set; `privacy_notice`, `credit_reference_check`, `accurate_information` and `identity_verification` must be `true` (422 otherwise); all five consent keys are required booleans; stores each consent with its timestamp and the notice version (`config/consents.json`); `full_name` 2–100 chars; `mobile_money_number` matches `^2567[0-9]{8}$`; `profile` rules below. Idempotent (re-submitting updates the profile and keeps the first consent timestamps) |
+| `POST /v1/me/onboarding` | bearer + `{full_name, mobile_money_number, consents: {privacy_notice: true, credit_reference_check: true, accurate_information: true, identity_verification: true, marketing: boolean}, profile: BorrowerProfile}` → `200 Me` with `onboarding_completed: true` and `profile` set; `privacy_notice`, `credit_reference_check`, `accurate_information` and `identity_verification` must be `true` (422 otherwise); all five consent keys are required booleans; stores each consent with its timestamp and the notice version (`config/consents.json`); `full_name` 2–100 chars of letters (accented too), spaces, apostrophes, hyphens and dots; `mobile_money_number` an MTN or Airtel Uganda number typed as `07…`, `256…` or `+256…` (stored and returned as `2567…`), and for a phone sign-in account it must be the sign-in number (`422 payout_number_mismatch`); `profile` rules below. While the identity is `pending` or `verified`, `full_name` and `mobile_money_number` cannot change (`409 profile_locked`); other answers can. If the profile `gender` disagrees with the NIN's sex letter → `422 nin_gender_mismatch`. Idempotent (re-submitting updates the profile and keeps each consent's first timestamp unless its answer or notice version changed); every change is audited as `onboarding_changed` |
 
 `BorrowerProfile` (added 2026-10-31, ADR 0008; strict object). Wrong JSON types, unknown keys, a missing field or an
 unknown `employment_status`/`income_source` value → FastAPI's `422 {detail: [...]}`. Text is whitespace-collapsed
@@ -48,8 +48,8 @@ before length checks; length and income rule failures are `422 {error: "domain_r
 
 | Field | Rule |
 |---|---|
-| `nationality` | string, 2–60 chars |
-| `district` | string, 2–60 chars |
+| `nationality` | `"Ugandan"` (`"UG"` accepted); anything else → `422` |
+| `district` | one of `config/uganda_districts.json` (case-insensitive; stored upper case, e.g. `"WAKISO"`); unknown → `422 {error: "unknown_district"}` |
 | `address` | string, 2–200 chars (village, parish or area) |
 | `employment_status` | `"employed"` \| `"self_employed"` \| `"student"` \| `"unemployed"` \| `"other"` |
 | `occupation` | string, 2–100 chars |
@@ -98,9 +98,9 @@ controlled by Firebase Auth authorised domains). If unset, the Google button ren
 | Endpoint | Rule |
 |---|---|
 | `GET /v1/me/identity` | borrower → `IdentityView` (status `not_started` until anything is saved) |
-| `PUT /v1/me/identity` | borrower + `{nin, card_number, date_of_birth}` → `IdentityView`. `nin`: 14 characters, upper-cased, `^C[MF][A-Z0-9]{12}$`; `card_number`: `^[0-9]{9}$`; `date_of_birth`: ISO date, age 18–75 today (Africa/Kampala). Allowed while status is `not_started`, `in_progress` or `rejected` (else `409 {error: "identity_locked"}`); sets status `in_progress` |
-| `POST /v1/me/identity/documents` | borrower, `multipart/form-data` with `kind` (`id_front`, `id_back`, `selfie`, `profile_photo`, `income_proof`) and `file` (JPEG, PNG or WebP by magic bytes, ≤ 5 MB, ≥ 600 px on the short side; `income_proof` may instead be a PDF, recognised by its leading bytes `%PDF-`, ≤ 5 MB) → `201 IdentityView`. Replaces the earlier document of the same kind. Images are re-encoded to JPEG (metadata stripped); PDFs are stored as sent; both are encrypted at rest. `profile_photo` and `income_proof` are optional and never required for submission. Same locking as PUT. `413 {error: "file_too_large"}`, `415 {error: "unsupported_image"}` (also a PDF for any kind other than `income_proof`), `422 {error: "image_too_small"}` |
-| `POST /v1/me/identity/submission` | borrower → `IdentityView` with status `pending`; requires details + `id_front` + `id_back` (+ `selfie` when `KYC_REQUIRE_SELFIE=true`), else `422 {error: "identity_incomplete", missing: string[]}` |
+| `PUT /v1/me/identity` | borrower + `{nin, card_number, date_of_birth}` → `IdentityView`. A NIN (any case) or card number already on another account whose identity is `pending` or `verified` → `409 {error: "nin_in_use", detail: "This National ID is already linked to another LendWise account. Contact support."}` (audited as `identity.nin_in_use`); a NIN whose sex letter disagrees with the onboarding gender → `422 nin_gender_mismatch`. `nin`: 14 characters, upper-cased, `^C[MF][A-Z0-9]{12}$`; `card_number`: `^[0-9]{9}$`; `date_of_birth`: ISO date, age 18–75 today (Africa/Kampala). Allowed while status is `not_started`, `in_progress` or `rejected` (else `409 {error: "identity_locked"}`); sets status `in_progress` |
+| `POST /v1/me/identity/documents` | borrower, `multipart/form-data` with `kind` (`id_front`, `id_back`, `selfie`, `profile_photo`, `income_proof`) and `file` (JPEG, PNG or WebP by magic bytes, ≤ 5 MB, ≥ 600 px on the short side; `income_proof` may instead be a PDF, recognised by its leading bytes `%PDF-`, ≤ 5 MB) → `201 IdentityView`. Replaces the earlier document of the same kind. Images are re-encoded to JPEG (metadata stripped); PDFs are stored as sent; both are encrypted at rest. `profile_photo` and `income_proof` are optional and never required for submission. Same locking as PUT. `413 {error: "file_too_large"}`, `415 {error: "unsupported_image"}` (also a PDF for any kind other than `income_proof`), `422 {error: "image_too_small"}`, `422 {error: "duplicate_document"}` when the image is already this identity's `id_front`, `id_back` or `selfie`. Bodies over 6 MB are refused before parsing with `413 file_too_large`. Staff PDF downloads come with `Content-Disposition: attachment` and `Content-Security-Policy: sandbox` |
+| `POST /v1/me/identity/submission` | borrower → `IdentityView` with status `pending`; requires details + `id_front` + `id_back` (+ `selfie` when `KYC_REQUIRE_SELFIE=true`), else `422 {error: "identity_incomplete", missing: string[]}`. `KYC_REQUIRE_SELFIE` defaults to `true` in the production app. The NIN is re-checked here (`409 nin_in_use`) |
 | `GET /v1/identity-reviews?status&cursor&limit` | loan_officer, credit_manager, auditor → `Page<IdentityReview>` (oldest submitted first) |
 | `GET /v1/identity-reviews/{account_id}` | loan_officer, credit_manager, auditor → `IdentityReview` |
 | `GET /v1/identity-reviews/{account_id}/documents/{kind}` | loan_officer, credit_manager → `image/jpeg` bytes, or `application/pdf` for a PDF `income_proof`; `Cache-Control: no-store`; every read is recorded in the audit log |
@@ -186,6 +186,22 @@ Errors: `401 authentication_required` for no valid lending session, `403 account
 for staff, `503 phone_not_configured` when Firebase is disabled, `422 invalid_phone_token`
 for an invalid/stale Firebase proof, and domain validation `422` for absent onboarding or a
 mismatched phone. No Firebase token is retained in the account record.
+
+## Borrower data integrity (ADR 0022)
+
+- One National ID, one borrower account: see `PUT /v1/me/identity` (`409 nin_in_use`).
+- An email account must verify its phone (`POST /v1/me/phone-verification`) before
+  `POST /v1/loan-applications`: `409 {error: "phone_not_verified"}`. Loans are paid only to the
+  sign-in phone or the verified phone.
+- Text a person types (names, addresses, questionnaire answers, support tickets and messages,
+  data-request details, the loan purpose) is NFC-normalised; control and format characters
+  (including NUL) are refused with `422` naming the field. Single-line text has whitespace
+  collapsed; messages and details keep line breaks.
+- Error codes added: `invalid_request` (422), `nin_in_use` (409), `nin_gender_mismatch` (422),
+  `profile_locked` (409), `payout_number_mismatch` (422), `unknown_district` (422),
+  `duplicate_document` (422), `phone_not_verified` (409), and `file_too_large` (413) now also
+  from the upload size limit.
+- Notifications use only a verified email address.
 
 ## Payment methods (ADR 0015)
 
@@ -332,8 +348,10 @@ borrower's notification id is `404`.
   moves to this borrower) a push token: `204`.
 - `DELETE /v1/me/devices/{token}` forgets the caller's token: `204` (also when it is unknown).
 - `GET /v1/me/notification-preferences` returns `{push, sms, email, marketing}` (booleans; all
-  channels on by default). `PUT` takes the same body (all four fields) and returns it.
-  `marketing` is the identity marketing consent (also shown as `marketing_opt_in` on `/v1/me`).
+  channels on by default). `PUT` takes `{push, sms, email}` and returns all four; a `marketing`
+  field is still accepted from older apps but ignored (ADR 0022). `marketing` is the identity
+  marketing consent (also `marketing_opt_in` on `/v1/me`), changed only by
+  `POST /v1/me/marketing`, which also records the marketing consent with its notice version.
   Money movement SMS (money sent, payout problem, repayment received, loan repaid) is sent even
   with `sms: false`.
 - `GET /v1/notifications/log?borrower_id=&cursor=&limit=` (loan officer, credit manager,

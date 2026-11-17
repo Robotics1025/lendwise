@@ -31,7 +31,11 @@ from lending.identity.domain.account import (
 )
 from lending.identity.domain.customer_search import CustomerQuery
 from lending.identity.domain.payment_methods import PaymentMethod
-from lending.identity.domain.verification import IdentityStatus, IdentityVerification
+from lending.identity.domain.verification import (
+    SUBMITTED,
+    IdentityStatus,
+    IdentityVerification,
+)
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
 from lending.shared.domain.model import DomainEvent
@@ -245,6 +249,15 @@ class _Verifications:
     def statuses(self, account_ids: Collection[UUID]) -> dict[UUID, IdentityStatus]:
         stored = self._uow.work.verifications
         return {i: stored[i].status for i in account_ids if i in stored}
+
+    def holder_of(self, nin: str, card_number: str, *, excluding: UUID) -> UUID | None:
+        for account_id, other in self._uow.work.verifications.items():
+            details = other.details
+            if account_id == excluding or details is None or other.status not in SUBMITTED:
+                continue
+            if details.nin.upper() == nin.upper() or details.card_number == card_number:
+                return account_id
+        return None
 
 
 class _Audit:

@@ -52,15 +52,9 @@ class Contacts:
             BORROWER: Contact("+256772123456", "borrower@example.test", False),
             OTHER: Contact("+256772000002", None, False),
         }
-        self.marketing_calls: list[tuple[str, bool]] = []
 
     def contact_for(self, borrower_id: str) -> Contact | None:
         return self.contacts.get(borrower_id)
-
-    def set_marketing(self, borrower_id: str, subscribed: bool) -> None:
-        self.marketing_calls.append((borrower_id, subscribed))
-        c = self.contacts[borrower_id]
-        self.contacts[borrower_id] = Contact(c.phone, c.email, subscribed)
 
 
 class ListFeed:

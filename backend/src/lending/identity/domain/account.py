@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -21,8 +21,10 @@ from enum import StrEnum
 from typing import cast
 from uuid import UUID
 
-from lending.shared.domain.model import DomainError, require_utc
+from lending.shared.domain.mobile_money import UnsupportedNumber, normalise_mobile_money_number
+from lending.shared.domain.model import DomainError, StateConflict, require_utc
 from lending.shared.domain.money import Money
+from lending.shared.domain.text import InvalidText, clean_person_name, clean_text
 
 PASSWORD_LENGTH = (10, 128)
 PIN = re.compile(r"[0-9]{4}")
@@ -34,7 +36,11 @@ REFERRAL_CODE = re.compile(r"[A-Z0-9-]{3,32}")
 EMAIL_MAX_LENGTH = 254
 # Deliberately simple: one @, a dot in the domain, no spaces. Delivery proves the rest.
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
-UGANDA_MSISDN = re.compile(r"2567[0-9]{8}")
+# As stored (no "+"). New numbers are MTN or Airtel (`normalise_mobile_money_number`); the
+# pattern stays as wide as what earlier onboardings stored.
+UGANDA_MSISDN = re.compile(r"2567[0-9]{8}|25639[0-9]{7}")
+NATIONALITY = "Ugandan"
+_NATIONALITY_ALIASES = frozenset({"ugandan", "ug", "uganda"})
 FULL_NAME_LENGTH = (2, 100)
 VERIFICATION_TTL = timedelta(hours=24)
 EMAIL_CODE_TTL = timedelta(minutes=15)
@@ -71,6 +77,29 @@ _WHOLE_SHILLINGS = re.compile(r"[0-9]{1,10}")
 
 class InvalidAccount(DomainError):
     pass
+
+
+class ProfileLocked(StateConflict):
+    """Name or payout number changed while the identity is pending review or verified."""
+
+
+class PayoutNumberMismatch(DomainError):
+    """A phone sign-in account named a payout number other than the one it signs in with."""
+
+
+def _clean(raw: object, name: str, low: int, high: int, *, field: str | None = None) -> str:
+    """Typed text cleaned by the shared rule (ADR 0022), as an `InvalidAccount`."""
+    try:
+        return clean_text(raw, field=name, low=low, high=high)  # type: ignore[arg-type]
+    except InvalidText as error:
+        raise InvalidAccount(str(error), field=field or name) from None
+
+
+def _clean_name(raw: object, name: str, *, field: str | None = None) -> str:
+    try:
+        return clean_person_name(raw, field=name)  # type: ignore[arg-type]
+    except InvalidText as error:
+        raise InvalidAccount(str(error), field=field or name) from None
 
 
 def normalise_email(raw: str) -> str:
@@ -130,36 +159,47 @@ CREDIT_PROFILE_CHOICES: dict[str, frozenset[str]] = {
 _CREDIT_PROFILE_TEXT = {
     "job_role": (2, 100),
     "industry": (2, 60),
-    "family_name": (2, 100),
-    "reference_name": (2, 100),
 }
+_CREDIT_PROFILE_NAMES = ("family_name", "reference_name")
 
 
-def parse_credit_profile(fields: Mapping[str, object], own_phone: str | None) -> dict[str, str]:
-    """A borrower's self-declared answers. Staff read them; no credit rule uses them yet."""
+def parse_credit_profile(
+    fields: Mapping[str, object], own_numbers: Collection[str | None]
+) -> dict[str, str]:
+    """A borrower's self-declared answers. Staff read them; no credit rule uses them yet.
+
+    `own_numbers` are the borrower's own numbers (sign-in phone, mobile money number) in any
+    stored form; a contact may not be one of them.
+    """
     answers: dict[str, str] = {}
     for name, allowed in CREDIT_PROFILE_CHOICES.items():
         value = fields.get(name)
         if not isinstance(value, str) or value not in allowed:
-            raise InvalidAccount(f"{name} is not one of the offered answers")
+            raise InvalidAccount(f"{name} is not one of the offered answers", field=name)
         answers[name] = value
     for name, (low, high) in _CREDIT_PROFILE_TEXT.items():
-        answers[name] = _text(fields.get(name), name, low, high)
+        answers[name] = _clean(fields.get(name), name, low, high)
+    for name in _CREDIT_PROFILE_NAMES:
+        answers[name] = _clean_name(fields.get(name), name)
+    mine = {f"+{n.removeprefix('+')}" for n in own_numbers if n}
     numbers: set[str] = set()
     for name in ("family_phone", "reference_phone"):
         value = fields.get(name)
-        number = normalise_login_phone(value if isinstance(value, str) else "")
-        if number == own_phone:
-            raise InvalidAccount("a contact must be someone else's number")
+        try:
+            number = normalise_login_phone(value if isinstance(value, str) else "")
+        except InvalidAccount as error:
+            raise InvalidAccount(str(error), field=name) from None
+        if number in mine:
+            raise InvalidAccount("a contact must be someone else's number", field=name)
         if number in numbers:
-            raise InvalidAccount("the two contacts must have different numbers")
+            raise InvalidAccount("the two contacts must have different numbers", field=name)
         numbers.add(number)
         answers[name] = number
     other = fields.get("other_income")
     if other is not None and not isinstance(other, str):
         raise InvalidAccount("other_income must be text")
     if isinstance(other, str) and other.strip():
-        answers["other_income"] = _text(other, "other_income", 2, 300)
+        answers["other_income"] = _clean(other, "other_income", 2, 300)
     contact_email = fields.get("email")
     if isinstance(contact_email, str) and contact_email.strip():
         answers["email"] = normalise_email(contact_email)
@@ -209,10 +249,33 @@ def check_staff_roles(roles: Iterable[str]) -> frozenset[str]:
 
 
 def check_full_name(raw: str) -> str:
+    """A newly typed person's name (ADR 0022): letters and name punctuation, 2-100 characters."""
+    return _clean_name(raw, "full_name")
+
+
+def _stored_full_name(raw: str) -> str:
+    """A name as stored earlier (whitespace and length only, so older rows still load)."""
     name = " ".join(raw.split()) if isinstance(raw, str) else ""
     if not FULL_NAME_LENGTH[0] <= len(name) <= FULL_NAME_LENGTH[1]:
-        raise InvalidAccount("full_name must be 2 to 100 characters")
+        raise InvalidAccount("full_name must be 2 to 100 characters", field="full_name")
     return name
+
+
+def parse_mobile_money_number(raw: object) -> str:
+    """An MTN or Airtel Uganda number in any typed form, as stored: `2567XXXXXXXX`."""
+    try:
+        number = normalise_mobile_money_number(raw)  # type: ignore[arg-type]
+    except UnsupportedNumber as error:
+        raise InvalidAccount(str(error), field="mobile_money_number") from None
+    return number.removeprefix("+")
+
+
+def parse_nationality(raw: object) -> str:
+    """Only citizens hold the CM/CF National ID that KYC needs (ADR 0022 decision 9)."""
+    value = " ".join(raw.split()).lower() if isinstance(raw, str) else ""
+    if value not in _NATIONALITY_ALIASES:
+        raise InvalidAccount("nationality must be Ugandan", field="profile.nationality")
+    return NATIONALITY
 
 
 def digest(secret: str) -> str:
@@ -336,6 +399,13 @@ def parse_monthly_income(raw: object) -> Money:
     return Money(Decimal(value), PROFILE_CURRENCY)
 
 
+def _typed_employer(raw: object) -> str | None:
+    """Cleaned employer text, blank as None; other types are rejected in `__post_init__`."""
+    if not isinstance(raw, str):
+        return cast("str | None", raw)
+    return _clean(raw, "employer", 0, 150, field="profile.employer") or None
+
+
 @dataclass(frozen=True, slots=True)
 class BorrowerProfile:
     """Where the borrower lives and how they earn, as they declared it during onboarding.
@@ -393,11 +463,17 @@ class BorrowerProfile:
 
     @classmethod
     def parse(cls, fields: Mapping[str, object]) -> BorrowerProfile:
-        """Build from request primitives; `monthly_income` is a decimal string."""
+        """Build from request primitives; `monthly_income` is a decimal string.
+
+        Typed text is cleaned (ADR 0022); the district is stored upper case, as the district
+        list writes it. Whether it is a known district is the application's check.
+        """
         return cls(
-            nationality=_text(fields.get("nationality"), "nationality", 2, 60),
-            district=_text(fields.get("district"), "district", 2, 60),
-            address=_text(fields.get("address"), "address", 2, 200),
+            nationality=parse_nationality(fields.get("nationality")),
+            district=_clean(
+                fields.get("district"), "district", 2, 60, field="profile.district"
+            ).upper(),
+            address=_clean(fields.get("address"), "address", 2, 200, field="profile.address"),
             employment_status=(
                 None
                 if fields.get("employment_status") is None
@@ -406,9 +482,11 @@ class BorrowerProfile:
             occupation=(
                 None
                 if fields.get("occupation") is None
-                else _text(fields.get("occupation"), "occupation", 2, 100)
+                else _clean(
+                    fields.get("occupation"), "occupation", 2, 100, field="profile.occupation"
+                )
             ),
-            employer=cast("str | None", fields.get("employer")),  # checked in __post_init__
+            employer=_typed_employer(fields.get("employer")),
             income_source=(
                 None
                 if fields.get("income_source") is None
@@ -443,11 +521,14 @@ class Onboarding:
     profile: BorrowerProfile | None = None
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "full_name", check_full_name(self.full_name))
+        object.__setattr__(self, "full_name", _stored_full_name(self.full_name))
         if not isinstance(self.mobile_money_number, str) or not UGANDA_MSISDN.fullmatch(
             self.mobile_money_number
         ):
-            raise InvalidAccount("mobile_money_number must be a Uganda number like 2567XXXXXXXX")
+            raise InvalidAccount(
+                "mobile_money_number must be a Uganda number like 2567XXXXXXXX",
+                field="mobile_money_number",
+            )
         if self.profile is not None and not isinstance(self.profile, BorrowerProfile):
             raise InvalidAccount("profile must be a BorrowerProfile")
         by_kind = {c.kind: c for c in self.consents}
@@ -711,25 +792,68 @@ class Account:
         notice_versions: dict[str, str],
         profile: BorrowerProfile,
         at: datetime,
-    ) -> None:
-        """Record the profile and consents. Re-submitting keeps first grant timestamps."""
+        identity_locked: bool = False,
+    ) -> tuple[str, ...]:
+        """Record the profile and consents; returns the names of the fields that changed.
+
+        Re-submitting keeps a consent's first timestamp unless the answer or the notice version
+        changed. The name and payout number are new input (cleaned and normalised, ADR 0022);
+        while the identity is pending or verified (`identity_locked`) they may not change. A
+        phone sign-in account is paid out to the number it signs in with.
+        """
         at = require_utc(at, "at")
         if not isinstance(profile, BorrowerProfile):
             raise InvalidAccount("a borrower profile is required")
+        name = check_full_name(full_name)
+        number = parse_mobile_money_number(mobile_money_number)
+        if self.login_phone is not None and f"+{number}" != self.login_phone:
+            raise PayoutNumberMismatch(
+                "Use the number you sign in with as your mobile money number.",
+                field="mobile_money_number",
+            )
         previous = self.onboarding
+        if (
+            identity_locked
+            and previous is not None
+            and (name != previous.full_name or number != previous.mobile_money_number)
+        ):
+            raise ProfileLocked(
+                "Your name and mobile money number cannot change after you send your ID "
+                "for checking. Contact support to correct them."
+            )
         recorded: list[Consent] = []
         for kind in CONSENT_KINDS:
             granted = consents.get(kind)
             if not isinstance(granted, bool):
                 raise InvalidAccount(f"consent {kind} must be true or false")
             earlier = None if previous is None else previous.consent(kind)
-            if earlier is not None and earlier.granted == granted:
+            version = notice_versions[kind]
+            if (
+                earlier is not None
+                and earlier.granted == granted
+                and earlier.notice_version == version
+            ):
                 recorded.append(earlier)
             else:
-                recorded.append(Consent(kind, granted, at, notice_versions[kind]))
+                recorded.append(Consent(kind, granted, at, version))
+        changed: tuple[str, ...] = ()
+        if previous is not None:
+            before = {
+                "full_name": previous.full_name,
+                "mobile_money_number": previous.mobile_money_number,
+                "profile": previous.profile,
+                "consents": previous.consents,
+            }
+            after = {
+                "full_name": name,
+                "mobile_money_number": number,
+                "profile": profile,
+                "consents": tuple(recorded),
+            }
+            changed = tuple(key for key in before if before[key] != after[key])
         self.onboarding = Onboarding(
-            full_name=full_name,
-            mobile_money_number=mobile_money_number,
+            full_name=name,
+            mobile_money_number=number,
             consents=tuple(recorded),
             completed_at=at if previous is None else previous.completed_at,
             profile=profile,
@@ -739,6 +863,27 @@ class Account:
         if self.phone_verified_number != f"+{self.onboarding.mobile_money_number}":
             self.phone_verified_number = None
             self.phone_verified_at = None
+        return changed
+
+    def set_marketing(self, subscribed: bool, *, notice_version: str, at: datetime) -> None:
+        """Subscribe to or leave marketing; the marketing consent record follows (ADR 0022)."""
+        at = require_utc(at, "at")
+        self.marketing_opt_in = subscribed
+        onboarding = self.onboarding
+        if onboarding is None:
+            return
+        earlier = onboarding.consent("marketing")
+        if earlier is not None and earlier.granted == subscribed:
+            return
+        consents = tuple(c for c in onboarding.consents if c.kind != "marketing")
+        self.onboarding = replace(
+            onboarding, consents=(*consents, Consent("marketing", subscribed, at, notice_version))
+        )
+
+    @property
+    def payout_number(self) -> str | None:
+        """The proven number money may be sent to: the sign-in phone, else a verified phone."""
+        return self.login_phone or self.phone_verified_number
 
 
 class TokenPurpose(StrEnum):

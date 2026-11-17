@@ -21,6 +21,7 @@ from lending.shared.domain.model import (
     StateConflict,
     require_utc,
 )
+from lending.shared.domain.text import InvalidText, clean_text
 
 RESPONSE_DAYS = 30
 MAX_TEXT = 1000
@@ -74,9 +75,10 @@ class DataRequestDecided(DomainEvent):
 def _text(value: str | None, name: str) -> str | None:
     if value is None:
         return None
-    cleaned = value.strip()
-    if len(cleaned) > MAX_TEXT:
-        raise InvalidDataRequest(f"{name} must be at most {MAX_TEXT} characters")
+    try:
+        cleaned = clean_text(value, field=name, high=MAX_TEXT, multiline=True)
+    except InvalidText as error:
+        raise InvalidDataRequest(str(error), field=name) from None
     return cleaned or None
 
 

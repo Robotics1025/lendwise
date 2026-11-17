@@ -20,6 +20,7 @@ from enum import StrEnum
 from uuid import UUID
 
 from lending.shared.domain.calendar import kampala_date
+from lending.shared.domain.mobile_money import UnsupportedNumber, normalise_mobile_money_number
 from lending.shared.domain.model import (
     AggregateRoot,
     DomainError,
@@ -121,6 +122,17 @@ class JournalEntry:
         credits = sum((line.credit.amount for line in self.lines), start=0)
         if debits != credits:
             raise InvalidLoan(f"journal entry {self.id} is not balanced")
+
+
+def checked_msisdn(msisdn: str) -> str:
+    """A new attempt's number: an MTN or Airtel Uganda number, as +256XXXXXXXXX (ADR 0022).
+
+    Checked when an attempt is created, not when stored attempts load, so older rows still read.
+    """
+    try:
+        return normalise_mobile_money_number(msisdn)
+    except UnsupportedNumber as error:
+        raise InvalidLoan(f"payment number: {error}") from None
 
 
 @dataclass(slots=True)
@@ -275,7 +287,7 @@ class Loan(AggregateRoot):
             id=payout_id,
             kind="payout",
             amount=terms.amount_received,
-            msisdn=msisdn,
+            msisdn=checked_msisdn(msisdn),
             status=AttemptStatus.PENDING if payouts_enabled else AttemptStatus.HELD,
             created_at=at,
             updated_at=at,
@@ -421,6 +433,8 @@ class Loan(AggregateRoot):
             raise InvalidLoan(f"method must be one of {sorted(PAYMENT_METHODS)}")
         if (method == CARD) != (msisdn == ""):
             raise InvalidLoan("a card repayment has no number; a mobile money one needs one")
+        if method != CARD:
+            msisdn = checked_msisdn(msisdn)
         if self.status is not LoanStatus.ACTIVE:
             raise StateConflict(f"loan is {self.status.value}; it takes no repayments")
         if self.open_repayment is not None:

@@ -96,10 +96,17 @@ def test_devices_and_preferences(client: TestClient) -> None:
     assert prefs == {"push": True, "sms": True, "email": True, "marketing": False}
     wanted = {"push": False, "sms": True, "email": False, "marketing": True}
     response = client.put("/v1/me/notification-preferences", json=wanted, headers=me)
-    assert response.status_code == 200 and response.json() == wanted
-    assert client.get("/v1/me/notification-preferences", headers=me).json() == wanted
-    # The marketing choice is identity's consent, so /v1/me shows it too.
-    assert client.get("/v1/me", headers=me).json()["marketing_opt_in"] is True
+    # `marketing` is accepted and ignored: only POST /v1/me/marketing changes it (ADR 0022).
+    stored = {**wanted, "marketing": False}
+    assert response.status_code == 200 and response.json() == stored
+    assert client.get("/v1/me/notification-preferences", headers=me).json() == stored
+    without = {"push": False, "sms": True, "email": False}
+    assert client.put("/v1/me/notification-preferences", json=without, headers=me).json() == stored
+    assert client.get("/v1/me", headers=me).json()["marketing_opt_in"] is False
+    subscribed = client.post("/v1/me/marketing", json={"subscribed": True}, headers=me)
+    assert subscribed.status_code == 200 and subscribed.json()["marketing_opt_in"] is True
+    prefs = client.get("/v1/me/notification-preferences", headers=me).json()
+    assert prefs["marketing"] is True
     partial = client.put("/v1/me/notification-preferences", json={"push": True}, headers=me)
     assert partial.status_code == 422
 

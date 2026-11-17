@@ -16,8 +16,9 @@ from lending.shared.domain.income import IncomeSource as IncomeSource
 from lending.shared.domain.income import parse_income_source
 from lending.shared.domain.model import DomainError
 from lending.shared.domain.money import Money
+from lending.shared.domain.national_id import NIN, NIN_RULE
+from lending.shared.domain.text import InvalidText, clean_text
 
-NIN = re.compile(r"[A-Z]{2}[0-9A-Z]{12}")
 UGANDA_MSISDN = re.compile(r"2567[0-9]{8}")
 DECIMAL = re.compile(r"\d{1,18}(\.\d{1,4})?")
 MIN_AGE, MAX_AGE = 18, 75
@@ -33,7 +34,7 @@ MAX_DECLARED_AMOUNT = Decimal(1_000_000_000)
 
 
 def _invalid(field: str, rule: str) -> InvalidApplication:
-    return InvalidApplication(f"applicant.{field} {rule}")
+    return InvalidApplication(f"applicant.{field} {rule}", field=f"applicant.{field}")
 
 
 def _text(field: str, raw: object) -> str:
@@ -78,7 +79,7 @@ class ApplicantProfile:
 
     def __post_init__(self) -> None:
         if not isinstance(self.nin, str) or not NIN.fullmatch(self.nin):
-            raise _invalid("nin", "must be 2 capital letters followed by 12 letters or digits")
+            raise _invalid("nin", NIN_RULE)
         if not isinstance(self.date_of_birth, date):
             raise _invalid("date_of_birth", "must be a date")
         if not isinstance(self.mobile_money_number, str) or not UGANDA_MSISDN.fullmatch(
@@ -102,9 +103,11 @@ class ApplicantProfile:
                 raise _invalid(
                     field, f"must be at most {MAX_DECLARED_AMOUNT:,} (check for extra zeros)"
                 )
-        purpose = self.purpose.strip() if isinstance(self.purpose, str) else ""
-        if not PURPOSE_LENGTH[0] <= len(purpose) <= PURPOSE_LENGTH[1]:
-            raise _invalid("purpose", "must be 3 to 200 characters")
+        low, high = PURPOSE_LENGTH
+        try:
+            purpose = clean_text(self.purpose, field="applicant.purpose", low=low, high=high)
+        except InvalidText:
+            raise _invalid("purpose", f"must be {low} to {high} characters of plain text") from None
         object.__setattr__(self, "purpose", purpose)
 
     @classmethod

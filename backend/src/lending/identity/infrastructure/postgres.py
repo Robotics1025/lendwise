@@ -52,6 +52,7 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
+from lending.identity.application.errors import NIN_IN_USE_DETAIL, NinInUse
 from lending.identity.application.ports import (
     AuditEntry,
     AuditRecord,
@@ -97,6 +98,9 @@ from lending.shared.infrastructure.outbox_feed import PostgresOutboxFeed, event_
 
 SCHEMA = "identity"
 UNIQUE_VIOLATION = "23505"
+# Partial unique indexes: one pending or verified identity per NIN / card (ADR 0022).
+NIN_INDEXES = frozenset({"uq_identity_verifications_nin", "uq_identity_verifications_card"})
+_HOLDS_ID = "status IN ('pending', 'verified')"
 
 metadata = MetaData(schema=SCHEMA)
 
@@ -223,8 +227,27 @@ identity_verifications = Table(
         f"status IN ({_VERIFICATION_STATUSES})", name="ck_identity_verifications_status"
     ),
     CheckConstraint("version > 0", name="ck_identity_verifications_version_positive"),
+    CheckConstraint(
+        "nin IS NULL OR nin ~ '^C[MF][A-Z0-9]{12}$'", name="ck_identity_verifications_nin"
+    ),
+    CheckConstraint(
+        "card_number IS NULL OR card_number ~ '^[0-9]{9}$'",
+        name="ck_identity_verifications_card_number",
+    ),
     # Oldest-first review queue (keyset pagination on submitted_at, account_id).
     Index("ix_identity_verifications_queue", "status", "submitted_at", "account_id"),
+)
+Index(
+    "uq_identity_verifications_nin",
+    func.upper(identity_verifications.c.nin),
+    unique=True,
+    postgresql_where=text(_HOLDS_ID),
+)
+Index(
+    "uq_identity_verifications_card",
+    identity_verifications.c.card_number,
+    unique=True,
+    postgresql_where=text(_HOLDS_ID),
 )
 
 identity_documents = Table(
@@ -508,6 +531,9 @@ class _Repo:
             return self._uow.connection.execute(statement, parameters)
         except IntegrityError as error:
             if getattr(error.orig, "sqlstate", None) == UNIQUE_VIOLATION:
+                diag = getattr(error.orig, "diag", None)
+                if getattr(diag, "constraint_name", None) in NIN_INDEXES:
+                    raise NinInUse(NIN_IN_USE_DETAIL, field="nin") from error
                 raise Conflict("conflicting identity write") from error
             raise
 
@@ -855,6 +881,19 @@ class _Verifications(_Repo):
             )
         query = query.order_by(v.submitted_at, v.account_id).limit(limit)
         return [self._build(row) for row in self._run(query).all()]
+
+    def holder_of(self, nin: str, card_number: str, *, excluding: UUID) -> UUID | None:
+        v = identity_verifications.c
+        row = self._run(
+            select(v.account_id)
+            .where(
+                v.account_id != excluding,
+                v.status.in_([IdentityStatus.PENDING.value, IdentityStatus.VERIFIED.value]),
+                or_(func.upper(v.nin) == nin.upper(), v.card_number == card_number),
+            )
+            .limit(1)
+        ).one_or_none()
+        return None if row is None else UUID(str(row.account_id))
 
     def statuses(self, account_ids: Collection[UUID]) -> dict[UUID, IdentityStatus]:
         if not account_ids:

@@ -171,8 +171,11 @@ class BorrowerIdentityFacts:
     nin: str | None
     date_of_birth: str | None  # YYYY-MM-DD
     mobile_money_number: str | None
-    # The number the borrower signs in with, proven by SMS; servicing pays loans out to it.
+    # The number the borrower signs in with, proven by SMS.
     sign_in_phone: str | None = None
+    # The proven number loans are paid out to: the sign-in phone, else a verified phone
+    # (ADR 0022). None for an email account that has not verified its phone.
+    payout_number: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

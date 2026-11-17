@@ -21,13 +21,17 @@ from alembic.migration import MigrationContext
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.exc import IntegrityError
 
+from lending.origination.application.ports import BorrowerLimit
 from lending.origination.application.service import OriginationService
 from lending.origination.domain.loan_application import (
     InvalidApplication,
     LoanApplication,
     ProductTerms,
 )
-from lending.origination.infrastructure.in_memory import InMemoryProductCatalog
+from lending.origination.infrastructure.in_memory import (
+    FixedBorrowingLimits,
+    InMemoryProductCatalog,
+)
 from lending.origination.infrastructure.postgres import (
     PostgresOriginationStore,
     idempotency_keys,
@@ -202,7 +206,12 @@ def test_two_decimal_currency_round_trips_exactly(
         interest_basis="reducing",
     )
     service = make_origination_service(
-        uow_factory=pg_store.unit_of_work, catalog=InMemoryProductCatalog([usd]), clock=clock
+        uow_factory=pg_store.unit_of_work,
+        catalog=InMemoryProductCatalog([usd]),
+        clock=clock,
+        limits=FixedBorrowingLimits(
+            BorrowerLimit(limit=Money.of("99999999.99", "USD"), frozen=False)
+        ),
     )
     view = service.submit(
         Actor("borrower-1", frozenset({Role.BORROWER})),

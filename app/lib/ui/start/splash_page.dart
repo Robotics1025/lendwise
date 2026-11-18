@@ -103,6 +103,7 @@ class _SplashPageState extends State<SplashPage>
     backgroundColor: Colors.white,
     body: SafeArea(
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Spacer(),
           SizedBox(
@@ -148,6 +149,7 @@ class _SplashPageState extends State<SplashPage>
               ).animate(_name),
               child: Text(
                 'LendWise',
+                textAlign: TextAlign.center,
                 style: lwText(30, weight: FontWeight.w700, color: Lw.navy),
               ),
             ),

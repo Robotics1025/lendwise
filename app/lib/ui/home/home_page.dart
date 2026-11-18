@@ -340,6 +340,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Widget _activity() {
     final items = recentActivity(_state, limit: 4);
+    // Figma has no empty list here: the section appears with the first event.
+    if (items.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -814,6 +816,7 @@ class _ActivityLine extends StatelessWidget {
       MoneyFlow.incoming => (LucideIcons400.arrowDown, Lw.blue, '+ ', Lw.green),
       MoneyFlow.outgoing => (LucideIcons400.arrowUp, Lw.ink, '− ', Lw.ink),
       MoneyFlow.none => (LucideIcons400.fileText, Lw.ink, '', Lw.ink),
+      MoneyFlow.account => (LucideIcons400.idCard, Lw.green, '', Lw.ink),
     };
     return InkWell(
       onTap: () => context.push(item.route),
@@ -842,16 +845,19 @@ class _ActivityLine extends StatelessWidget {
                 children: [
                   Text(item.title, style: lwText(15, weight: FontWeight.w600)),
                   Text(
-                    '${shortDate(item.at)} · ${item.status}',
+                    item.status.isEmpty
+                        ? shortDate(item.at)
+                        : '${shortDate(item.at)} · ${item.status}',
                     style: lwText(12, color: Lw.muted),
                   ),
                 ],
               ),
             ),
-            Text(
-              '$sign${shillings(item.amount)}',
-              style: lwText(15, weight: FontWeight.w700, color: amountColor),
-            ),
+            if (item.amount != null)
+              Text(
+                '$sign${shillings(item.amount)}',
+                style: lwText(15, weight: FontWeight.w700, color: amountColor),
+              ),
           ],
         ),
       ),

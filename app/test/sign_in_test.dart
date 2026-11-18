@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
 import 'package:lendwise_mobile/data/phone_auth.dart';
 import 'package:lendwise_mobile/logic/sign_in_flow.dart';
 import 'package:lendwise_mobile/providers/app_state.dart';
@@ -63,7 +64,10 @@ void main() {
     final state = backend.state();
     final flow = SignInFlow(FakePhoneAuthentication());
     await tester.pumpWidget(
-      MaterialApp.router(theme: lendwiseTheme(), routerConfig: _router(state, flow)),
+      MaterialApp.router(
+        theme: lendwiseTheme(),
+        routerConfig: _router(state, flow),
+      ),
     );
     await settle(tester);
     return (backend, state);
@@ -74,7 +78,10 @@ void main() {
   ) async {
     final (backend, _) = await start(tester, pinSet: false);
     expect(find.text('Enter your phone number'), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('phone-number')), '0701648706');
+    await tester.enterText(
+      find.byKey(const ValueKey('phone-number')),
+      '0701648706',
+    );
     await settle(tester);
     await tester.tap(find.text('Continue'));
     await settle(tester);
@@ -89,20 +96,28 @@ void main() {
     await _tapKeys(tester, '4826');
 
     expect(find.text('at home'), findsOneWidget);
-    final sent = backend.requests.lastWhere((r) => r.url.path == '/v1/auth/phone');
+    final sent = backend.requests.lastWhere(
+      (r) => r.url.path == '/v1/auth/phone',
+    );
     expect((jsonDecode(sent.body) as Map)['pin'], '4826');
   });
 
   testWidgets('two different PINs start the PIN again', (tester) async {
     await start(tester, pinSet: false);
-    await tester.enterText(find.byKey(const ValueKey('phone-number')), '0701648706');
+    await tester.enterText(
+      find.byKey(const ValueKey('phone-number')),
+      '0701648706',
+    );
     await settle(tester);
     await tester.tap(find.text('Continue'));
     await settle(tester);
     await _tapKeys(tester, fakeSmsCode);
     await _tapKeys(tester, '4826');
     await _tapKeys(tester, '1357');
-    expect(find.text('The two PINs did not match. Start again.'), findsOneWidget);
+    expect(
+      find.text('The two PINs did not match. Start again.'),
+      findsOneWidget,
+    );
     expect(find.text('Create your PIN'), findsOneWidget);
   });
 
@@ -110,7 +125,10 @@ void main() {
     tester,
   ) async {
     await start(tester, pinSet: true);
-    await tester.enterText(find.byKey(const ValueKey('phone-number')), '0701648706');
+    await tester.enterText(
+      find.byKey(const ValueKey('phone-number')),
+      '0701648706',
+    );
     await settle(tester);
     await tester.tap(find.text('Continue'));
     await settle(tester);
@@ -121,13 +139,62 @@ void main() {
     expect(find.text('at home'), findsOneWidget);
   });
 
-  testWidgets('an invalid number keeps Continue grey and explains', (tester) async {
+  testWidgets('an invalid number keeps Continue grey and explains', (
+    tester,
+  ) async {
     await start(tester, pinSet: false);
-    await tester.enterText(find.byKey(const ValueKey('phone-number')), '0612345678');
+    await tester.enterText(
+      find.byKey(const ValueKey('phone-number')),
+      '0612345678',
+    );
     await settle(tester);
     expect(find.textContaining('Uganda mobile number'), findsOneWidget);
     await tester.tap(find.text('Continue'));
     await settle(tester);
     expect(find.text('Confirm your phone'), findsNothing);
   });
+
+  testWidgets(
+    'Forgot PIN asks for the NIN only when the account has a verified ID',
+    (tester) async {
+      final (backend, _) = await start(tester, pinSet: true);
+      backend.on('POST /v1/auth/phone/reset-pin', (request) {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        if (body['national_id'] != 'CM12345678ABCD') {
+          return http.Response(
+            jsonEncode({'error': 'identity_mismatch', 'detail': 'no match'}),
+            409,
+          );
+        }
+        return {'token': 'session', 'me': me()};
+      });
+      await tester.enterText(
+        find.byKey(const ValueKey('phone-number')),
+        '0701648706',
+      );
+      await settle(tester);
+      await tester.tap(find.text('Continue'));
+      await settle(tester);
+      await _tapKeys(tester, fakeSmsCode);
+      await tester.tap(find.text('Forgot PIN?'));
+      await settle(tester);
+      await _tapKeys(tester, fakeSmsCode);
+
+      // No NIN first: straight to the new PIN.
+      expect(find.text('Choose a new PIN'), findsOneWidget);
+      await _tapKeys(tester, '4826');
+      await _tapKeys(tester, '4826');
+
+      // The account has a verified ID, so now the NIN is asked.
+      expect(find.text('Confirm it is you'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('nin')),
+        'CM12345678ABCD',
+      );
+      await settle(tester);
+      await tester.tap(find.text('Set my new PIN'));
+      await settle(tester);
+      expect(find.text('at home'), findsOneWidget);
+    },
+  );
 }

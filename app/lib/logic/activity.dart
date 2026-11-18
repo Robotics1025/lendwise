@@ -1,7 +1,7 @@
 import '../providers/app_state.dart';
 
 /// Which way money moves on one activity line.
-enum MoneyFlow { incoming, outgoing, none }
+enum MoneyFlow { incoming, outgoing, none, account }
 
 /// One line in "Recent activity" and "Money in and out".
 class Activity {
@@ -30,6 +30,12 @@ String applicationStatusWord(Object? status) => switch (status) {
   'offer_expired' => 'Offer expired',
   'withdrawn' => 'Withdrawn',
   _ => '$status'.replaceAll('_', ' '),
+};
+
+const _accountEvents = {
+  'identity_verified': 'ID confirmed',
+  'identity_rejected': 'ID needs another look',
+  'limit_increased': 'Level up',
 };
 
 String _paymentWord(Object? status) => switch (status) {
@@ -63,6 +69,17 @@ List<Activity> recentActivity(AppState state, {int? limit}) {
           amount: payment['amount'],
           at: '${payment['created_at'] ?? ''}',
           route: '/loans/${loan['id']}',
+        ),
+    // Account events come from the notification inbox, which carries their date.
+    for (final note in state.notifications.items)
+      if (_accountEvents[note['kind']] case final title?)
+        Activity(
+          flow: MoneyFlow.account,
+          title: title,
+          status: '',
+          amount: null,
+          at: '${note['created_at'] ?? ''}',
+          route: '/notifications',
         ),
   ]..sort((a, b) => b.at.compareTo(a.at));
   return limit == null ? items : items.take(limit).toList();

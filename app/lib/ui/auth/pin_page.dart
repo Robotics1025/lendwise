@@ -24,9 +24,10 @@ class PinPage extends StatefulWidget {
 }
 
 class _PinPageState extends State<PinPage> {
-  late _Step _step = widget.flow.pinMode == PinMode.reset
-      ? _Step.nin
-      : _Step.first;
+  _Step _step = _Step.first;
+
+  /// The new PIN, kept while the NIN is asked (only accounts with a verified ID need it).
+  String _chosen = '';
   final _nin = TextEditingController();
   String _pin = '';
   String _first = '';
@@ -82,20 +83,37 @@ class _PinPageState extends State<PinPage> {
       });
       return _fail('The two PINs did not match. Start again.');
     }
+    await _submit(_pin);
+  }
+
+  Future<void> _submit(String pin) async {
     setState(() => _busy = true);
     final state = widget.appState;
     final token = widget.flow.idToken!;
     try {
       if (_mode == PinMode.reset) {
-        await state.resetPin(token, _pin, _nin.text);
+        await state.resetPin(token, pin, _nin.text);
       } else {
-        await state.signInWithPhone(token, _pin);
+        await state.signInWithPhone(token, pin);
       }
       if (!mounted) return;
       widget.flow.reset();
       context.go('/home');
     } on ApiException catch (error) {
-      if (mounted) _fail(error.message);
+      if (!mounted) return;
+      // A verified ID is on file: its NIN guards against someone with a recycled SIM.
+      if (_mode == PinMode.reset && error.code == 'identity_mismatch') {
+        setState(() {
+          _busy = false;
+          _chosen = pin;
+          _error = _nin.text.isEmpty
+              ? null
+              : 'That NIN does not match your account.';
+          _step = _Step.nin;
+        });
+        return;
+      }
+      _fail(error.message);
     } catch (_) {
       if (mounted) _fail('Check your connection and try again.');
     }
@@ -170,35 +188,24 @@ class _PinPageState extends State<PinPage> {
     );
   }
 
-  /// Figma LG3: someone who verified their ID confirms their NIN before a new PIN.
+  /// Figma LG3: only for an account with a verified ID. The SMS code alone could reach
+  /// someone who got the number after you, so the NIN on your ID confirms it is you.
   Widget _ninStep() => AuthScaffold(
     title: 'Confirm it is you',
-    subtitle: 'Enter the NIN on your National ID. Skip if you have not verified your ID yet.',
-    onBack: () => context.pop(),
+    subtitle: 'Your account has a verified ID. Enter the NIN printed on your National ID.',
+    onBack: () => setState(() {
+      _step = _Step.first;
+      _first = '';
+      _pin = '';
+    }),
     bottom: SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            LwButton(
-              'Continue',
-              onPressed: ninValid(_nin.text)
-                  ? () => setState(() => _step = _Step.first)
-                  : null,
-            ),
-            TextButton(
-              onPressed: () {
-                _nin.clear();
-                setState(() => _step = _Step.first);
-              },
-              child: Text(
-                'I have not verified my ID',
-                style: lwText(15, weight: FontWeight.w600, color: Lw.muted),
-              ),
-            ),
-          ],
+        child: LwButton(
+          'Set my new PIN',
+          busy: _busy,
+          onPressed: ninValid(_nin.text) ? () => _submit(_chosen) : null,
         ),
       ),
     ),
@@ -208,10 +215,11 @@ class _PinPageState extends State<PinPage> {
         controller: _nin,
         autofocus: true,
         textCapitalization: TextCapitalization.characters,
-        onChanged: (_) => setState(() {}),
+        onChanged: (_) => setState(() => _error = null),
         style: lwText(18, color: Lw.text),
         decoration: InputDecoration(
           hintText: 'NIN, e.g. CM12345678ABCD',
+          errorText: _error,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 20,
             vertical: 18,

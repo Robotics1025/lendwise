@@ -123,11 +123,8 @@ Map<String, dynamic> payment({
 };
 
 /// Wraps [child] in the app theme, with an optional router for screens that navigate.
-Widget themed(Widget child, {ThemeMode mode = ThemeMode.light}) => MaterialApp(
-  theme: lendwiseTheme(),
-  themeMode: mode,
-  home: child,
-);
+Widget themed(Widget child, {ThemeMode mode = ThemeMode.light}) =>
+    MaterialApp(theme: lendwiseTheme(), themeMode: mode, home: child);
 
 /// A router whose `/` shows [child] and every other path shows its own name.
 GoRouter probeRouter(Widget child, {List<String> extra = const []}) => GoRouter(

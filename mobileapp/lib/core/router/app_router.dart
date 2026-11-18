@@ -1,5 +1,8 @@
 import 'package:go_router/go_router.dart';
 
+import '../../ui/home/home_page.dart';
+import '../../ui/shell/app_shell.dart';
+
 import '../../providers/app_state.dart';
 import '../../features/splash/splash_screen.dart';
 import '../../features/applications/offer_review_screen.dart';
@@ -8,8 +11,6 @@ import '../../features/auth/phone_sign_in_screen.dart';
 import '../../features/auth/welcome_screen.dart';
 import '../../features/credit/credit_level_screen.dart';
 import '../../features/dashboard/applications_screen.dart';
-import '../../features/dashboard/dashboard_shell.dart';
-import '../../features/dashboard/home_screen.dart';
 import '../../features/dashboard/menu_screen.dart';
 import '../../features/dashboard/payment_methods_screen.dart';
 import '../../features/dashboard/profile_screen.dart';
@@ -86,15 +87,24 @@ class AppRouter {
           path: '/auth/welcome',
           builder: (context, state) => WelcomeScreen(appState: appState),
         ),
+        // Figma floating navigation: Home, Loans, Help, Account.
         StatefulShellRoute.indexedStack(
           builder: (context, state, navigationShell) =>
-              DashboardShell(navigationShell: navigationShell),
+              AppShell(navigationShell: navigationShell),
           branches: [
             StatefulShellBranch(
               routes: [
                 GoRoute(
                   path: '/dashboard/home',
-                  builder: (context, state) => HomeScreen(appState: appState),
+                  builder: (context, state) => HomePage(appState: appState),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/dashboard/loans',
+                  builder: (context, state) => LoansScreen(appState: appState),
                 ),
               ],
             ),
@@ -109,26 +119,22 @@ class AppRouter {
             StatefulShellBranch(
               routes: [
                 GoRoute(
-                  path: '/dashboard/menu',
-                  builder: (context, state) => MenuScreen(appState: appState),
-                  routes: [
-                    GoRoute(
-                      path: 'applications',
-                      builder: (context, state) =>
-                          ApplicationsScreen(appState: appState),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            StatefulShellBranch(
-              routes: [
-                GoRoute(
                   path: '/dashboard/profile',
                   builder: (context, state) =>
                       ProfileScreen(appState: appState),
                 ),
               ],
+            ),
+          ],
+        ),
+        GoRoute(
+          path: '/dashboard/menu',
+          builder: (context, state) => MenuScreen(appState: appState),
+          routes: [
+            GoRoute(
+              path: 'applications',
+              builder: (context, state) =>
+                  ApplicationsScreen(appState: appState),
             ),
           ],
         ),

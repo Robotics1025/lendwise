@@ -19,9 +19,13 @@ String phoneErrorMessage(String code) => switch (code) {
   'invalid-phone-number' =>
     'That phone number is not valid. Check it and try again.',
   'network-request-failed' => 'No internet connection. Connect and try again.',
-  'app-not-authorized' ||
+  // A copy installed outside the Play Store cannot pass Play Integrity, so Firebase
+  // opens a short "I'm not a robot" page instead. Closing it ends here.
+  'web-context-cancelled' ||
   'missing-client-identifier' ||
   'invalid-app-credential' =>
+    "We couldn't finish the security check. Tap Continue again and complete the check page that opens.",
+  'app-not-authorized' =>
     "This copy of the app can't send codes yet. Update the app and try again.",
   _ => "We couldn't send the SMS. Check the number and your connection, then try again.",
 };

@@ -452,6 +452,15 @@ class AppState extends ChangeNotifier {
   Future<void> markFirstOfferSeen() =>
       storage.write(key: _firstOfferKey, value: 'true');
 
+  String get _scamTipsKey => 'scam_tips_seen:${_currentUser.id}';
+
+  /// Per account: the scam-safety tips show once, before the first loan request.
+  Future<bool> get scamTipsSeen async =>
+      await storage.read(key: _scamTipsKey) != null;
+
+  Future<void> markScamTipsSeen() =>
+      storage.write(key: _scamTipsKey, value: 'true');
+
   Future<bool> get biometricEnabled async =>
       await storage.read(key: 'biometric_enabled') == 'true';
 

@@ -260,137 +260,144 @@ class BorrowerStatusCard extends StatelessWidget {
         tone != Tone.positive ||
         status.stage == BorrowerStage.moneyOnTheWay ||
         status.stage == BorrowerStage.offerReady;
-    return Container(
-      key: ValueKey('status-${status.stage.name}'),
-      width: double.infinity,
-      constraints: const BoxConstraints(minHeight: 200),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF0B2239), Color(0xFF123B52)],
+    // Every stage uses the same bank-card shape (ISO ID-1, 85.6 x 54 mm), so the card
+    // keeps its size as the borrower moves between stages. It grows only when large
+    // text needs more room.
+    return LayoutBuilder(
+      builder: (context, box) => Container(
+        key: ValueKey('status-${status.stage.name}'),
+        width: double.infinity,
+        constraints: BoxConstraints(
+          minHeight: box.maxWidth.isFinite ? box.maxWidth / 1.586 : 200,
         ),
-        boxShadow: softShadow(context),
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            right: -60,
-            top: -70,
-            child: _Glow(color: accent, size: 230),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(26),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF0B2239), Color(0xFF123B52)],
           ),
-          Positioned(
-            left: -70,
-            bottom: -90,
-            child: _Glow(color: const Color(0xFF3B82F6), size: 200),
-          ),
-          // Faint card lines, like a bank card's pattern.
-          Positioned.fill(
-            child: IgnorePointer(child: CustomPaint(painter: _CardLines())),
-          ),
-          const Positioned(
-            right: 20,
-            top: 20,
-            child: LendwiseMark(size: 26, color: Colors.white),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 40),
-                  child: _Eyebrow(
-                    text: eyebrow,
-                    color: accent,
-                    pulsing: pulsing,
+          boxShadow: softShadow(context),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -60,
+              top: -70,
+              child: _Glow(color: accent, size: 230),
+            ),
+            Positioned(
+              left: -70,
+              bottom: -90,
+              child: _Glow(color: const Color(0xFF3B82F6), size: 200),
+            ),
+            // Faint card lines, like a bank card's pattern.
+            Positioned.fill(
+              child: IgnorePointer(child: CustomPaint(painter: _CardLines())),
+            ),
+            const Positioned(
+              right: 20,
+              top: 20,
+              child: LendwiseMark(size: 26, color: Colors.white),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 40),
+                    child: _Eyebrow(
+                      text: eyebrow,
+                      color: accent,
+                      pulsing: pulsing,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 22),
-                // Says plainly that the figure is a ceiling, not money already given.
-                if (lead != null)
+                  const SizedBox(height: 22),
+                  // Says plainly that the figure is a ceiling, not money already given.
+                  if (lead != null)
+                    Text(
+                      lead,
+                      style: const TextStyle(
+                        color: Color(0xFFB9C6D3),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  _BigValue(value),
+                  const SizedBox(height: 4),
                   Text(
-                    lead,
+                    caption,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Color(0xFFB9C6D3),
                       fontSize: 15,
-                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                _BigValue(value),
-                const SizedBox(height: 4),
-                Text(
-                  caption,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFFB9C6D3),
-                    fontSize: 15,
-                  ),
-                ),
-                if (status.stage == BorrowerStage.active && loan != null) ...[
-                  const SizedBox(height: 14),
-                  _Progress(loan: loan),
-                ],
-                if (action != null || secondary != null) ...[
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      if (action != null)
-                        Flexible(
-                          child: PressScale(
-                            child: FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: accent,
-                                foregroundColor: const Color(0xFF0B2239),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 26,
-                                  vertical: 14,
+                  if (status.stage == BorrowerStage.active && loan != null) ...[
+                    const SizedBox(height: 14),
+                    _Progress(loan: loan),
+                  ],
+                  if (action != null || secondary != null) ...[
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        if (action != null)
+                          Flexible(
+                            child: PressScale(
+                              child: FilledButton(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: accent,
+                                  foregroundColor: const Color(0xFF0B2239),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 26,
+                                    vertical: 14,
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                                textStyle: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
+                                onPressed: onAction,
+                                child: Text(
+                                  action,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                              ),
-                              onPressed: onAction,
-                              child: Text(
-                                action,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ),
-                        ),
-                      const Spacer(),
-                      if (secondary != null)
-                        Flexible(
-                          child: TextButton.icon(
-                            onPressed: onSecondary,
-                            iconAlignment: IconAlignment.end,
-                            icon: const Icon(
-                              Icons.chevron_right_rounded,
-                              color: Colors.white,
-                            ),
-                            label: Text(
-                              secondary,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                        const Spacer(),
+                        if (secondary != null)
+                          Flexible(
+                            child: TextButton.icon(
+                              onPressed: onSecondary,
+                              iconAlignment: IconAlignment.end,
+                              icon: const Icon(
+                                Icons.chevron_right_rounded,
                                 color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
+                              ),
+                              label: Text(
+                                secondary,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -25,7 +25,7 @@ const helpFaq = [
   ),
   (
     'How do I get a higher limit?',
-    'Repay on time. Each loan repaid on time can move you up a level. See Credit level in the Menu for your ladder.',
+    'Repay on time. Each loan repaid on time can move you up a level. See My level in the Menu for your ladder.',
   ),
   (
     'My money has not arrived. What now?',

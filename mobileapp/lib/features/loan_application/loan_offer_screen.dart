@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons_400.dart';
 
@@ -18,13 +19,14 @@ class LoanOfferRequest {
 }
 
 /// Loan purposes the borrower picks from; the label is sent as the application purpose.
+/// Each has its own picture in assets/illustrations.
 const loanPurposes = [
-  ('Personal', LucideIcons400.user),
-  ('Business', LucideIcons400.briefcase),
-  ('School fees', LucideIcons400.graduationCap),
-  ('Medical', LucideIcons400.stethoscope),
-  ('Buy goods', LucideIcons400.shoppingBag),
-  ('Emergency', LucideIcons400.siren),
+  ('Personal', 'assets/illustrations/purpose_personal.svg'),
+  ('Business', 'assets/illustrations/purpose_business.svg'),
+  ('School fees', 'assets/illustrations/purpose_school_fees.svg'),
+  ('Medical', 'assets/illustrations/purpose_medical.svg'),
+  ('Buy goods', 'assets/illustrations/purpose_buy_goods.svg'),
+  ('Emergency', 'assets/illustrations/purpose_emergency.svg'),
 ];
 
 enum _Step { purpose, plan, agreement }
@@ -72,37 +74,17 @@ class _LoanOfferScreenState extends State<LoanOfferScreen> {
     return '${two(now.day)}/${two(now.month)}/${now.year}';
   }
 
-  Future<void> _chooseTerm() async {
-    final product = widget.request.product;
-    final unit = product['term_unit'];
-    final term = await showBlurSheet<int>(
-      context,
-      builder: (sheet) => ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.all(20),
-        children: [
-          Text(
-            'Repay in',
-            style: TextStyle(
-              color: context.lw.text,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          for (final option in (product['allowed_terms'] as List).cast<int>())
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              textColor: context.lw.text,
-              title: Text('$option ${unit}s'),
-              trailing: option == _terms['term']
-                  ? Icon(LucideIcons400.check, color: context.lw.brandGreenText)
-                  : null,
-              onTap: () => Navigator.of(sheet).pop(option),
-            ),
-        ],
-      ),
-    );
-    if (term == null || term == _terms['term']) return;
+  List<int> get _allowedTerms =>
+      ((widget.request.product['allowed_terms'] as List?) ?? const [])
+          .cast<int>();
+
+  String get _unit => '${widget.request.product['term_unit'] ?? 'day'}';
+
+  String _termLabel(int term) => '$term ${term == 1 ? _unit : '${_unit}s'}';
+
+  /// Re-quotes the loan for [term]; the summary updates when the quote returns.
+  Future<void> _setTerm(int term) async {
+    if (term == _terms['term'] || _busy) return;
     await _run(() async {
       final terms = {..._terms, 'term': term};
       final quote = await widget.appState.api.request(
@@ -117,6 +99,14 @@ class _LoanOfferScreenState extends State<LoanOfferScreen> {
         });
       }
     });
+  }
+
+  /// The allowed term before or after the current one, or null at either end.
+  int? _neighbour(int step) {
+    final terms = _allowedTerms;
+    final i = terms.indexOf(_terms['term'] as int? ?? -1);
+    final j = i + step;
+    return i < 0 || j < 0 || j >= terms.length ? null : terms[j];
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -185,60 +175,70 @@ class _LoanOfferScreenState extends State<LoanOfferScreen> {
     padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
     children: [
       _title('Why do you want a loan?'),
-      for (final (label, icon) in loanPurposes)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: Material(
-            color: context.lw.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-              side: BorderSide(
-                color: _purpose == label
-                    ? context.lw.brandMint
-                    : context.lw.surfaceRaised,
-                width: 2,
-              ),
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () => setState(() {
-                _purpose = label;
-                _step = _Step.plan;
-              }),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 22,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          color: context.lw.text,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        color: context.lw.brandMint.withValues(alpha: 0.16),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(icon, color: context.lw.brandGreenText),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      for (final (i, (label, art)) in loanPurposes.indexed)
+        Appear(
+          delay: 50 * i,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _purposeRow(label, art),
           ),
         ),
     ],
   );
+
+  Widget _purposeRow(String label, String art) {
+    final chosen = _purpose == label;
+    return Material(
+      color: chosen
+          ? context.lw.brandMint.withValues(alpha: 0.14)
+          : context.lw.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: chosen ? context.lw.brandGreenText : context.lw.surfaceRaised,
+          width: chosen ? 2 : 1.5,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => setState(() {
+          _purpose = label;
+          _step = _Step.plan;
+        }),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 14, 10),
+          child: Row(
+            children: [
+              if (chosen) ...[
+                Icon(
+                  LucideIcons400.circleCheck,
+                  color: context.lw.brandGreenText,
+                  size: 22,
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: chosen ? context.lw.brandGreenText : context.lw.text,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              SvgPicture.asset(
+                art,
+                width: 50,
+                height: 50,
+                excludeFromSemantics: true,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _line(String label, String value, {bool strong = false}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 9),
@@ -269,135 +269,177 @@ class _LoanOfferScreenState extends State<LoanOfferScreen> {
     ),
   );
 
+  Widget _roundButton(
+    IconData icon,
+    String tooltip,
+    VoidCallback? onTap, {
+    bool filled = false,
+  }) => Tooltip(
+    message: tooltip,
+    child: Material(
+      color: filled && onTap != null
+          ? context.lw.brandGreenText
+          : context.lw.surfaceRaised,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 56,
+          height: 56,
+          child: Icon(
+            icon,
+            color: filled && onTap != null
+                ? Colors.white
+                : onTap == null
+                ? context.lw.textMuted.withValues(alpha: 0.4)
+                : context.lw.text,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// A value that rolls up when it changes.
+  Widget _rolling(String text, TextStyle style) => AnimatedSwitcher(
+    duration: const Duration(milliseconds: 260),
+    transitionBuilder: (child, animation) => FadeTransition(
+      opacity: animation,
+      child: SlideTransition(
+        position: Tween(
+          begin: const Offset(0, 0.35),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOut)),
+        child: child,
+      ),
+    ),
+    child: Text(text, key: ValueKey(text), style: style),
+  );
+
   Widget _plan() {
     final fees = ((_quote['fees'] as List?) ?? const [])
         .cast<Map<String, dynamic>>();
+    final term = _terms['term'] as int? ?? 0;
+    final terms = _allowedTerms;
+    final fewer = _neighbour(-1);
+    final more = _neighbour(1);
+    final muted = context.lw.textMuted;
     return ListView(
       padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
       children: [
         _title('Repayment plan'),
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            border: Border.all(color: context.lw.surfaceRaised, width: 2),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: InkWell(
-                    onTap: _busy ? null : _chooseTerm,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Repayment date',
-                          style: TextStyle(color: context.lw.textMuted),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Text(
-                              _dueDate,
-                              style: TextStyle(
-                                color: context.lw.text,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Icon(
-                              LucideIcons400.pencil,
-                              size: 16,
-                              color: context.lw.brandGreenText,
-                            ),
-                          ],
-                        ),
-                      ],
+        Text(
+          'How many ${_unit}s do you need? '
+          'For ${shillings(_quote['principal'])}.',
+          style: TextStyle(color: muted, fontSize: 15),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            _roundButton(
+              LucideIcons400.minus,
+              'Fewer ${_unit}s',
+              fewer == null || _busy ? null : () => _setTerm(fewer),
+            ),
+            Expanded(
+              child: Column(
+                children: [
+                  _rolling(
+                    '$term',
+                    TextStyle(
+                      color: context.lw.text,
+                      fontSize: 64,
+                      fontWeight: FontWeight.w800,
+                      height: 1.05,
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        'Amount to repay',
-                        style: TextStyle(color: context.lw.textMuted),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        shillings(_quote['total_repayable']),
-                        style: TextStyle(
-                          color: context.lw.text,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
+                  Text(
+                    term == 1 ? _unit : '${_unit}s',
+                    style: TextStyle(color: muted, fontSize: 16),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
+            ),
+            _roundButton(
+              LucideIcons400.plus,
+              'More ${_unit}s',
+              more == null || _busy ? null : () => _setTerm(more),
+              filled: true,
+            ),
+          ],
         ),
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: context.lw.brandMint.withValues(alpha: 0.18),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                LucideIcons400.clock,
-                color: context.lw.brandGreenText,
-                size: 20,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'You can repay any time before this date.',
-                  style: TextStyle(color: context.lw.brandGreenText),
+        const SizedBox(height: 18),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final option in terms)
+              ChoiceChip(
+                label: Text(_termLabel(option)),
+                selected: option == term,
+                showCheckmark: false,
+                onSelected: _busy ? null : (_) => _setTerm(option),
+                selectedColor: context.lw.brandMint.withValues(alpha: 0.2),
+                labelStyle: TextStyle(
+                  color: option == term
+                      ? context.lw.brandGreenText
+                      : context.lw.text,
+                  fontWeight: FontWeight.w600,
                 ),
+                side: BorderSide(
+                  color: option == term
+                      ? context.lw.brandGreenText
+                      : context.lw.surfaceRaised,
+                ),
+                shape: const StadiumBorder(),
               ),
-            ],
-          ),
+          ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 22),
         Container(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: context.lw.surfaceRaised,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(22),
           ),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _line('Loan amount', shillings(_quote['principal'])),
+              Text('You repay', style: TextStyle(color: muted, fontSize: 13)),
+              const SizedBox(height: 2),
+              _rolling(
+                shillings(_quote['total_repayable']),
+                TextStyle(
+                  color: context.lw.text,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                'by $_dueDate',
+                style: TextStyle(
+                  color: context.lw.brandGreenText,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Divider(height: 26, color: muted.withValues(alpha: 0.25)),
+              _line('Amount you get', shillings(_quote['principal'])),
               _line('Interest', shillings(_quote['total_interest'])),
+              if (fees.isEmpty) _line('Fees', 'None'),
               for (final fee in fees)
                 _line('${fee['name']}', shillings(fee['amount'])),
-              Divider(color: context.lw.textMuted.withValues(alpha: 0.3)),
-              _line(
-                'Amount to repay',
-                shillings(_quote['total_repayable']),
-                strong: true,
+              const SizedBox(height: 6),
+              Text(
+                'Pay any amount, any time before this date.',
+                style: TextStyle(color: muted, fontSize: 13),
               ),
             ],
           ),
         ),
         ErrorLine(_error),
-        const SizedBox(height: 28),
+        const SizedBox(height: 24),
         PrimaryButton(
           label: 'Next',
           busy: _busy,

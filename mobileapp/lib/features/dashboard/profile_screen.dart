@@ -316,7 +316,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   _row(
                     PhosphorIconsDuotone.trendUp,
-                    'Credit level',
+                    'My level',
                     () => context.push('/credit/level'),
                     tone: IconTone.teal,
                   ),

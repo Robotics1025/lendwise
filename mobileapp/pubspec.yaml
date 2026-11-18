@@ -90,6 +90,7 @@ flutter:
     - assets/brand/networks/
     - assets/images/onboarding/
     - assets/icons/
+    - assets/illustrations/
     # DRAFT legal texts copied from docs/legal (see docs/legal/README.md); not approved yet.
     - assets/legal/
     # Uganda district / county / sub county / parish tree; see assets/admin_units/README.md.

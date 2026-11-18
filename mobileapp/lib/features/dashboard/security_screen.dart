@@ -6,6 +6,7 @@ import '../../data/credit_api.dart';
 import '../../data/biometric.dart';
 import '../../providers/app_state.dart';
 import '../auth/sms_code.dart';
+import '../loan_application/scam_safety_sheet.dart';
 import 'settings_screen.dart';
 
 class SecurityScreen extends StatefulWidget {
@@ -68,6 +69,13 @@ class _SecurityScreenState extends State<SecurityScreen> {
         action: _biometric ? 'Disable' : 'Enable',
         active: _biometric,
         onPressed: _toggleBiometric,
+      ),
+      Divider(height: 48, color: context.lw.surfaceRaised),
+      SettingsSection(
+        title: 'Stay safe from scams',
+        body: 'Four rules that keep your PIN, your money and your account safe.',
+        action: 'Read',
+        onPressed: () => showScamSafetySheet(context),
       ),
       ErrorLine(_error),
     ],

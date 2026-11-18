@@ -7,6 +7,7 @@ import '../../core/widgets/lendwise_ui.dart';
 import '../../data/credit_api.dart';
 import '../../providers/app_state.dart';
 import 'loan_offer_screen.dart';
+import 'scam_safety_sheet.dart';
 
 /// The amount offered first: halfway between [min] and [max], rounded down to 1,000.
 int suggestedAmount(double min, double max) {
@@ -35,6 +36,9 @@ class _LoanAmountScreenState extends State<LoanAmountScreen> {
   void initState() {
     super.initState();
     _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showScamSafetyOnce(context, widget.appState);
+    });
   }
 
   @override

@@ -643,14 +643,15 @@ void main() {
           'how_to_increase': 'Repay on time to unlock UGX 200,000',
         });
       await show(tester, CreditLevelScreen(appState: backend.state()));
-      expect(find.text('Level 2 · your limit'), findsOneWidget);
+      expect(find.text('Level 2 of 3'), findsOneWidget);
+      expect(find.text('UGX 100,000'), findsWidgets);
       expect(find.text('Next: UGX 200,000'), findsOneWidget);
-      expect(find.text('You are here'), findsOneWidget);
       await reveal(tester, find.text('Level 3'));
+      expect(find.text('You are here'), findsOneWidget);
       expect(find.text('Level 3'), findsOneWidget);
       expect(
         find.text('Repay on time to unlock UGX 200,000', skipOffstage: false),
-        findsOneWidget,
+        findsWidgets,
       );
     });
   });
@@ -759,7 +760,7 @@ void main() {
         'My loans',
         'Transactions',
         'Applications',
-        'Credit level',
+        'My level',
         'Invite friends',
         'Legal',
       ]) {
@@ -771,7 +772,7 @@ void main() {
       for (final (label, route) in [
         ('My loans', '/loans'),
         ('Transactions', '/transactions'),
-        ('Credit level', '/credit/level'),
+        ('My level', '/credit/level'),
         ('Invite friends', '/invite'),
         ('Legal', '/legal'),
       ]) {

@@ -156,7 +156,7 @@ class MenuScreen extends StatelessWidget {
         _tile(
           context,
           PhosphorIconsDuotone.trendUp,
-          'Credit level',
+          'My level',
           () => context.push('/credit/level'),
           tone: IconTone.teal,
         ),

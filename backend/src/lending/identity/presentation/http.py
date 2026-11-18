@@ -99,9 +99,11 @@ class CreditProfileRequest(_Strict):
     family_phone: str = Field(max_length=32)
     family_name: str = Field(max_length=200)
     family_relationship: str = Field(max_length=32)
-    reference_phone: str = Field(max_length=32)
-    reference_name: str = Field(max_length=200)
-    reference_relationship: str = Field(max_length=32)
+    # One contact only (the family member). Older app versions still send a second
+    # "reference" contact; it is accepted and ignored.
+    reference_phone: str | None = Field(default=None, max_length=32)
+    reference_name: str | None = Field(default=None, max_length=200)
+    reference_relationship: str | None = Field(default=None, max_length=32)
     email: str | None = Field(default=None, max_length=320)
     heard_from: str = Field(max_length=32)
 
@@ -242,7 +244,10 @@ def set_password(body: PasswordRequest, actor: CurrentActor, service: Service) -
 def save_credit_profile(
     body: CreditProfileRequest, actor: CurrentActor, service: Service
 ) -> MeView:
-    return service.save_credit_profile(actor, body.model_dump())
+    return service.save_credit_profile(
+        actor,
+        body.model_dump(exclude={"reference_phone", "reference_name", "reference_relationship"}),
+    )
 
 
 @router.post("/me/marketing", response_model=MeView)

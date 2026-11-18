@@ -1506,12 +1506,12 @@ def seed_demo_applications(
         command = SubmitApplication(
             idempotency_key=f"demo-submit-{name}",
             borrower_id=borrower.id,
-            product_id="personal-loan",
+            product_id="quick-loan",
             product_version=1,
             amount=amount,
             currency="UGX",
-            term=6,
-            term_unit="month",
+            term=61,
+            term_unit="day",
             applicant=_DEMO_PROFILE,
         )
         return svc.submit(borrower, command).id

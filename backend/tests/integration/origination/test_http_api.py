@@ -318,6 +318,10 @@ def test_dev_app_refuses_to_start_outside_development(monkeypatch: pytest.Monkey
         create_dev_app()
 
 
+# The dev app seeds one product: quick-loan, 61 to 90 days, one payment.
+DEV_PRODUCT: dict[str, Any] = {"product_id": "quick-loan", "term": 61, "term_unit": "day"}
+
+
 def test_dev_app_starts_in_development(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, tmp_path: Path
 ) -> None:
@@ -328,16 +332,21 @@ def test_dev_app_starts_in_development(
     monkeypatch.delenv("SMTP_PASSWORD", raising=False)
     with TestClient(create_dev_app()) as dev_client:
         # Borrowers must use an account session; staff still use dev headers.
-        assert submit(dev_client).status_code == 401
+        assert submit(dev_client, **DEV_PRODUCT).status_code == 401
         borrower = sign_up_and_in(dev_client, caplog)
-        assert submit(dev_client, headers=borrower).json()["error"] == "identity_not_submitted"
+        assert (
+            submit(dev_client, headers=borrower, **DEV_PRODUCT).json()["error"]
+            == "identity_not_submitted"
+        )
         submit_identity(dev_client, borrower)
         # The seeded placeholder policy starts every borrower at UGX 100,000 (ADR 0007).
-        above = submit(dev_client, headers=borrower)
+        above = submit(dev_client, headers=borrower, **DEV_PRODUCT)
         assert above.status_code == 422
         assert above.json()["error"] == "amount_above_limit"
         assert above.json()["limit"] == "100000"
-        within = submit(dev_client, "submit-key-0002", headers=borrower, amount="100000")
+        within = submit(
+            dev_client, "submit-key-0002", headers=borrower, amount="100000", **DEV_PRODUCT
+        )
         app_id = within.json()["id"]
         assert dev_client.get(f"{BASE}/{app_id}", headers=OFFICER).status_code == 200
 

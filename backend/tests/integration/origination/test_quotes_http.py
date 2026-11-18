@@ -132,7 +132,7 @@ def test_unknown_fields_are_rejected(client: TestClient) -> None:
     assert client.post(QUOTES, json=quote_body(rate="0")).status_code == 422
 
 
-# --- Published products (dev app seeds personal-loan v1 from config) -----------------------
+# --- Published products (dev app seeds quick-loan v1 from config) -----------------------
 
 
 @pytest.fixture
@@ -144,14 +144,13 @@ def dev_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
         yield test_client
 
 
-def test_published_products_list_the_seeded_dev_products(dev_client: TestClient) -> None:
+def test_published_products_list_the_one_seeded_dev_product(dev_client: TestClient) -> None:
     response = dev_client.get("/v1/loan-products/published")
 
     assert response.status_code == 200
-    personal, quick = response.json()
-    published_at = personal.pop("published_at")
+    (quick,) = response.json()
+    published_at = quick.pop("published_at")
     assert published_at.endswith("+00:00")
-    del quick["published_at"]
     assert quick == {
         "product_id": "quick-loan",
         "version": 1,
@@ -166,27 +165,6 @@ def test_published_products_list_the_seeded_dev_products(dev_client: TestClient)
         "interest_basis": "flat",
         "fees": [],
     }
-    assert personal == {
-        "product_id": "personal-loan",
-        "version": 1,
-        "currency": "UGX",
-        "min_amount": "100000",
-        "max_amount": "5000000",
-        "term_unit": "month",
-        "allowed_terms": list(range(3, 13)),
-        "repayment_style": "monthly_instalments",
-        "monthly_interest_rate": "2.5000",
-        "annual_interest_rate": "30.0000",
-        "interest_basis": "reducing",
-        "fees": [],
-    }
-
-
-def test_dev_app_quotes_the_seeded_product(dev_client: TestClient) -> None:
-    response = dev_client.post(QUOTES, json=quote_body())
-
-    assert response.status_code == 200
-    assert response.json()["total_repayable"] == "1089300"
 
 
 def test_dev_app_quotes_the_seeded_day_product_as_one_payment(dev_client: TestClient) -> None:

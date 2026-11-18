@@ -144,9 +144,6 @@ ANSWERS: dict[str, object] = {
     "family_phone": "0701000123",
     "family_name": "Sarah Nakato",
     "family_relationship": "sibling",
-    "reference_phone": "0782000123",
-    "reference_name": "John O'Brien",
-    "reference_relationship": "friend",
     "heard_from": "friend_family",
 }
 
@@ -162,7 +159,7 @@ def test_a_contact_may_not_be_the_borrowers_mobile_money_number() -> None:
 
 @pytest.mark.parametrize(
     ("field", "value"),
-    [("family_name", "Sarah 1"), ("reference_name", "<b>x</b>"), ("job_role", "Teach\x00er")],
+    [("family_name", "Sarah 1"), ("family_name", "<b>x</b>"), ("job_role", "Teach\x00er")],
 )
 def test_questionnaire_text_is_clean(field: str, value: str) -> None:
     with pytest.raises(InvalidAccount) as caught:

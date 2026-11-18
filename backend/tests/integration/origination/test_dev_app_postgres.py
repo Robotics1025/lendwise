@@ -25,7 +25,10 @@ START_LIMIT = "100000"
 
 
 def submit(client: TestClient, **kwargs: Any) -> Any:
-    return submit_any(client, amount=START_LIMIT, **kwargs)
+    # The dev app seeds one product: quick-loan, 61 to 90 days, one payment.
+    return submit_any(
+        client, amount=START_LIMIT, product_id="quick-loan", term=61, term_unit="day", **kwargs
+    )
 
 
 pytestmark = pytest.mark.postgres

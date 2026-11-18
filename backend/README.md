@@ -46,8 +46,8 @@ uv run python -m lending.main migrate          # same as: uv run alembic upgrade
 ```
 
 Loan products are stored in PostgreSQL (schema `loan_products`, migration 0009) whenever
-`DATABASE_URL` is set. The production app seeds nothing; to publish the two PLACEHOLDER products
-(`quick-loan`: 7, 14 or 30 days, single payment; `personal-loan`: 1 to 12 months) and the
+`DATABASE_URL` is set. The production app seeds nothing; to publish the PLACEHOLDER product
+(`quick-loan`: 61, 75 or 90 days, one payment by the end of the term) and the
 placeholder limit policy, as `system-seed` / `system-seed-approver`, run once:
 
 ```bash

@@ -237,9 +237,6 @@ CREDIT_PROFILE = {
     "family_phone": "0701000001",
     "family_name": "Sarah Nakato",
     "family_relationship": "parent",
-    "reference_phone": "0701000002",
-    "reference_name": "Peter Okello",
-    "reference_relationship": "friend",
     "heard_from": "friend_family",
 }
 
@@ -257,8 +254,20 @@ def test_credit_profile_refuses_unknown_answers_and_own_number(client: TestClien
     assert client.put("/v1/me/credit-profile", json=wrong, headers=headers).status_code == 422
     own = {**CREDIT_PROFILE, "family_phone": "0772123456"}
     assert client.put("/v1/me/credit-profile", json=own, headers=headers).status_code == 422
-    same = {**CREDIT_PROFILE, "reference_phone": CREDIT_PROFILE["family_phone"]}
-    assert client.put("/v1/me/credit-profile", json=same, headers=headers).status_code == 422
+
+
+def test_credit_profile_keeps_one_contact_and_ignores_an_old_apps_second_contact(
+    client: TestClient,
+) -> None:
+    headers = bearer(sign_in(client).json())
+    old_app = {
+        **CREDIT_PROFILE,
+        "reference_phone": "0701000002",
+        "reference_name": "Peter Okello",
+        "reference_relationship": "friend",
+    }
+    saved = client.put("/v1/me/credit-profile", json=old_app, headers=headers)
+    assert saved.status_code == 200, saved.text
 
 
 def test_credit_profile_needs_a_borrower_session(client: TestClient) -> None:

@@ -213,24 +213,6 @@ const _questions = [
     ],
   ),
   _Question(
-    'reference',
-    'Reference contact',
-    body: 'Please provide the phone number of someone else who knows you. Let them know you named them.',
-    kind: _Kind.contact,
-  ),
-  _Question(
-    'reference_relationship',
-    'What is your relationship with this contact?',
-    options: [
-      ('friend', 'Friend'),
-      ('coworker', 'Co-worker'),
-      ('mentor', 'Mentor or pastor'),
-      ('spouse', 'Husband or wife'),
-      ('family', 'Family member'),
-      ('other', 'Other'),
-    ],
-  ),
-  _Question(
     'email',
     "What's your email?",
     kind: _Kind.text,
@@ -370,10 +352,6 @@ class _CreditQuestionsScreenState extends State<CreditQuestionsScreen> {
     }
     final own = internationalPhone(widget.appState.phoneNumber);
     if (number == own) return "Use someone else's number, not your own.";
-    final other = question.key == 'family' ? 'reference' : 'family';
-    if (_answers['${other}_phone'] == number) {
-      return 'Use a different number from your $other contact.';
-    }
     return null;
   }
 

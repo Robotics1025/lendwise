@@ -243,7 +243,7 @@ def test_seed_placeholder_products_is_idempotent(
     assert seed_placeholder_command(second) == 0
 
     assert "PLACEHOLDER" in first.getvalue() and "PLACEHOLDER" in second.getvalue()
-    assert "products published: personal-loan, quick-loan" in first.getvalue()
+    assert "products published: quick-loan" in first.getvalue()
     assert "limit policy: placeholder published" in first.getvalue()
     assert "none (already present)" in second.getvalue()
     assert "unchanged" in second.getvalue()
@@ -260,15 +260,9 @@ def test_seed_placeholder_products_is_idempotent(
             text("SELECT author_id, approver_id FROM credit.limit_policy_versions")
         ).one()
     assert [(r.product_id, r.drafted_by, r.approver_id) for r in rows] == [
-        ("personal-loan", "system-seed", "system-seed-approver"),
         ("quick-loan", "system-seed", "system-seed-approver"),
     ]
-    personal, quick = rows
-    assert (personal.unit, personal.allowed, personal.style) == (
-        "month",
-        list(range(3, 13)),
-        "monthly_instalments",
-    )
+    (quick,) = rows
     assert (quick.unit, quick.allowed, quick.style) == ("day", [61, 75, 90], "single")
     assert tuple(policy) == ("system-seed", "system-seed-approver")
 

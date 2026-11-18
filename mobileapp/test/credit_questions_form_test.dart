@@ -113,19 +113,6 @@ void main() {
     await tester.tap(_button('Next'));
     await _wait(tester);
 
-    await _until(tester, 'Reference contact');
-    await tester.enterText(phone, '0772000001');
-    await tester.enterText(find.byKey(const ValueKey('contact-name')), 'Ben');
-    await tester.pump();
-    expect(
-      find.text('Use a different number from your family contact.'),
-      findsOneWidget,
-    );
-    await tester.enterText(phone, '0772000002');
-    await tester.pump();
-    await tester.tap(_button('Next'));
-    await _wait(tester);
-
     await _until(tester, "What's your email?");
     final email = find.byKey(const ValueKey('text-email'));
     expect(
@@ -148,7 +135,7 @@ void main() {
     );
     final body = jsonDecode(put.body) as Map<String, dynamic>;
     expect(body['family_phone'], '+256772000001');
-    expect(body['reference_phone'], '+256772000002');
+    expect(body.containsKey('reference_phone'), isFalse);
     expect(body['email'], 'jane@example.com');
   });
 }

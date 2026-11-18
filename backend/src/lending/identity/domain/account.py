@@ -149,9 +149,6 @@ CREDIT_PROFILE_CHOICES: dict[str, frozenset[str]] = {
     "income_band": frozenset({"under_350k", "350k_700k", "700k_1m", "1m_2m", "over_2m"}),
     "borrowed_last_year": frozenset({"no_but_before", "paid_off", "still_owe", "never"}),
     "family_relationship": frozenset({"parent", "spouse", "child", "sibling"}),
-    "reference_relationship": frozenset(
-        {"friend", "coworker", "mentor", "spouse", "family", "other"}
-    ),
     "heard_from": frozenset(
         {"friend_family", "x", "instagram", "tiktok", "youtube", "facebook", "ads", "other"}
     ),
@@ -160,7 +157,7 @@ _CREDIT_PROFILE_TEXT = {
     "job_role": (2, 100),
     "industry": (2, 60),
 }
-_CREDIT_PROFILE_NAMES = ("family_name", "reference_name")
+_CREDIT_PROFILE_NAMES = ("family_name",)
 
 
 def parse_credit_profile(
@@ -182,19 +179,15 @@ def parse_credit_profile(
     for name in _CREDIT_PROFILE_NAMES:
         answers[name] = _clean_name(fields.get(name), name)
     mine = {f"+{n.removeprefix('+')}" for n in own_numbers if n}
-    numbers: set[str] = set()
-    for name in ("family_phone", "reference_phone"):
-        value = fields.get(name)
-        try:
-            number = normalise_login_phone(value if isinstance(value, str) else "")
-        except InvalidAccount as error:
-            raise InvalidAccount(str(error), field=name) from None
-        if number in mine:
-            raise InvalidAccount("a contact must be someone else's number", field=name)
-        if number in numbers:
-            raise InvalidAccount("the two contacts must have different numbers", field=name)
-        numbers.add(number)
-        answers[name] = number
+    name = "family_phone"
+    value = fields.get(name)
+    try:
+        number = normalise_login_phone(value if isinstance(value, str) else "")
+    except InvalidAccount as error:
+        raise InvalidAccount(str(error), field=name) from None
+    if number in mine:
+        raise InvalidAccount("a contact must be someone else's number", field=name)
+    answers[name] = number
     other = fields.get("other_income")
     if other is not None and not isinstance(other, str):
         raise InvalidAccount("other_income must be text")

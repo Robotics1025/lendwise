@@ -315,9 +315,6 @@ def test_notifications_reach_only_a_verified_email(
         "family_phone": "0701000123",
         "family_name": "Sarah Nakato",
         "family_relationship": "sibling",
-        "reference_phone": "0782000123",
-        "reference_name": "John Okello",
-        "reference_relationship": "friend",
         "email": "typed@example.com",
         "heard_from": "friend_family",
     }

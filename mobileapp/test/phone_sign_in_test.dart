@@ -483,4 +483,30 @@ CF90012345678A 012345678
     expect(find.text('Borrow up to'), findsOneWidget);
     expect(find.text('Start now'), findsOneWidget);
   });
+
+  testWidgets('the invite code is the friend\'s phone number, added from the card', (
+    tester,
+  ) async {
+    final state = stateWith((request) async => http.Response('{"pin_set":false}', 200));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PhoneSignInScreen(appState: state, phoneAuthentication: RecordingPhone()),
+      ),
+    );
+    await tester.tap(find.text('Have a referral code?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Who invited you?'), findsOneWidget);
+    final field = find.byKey(const ValueKey('referral-number'));
+    // Letters are not an invite code: the server only knows friends by their number.
+    await tester.enterText(field, 'RUTH256');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('phone number of the friend'), findsWidgets);
+    expect(state.referralCode, isEmpty);
+    await tester.enterText(field, '0772 123 456');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(state.referralCode, '0772123456');
+    expect(find.text('Invited by 0772 123 456'), findsOneWidget);
+  });
 }

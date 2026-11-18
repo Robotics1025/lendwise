@@ -9,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/validation/form_rules.dart';
 import '../../core/widgets/lendwise_ui.dart';
 import '../../data/credit_api.dart';
+import '../../data/mobile_money.dart';
 import '../../data/phone_auth.dart';
 import '../../providers/app_state.dart';
 import 'sms_code.dart';
@@ -231,42 +232,70 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
     ],
   );
 
+  /// The invite code is the inviting friend's phone number (what Invite friends shares), so
+  /// the sheet asks for a Uganda mobile number and keeps it as 07XXXXXXXX.
   Future<void> _askReferral() async {
     final field = TextEditingController(text: widget.appState.referralCode);
+    String? problem;
     final code = await showBlurSheet<String>(
       context,
-      builder: (sheet) => Padding(
-        padding: EdgeInsets.fromLTRB(22, 24, 22, 22),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Add your referral code',
-              style: TextStyle(
-                color: context.lw.text,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) => Padding(
+          padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Who invited you?',
+                style: TextStyle(
+                  color: sheet.lw.text,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
-            const SizedBox(height: 18),
-            PillField(controller: field, hint: 'Referral code', maxLength: 32),
-            const SizedBox(height: 18),
-            PrimaryButton(
-              label: 'Save',
-              onPressed: () => Navigator.of(sheet).pop(field.text.trim()),
-            ),
-          ],
+              const SizedBox(height: 6),
+              Text(
+                'Enter the phone number of the friend who invited you.',
+                style: TextStyle(color: sheet.lw.textMuted, fontSize: 15),
+              ),
+              const SizedBox(height: 18),
+              PillField(
+                key: const ValueKey('referral-number'),
+                controller: field,
+                hint: '0772 123 456',
+                keyboardType: TextInputType.phone,
+                maxLength: 16,
+                errorText: problem,
+                onChanged: (_) {
+                  if (problem != null) setSheet(() => problem = null);
+                },
+              ),
+              const SizedBox(height: 18),
+              PrimaryButton(
+                label: 'Save',
+                onPressed: () {
+                  final typed = field.text.trim();
+                  if (typed.isEmpty) return Navigator.of(sheet).pop('');
+                  final msisdn = normaliseMsisdn(typed);
+                  if (msisdn == null) {
+                    return setSheet(
+                      () => problem =
+                          'Enter the phone number of the friend who invited you, like 0772 123 456.',
+                    );
+                  }
+                  Navigator.of(sheet).pop('0${msisdn.substring(4)}');
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
-    if (code == null) return;
-    if (code.isNotEmpty && !RegExp(r'^[A-Za-z0-9-]{3,32}$').hasMatch(code)) {
-      return _fail('A referral code has 3 to 32 letters, digits or hyphens.');
-    }
+    if (code == null || !mounted) return;
     setState(() {
       _error = null;
-      widget.appState.referralCode = code.toUpperCase();
+      widget.appState.referralCode = code;
     });
   }
 
@@ -295,7 +324,9 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> {
                       style: TextStyle(color: context.lw.text, fontSize: 17),
                     ),
                     Text(
-                      code.isEmpty ? 'Add it here' : code,
+                      code.isEmpty
+                          ? 'Add it here'
+                          : 'Invited by ${displayMsisdn(code)}',
                       style: TextStyle(
                         color: context.lw.textMuted,
                         fontSize: 16,

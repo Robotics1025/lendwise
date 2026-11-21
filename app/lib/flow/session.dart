@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../screens/borrow/offer_screens.dart';
 import '../screens/home/home_model.dart';
+import '../screens/ai/ask_screens.dart';
 import '../screens/loans/loans_screens.dart';
 import '../screens/notifications/notifications_screen.dart';
 
@@ -15,6 +16,15 @@ class Session extends ChangeNotifier {
 
   /// In-app notifications, newest first.
   List<Notice> notices = [];
+
+  /// Ask LendWise: request account details each time, or general help only.
+  bool aiAskEachTime = true;
+
+  /// Reference of the loan request waiting for a decision.
+  String? requestRef;
+
+  /// Saved Ask LendWise chats, newest first.
+  List<AiChat> aiChats = [];
   String referralCode = '';
   int level = 1;
   bool idConfirmed = false;
@@ -41,7 +51,18 @@ class Session extends ChangeNotifier {
 
   String get firstName => fullName.split(' ').first;
 
+  /// Adds an unread in-app notification.
+  void notify(NoticeKind kind, String title, String body, {String? route}) {
+    notices.insert(
+      0,
+      Notice(kind: kind, title: title, body: body, at: DateTime.now(), unread: true, route: route),
+    );
+    notifyListeners();
+  }
+
   void signOut() {
+    notices = [];
+    aiChats = [];
     phone = '';
     fullName = '';
     home = HomeStates.verifyId;

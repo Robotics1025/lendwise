@@ -20,6 +20,7 @@ import 'screens/about/about_you_screens.dart';
 import 'screens/account/account_screens.dart';
 import 'screens/account/level_screen.dart';
 import 'screens/about/family_contact_screen.dart';
+import 'screens/ai/ask_screens.dart';
 import 'screens/help/help_screens.dart';
 import 'screens/home/home_model.dart';
 import 'screens/legal/legal_screens.dart';
@@ -284,21 +285,24 @@ GoRouter createRouter(
             onBell: () => context.push('/notifications'),
             onSeeAll: () => context.push('/loans/activity'),
             onLevel: () => context.push('/account/level'),
+            onQuick: (i) async {
+              switch (i) {
+                case 0:
+                  await _startBorrow(context, session, borrow);
+                case 1:
+                  await _repay(context, session);
+                case 2:
+                  context.push('/account/level');
+                case 3:
+                  context.push('/account/invite');
+              }
+            },
             onCta: () async {
               final home = session.home;
               if (identical(home, HomeStates.verifyId)) {
                 context.push('/verify');
               } else if (identical(home, HomeStates.ready)) {
-                if (!session.scamTipsSeen) {
-                  if (!await showScamSafetySheet(context)) return;
-                  session.scamTipsSeen = true;
-                }
-                borrow.reset();
-                final (min, max) = await borrow.gateway.limits();
-                borrow
-                  ..min = min
-                  ..max = max;
-                if (context.mounted) context.push('/borrow');
+                await _startBorrow(context, session, borrow);
               } else if (identical(home, HomeStates.offerReady)) {
                 context.push('/offer');
               } else if (identical(home, HomeStates.loanActive) ||
@@ -317,6 +321,7 @@ GoRouter createRouter(
     ..._loanRoutes(session),
     ..._accountRoutes(session, flow.gateway),
     ..._supportRoutes(session, borrow),
+    ..._aiRoutes(session),
   ],
 );
 
@@ -714,11 +719,14 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
       state,
       ms: 180,
       _Submitting(
-        submit: () => b.gateway.submit(
-          amount: b.amount,
-          days: b.days,
-          purpose: b.purpose ?? '',
-        ),
+        submit: () async {
+          session.requestRef = await b.gateway.submit(
+            amount: b.amount,
+            days: b.days,
+            purpose: b.purpose ?? '',
+          );
+          return session.requestRef!;
+        },
         onDone: () => context.pushReplacement('/borrow/under-review'),
         onError: () => context.pushReplacement('/borrow/delayed'),
       ),
@@ -745,6 +753,11 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
             payoutLabel: _payoutLabel(session.phone),
             network: _payoutLabel(session.phone).split(' ').first,
             expiresAt: DateTime.now().add(const Duration(days: 1)),
+          );
+          session.notify(
+            NoticeKind.received,
+            'We received your application',
+            'Your UGX ${ugx(q.amount)} request is being checked.',
           );
           session.update(home: HomeStates.requestChecking);
           context.go('/home');
@@ -906,6 +919,14 @@ List<RouteBase> _offerRoutes(Session session) => [
               ];
               session.offer = null;
             }
+            if (o != null) {
+              session.notify(
+                NoticeKind.moneySent,
+                'Money sent',
+                'UGX ${ugx(o.amount)} is on its way to ${o.payoutLabel}.',
+                route: '/loans',
+              );
+            }
             session.update(home: HomeStates.moneyOnWay);
             context.go('/home');
           },
@@ -1000,6 +1021,14 @@ Future<void> _repay(BuildContext context, Session session) async {
   session.loans = [
     for (final l in session.loans) identical(l, loan) ? updated : l,
   ];
+  session.notify(
+    NoticeKind.moneySent,
+    updated.paid ? 'Loan repaid' : 'Payment received',
+    updated.paid
+        ? 'You have repaid ${updated.reference} in full. Thank you.'
+        : 'UGX ${ugx(paid)} received. UGX ${ugx(updated.left)} left to repay.',
+    route: '/loans',
+  );
   session.update(home: updated.paid ? HomeStates.ready : session.home);
 }
 
@@ -1111,6 +1140,8 @@ List<RouteBase> _accountRoutes(Session session, AuthGateway authGateway) => [
               context.push('/legal/$key');
             case 'correct':
               _help(context);
+            case 'ai':
+              context.push('/ai');
           }
         },
       ),
@@ -1324,3 +1355,148 @@ List<RouteBase> _supportRoutes(Session session, BorrowFlow borrow) => [
         },
       ),
     ];
+
+/// Section 20: AI features, access, Ask LendWise, answers and history.
+List<RouteBase> _aiRoutes(Session session) => [
+      GoRoute(
+        path: '/ai',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          AiFeaturesScreen(
+            onBack: () => context.pop(),
+            onOpen: (k) => context.push(switch (k) {
+              'ask' => '/ask',
+              'access' => '/ai/access',
+              _ => '/ai/history',
+            }),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/ai/access',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          AiAccessScreen(
+            askEachTime: session.aiAskEachTime,
+            onChanged: (v) => session.aiAskEachTime = v,
+            onBack: () => context.pop(),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/ai/history',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          AiHistoryScreen(
+            chats: session.aiChats,
+            onBack: () => context.pop(),
+            onOpen: (chat) => context.push('/ask/answer', extra: chat),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/ask',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          AskLendWiseScreen(
+            onBack: () => context.canPop() ? context.pop() : context.go('/home'),
+            onOpen: (k) async {
+              switch (k) {
+                case 'schedule':
+                  final loan = session.activeLoan;
+                  var shared = false;
+                  if (session.aiAskEachTime && loan != null) {
+                    shared = await showAllowAccessSheet(context);
+                  }
+                  final chat = AiChat(
+                    title: 'Explain my repayment schedule',
+                    shared: shared,
+                    balance: shared ? loan!.left : null,
+                    dueDate: shared ? loan!.dueDate : null,
+                  );
+                  session.aiChats.insert(0, chat);
+                  if (context.mounted) context.push('/ask/answer', extra: chat);
+                case 'loans':
+                  context.push('/loans');
+                case 'topics':
+                  context.push('/help/topics');
+                case 'features':
+                  context.push('/ai');
+              }
+            },
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/ask/answer',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          AiAnswerScreen(
+            chat: state.extra! as AiChat,
+            onBack: () => context.pop(),
+            onMyLoans: () => context.push('/loans'),
+          ),
+        ),
+      ),
+    ];
+
+/// Scam tips once, then the borrow flow with fresh limits.
+Future<void> _startBorrow(BuildContext context, Session session, BorrowFlow borrow) async {
+  if (!session.scamTipsSeen) {
+    if (!await showScamSafetySheet(context)) return;
+    session.scamTipsSeen = true;
+  }
+  borrow.reset();
+  final (min, max) = await borrow.gateway.limits();
+  borrow
+    ..min = min
+    ..max = max;
+  if (context.mounted) context.push('/borrow');
+}
+
+/// Moves Home on when a review finishes: ID check, loan decision, payout.
+void watchDecisions(Session session, VerifyFlow verify, BorrowFlow borrow) {
+  HomeView? waitingOn;
+  session.addListener(() async {
+    final home = session.home;
+    if (identical(home, waitingOn)) return;
+    waitingOn = home;
+    if (identical(home, HomeStates.idChecking)) {
+      final ok = await verify.gateway.identityDecision();
+      if (!identical(session.home, HomeStates.idChecking) || !ok) return;
+      session.idConfirmed = true;
+      session.notify(
+        NoticeKind.identity,
+        'Your identity is confirmed',
+        'You can now ask for a loan.',
+        route: '/home',
+      );
+      session.update(home: HomeStates.ready);
+    } else if (identical(home, HomeStates.requestChecking)) {
+      final ok = await borrow.gateway.decision(session.requestRef ?? '');
+      if (!identical(session.home, HomeStates.requestChecking)) return;
+      if (ok) {
+        session.notify(
+          NoticeKind.offer,
+          'Your loan offer is ready',
+          'Review and accept it before it expires.',
+          route: '/offer',
+        );
+        session.update(home: HomeStates.offerReady);
+      } else {
+        session.offer = null;
+        session.update(home: HomeStates.ready);
+      }
+    } else if (identical(home, HomeStates.moneyOnWay)) {
+      final ref = session.activeLoan?.reference ?? '';
+      final ok = await borrow.gateway.payoutDelivered(ref);
+      if (!identical(session.home, HomeStates.moneyOnWay)) return;
+      session.update(home: ok ? HomeStates.loanActive : HomeStates.notSent);
+    }
+  });
+}

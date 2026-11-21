@@ -30,12 +30,16 @@ class LendWiseApp extends StatefulWidget {
 }
 
 class _LendWiseAppState extends State<LendWiseApp> {
-  late final _router = createRouter(
-    widget.flow,
-    Session(),
-    VerifyFlow(DevVerifyGateway()),
-    BorrowFlow(DevBorrowGateway()),
-  );
+  final _session = Session();
+  final _verify = VerifyFlow(DevVerifyGateway());
+  final _borrow = BorrowFlow(DevBorrowGateway());
+  late final _router = createRouter(widget.flow, _session, _verify, _borrow);
+
+  @override
+  void initState() {
+    super.initState();
+    watchDecisions(_session, _verify, _borrow);
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp.router(

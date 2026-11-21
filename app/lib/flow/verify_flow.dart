@@ -16,6 +16,9 @@ abstract class VerifyGateway {
   Future<void> uploadSelfie(File selfie);
 
   Future<void> submitProfile({required HomeAddress address});
+
+  /// Waits for the identity review; true when the ID is confirmed.
+  Future<bool> identityDecision();
 }
 
 /// Used until the API client is connected.
@@ -34,6 +37,12 @@ class DevVerifyGateway implements VerifyGateway {
 
   @override
   Future<void> submitProfile({required HomeAddress address}) async {}
+
+  @override
+  Future<bool> identityDecision() async {
+    await Future<void>.delayed(const Duration(seconds: 6));
+    return true;
+  }
 }
 
 /// Everything collected across K0–K8.

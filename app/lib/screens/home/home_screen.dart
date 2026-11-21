@@ -26,6 +26,7 @@ class HomeScreen extends StatefulWidget {
     this.onSeeAll,
     this.onLevel,
     this.onBell,
+    this.onQuick,
   });
 
   final HomeView view;
@@ -35,6 +36,9 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onSeeAll;
   final VoidCallback? onLevel;
   final VoidCallback? onBell;
+
+  /// 0 borrow, 1 repay, 2 my level, 3 invite.
+  final ValueChanged<int>? onQuick;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -118,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                   const SizedBox(height: 18),
                   _rise(
-                    _QuickActions(t: _t, actions: widget.view.actions),
+                    _QuickActions(t: _t, actions: widget.view.actions, onTap: widget.onQuick),
                     0.04,
                     0.24,
                   ),
@@ -474,7 +478,9 @@ class _LetterReveal extends StatelessWidget {
 }
 
 class _QuickActions extends StatelessWidget {
-  const _QuickActions({required this.t, required this.actions});
+  const _QuickActions({required this.t, required this.actions, this.onTap});
+
+  final ValueChanged<int>? onTap;
 
   final Animation<double> t;
   final List<QuickAction> actions;
@@ -497,7 +503,13 @@ class _QuickActions extends StatelessWidget {
         parent: t,
         curve: Interval(start, start + 0.075, curve: Curves.easeOut),
       );
-      return Column(
+      return Semantics(
+        button: a.live,
+        label: _labels[i],
+        child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: a.live && onTap != null ? () => onTap!(i) : null,
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           AnimatedBuilder(
@@ -547,6 +559,8 @@ class _QuickActions extends StatelessWidget {
             ),
           ),
         ],
+      ),
+        ),
       );
     }
 

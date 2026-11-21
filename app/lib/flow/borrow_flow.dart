@@ -37,6 +37,12 @@ abstract class BorrowGateway {
     required int days,
     required String purpose,
   });
+
+  /// Waits for the decision on a request; true when an offer is made.
+  Future<bool> decision(String reference);
+
+  /// Waits until the payout reaches the borrower's mobile money.
+  Future<bool> payoutDelivered(String reference);
 }
 
 /// Product terms used until the API provides quotes (CLAUDE.md: test-only
@@ -76,6 +82,18 @@ class DevBorrowGateway implements BorrowGateway {
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 900));
     return 'LN-${_clock().year}-0001';
+  }
+
+  @override
+  Future<bool> decision(String reference) async {
+    await Future<void>.delayed(const Duration(seconds: 8));
+    return true;
+  }
+
+  @override
+  Future<bool> payoutDelivered(String reference) async {
+    await Future<void>.delayed(const Duration(seconds: 6));
+    return true;
   }
 }
 

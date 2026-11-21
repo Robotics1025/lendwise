@@ -1,0 +1,924 @@
+import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../design/lw_colors.dart';
+import '../../design/lw_dark.dart';
+import '../../design/lw_text.dart';
+import '../../design/lw_widgets.dart';
+import '../home/floating_nav.dart';
+
+Color _rowInk(BuildContext c) => c.c(0x211A25);
+Color _rowIcon(BuildContext c) =>
+    c.isDark ? const Color(0xFFD8A7F2) : const Color(0xFF6D2699);
+
+/// A white card of rows separated by hairlines, as on A1 and A2.
+class SettingsCard extends StatelessWidget {
+  const SettingsCard({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        decoration: BoxDecoration(
+          color: context.lw.surface,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Column(
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0)
+                Padding(
+                  padding: const EdgeInsets.only(left: 46),
+                  child: Container(height: 1, color: context.c(0xF1EDF2)),
+                ),
+              children[i],
+            ],
+          ],
+        ),
+      );
+}
+
+/// One row: tinted icon circle, title, optional detail, chevron or switch.
+class SettingsRow extends StatelessWidget {
+  const SettingsRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.detail,
+    this.onTap,
+    this.toggle,
+    this.onToggle,
+    this.danger = false,
+    this.trailingText,
+    this.titleSize = 14,
+  });
+
+  final String? icon;
+  final String title;
+  final String? detail;
+  final VoidCallback? onTap;
+  final bool? toggle;
+  final ValueChanged<bool>? onToggle;
+  final bool danger;
+  final String? trailingText;
+  final double titleSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final titleColor = danger ? context.c(0x9B3B53) : _rowInk(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: toggle != null ? () => onToggle?.call(!toggle!) : onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 54),
+        child: Row(
+          children: [
+            if (icon != null) ...[
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: danger ? context.c(0xFAEDF0) : context.c(0xF1E8F6),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: LwSvg(icon!,
+                    width: 20,
+                    height: 20,
+                    color: danger ? context.c(0x9B3B53) : _rowIcon(context)),
+              ),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: lwText(titleSize,
+                            weight: FontWeight.w600, color: titleColor, height: 1.3)),
+                    if (detail != null) ...[
+                      const SizedBox(height: 2),
+                      Text(detail!,
+                          style: lwText(titleSize > 14 ? 13 : 11,
+                              color: context.lw.inkSoft, height: 1.3)),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (trailingText != null)
+              Text(trailingText!,
+                  style: lwText(14, color: context.lw.inkSoft, height: 1.3))
+            else if (toggle != null)
+              LwSwitch(value: toggle!, onChanged: onToggle)
+            else if (!danger && onTap != null)
+              LwSvg('acc_chev', width: 20, height: 20, color: context.c(0x655B6D)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Profile / Fingerprint switch": 50 × 30 purple pill.
+class LwSwitch extends StatelessWidget {
+  const LwSwitch({super.key, required this.value, this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        toggled: value,
+        child: GestureDetector(
+          onTap: onChanged == null ? null : () => onChanged!(!value),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            width: 50,
+            height: 30,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: value ? const Color(0xFF7832A1) : context.c(0xE4E9E6),
+              borderRadius: BorderRadius.circular(15),
+            ),
+            child: AnimatedAlign(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _RoundBack extends StatelessWidget {
+  const _RoundBack({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Back',
+        child: LwPressable(
+          onTap: onTap,
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: context.c(0xE9E5EC), shape: BoxShape.circle),
+            alignment: Alignment.center,
+            child: LwSvg('acc_back', width: 20, height: 20, color: _rowInk(context)),
+          ),
+        ),
+      );
+}
+
+/// Grey page with a centred title and the round back button.
+class _TitledPage extends StatelessWidget {
+  const _TitledPage({required this.title, required this.onBack, required this.children});
+
+  final String title;
+  final VoidCallback onBack;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: context.lw.page,
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            children: [
+              SizedBox(
+                height: 44,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Align(alignment: Alignment.centerLeft, child: _RoundBack(onTap: onBack)),
+                    Text(title,
+                        style: lwText(20,
+                            weight: FontWeight.w700, color: _rowInk(context), height: 1.3)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 17),
+              ...children,
+            ],
+          ),
+        ),
+      );
+}
+
+/// A1 "Profile".
+class AccountScreen extends StatelessWidget {
+  const AccountScreen({
+    super.key,
+    required this.name,
+    required this.phone,
+    required this.idConfirmed,
+    required this.level,
+    required this.referralCode,
+    required this.paymentSummary,
+    required this.fingerprint,
+    required this.onFingerprint,
+    required this.onBack,
+    required this.onOpen,
+    required this.onLogOut,
+    this.avatar,
+  });
+
+  final String name;
+  final String phone;
+  final bool idConfirmed;
+  final int level;
+  final String referralCode;
+  final String paymentSummary;
+  final bool fingerprint;
+  final ValueChanged<bool> onFingerprint;
+  final VoidCallback onBack;
+
+  /// Opens a sub page by its key: details, level, payments, security,
+  /// settings, invite, help, legal.
+  final ValueChanged<String> onOpen;
+  final VoidCallback onLogOut;
+  final ImageProvider? avatar;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.lw;
+    return Scaffold(
+      backgroundColor: c.page,
+      extendBody: true,
+      bottomNavigationBar: const FloatingNav(current: NavTab.account),
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+              20, 8, 20, 120 + MediaQuery.paddingOf(context).bottom),
+          children: [
+            SizedBox(
+              height: 44,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Align(alignment: Alignment.centerLeft, child: _RoundBack(onTap: onBack)),
+                  Text('Profile',
+                      style: lwText(20,
+                          weight: FontWeight.w700, color: _rowInk(context), height: 1.3)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 17),
+            LwPressable(
+              onTap: () => onOpen('details'),
+              child: Container(
+                height: 76,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(23),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 22,
+                      backgroundColor: c.lavender,
+                      backgroundImage: avatar,
+                      child: avatar == null
+                          ? Text(name.isEmpty ? '' : name[0],
+                              style: lwText(17,
+                                  weight: FontWeight.w700, color: c.inkPurple))
+                          : null,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: lwText(17,
+                                  weight: FontWeight.w700,
+                                  color: _rowInk(context),
+                                  height: 1.3)),
+                          Text(phone, style: lwText(14, color: c.inkSoft, height: 1.3)),
+                        ],
+                      ),
+                    ),
+                    if (idConfirmed)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: context.c(0xF1E8F6),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text('ID confirmed',
+                            style: lwText(12,
+                                weight: FontWeight.w600,
+                                color: context.isDark
+                                    ? const Color(0xFFE4B7FF)
+                                    : const Color(0xFF65218B),
+                                height: 1.3)),
+                      ),
+                    const SizedBox(width: 8),
+                    LwSvg('acc_chev', width: 20, height: 20, color: context.c(0x655B6D)),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            LwPressable(
+              onTap: () => onOpen('level'),
+              child: Container(
+                height: 86,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF261633),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration:
+                          const BoxDecoration(color: Color(0xFF493057), shape: BoxShape.circle),
+                      alignment: Alignment.center,
+                      child: const LwSvg('acc_level_star', width: 20, height: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('My level',
+                              style: lwText(16, weight: FontWeight.w700, color: Colors.white)),
+                          const SizedBox(height: 6),
+                          Text('Level $level · View your progress',
+                              style: lwText(12, color: const Color(0xFFE5D5EA))),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      height: 34,
+                      padding: const EdgeInsets.only(left: 11, right: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF4A3159),
+                        borderRadius: BorderRadius.circular(17),
+                      ),
+                      child: Row(
+                        children: [
+                          Text('View',
+                              style: lwText(12, weight: FontWeight.w700, color: Colors.white)),
+                          const SizedBox(width: 4),
+                          const LwSvg('acc_next', width: 20, height: 20),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            SettingsCard(children: [
+              SettingsRow(
+                  icon: 'acc_card',
+                  title: 'Payment methods',
+                  detail: paymentSummary,
+                  onTap: () => onOpen('payments')),
+              SettingsRow(
+                  icon: 'acc_lock',
+                  title: 'Security',
+                  detail: 'PIN and fingerprint',
+                  onTap: () => onOpen('security')),
+              SettingsRow(
+                  icon: 'acc_bell',
+                  title: 'Settings',
+                  detail: 'Notifications and your data',
+                  onTap: () => onOpen('settings')),
+              SettingsRow(
+                  icon: 'acc_gift',
+                  title: 'Invite friends',
+                  detail: 'Your code: $referralCode',
+                  onTap: () => onOpen('invite')),
+              SettingsRow(
+                  icon: 'acc_finger',
+                  title: 'Unlock with fingerprint',
+                  detail: 'Use your fingerprint instead of your PIN',
+                  toggle: fingerprint,
+                  onToggle: onFingerprint),
+            ]),
+            const SizedBox(height: 16),
+            SettingsCard(children: [
+              SettingsRow(icon: 'acc_help', title: 'Help and support', onTap: () => onOpen('help')),
+              SettingsRow(
+                  icon: 'acc_doc',
+                  title: 'Terms, privacy and loan agreement',
+                  titleSize: 13,
+                  onTap: () => onOpen('legal')),
+              SettingsRow(icon: 'acc_logout', title: 'Log out', danger: true, onTap: onLogOut),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A2 "Settings".
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({
+    super.key,
+    required this.addressSummary,
+    required this.paymentSummary,
+    required this.fingerprint,
+    required this.onFingerprint,
+    required this.onBack,
+    required this.onOpen,
+    required this.onLogOut,
+    required this.version,
+  });
+
+  final String addressSummary;
+  final String paymentSummary;
+  final bool fingerprint;
+  final ValueChanged<bool> onFingerprint;
+  final VoidCallback onBack;
+
+  /// details, address, payments, pin, ai, data, correct, delete,
+  /// privacy, terms, agreement, dataNotice, rate.
+  final ValueChanged<String> onOpen;
+  final VoidCallback onLogOut;
+  final String version;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  bool _push = true;
+  bool _sms = true;
+  bool _email = true;
+  bool _offers = false;
+  late bool _finger = widget.fingerprint;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget heading(String t) => Padding(
+          padding: const EdgeInsets.only(top: 22, bottom: 12, left: 4),
+          child: Text(t,
+              style: lwText(13,
+                  weight: FontWeight.w700,
+                  color: context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF612785),
+                  height: 1.3)),
+        );
+    SettingsRow row(String t, {String? d, String? key, bool? toggle, ValueChanged<bool>? on}) =>
+        SettingsRow(
+          icon: null,
+          title: t,
+          detail: d,
+          titleSize: 16,
+          onTap: key == null ? null : () => widget.onOpen(key),
+          toggle: toggle,
+          onToggle: on,
+        );
+    return _TitledPage(
+      title: 'Settings',
+      onBack: widget.onBack,
+      children: [
+        heading('ACCOUNT'),
+        SettingsCard(children: [
+          row('Personal details', d: 'Name, date of birth, email', key: 'details'),
+          row('Home address', d: widget.addressSummary, key: 'address'),
+          row('Payment methods', d: widget.paymentSummary, key: 'payments'),
+        ]),
+        heading('SECURITY'),
+        SettingsCard(children: [
+          row('Change PIN', key: 'pin'),
+          row('Unlock with fingerprint',
+              d: 'Instead of typing your PIN',
+              toggle: _finger,
+              on: (v) {
+                setState(() => _finger = v);
+                widget.onFingerprint(v);
+              }),
+          SettingsRow(
+              icon: null,
+              title: 'AI features',
+              detail: 'Manage assistant access and chat history',
+              titleSize: 15,
+              onTap: () => widget.onOpen('ai')),
+        ]),
+        heading('NOTIFICATIONS'),
+        SettingsCard(children: [
+          row('App notifications',
+              d: 'Decisions, payouts and payment reminders',
+              toggle: _push,
+              on: (v) => setState(() => _push = v)),
+          row('SMS', d: 'Payment reminders by text', toggle: _sms, on: (v) => setState(() => _sms = v)),
+          row('Email',
+              d: 'Receipts and statements by email',
+              toggle: _email,
+              on: (v) => setState(() => _email = v)),
+          row('Offers and news',
+              d: 'Promotions and product news from LendWise',
+              toggle: _offers,
+              on: (v) => setState(() => _offers = v)),
+        ]),
+        heading('PRIVACY AND YOUR DATA'),
+        SettingsCard(children: [
+          row('Request my data', d: 'Get a copy of the data we hold about you', key: 'data'),
+          row('Correct my details', d: 'Ask us to fix something that is wrong', key: 'correct'),
+          row('Delete my account', d: 'Close your account and erase your data', key: 'delete'),
+        ]),
+        heading('LEGAL'),
+        SettingsCard(children: [
+          row('Privacy policy', key: 'privacy'),
+          row('Terms of service', key: 'terms'),
+          row('Loan agreement', key: 'agreement'),
+          row('Data protection notice', key: 'dataNotice'),
+        ]),
+        heading('ABOUT'),
+        SettingsCard(children: [
+          row('Rate LendWise', key: 'rate'),
+          SettingsRow(
+              icon: null, title: 'App version', titleSize: 16, trailingText: widget.version),
+        ]),
+        const SizedBox(height: 22),
+        SettingsCard(children: [
+          SettingsRow(
+              icon: null, title: 'Log out', titleSize: 17, danger: true, onTap: widget.onLogOut),
+        ]),
+      ],
+    );
+  }
+}
+
+class PaymentNumber {
+  const PaymentNumber(this.display, this.label, {this.main = false});
+
+  final String display;
+  final String label;
+  final bool main;
+}
+
+/// A3 "Payment methods".
+class PaymentMethodsScreen extends StatelessWidget {
+  const PaymentMethodsScreen(
+      {super.key, required this.numbers, required this.onBack, required this.onAdd});
+
+  final List<PaymentNumber> numbers;
+  final VoidCallback onBack;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.lw;
+    return _TitledPage(
+      title: 'Payment methods',
+      onBack: onBack,
+      children: [
+        Text('Your loans are always sent to your own number. You can repay from any of these.',
+            style: lwText(15, color: c.inkSoft, height: 1.3)),
+        const SizedBox(height: 18),
+        SettingsCard(children: [
+          for (final n in numbers)
+            Row(
+              children: [
+                Expanded(
+                  child: SettingsRow(icon: 'acc_card', title: n.display, detail: n.label),
+                ),
+                if (n.main)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: context.c(0xF1E8F6),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text('Main',
+                        style: lwText(12,
+                            weight: FontWeight.w600,
+                            color: context.isDark
+                                ? const Color(0xFFE4B7FF)
+                                : const Color(0xFF65218B))),
+                  ),
+              ],
+            ),
+        ]),
+        const SizedBox(height: 16),
+        LwPressable(
+          onTap: onAdd,
+          child: Container(
+            height: 54,
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            alignment: Alignment.center,
+            child: Text('+  Add a number for repaying',
+                style: lwText(15,
+                    weight: FontWeight.w700,
+                    color: context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF612785))),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A4 "Security".
+class SecurityScreen extends StatefulWidget {
+  const SecurityScreen({
+    super.key,
+    required this.fingerprint,
+    required this.onFingerprint,
+    required this.onChangePin,
+    required this.onScamTips,
+    required this.onBack,
+  });
+
+  final bool fingerprint;
+  final ValueChanged<bool> onFingerprint;
+  final VoidCallback onChangePin;
+  final VoidCallback onScamTips;
+  final VoidCallback onBack;
+
+  @override
+  State<SecurityScreen> createState() => _SecurityScreenState();
+}
+
+class _SecurityScreenState extends State<SecurityScreen> {
+  late bool _finger = widget.fingerprint;
+
+  @override
+  Widget build(BuildContext context) => _TitledPage(
+        title: 'Security',
+        onBack: widget.onBack,
+        children: [
+          SettingsCard(children: [
+            SettingsRow(
+              icon: 'acc_finger',
+              title: 'Unlock with fingerprint',
+              detail: 'Use your fingerprint instead of your PIN',
+              toggle: _finger,
+              onToggle: (v) {
+                setState(() => _finger = v);
+                widget.onFingerprint(v);
+              },
+            ),
+            SettingsRow(icon: 'acc_lock', title: 'Change PIN', onTap: widget.onChangePin),
+          ]),
+          const SizedBox(height: 16),
+          SettingsCard(children: [
+            SettingsRow(
+              icon: 'acc_help',
+              title: 'Stay safe from scams',
+              detail: 'LendWise will never ask for your PIN by phone, SMS or WhatsApp.',
+              onTap: widget.onScamTips,
+            ),
+          ]),
+        ],
+      );
+}
+
+/// A5 "Invite friends".
+class InviteScreen extends StatelessWidget {
+  const InviteScreen({super.key, required this.code, required this.onBack});
+
+  final String code;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.lw;
+    final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF612785);
+    return _TitledPage(
+      title: 'Invite friends',
+      onBack: onBack,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(color: context.c(0xF1E8F6), shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: LwSvg('acc_gift', width: 30, height: 30, color: _rowIcon(context)),
+              ),
+              const SizedBox(height: 14),
+              Text('Share LendWise',
+                  style: lwText(22, weight: FontWeight.w700, color: _rowInk(context))),
+              const SizedBox(height: 8),
+              Text(
+                  'Share your referral code. Your friend can enter it when they create a LendWise account.',
+                  textAlign: TextAlign.center,
+                  style: lwText(14, color: c.inkSoft, height: 1.35)),
+              const SizedBox(height: 20),
+              Text('YOUR CODE',
+                  style: lwText(12, weight: FontWeight.w700, color: purple, height: 1.3)),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                decoration: BoxDecoration(
+                  color: context.c(0xF2E7F7),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(code,
+                    style: lwText(26, weight: FontWeight.w700, color: _rowInk(context))
+                        .copyWith(letterSpacing: 2)),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        LwButton(
+          label: 'Share my code',
+          height: 56,
+          fontSize: 17,
+          onPressed: () => SharePlus.instance.share(ShareParams(
+              text: 'Join me on LendWise. Use my invite code $code when you sign up.')),
+        ),
+      ],
+    );
+  }
+}
+
+/// A6 "Personal details".
+class PersonalDetailsScreen extends StatelessWidget {
+  const PersonalDetailsScreen({
+    super.key,
+    required this.fullName,
+    required this.dateOfBirth,
+    required this.nin,
+    required this.phone,
+    required this.email,
+    required this.onBack,
+    required this.onChangePhoto,
+    this.avatar,
+  });
+
+  final String fullName;
+  final String dateOfBirth;
+  final String nin;
+  final String phone;
+  final String email;
+  final VoidCallback onBack;
+  final VoidCallback onChangePhoto;
+  final ImageProvider? avatar;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.lw;
+    final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF612785);
+    Widget heading(String t) => Padding(
+          padding: const EdgeInsets.only(top: 22, bottom: 12, left: 4),
+          child: Text(t, style: lwText(13, weight: FontWeight.w700, color: purple)),
+        );
+    Widget value(String v, String k) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(v, style: lwText(16, weight: FontWeight.w600, color: _rowInk(context))),
+              const SizedBox(height: 2),
+              Text(k, style: lwText(13, color: c.inkSoft)),
+            ],
+          ),
+        );
+    return _TitledPage(
+      title: 'Personal details',
+      onBack: onBack,
+      children: [
+        Center(
+          child: Column(
+            children: [
+              CircleAvatar(
+                radius: 44,
+                backgroundColor: c.lavender,
+                backgroundImage: avatar,
+                child: avatar == null
+                    ? Text(fullName.isEmpty ? '' : fullName[0],
+                        style: lwText(30, weight: FontWeight.w700, color: c.inkPurple))
+                    : null,
+              ),
+              TextButton(
+                onPressed: onChangePhoto,
+                child: Text('Change profile photo',
+                    style: lwText(15, weight: FontWeight.w700, color: purple)),
+              ),
+            ],
+          ),
+        ),
+        heading('FROM YOUR NATIONAL ID'),
+        SettingsCard(children: [
+          value(fullName, 'Full name'),
+          value(dateOfBirth, 'Date of birth'),
+          value(nin, 'National ID number'),
+        ]),
+        heading('CONTACT'),
+        SettingsCard(children: [
+          value(phone, 'Phone · sign-in and payouts'),
+          value(email, 'Email · receipts only'),
+        ]),
+        const SizedBox(height: 16),
+        Text(
+            'Details from your ID can only be changed by our team. Use “Correct my details” in Settings.',
+            style: lwText(13, color: c.inkSoft, height: 1.35)),
+      ],
+    );
+  }
+}
+
+/// AC4 / AC7 confirmation sheets. Returns true for the confirmed action.
+Future<bool> showConfirmSheet(
+  BuildContext context, {
+  required String icon,
+  required Color badge,
+  required String title,
+  required String body,
+  required String confirm,
+}) async {
+  final c = context.lw;
+  final ok = await showModalBottomSheet<bool>(
+    context: context,
+    backgroundColor: c.sheet,
+    barrierColor: c.shade,
+    shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    builder: (ctx) => SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 5,
+              decoration: BoxDecoration(
+                color: ctx.c(0xEBE6ED),
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(color: badge, shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: LwSvg(icon, width: 26, height: 26),
+            ),
+            const SizedBox(height: 14),
+            Text(title,
+                textAlign: TextAlign.center,
+                style: lwText(22, weight: FontWeight.w700, color: _rowInk(ctx), height: 1.35)),
+            const SizedBox(height: 10),
+            Text(body,
+                textAlign: TextAlign.center,
+                style: lwText(15, color: ctx.lw.inkSoft, height: 1.35)),
+            const SizedBox(height: 18),
+            LwPressable(
+              onTap: () => Navigator.of(ctx).pop(true),
+              child: Container(
+                height: 58,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE5484D),
+                  borderRadius: BorderRadius.circular(29),
+                ),
+                alignment: Alignment.center,
+                child: Text(confirm,
+                    style: lwText(17, weight: FontWeight.w700, color: Colors.white)),
+              ),
+            ),
+            const SizedBox(height: 12),
+            LwButton(
+              label: 'Cancel',
+              kind: LwButtonKind.outline,
+              height: 58,
+              radius: 29,
+              fontSize: 17,
+              onPressed: () => Navigator.of(ctx).pop(false),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  return ok ?? false;
+}

@@ -16,6 +16,8 @@ import 'screens/checks/check_status_screen.dart';
 import 'flow/session.dart';
 import 'flow/verify_flow.dart';
 import 'screens/about/about_you_screens.dart';
+import 'screens/account/account_screens.dart';
+import 'screens/account/level_screen.dart';
 import 'screens/about/family_contact_screen.dart';
 import 'screens/home/home_model.dart';
 import 'screens/loans/loans_screens.dart';
@@ -306,6 +308,7 @@ GoRouter createRouter(AuthFlow flow, Session session, VerifyFlow verify,
         ..._borrowRoutes(session, borrow),
         ..._offerRoutes(session),
         ..._loanRoutes(session),
+        ..._accountRoutes(session, flow.gateway),
       ],
     );
 
@@ -977,3 +980,242 @@ Future<void> _repay(BuildContext context, Session session) async {
   session.loans = [for (final l in session.loans) identical(l, loan) ? updated : l];
   session.update(home: updated.paid ? HomeStates.ready : session.home);
 }
+
+Future<void> _logOut(BuildContext context, Session session) async {
+  final ok = await showConfirmSheet(
+    context,
+    icon: 'sheet_logout',
+    badge: const Color(0xFF211A25),
+    title: 'Log out of LendWise?',
+    body: 'You will need your phone number and PIN to sign in again.',
+    confirm: 'Log out',
+  );
+  if (ok && context.mounted) {
+    session.signOut();
+    context.go('/login');
+  }
+}
+
+String _paymentSummary(Session s) => _payoutLabel(s.phone);
+
+/// A1 → A2–A6, CL1, AC1–AC7.
+List<RouteBase> _accountRoutes(Session session, AuthGateway authGateway) => [
+      GoRoute(
+        path: '/account',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 200,
+          ListenableBuilder(
+            listenable: session,
+            builder: (context, _) => AccountScreen(
+              name: session.fullName,
+              phone: displayMsisdn(session.phone),
+              idConfirmed: session.idConfirmed,
+              level: session.level,
+              referralCode: session.referralCode,
+              paymentSummary: _paymentSummary(session),
+              fingerprint: session.fingerprint,
+              onFingerprint: (v) {
+                session.fingerprint = v;
+                session.update();
+              },
+              onBack: () => context.go('/home'),
+              onLogOut: () => _logOut(context, session),
+              onOpen: (key) => switch (key) {
+                'help' => _help(context),
+                'legal' => context.push('/settings'),
+                _ => context.push('/account/$key'),
+              },
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/account/level',
+        pageBuilder: (context, state) {
+          final loan = session.activeLoan;
+          return _dissolve(
+            state,
+            ms: 220,
+            MyLevelScreen(
+              level: session.level.clamp(1, 6),
+              progressToNext: loan == null ? 0 : loan.repaid / loan.total,
+              dueLabel: loan == null ? null : shortDate(loan.dueDate).replaceAll(RegExp(r' \d{4}$'), ''),
+              initial: session.fullName.isEmpty ? '' : session.fullName[0],
+              onBack: () => context.pop(),
+              onRepay: () => _repay(context, session),
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/account/settings',
+        redirect: (_, _) => '/settings',
+      ),
+      GoRoute(
+        path: '/settings',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          SettingsScreen(
+            addressSummary: session.addressSummary,
+            paymentSummary: _paymentSummary(session),
+            fingerprint: session.fingerprint,
+            onFingerprint: (v) => session.fingerprint = v,
+            version: '1.0.0',
+            onBack: () => context.pop(),
+            onLogOut: () => _logOut(context, session),
+            onOpen: (key) async {
+              switch (key) {
+                case 'details':
+                  context.push('/account/details');
+                case 'payments':
+                  context.push('/account/payments');
+                case 'pin':
+                  context.push('/account/pin');
+                case 'data':
+                  context.push('/account/data-requested');
+                case 'delete':
+                  final ok = await showConfirmSheet(
+                    context,
+                    icon: 'sheet_trash',
+                    badge: const Color(0xFFE5484D),
+                    title: 'Delete your account?',
+                    body:
+                        'We close your account and erase your data, except records the law says we must keep. You need to have no open loan.',
+                    confirm: 'Delete my account',
+                  );
+                  if (ok && context.mounted) context.push('/account/deletion-requested');
+                case 'privacy' || 'terms' || 'agreement' || 'dataNotice':
+                  context.push('/legal/$key');
+                case 'correct':
+                  _help(context);
+              }
+            },
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/account/payments',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          PaymentMethodsScreen(
+            numbers: [
+              PaymentNumber(displayMsisdn(session.phone), 'Your number · loans are sent here',
+                  main: true),
+            ],
+            onBack: () => context.pop(),
+            onAdd: () {},
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/account/security',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          SecurityScreen(
+            fingerprint: session.fingerprint,
+            onFingerprint: (v) => session.fingerprint = v,
+            onChangePin: () => context.push('/account/pin'),
+            onScamTips: () => showScamSafetySheet(context),
+            onBack: () => context.pop(),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/account/invite',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          InviteScreen(code: session.referralCode, onBack: () => context.pop()),
+        ),
+      ),
+      GoRoute(
+        path: '/account/details',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          PersonalDetailsScreen(
+            fullName: session.fullName,
+            dateOfBirth: session.dateOfBirth,
+            nin: session.nin,
+            phone: displayMsisdn(session.phone),
+            email: session.email,
+            onBack: () => context.pop(),
+            onChangePhoto: () {},
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/account/pin',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          PinScreen.enter(
+            onBack: () => context.pop(),
+            onSubmit: (pin) async {
+              final ok = await authGateway.logIn(phone: session.phone, pin: pin);
+              if (ok && context.mounted) context.pushReplacement('/account/pin/new');
+              return ok;
+            },
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/account/pin/new',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          PinScreen.create(
+            onBack: () => context.pop(),
+            onSubmit: (pin) async {
+              context.pushReplacement('/account/pin/done');
+              return true;
+            },
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/account/pin/done',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          SuccessScreen(
+            title: 'PIN changed',
+            body: 'Use your new PIN next time you sign in.',
+            button: 'Done',
+            onButton: () => context.pop(),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/account/data-requested',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          SuccessScreen(
+            title: 'We are preparing your data',
+            body:
+                'Our team is preparing a copy of the data we hold about you. We will let you know when it is ready.',
+            button: 'Done',
+            onButton: () => context.pop(),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/account/deletion-requested',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          SuccessScreen(
+            title: 'Request received',
+            body:
+                'Our team will close your account and erase your data. We will let you know when it is done.',
+            button: 'Done',
+            onButton: () => context.go('/home'),
+          ),
+        ),
+      ),
+    ];

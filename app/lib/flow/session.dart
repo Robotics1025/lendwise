@@ -10,6 +10,15 @@ class Session extends ChangeNotifier {
   String fullName = '';
   HomeView home = HomeStates.verifyId;
 
+  bool fingerprint = false;
+  String referralCode = '';
+  int level = 1;
+  bool idConfirmed = false;
+  String email = '';
+  String dateOfBirth = '';
+  String nin = '';
+  String addressSummary = '';
+
   /// SC1 is shown once, before the first loan request.
   bool scamTipsSeen = false;
 
@@ -27,6 +36,15 @@ class Session extends ChangeNotifier {
   }
 
   String get firstName => fullName.split(' ').first;
+
+  void signOut() {
+    phone = '';
+    fullName = '';
+    home = HomeStates.verifyId;
+    loans = const [];
+    offer = null;
+    notifyListeners();
+  }
 
   void update({String? phone, String? fullName, HomeView? home}) {
     this.phone = phone ?? this.phone;

@@ -1,0 +1,633 @@
+import 'package:flutter/material.dart';
+
+import '../../design/lw_colors.dart';
+import '../../design/lw_dark.dart';
+import '../../design/lw_text.dart';
+import '../../design/lw_widgets.dart';
+import '../../flow/borrow_flow.dart';
+
+/// Facts the assistant answers with, from the borrower's account.
+class SupportFacts {
+  const SupportFacts({
+    required this.limit,
+    required this.level,
+    this.leftToRepay,
+    this.dueDate,
+  });
+
+  final int limit;
+  final int level;
+  final int? leftToRepay;
+  final DateTime? dueDate;
+}
+
+enum _Topic { borrowing, repaying, level }
+
+/// One message in the conversation.
+class _Msg {
+  const _Msg.assistant(this.child) : mine = false, text = null;
+  const _Msg.mine(this.text) : mine = true, child = null;
+
+  final bool mine;
+  final Widget? child;
+  final String? text;
+}
+
+Color _ink(BuildContext c) => c.c(0x201923);
+Color _soft(BuildContext c) => c.c(0x615967);
+Color _chip(BuildContext c) => c.c(0xF6F3F7);
+
+class _Header extends StatelessWidget {
+  const _Header({required this.title, required this.onBack, this.subtitle, this.onSearch});
+
+  final String title;
+  final String? subtitle;
+  final VoidCallback onBack;
+  final VoidCallback? onSearch;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget circle(String icon, VoidCallback onTap, String label) => Semantics(
+          button: true,
+          label: label,
+          child: LwPressable(
+            onTap: onTap,
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: context.lw.surface, shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: LwSvg(icon, width: 20, height: 20, color: _ink(context)),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 3, 18, 0),
+      child: Column(
+        children: [
+          SizedBox(
+            height: 44,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Align(
+                    alignment: Alignment.centerLeft,
+                    child: circle('help_back', onBack, 'Back')),
+                Text(title,
+                    style: lwText(20, weight: FontWeight.w700, color: _ink(context))),
+                if (onSearch != null)
+                  Align(
+                      alignment: Alignment.centerRight,
+                      child: circle('help_search', onSearch!, 'Support topics')),
+              ],
+            ),
+          ),
+          if (subtitle != null)
+            Text(subtitle!, style: lwText(12, color: _soft(context))),
+        ],
+      ),
+    );
+  }
+}
+
+/// S2 "Support Assistant": a guided conversation with tappable answers.
+class SupportAssistantScreen extends StatefulWidget {
+  const SupportAssistantScreen({
+    super.key,
+    required this.facts,
+    required this.onBack,
+    required this.onTopics,
+    required this.onSeeLevel,
+    required this.onRepay,
+    required this.onAsk,
+    this.startTopic,
+  });
+
+  final SupportFacts facts;
+  final VoidCallback onBack;
+  final VoidCallback onTopics;
+  final VoidCallback onSeeLevel;
+  final VoidCallback onRepay;
+
+  /// Free-text questions go to Ask LendWise.
+  final ValueChanged<String> onAsk;
+
+  /// "borrowing", "repaying" or "level" when opened from Support topics.
+  final String? startTopic;
+
+  @override
+  State<SupportAssistantScreen> createState() => _SupportAssistantScreenState();
+}
+
+class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
+  final _msgs = <_Msg>[];
+  final _scroll = ScrollController();
+  final _input = TextEditingController();
+  List<(String, VoidCallback)>? _actions;
+
+  @override
+  void initState() {
+    super.initState();
+    _msgs.add(_Msg.assistant(_openingChoices()));
+    final t = switch (widget.startTopic) {
+      'borrowing' => _Topic.borrowing,
+      'repaying' => _Topic.repaying,
+      'level' => _Topic.level,
+      _ => null,
+    };
+    if (t != null) WidgetsBinding.instance.addPostFrameCallback((_) => _choose(t));
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _input.dispose();
+    super.dispose();
+  }
+
+  void _say(String mine, Widget reply, {List<(String, VoidCallback)>? actions}) {
+    setState(() {
+      _msgs
+        ..add(_Msg.mine(mine))
+        ..add(_Msg.assistant(reply));
+      _actions = actions;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) {
+        _scroll.animateTo(_scroll.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+      }
+    });
+  }
+
+  void _restart() => setState(() {
+        _msgs
+          ..clear()
+          ..add(_Msg.assistant(_openingChoices()));
+        _actions = null;
+      });
+
+  Widget _bubbleTitle(String t) =>
+      Text(t, style: lwText(14, weight: FontWeight.w700, color: _ink(context)));
+
+  Widget _openingChoices() => Builder(builder: (context) {
+        Widget row(String label, _Topic t) => Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: GestureDetector(
+                onTap: () => _choose(t),
+                child: Container(
+                  height: 34,
+                  padding: const EdgeInsets.only(left: 12, right: 5),
+                  decoration: BoxDecoration(
+                    color: _chip(context),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(label,
+                            style: lwText(13,
+                                weight: FontWeight.w500, color: _ink(context))),
+                      ),
+                      LwSvg('help_next', width: 20, height: 20, color: _soft(context)),
+                    ],
+                  ),
+                ),
+              ),
+            );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _bubbleTitle('What can I help you with?'),
+            const SizedBox(height: 3),
+            row('Borrowing', _Topic.borrowing),
+            row('Repaying', _Topic.repaying),
+          ],
+        );
+      });
+
+  Widget _pills(List<(String, VoidCallback)> pills, {int selected = -1}) => Builder(
+        builder: (context) => Wrap(
+          spacing: 9,
+          runSpacing: 8,
+          children: [
+            for (final (i, (label, onTap)) in pills.indexed)
+              GestureDetector(
+                onTap: onTap,
+                child: Container(
+                  height: 32,
+                  constraints: const BoxConstraints(minWidth: 89),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: i == selected ? context.c(0xF0E6F5) : _chip(context),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(label,
+                      style: lwText(12,
+                          weight: FontWeight.w500,
+                          color: i == selected ? const Color(0xFF7832A1) : _ink(context))),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  Widget _factCard(String title, String value, String detail) => Builder(
+        builder: (context) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _bubbleTitle(title),
+            const SizedBox(height: 10),
+            Container(
+              width: 192,
+              padding: const EdgeInsets.fromLTRB(11, 7, 11, 12),
+              decoration: BoxDecoration(
+                color: _chip(context),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(value,
+                      style: lwText(18,
+                          weight: FontWeight.w700,
+                          color: context.isDark
+                              ? const Color(0xFFDCB0F4)
+                              : const Color(0xFF7832A1))),
+                  const SizedBox(height: 6),
+                  Text(detail,
+                      style: lwText(12, weight: FontWeight.w500, color: _soft(context))),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+
+  void _choose(_Topic t) {
+    final f = widget.facts;
+    switch (t) {
+      case _Topic.borrowing:
+        _say(
+          'Borrowing',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _bubbleTitle('What would you like to know?'),
+              const SizedBox(height: 10),
+              _pills([
+                ('My limit', () => _limit()),
+                ('My level', () => _choose(_Topic.level)),
+              ]),
+            ],
+          ),
+        );
+      case _Topic.repaying:
+        final left = f.leftToRepay;
+        _say(
+          'Repaying',
+          left == null || left == 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _bubbleTitle('Nothing to repay'),
+                    const SizedBox(height: 6),
+                    Text('You have no open loan right now.',
+                        style: lwText(13, color: _soft(context))),
+                  ],
+                )
+              : _factCard('What you owe', 'UGX ${ugx(left)}',
+                  'Due ${shortDate(f.dueDate!)} · pay any amount'),
+          actions: left == null || left == 0
+              ? [('Back', _restart)]
+              : [('Back', _restart), ('Repay now', widget.onRepay)],
+        );
+      case _Topic.level:
+        _say(
+          'My level',
+          _factCard('Your level', 'Level ${f.level} of 6', 'Repay on time to move up'),
+          actions: [('Back', _restart), ('See my level', widget.onSeeLevel)],
+        );
+    }
+  }
+
+  void _limit() {
+    final f = widget.facts;
+    _say(
+      'My limit',
+      _factCard('Your borrowing limit', 'UGX ${ugx(f.limit)}', 'Current level: Level ${f.level}'),
+      actions: [('Back', _restart), ('See my level', widget.onSeeLevel)],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.lw;
+    Widget avatar() => Container(
+          width: 29,
+          height: 29,
+          decoration: BoxDecoration(color: context.c(0xF0E6F5), shape: BoxShape.circle),
+          alignment: Alignment.center,
+          child: Container(
+            width: 23,
+            height: 23,
+            decoration: const BoxDecoration(color: Color(0xFF7832A1), shape: BoxShape.circle),
+            alignment: Alignment.center,
+            child: Text('L', style: lwText(14, weight: FontWeight.w700, color: Colors.white)),
+          ),
+        );
+    Widget message(_Msg m, int i) {
+      if (m.mine) {
+        return Align(
+          alignment: Alignment.centerRight,
+          child: Container(
+            margin: const EdgeInsets.only(top: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(22),
+                topRight: Radius.circular(22),
+                bottomLeft: Radius.circular(22),
+                bottomRight: Radius.circular(12),
+              ),
+            ),
+            child: Text(m.text!,
+                style: lwText(14, weight: FontWeight.w500, color: _ink(context))),
+          ),
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (i > 0)
+              Padding(
+                padding: const EdgeInsets.only(left: 44, bottom: 5),
+                child: Text('Assistant',
+                    style: lwText(11, weight: FontWeight.w500, color: context.c(0x706775))),
+              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                avatar(),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 265),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(13, 11, 12, 13),
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        borderRadius: const BorderRadius.only(
+                          topLeft: Radius.circular(23),
+                          topRight: Radius.circular(23),
+                          bottomLeft: Radius.circular(12),
+                          bottomRight: Radius.circular(23),
+                        ),
+                      ),
+                      child: m.child,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: context.c(0xF5F4F5),
+      body: SafeArea(
+        child: Column(
+          children: [
+            _Header(
+              title: 'Support Assistant',
+              subtitle: 'LendWise automated support',
+              onBack: widget.onBack,
+              onSearch: widget.onTopics,
+            ),
+            Expanded(
+              child: ListView(
+                controller: _scroll,
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
+                children: [
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: context.c(0xEBE8EC),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text('Today',
+                          style: lwText(11, weight: FontWeight.w500, color: _soft(context))),
+                    ),
+                  ),
+                  for (final (i, m) in _msgs.indexed)
+                    TweenAnimationBuilder<double>(
+                      key: ValueKey(i),
+                      tween: Tween(begin: 0, end: 1),
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, v, child) => Opacity(
+                        opacity: v,
+                        child: Transform.translate(
+                            offset: Offset(0, 12 * (1 - v)), child: child),
+                      ),
+                      child: message(m, i),
+                    ),
+                ],
+              ),
+            ),
+            if (_actions != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(58, 0, 58, 16),
+                child: Container(
+                  height: 49,
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(25),
+                  ),
+                  child: Row(
+                    children: [
+                      for (final (i, (label, onTap)) in _actions!.indexed) ...[
+                        if (i > 0) const SizedBox(width: 5),
+                        Expanded(
+                          flex: i == 0 ? 83 : 176,
+                          child: LwPressable(
+                            onTap: onTap,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: i == 0 && _actions!.length > 1
+                                    ? _chip(context)
+                                    : LwColors.yellow,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(label,
+                                  style: lwText(i == 0 ? 13 : 14,
+                                      weight: i == 0 ? FontWeight.w500 : FontWeight.w700,
+                                      color: i == 0 && _actions!.length > 1
+                                          ? _ink(context)
+                                          : const Color(0xFF201923))),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+              child: Row(
+                children: [
+                  Semantics(
+                    button: true,
+                    label: 'Support options',
+                    child: LwPressable(
+                      onTap: widget.onTopics,
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
+                        alignment: Alignment.center,
+                        child: LwSvg('help_menu', width: 20, height: 20, color: _ink(context)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Container(
+                      height: 48,
+                      padding: const EdgeInsets.only(left: 16, right: 4),
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _input,
+                              textInputAction: TextInputAction.send,
+                              onSubmitted: _send,
+                              style: lwText(14, color: _ink(context)),
+                              cursorColor: _ink(context),
+                              decoration: InputDecoration(
+                                isCollapsed: true,
+                                border: InputBorder.none,
+                                hintText: 'Ask something…',
+                                hintStyle: lwText(14, color: _soft(context)),
+                              ),
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: () => _send(_input.text),
+                            child: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                  color: _chip(context), shape: BoxShape.circle),
+                              alignment: Alignment.center,
+                              child: LwSvg('help_send',
+                                  width: 20, height: 20, color: _ink(context)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _send(String text) {
+    final t = text.trim();
+    if (t.isEmpty) return;
+    _input.clear();
+    widget.onAsk(t);
+  }
+}
+
+/// S3 "Support topics".
+class SupportTopicsScreen extends StatelessWidget {
+  const SupportTopicsScreen({super.key, required this.onBack, required this.onTopic});
+
+  final VoidCallback onBack;
+
+  /// "borrowing", "repaying" or "level".
+  final ValueChanged<String> onTopic;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(String label, String key) => Padding(
+          padding: const EdgeInsets.only(bottom: 7),
+          child: LwPressable(
+            onTap: () => onTopic(key),
+            child: Container(
+              height: 34,
+              padding: const EdgeInsets.only(left: 12, right: 5),
+              decoration: BoxDecoration(
+                color: _chip(context),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(label,
+                        style: lwText(13, weight: FontWeight.w500, color: _ink(context))),
+                  ),
+                  LwSvg('help_next', width: 20, height: 20, color: _soft(context)),
+                ],
+              ),
+            ),
+          ),
+        );
+    return Scaffold(
+      backgroundColor: context.c(0xF5F4F5),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Header(title: 'Support topics', onBack: onBack),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 21, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('What do you need help with?',
+                      style: lwText(17, weight: FontWeight.w700, color: _ink(context))),
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 5),
+                    decoration: BoxDecoration(
+                      color: context.lw.surface,
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                    child: Column(
+                      children: [
+                        row('Borrowing', 'borrowing'),
+                        row('Repaying', 'repaying'),
+                        row('My level', 'level'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

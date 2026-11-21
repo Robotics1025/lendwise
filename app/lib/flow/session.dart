@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../screens/borrow/offer_screens.dart';
 import '../screens/home/home_model.dart';
 import '../screens/loans/loans_screens.dart';
+import '../screens/notifications/notifications_screen.dart';
 
 /// The signed-in borrower as the app knows them.
 class Session extends ChangeNotifier {
@@ -11,6 +12,9 @@ class Session extends ChangeNotifier {
   HomeView home = HomeStates.verifyId;
 
   bool fingerprint = false;
+
+  /// In-app notifications, newest first.
+  List<Notice> notices = [];
   String referralCode = '';
   int level = 1;
   bool idConfirmed = false;

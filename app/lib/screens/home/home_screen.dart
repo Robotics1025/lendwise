@@ -25,6 +25,7 @@ class HomeScreen extends StatefulWidget {
     this.onCta,
     this.onSeeAll,
     this.onLevel,
+    this.onBell,
   });
 
   final HomeView view;
@@ -33,6 +34,7 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onCta;
   final VoidCallback? onSeeAll;
   final VoidCallback? onLevel;
+  final VoidCallback? onBell;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -93,7 +95,11 @@ class _HomeScreenState extends State<HomeScreen>
               pinned: true,
               delegate: _Header(
                 top: top,
-                child: _Greeting(name: widget.name, avatar: widget.avatar),
+                child: _Greeting(
+                  name: widget.name,
+                  avatar: widget.avatar,
+                  onBell: widget.onBell,
+                ),
                 color: c.page,
               ),
             ),
@@ -167,7 +173,9 @@ class _Header extends SliverPersistentHeaderDelegate {
 }
 
 class _Greeting extends StatelessWidget {
-  const _Greeting({required this.name, required this.avatar});
+  const _Greeting({required this.name, required this.avatar, this.onBell});
+
+  final VoidCallback? onBell;
 
   final String name;
   final ImageProvider? avatar;
@@ -227,7 +235,7 @@ class _Greeting extends StatelessWidget {
               button: true,
               label: 'Notifications',
               child: LwPressable(
-                onTap: () {},
+                onTap: onBell,
                 child: Container(
                   width: 38,
                   height: 38,

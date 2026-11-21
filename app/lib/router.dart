@@ -20,7 +20,10 @@ import 'screens/about/about_you_screens.dart';
 import 'screens/account/account_screens.dart';
 import 'screens/account/level_screen.dart';
 import 'screens/about/family_contact_screen.dart';
+import 'screens/help/help_screens.dart';
 import 'screens/home/home_model.dart';
+import 'screens/legal/legal_screens.dart';
+import 'screens/notifications/notifications_screen.dart';
 import 'screens/loans/loans_screens.dart';
 import 'screens/repay/repay_sheet.dart';
 import 'screens/verify/id_details_screen.dart';
@@ -71,8 +74,8 @@ GoRouter createRouter(
         PhoneScreen.signUp(
           flow: flow,
           onReferral: () => context.push('/signup/referral'),
-          onTerms: () {},
-          onPrivacy: () {},
+          onTerms: () => context.push('/legal/terms'),
+          onPrivacy: () => context.push('/legal/privacy'),
           onContinue: () async {
             if (await flow.gateway.accountExists(flow.phone)) {
               if (context.mounted) context.push('/login/pin');
@@ -278,6 +281,9 @@ GoRouter createRouter(
           builder: (context, _) => HomeScreen(
             view: session.home,
             name: session.fullName,
+            onBell: () => context.push('/notifications'),
+            onSeeAll: () => context.push('/loans/activity'),
+            onLevel: () => context.push('/account/level'),
             onCta: () async {
               final home = session.home;
               if (identical(home, HomeStates.verifyId)) {
@@ -310,6 +316,7 @@ GoRouter createRouter(
     ..._offerRoutes(session),
     ..._loanRoutes(session),
     ..._accountRoutes(session, flow.gateway),
+    ..._supportRoutes(session, borrow),
   ],
 );
 
@@ -343,7 +350,7 @@ List<RouteBase> _verifyRoutes(Session session, VerifyFlow v) => [
       VerifyConsentScreen(
         onBack: () => context.pop(),
         onHelp: () => _help(context),
-        onPrivacy: () {},
+        onPrivacy: () => context.push('/legal/dataNotice'),
         onAgree: () => context.push('/verify/tips'),
       ),
     ),
@@ -678,7 +685,7 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
         flow: b,
         payoutLabel: _payoutLabel(session.phone),
         onBack: () => context.pop(),
-        onAgreement: () {},
+        onAgreement: () => context.push('/legal/agreement'),
         onConfirm: () => context.push('/borrow/consent'),
       ),
     ),
@@ -828,7 +835,7 @@ List<RouteBase> _offerRoutes(Session session) => [
         OfferReviewScreen(
           offer: o,
           onBack: () => context.pop(),
-          onAgreement: () {},
+          onAgreement: () => context.push('/legal/agreement'),
           onAccept: () async {
             final ok = await showOfferSheet(
               context,
@@ -936,7 +943,7 @@ List<RouteBase> _loanRoutes(Session session) => [
         LoanDetailScreen(
           loan: loan,
           onBack: () => context.pop(),
-          onAgreement: () {},
+          onAgreement: () => context.push('/legal/agreement'),
           onStatement: () => context.push('/loans/activity'),
           onRepay: () => _repay(context, session),
         ),
@@ -1235,3 +1242,85 @@ List<RouteBase> _accountRoutes(Session session, AuthGateway authGateway) => [
     ),
   ),
 ];
+
+/// N1–N3, S2–S3, LEG1–LEG4.
+List<RouteBase> _supportRoutes(Session session, BorrowFlow borrow) => [
+      GoRoute(
+        path: '/notifications',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          NotificationsScreen(
+            notices: session.notices,
+            onBack: () => context.pop(),
+            onSettings: () => context.push('/settings'),
+            onOpen: (n) {
+              if (n.route != null) context.push(n.route!);
+            },
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/help',
+        pageBuilder: (context, state) {
+          final loan = session.activeLoan;
+          return _dissolve(
+            state,
+            ms: 180,
+            SupportAssistantScreen(
+              startTopic: state.uri.queryParameters['topic'],
+              facts: SupportFacts(
+                limit: borrow.max,
+                level: session.level,
+                leftToRepay: loan?.left,
+                dueDate: loan?.dueDate,
+              ),
+              onBack: () => context.canPop() ? context.pop() : context.go('/home'),
+              onTopics: () => context.push('/help/topics'),
+              onSeeLevel: () => context.push('/account/level'),
+              onRepay: () => _repay(context, session),
+              onAsk: (q) => context.push('/ask?q=${Uri.encodeQueryComponent(q)}'),
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/help/topics',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 180,
+          SupportTopicsScreen(
+            onBack: () => context.pop(),
+            onTopic: (t) => context.pushReplacement('/help?topic=$t'),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/legal/:doc',
+        pageBuilder: (context, state) {
+          final loan = session.activeLoan;
+          final q = borrow.quote;
+          final doc = switch (state.pathParameters['doc']) {
+            'terms' => LegalDocs.terms,
+            'dataNotice' => LegalDocs.dataNotice,
+            'agreement' => LegalDocs.agreement(
+                borrower: session.fullName,
+                phone: displayMsisdn(session.phone),
+                amount: loan?.amount ?? q.amount,
+                payout: _payoutLabel(session.phone),
+                sentOn: loan?.startDate ?? DateTime.now(),
+                ratePercent: q.monthlyRatePercent,
+                interest: loan?.interest ?? q.interest,
+                fees: q.fees,
+                dueDate: loan?.dueDate ?? q.dueDate,
+              ),
+            _ => LegalDocs.privacy,
+          };
+          return _dissolve(
+            state,
+            ms: 220,
+            LegalScreen(doc: doc, onBack: () => context.pop()),
+          );
+        },
+      ),
+    ];

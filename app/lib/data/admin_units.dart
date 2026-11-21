@@ -111,6 +111,8 @@ class AdminUnits {
   static List<String> _sorted(Iterable<String>? names) =>
       (names?.toList() ?? <String>[])..sort();
 
+  List<String> get districts => _sorted(_tree.keys);
+
   List<String> counties(String? district) => _sorted(_tree[district]?.keys);
 
   List<String> subCounties(String? district, String? county) =>

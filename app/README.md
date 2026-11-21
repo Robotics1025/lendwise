@@ -1,6 +1,6 @@
 # lendwise_mobile
 
-LendWise borrower app
+A new Flutter project.
 
 ## Getting Started
 

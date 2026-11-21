@@ -149,7 +149,9 @@ GoRouter createRouter(
         ms: 250,
         AccountCreatedScreen(
           onContinue: () async {
-            await showPermissionsSheet(context);
+            if (await showPermissionsSheet(context) == true) {
+              await session.push.requestPermission();
+            }
             if (context.mounted) context.go('/home');
           },
         ),
@@ -322,6 +324,7 @@ GoRouter createRouter(
     ..._accountRoutes(session, flow.gateway),
     ..._supportRoutes(session, borrow),
     ..._aiRoutes(session),
+    ..._applicationRoutes(session, borrow),
   ],
 );
 
@@ -690,7 +693,7 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
         flow: b,
         payoutLabel: _payoutLabel(session.phone),
         onBack: () => context.pop(),
-        onAgreement: () => context.push('/legal/agreement'),
+        onAgreement: () => context.push('/legal/draft'),
         onConfirm: () => context.push('/borrow/consent'),
       ),
     ),
@@ -725,6 +728,15 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
             days: b.days,
             purpose: b.purpose ?? '',
           );
+          session.applications.insert(
+            0,
+            ApplicationRow(
+              b.amount,
+              DateTime.now(),
+              ApplicationStatus.checking,
+              reference: session.requestRef,
+            ),
+          );
           return session.requestRef!;
         },
         onDone: () => context.pushReplacement('/borrow/under-review'),
@@ -758,6 +770,7 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
             NoticeKind.received,
             'We received your application',
             'Your UGX ${ugx(q.amount)} request is being checked.',
+            route: '/applications',
           );
           session.update(home: HomeStates.requestChecking);
           context.go('/home');
@@ -871,6 +884,7 @@ List<RouteBase> _offerRoutes(Session session) => [
               height: 320,
             );
             if (ok && context.mounted) {
+              session.setLatestApplication(ApplicationStatus.expired);
               session.offer = null;
               session.update(home: HomeStates.ready);
               context.go('/home');
@@ -918,6 +932,7 @@ List<RouteBase> _offerRoutes(Session session) => [
                 ...session.loans,
               ];
               session.offer = null;
+              session.setLatestApplication(ApplicationStatus.received);
             }
             if (o != null) {
               session.notify(
@@ -964,7 +979,7 @@ List<RouteBase> _loanRoutes(Session session) => [
         LoanDetailScreen(
           loan: loan,
           onBack: () => context.pop(),
-          onAgreement: () => context.push('/legal/agreement'),
+          onAgreement: () => context.push('/legal/agreement', extra: loan),
           onStatement: () => context.push('/loans/activity'),
           onRepay: () => _repay(context, session),
         ),
@@ -1329,11 +1344,21 @@ List<RouteBase> _supportRoutes(Session session, BorrowFlow borrow) => [
       GoRoute(
         path: '/legal/:doc',
         pageBuilder: (context, state) {
-          final loan = session.activeLoan;
+          final loan = state.extra is Loan ? state.extra! as Loan : session.activeLoan;
           final q = borrow.quote;
           final doc = switch (state.pathParameters['doc']) {
             'terms' => LegalDocs.terms,
             'dataNotice' => LegalDocs.dataNotice,
+            'draft' => LegalDocs.draftAgreement(
+                borrower: session.fullName,
+                phone: displayMsisdn(session.phone),
+                amount: q.amount,
+                payout: _payoutLabel(session.phone),
+                ratePercent: q.monthlyRatePercent,
+                interest: q.interest,
+                fees: q.fees,
+                dueDate: q.dueDate,
+              ),
             'agreement' => LegalDocs.agreement(
                 borrower: session.fullName,
                 phone: displayMsisdn(session.phone),
@@ -1478,9 +1503,10 @@ void watchDecisions(Session session, VerifyFlow verify, BorrowFlow borrow) {
       );
       session.update(home: HomeStates.ready);
     } else if (identical(home, HomeStates.requestChecking)) {
-      final ok = await borrow.gateway.decision(session.requestRef ?? '');
+      final decision = await borrow.gateway.decision(session.requestRef ?? '');
       if (!identical(session.home, HomeStates.requestChecking)) return;
-      if (ok) {
+      if (decision.approved) {
+        session.setLatestApplication(ApplicationStatus.offerReady);
         session.notify(
           NoticeKind.offer,
           'Your loan offer is ready',
@@ -1489,6 +1515,13 @@ void watchDecisions(Session session, VerifyFlow verify, BorrowFlow borrow) {
         );
         session.update(home: HomeStates.offerReady);
       } else {
+        session.setLatestApplication(ApplicationStatus.notApproved, reason: decision.reason);
+        session.notify(
+          NoticeKind.received,
+          'Not approved this time',
+          decision.reason ?? 'Tap to see why.',
+          route: '/applications',
+        );
         session.offer = null;
         session.update(home: HomeStates.ready);
       }
@@ -1500,3 +1533,68 @@ void watchDecisions(Session session, VerifyFlow verify, BorrowFlow borrow) {
     }
   });
 }
+
+/// AP1 → O1, BS4, BS5.
+List<RouteBase> _applicationRoutes(Session session, BorrowFlow borrow) => [
+      GoRoute(
+        path: '/applications',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          ApplicationsScreen(
+            rows: session.applications,
+            onBack: () => context.canPop() ? context.pop() : context.go('/home'),
+            onOpen: (row) {
+              switch (row.status) {
+                case ApplicationStatus.offerReady:
+                  if (session.offer != null) context.push('/offer');
+                case ApplicationStatus.expired:
+                  context.push('/applications/expired');
+                case ApplicationStatus.notApproved:
+                  context.push('/applications/declined', extra: row);
+                case ApplicationStatus.received:
+                  context.push('/loans');
+                case ApplicationStatus.checking:
+                  context.go('/home');
+              }
+            },
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/applications/expired',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          BorrowStops.expired(
+            onNewLoan: () async {
+              context.go('/home');
+              final ctx = lwNavigatorKey.currentContext;
+              if (ctx != null && ctx.mounted) await _startBorrow(ctx, session, borrow);
+            },
+            onHome: () => context.go('/home'),
+            onBack: () => context.pop(),
+            onHelp: () => _help(context),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/applications/declined',
+        pageBuilder: (context, state) {
+          final row = state.extra! as ApplicationRow;
+          return _dissolve(
+            state,
+            ms: 220,
+            BorrowStops.declined(
+              reason: row.reason ?? 'We could not approve this request.',
+              requested: 'UGX ${ugx(row.amount)}',
+              decided: shortDate(row.decided ?? row.sent),
+              onHome: () => context.go('/home'),
+              onTalk: () => _help(context),
+              onBack: () => context.pop(),
+              onHelp: () => _help(context),
+            ),
+          );
+        },
+      ),
+    ];

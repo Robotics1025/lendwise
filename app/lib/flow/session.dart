@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import '../screens/borrow/offer_screens.dart';
 import '../screens/home/home_model.dart';
 import '../screens/ai/ask_screens.dart';
+import 'push.dart';
+import '../screens/borrow/borrow_status_screens.dart';
 import '../screens/loans/loans_screens.dart';
 import '../screens/notifications/notifications_screen.dart';
 
@@ -22,6 +24,15 @@ class Session extends ChangeNotifier {
 
   /// Reference of the loan request waiting for a decision.
   String? requestRef;
+
+  /// Loan requests, newest first.
+  List<ApplicationRow> applications = [];
+
+  /// Changes the status of the newest application.
+  void setLatestApplication(ApplicationStatus status, {String? reason}) {
+    if (applications.isEmpty) return;
+    applications[0] = applications[0].copyWith(status, decided: DateTime.now(), reason: reason);
+  }
 
   /// Saved Ask LendWise chats, newest first.
   List<AiChat> aiChats = [];
@@ -51,8 +62,12 @@ class Session extends ChangeNotifier {
 
   String get firstName => fullName.split(' ').first;
 
-  /// Adds an unread in-app notification.
+  /// Sends phone notifications for events.
+  Push push = NoPush();
+
+  /// Adds an unread in-app notification and a phone notification.
   void notify(NoticeKind kind, String title, String body, {String? route}) {
+    push.show(kind, route: route);
     notices.insert(
       0,
       Notice(kind: kind, title: title, body: body, at: DateTime.now(), unread: true, route: route),
@@ -62,6 +77,7 @@ class Session extends ChangeNotifier {
 
   void signOut() {
     notices = [];
+    applications = [];
     aiChats = [];
     phone = '';
     fullName = '';

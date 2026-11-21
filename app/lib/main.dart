@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'design/lw_theme.dart';
 import 'flow/auth_flow.dart';
 import 'flow/borrow_flow.dart';
+import 'flow/push.dart';
 import 'flow/session.dart';
 import 'flow/verify_flow.dart';
 import 'router.dart';
@@ -39,6 +40,9 @@ class _LendWiseAppState extends State<LendWiseApp> {
   void initState() {
     super.initState();
     watchDecisions(_session, _verify, _borrow);
+    final push = LocalPush();
+    _session.push = push;
+    push.init((route) => _router.push(route));
   }
 
   @override

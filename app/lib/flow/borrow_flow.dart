@@ -21,6 +21,17 @@ class LoanQuote {
   int get total => amount + interest + fees;
 }
 
+/// The lender's answer to a loan request.
+class LoanDecision {
+  const LoanDecision.approved() : approved = true, reason = null;
+  const LoanDecision.declined(this.reason) : approved = false;
+
+  final bool approved;
+
+  /// Why the request was declined, in the borrower's words.
+  final String? reason;
+}
+
 /// What the borrowing screens need from the backend.
 abstract class BorrowGateway {
   /// Smallest and largest amount the borrower can ask for now.
@@ -38,8 +49,8 @@ abstract class BorrowGateway {
     required String purpose,
   });
 
-  /// Waits for the decision on a request; true when an offer is made.
-  Future<bool> decision(String reference);
+  /// Waits for the decision on a request.
+  Future<LoanDecision> decision(String reference);
 
   /// Waits until the payout reaches the borrower's mobile money.
   Future<bool> payoutDelivered(String reference);
@@ -85,9 +96,9 @@ class DevBorrowGateway implements BorrowGateway {
   }
 
   @override
-  Future<bool> decision(String reference) async {
+  Future<LoanDecision> decision(String reference) async {
     await Future<void>.delayed(const Duration(seconds: 8));
-    return true;
+    return const LoanDecision.approved();
   }
 
   @override

@@ -383,11 +383,29 @@ abstract final class BorrowStops {
 enum ApplicationStatus { offerReady, received, notApproved, expired, checking }
 
 class ApplicationRow {
-  const ApplicationRow(this.amount, this.sent, this.status);
+  const ApplicationRow(
+    this.amount,
+    this.sent,
+    this.status, {
+    this.reference,
+    this.decided,
+    this.reason,
+  });
 
   final int amount;
   final DateTime sent;
   final ApplicationStatus status;
+  final String? reference;
+  final DateTime? decided;
+
+  /// Why it was not approved, when it was not.
+  final String? reason;
+
+  ApplicationRow copyWith(ApplicationStatus status, {DateTime? decided, String? reason}) =>
+      ApplicationRow(amount, sent, status,
+          reference: reference,
+          decided: decided ?? this.decided,
+          reason: reason ?? this.reason);
 }
 
 /// AP1 "Applications".

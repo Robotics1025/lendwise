@@ -17,7 +17,8 @@ Widget _app(Widget child) =>
 
 class _FastBorrow extends DevBorrowGateway {
   @override
-  Future<bool> decision(String reference) async => true;
+  Future<LoanDecision> decision(String reference) async =>
+      const LoanDecision.approved();
   @override
   Future<bool> payoutDelivered(String reference) async => true;
 }

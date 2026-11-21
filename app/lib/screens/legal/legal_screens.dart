@@ -58,6 +58,32 @@ abstract final class LegalDocs {
     ('Contact', 'Data protection officer: [to be added].'),
   ], footnote: 'Draft text for review by the client and legal counsel.');
 
+  /// B4a, the agreement as proposed before the borrower sends the request.
+  static LegalDoc draftAgreement({
+    required String borrower,
+    required String phone,
+    required int amount,
+    required String payout,
+    required double ratePercent,
+    required int interest,
+    required int fees,
+    required DateTime dueDate,
+  }) {
+    final rate = ratePercent % 1 == 0 ? ratePercent.toStringAsFixed(0) : '$ratePercent';
+    return LegalDoc('Loan agreement', 'Version 1 · draft for client and legal review', [
+      ('Parties', 'LendWise Ltd (the lender) and $borrower (the borrower), $phone.'),
+      ('The loan', 'Requested amount: UGX ${ugx(amount)}. Proposed payout to $payout.'),
+      ('Cost',
+          'Interest: $rate% a month on the amount borrowed, UGX ${ugx(interest)} for this request. Fees: ${fees == 0 ? 'none' : 'UGX ${ugx(fees)}'}. Total to repay: UGX ${ugx(amount + interest + fees)}.'),
+      ('Repaying',
+          'Proposed due date: ${shortDate(dueDate)}. You may pay any amount before then. Each payment lowers what you owe.'),
+      ('Late payment',
+          '[Late payment charges to be confirmed by the client.] After 30 days late your borrowing level returns to Level 1.'),
+      ('Your rights',
+          'You may ask questions or complain through Help in the app. [UMRA licence number and complaints contact to be added.]'),
+    ], footnote: 'Figures in square brackets need client confirmation before launch.');
+  }
+
   /// LEG3, filled with the borrower's loan.
   static LegalDoc agreement({
     required String borrower,

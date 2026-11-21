@@ -8,6 +8,9 @@ abstract class AuthGateway {
   /// True when an account already exists for [phone] (+256 form).
   Future<bool> accountExists(String phone);
 
+  /// After [verifyCode]: true when this number already has an account and PIN.
+  Future<bool> hasPin();
+
   /// Sends the SMS code to [phone].
   Future<void> sendCode(String phone);
 
@@ -24,12 +27,18 @@ abstract class AuthGateway {
 
   /// Signs in an existing borrower; false when the PIN is wrong.
   Future<bool> logIn({required String phone, required String pin});
+
+  /// Changes the PIN; false when [current] is wrong.
+  Future<bool> changePin(String current, String next);
 }
 
 /// Used until the API client is connected: every code and PIN is accepted.
 class DevAuthGateway implements AuthGateway {
   @override
   Future<bool> accountExists(String phone) async => false;
+
+  @override
+  Future<bool> hasPin() async => false;
 
   @override
   Future<void> sendCode(String phone) async {}
@@ -48,6 +57,9 @@ class DevAuthGateway implements AuthGateway {
   @override
   Future<bool> logIn({required String phone, required String pin}) async =>
       pin.length == 4;
+
+  @override
+  Future<bool> changePin(String current, String next) async => true;
 }
 
 /// What the borrower has typed across the sign-up and log-in screens.

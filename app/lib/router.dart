@@ -20,6 +20,8 @@ import 'screens/about/about_you_screens.dart';
 import 'screens/account/account_screens.dart';
 import 'screens/account/level_screen.dart';
 import 'screens/about/family_contact_screen.dart';
+import 'api/backend.dart';
+import 'api/sync.dart';
 import 'screens/ai/ask_screens.dart';
 import 'screens/help/help_screens.dart';
 import 'screens/home/home_model.dart';
@@ -58,15 +60,27 @@ GoRouter createRouter(
   AuthFlow flow,
   Session session,
   VerifyFlow verify,
-  BorrowFlow borrow,
-) => GoRouter(
+  BorrowFlow borrow, {
+  Backend? backend,
+  Future<bool>? restored,
+}) => GoRouter(
   navigatorKey: lwNavigatorKey,
   initialLocation: '/',
   routes: [
     GoRoute(
       path: '/',
       pageBuilder: (context, state) =>
-          _dissolve(state, SplashScreen(onDone: () => context.go('/signup'))),
+          _dissolve(state, SplashScreen(
+            onDone: () async {
+              final signedIn = await (restored ?? Future.value(false));
+              if (signedIn && backend != null) {
+                try {
+                  await syncSession(session, backend);
+                } catch (_) {}
+              }
+              if (context.mounted) context.go(signedIn ? '/locked' : '/signup');
+            },
+          )),
     ),
     GoRoute(
       path: '/signup',
@@ -77,14 +91,7 @@ GoRouter createRouter(
           onReferral: () => context.push('/signup/referral'),
           onTerms: () => context.push('/legal/terms'),
           onPrivacy: () => context.push('/legal/privacy'),
-          onContinue: () async {
-            if (await flow.gateway.accountExists(flow.phone)) {
-              if (context.mounted) context.push('/login/pin');
-              return;
-            }
-            await flow.gateway.sendCode(flow.phone);
-            if (context.mounted) context.push('/signup/code');
-          },
+          onContinue: () => _sendCode(context, flow),
         ),
       ),
       routes: [
@@ -103,7 +110,10 @@ GoRouter createRouter(
             CodeScreen(
               flow: flow,
               onBack: () => context.pop(),
-              onVerified: () => context.push('/signup/pin'),
+              onVerified: () async {
+                final known = await flow.gateway.hasPin();
+                if (context.mounted) context.push(known ? '/login/pin' : '/signup/pin');
+              },
             ),
           ),
         ),
@@ -134,9 +144,14 @@ GoRouter createRouter(
             referralCode: flow.referralCode,
             marketingConsent: flow.marketingConsent,
           ),
-          onDone: () {
+          onDone: () async {
             session.update(phone: flow.phone);
-            context.go('/signup/done');
+            if (backend != null) {
+              try {
+                await syncSession(session, backend);
+              } catch (_) {}
+            }
+            if (context.mounted) context.go('/signup/done');
           },
           onError: (_) => context.go('/offline'),
         ),
@@ -151,6 +166,9 @@ GoRouter createRouter(
           onContinue: () async {
             if (await showPermissionsSheet(context) == true) {
               await session.push.requestPermission();
+              if (backend != null && await backend.push.requestPermission()) {
+                await backend.registerDevice();
+              }
             }
             if (context.mounted) context.go('/home');
           },
@@ -164,7 +182,7 @@ GoRouter createRouter(
         PhoneScreen.logIn(
           flow: flow,
           onBack: () => context.go('/signup'),
-          onContinue: () => context.push('/login/pin'),
+          onContinue: () => _sendCode(context, flow),
         ),
       ),
     ),
@@ -175,10 +193,25 @@ GoRouter createRouter(
         PinScreen.enter(
           onBack: () => context.pop(),
           onSubmit: (pin) async {
-            final ok = await flow.gateway.logIn(phone: flow.phone, pin: pin);
+            final bool ok;
+            try {
+              ok = await flow.gateway.logIn(phone: flow.phone, pin: pin);
+            } catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.maybeOf(context)
+                    ?.showSnackBar(SnackBar(content: Text('$e')));
+              }
+              return false;
+            }
             if (ok && context.mounted) {
-              session.update(phone: flow.phone);
-              context.go('/home');
+              if (backend != null) {
+                try {
+                  await syncSession(session, backend);
+                } catch (_) {}
+              } else {
+                session.update(phone: flow.phone);
+              }
+              if (context.mounted) context.go('/home');
             }
             return ok;
           },
@@ -191,9 +224,13 @@ GoRouter createRouter(
         state,
         ms: 220,
         AppLockedScreen(
-          firstName: '',
+          firstName: session.firstName,
           avatar: null,
-          onFingerprint: () => context.go('/home'),
+          onFingerprint: () async {
+            if (backend == null || await backend.unlockWithFingerprint()) {
+              if (context.mounted) context.go('/home');
+            }
+          },
           onUsePin: () => context.go('/login/pin'),
         ),
       ),
@@ -317,11 +354,11 @@ GoRouter createRouter(
       ),
     ),
     ..._verifyRoutes(session, verify),
-    ..._aboutRoutes(session),
+    ..._aboutRoutes(session, verify),
     ..._borrowRoutes(session, borrow),
-    ..._offerRoutes(session),
+    ..._offerRoutes(session, borrow),
     ..._loanRoutes(session),
-    ..._accountRoutes(session, flow.gateway),
+    ..._accountRoutes(session, flow.gateway, backend),
     ..._supportRoutes(session, borrow),
     ..._aiRoutes(session),
     ..._applicationRoutes(session, borrow),
@@ -561,7 +598,6 @@ List<RouteBase> _verifyRoutes(Session session, VerifyFlow v) => [
                 .where((s) => s.isNotEmpty)
                 .map((s) => s[0] + s.substring(1).toLowerCase())
                 .join(' '),
-            home: HomeStates.idChecking,
           );
           if (context.mounted) context.go('/verify/done');
         },
@@ -592,7 +628,7 @@ final _aboutAnswers = <String, String>{};
 final _familyContact = FamilyContact();
 
 /// Q1 → Q2 → Q3 → FC1/FC3.
-List<RouteBase> _aboutRoutes(Session session) => [
+List<RouteBase> _aboutRoutes(Session session, VerifyFlow v) => [
   for (final (i, page) in AboutPages.all.indexed)
     GoRoute(
       path: i == 0 ? '/about' : '/about/${i + 1}',
@@ -618,9 +654,23 @@ List<RouteBase> _aboutRoutes(Session session) => [
         contact: _familyContact,
         onBack: () => context.pop(),
         onHelp: () => _help(context),
-        onNext: () {
+        onNext: () async {
+          try {
+            await v.gateway.submitForReview(
+              details: v.details,
+              phone: session.phone,
+              answers: _aboutAnswers,
+              contact: _familyContact,
+            );
+          } catch (e) {
+            if (context.mounted) {
+              ScaffoldMessenger.maybeOf(context)
+                  ?.showSnackBar(SnackBar(content: Text('$e')));
+            }
+            return;
+          }
           session.update(home: HomeStates.idChecking);
-          context.go('/home');
+          if (context.mounted) context.go('/home');
         },
       ),
     ),
@@ -849,7 +899,7 @@ class _SubmittingState extends State<_Submitting> {
 }
 
 /// O1 → O3 → O4, or O1 → O2.
-List<RouteBase> _offerRoutes(Session session) => [
+List<RouteBase> _offerRoutes(Session session, BorrowFlow borrow) => [
   GoRoute(
     path: '/offer',
     pageBuilder: (context, state) {
@@ -871,8 +921,17 @@ List<RouteBase> _offerRoutes(Session session) => [
               confirm: 'Accept and get money',
               cancel: 'Go back',
             );
-            if (ok && context.mounted)
-              context.pushReplacement('/offer/accepted');
+            if (!ok || !context.mounted) return;
+            try {
+              await borrow.gateway.acceptOffer(session.requestRef ?? '');
+            } catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.maybeOf(context)
+                    ?.showSnackBar(SnackBar(content: Text('$e')));
+              }
+              return;
+            }
+            if (context.mounted) context.pushReplacement('/offer/accepted');
           },
           onDecline: () async {
             final ok = await showOfferSheet(
@@ -999,7 +1058,10 @@ List<RouteBase> _loanRoutes(Session session) => [
   ),
 ];
 
-final _repayGateway = DevRepayGateway();
+/// Set by main to the API gateway when a backend is configured.
+RepayGateway repayGateway = DevRepayGateway();
+
+String? _currentPin;
 
 /// Opens the repayment sheet for the active loan and records the payment.
 Future<void> _repay(BuildContext context, Session session) async {
@@ -1009,7 +1071,7 @@ Future<void> _repay(BuildContext context, Session session) async {
     context,
     leftToRepay: loan.left,
     ownNumber: session.phone,
-    gateway: _repayGateway,
+    gateway: repayGateway,
   );
   if (paid == null) return;
   final updated = Loan(
@@ -1057,6 +1119,7 @@ Future<void> _logOut(BuildContext context, Session session) async {
     confirm: 'Log out',
   );
   if (ok && context.mounted) {
+    await activeBackend?.signOut();
     session.signOut();
     context.go('/login');
   }
@@ -1065,7 +1128,11 @@ Future<void> _logOut(BuildContext context, Session session) async {
 String _paymentSummary(Session s) => _payoutLabel(s.phone);
 
 /// A1 → A2–A6, CL1, AC1–AC7.
-List<RouteBase> _accountRoutes(Session session, AuthGateway authGateway) => [
+List<RouteBase> _accountRoutes(
+  Session session,
+  AuthGateway authGateway,
+  Backend? backend,
+) => [
   GoRoute(
     path: '/account',
     pageBuilder: (context, state) => _dissolve(
@@ -1227,8 +1294,10 @@ List<RouteBase> _accountRoutes(Session session, AuthGateway authGateway) => [
         onBack: () => context.pop(),
         onSubmit: (pin) async {
           final ok = await authGateway.logIn(phone: session.phone, pin: pin);
-          if (ok && context.mounted)
+          if (ok && context.mounted) {
+            _currentPin = pin;
             context.pushReplacement('/account/pin/new');
+          }
           return ok;
         },
       ),
@@ -1242,8 +1311,10 @@ List<RouteBase> _accountRoutes(Session session, AuthGateway authGateway) => [
       PinScreen.create(
         onBack: () => context.pop(),
         onSubmit: (pin) async {
-          context.pushReplacement('/account/pin/done');
-          return true;
+          final ok = await authGateway.changePin(_currentPin ?? '', pin);
+          _currentPin = null;
+          if (ok && context.mounted) context.pushReplacement('/account/pin/done');
+          return ok;
         },
       ),
     ),
@@ -1514,6 +1585,7 @@ void watchDecisions(Session session, VerifyFlow verify, BorrowFlow borrow) {
           route: '/offer',
         );
         session.update(home: HomeStates.offerReady);
+        await _resync(session);
       } else {
         session.setLatestApplication(ApplicationStatus.notApproved, reason: decision.reason);
         session.notify(
@@ -1526,10 +1598,11 @@ void watchDecisions(Session session, VerifyFlow verify, BorrowFlow borrow) {
         session.update(home: HomeStates.ready);
       }
     } else if (identical(home, HomeStates.moneyOnWay)) {
-      final ref = session.activeLoan?.reference ?? '';
+      final ref = session.requestRef ?? session.activeLoan?.reference ?? '';
       final ok = await borrow.gateway.payoutDelivered(ref);
       if (!identical(session.home, HomeStates.moneyOnWay)) return;
       session.update(home: ok ? HomeStates.loanActive : HomeStates.notSent);
+      await _resync(session);
     }
   });
 }
@@ -1598,3 +1671,23 @@ List<RouteBase> _applicationRoutes(Session session, BorrowFlow borrow) => [
         },
       ),
     ];
+
+/// Sends the SMS code, then opens the code screen; shows why when it cannot.
+Future<void> _sendCode(BuildContext context, AuthFlow flow) async {
+  try {
+    await flow.gateway.sendCode(flow.phone);
+    if (context.mounted) context.push('/signup/code');
+  } catch (e) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('$e')));
+  }
+}
+
+/// Reloads the session from the API, when one is connected.
+Future<void> _resync(Session session) async {
+  final b = activeBackend;
+  if (b == null) return;
+  try {
+    await syncSession(session, b);
+  } catch (_) {}
+}

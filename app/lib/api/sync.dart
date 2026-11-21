@@ -1,0 +1,125 @@
+import '../data/mobile_money.dart';
+import '../flow/session.dart';
+import '../screens/borrow/borrow_status_screens.dart';
+import '../screens/borrow/offer_screens.dart';
+import '../screens/home/home_model.dart';
+import '../screens/loans/loans_screens.dart';
+import 'backend.dart';
+
+int _money(Object? v) => double.tryParse('${v ?? 0}')?.round() ?? 0;
+DateTime? _date(Object? v) => v is String ? DateTime.tryParse(v)?.toLocal() : null;
+
+String _label(String phone) {
+  final name = switch (networkOf(phone)) {
+    MobileNetwork.mtn => 'MTN',
+    MobileNetwork.airtel => 'Airtel',
+    null => 'mobile money',
+  };
+  return '$name ${displayMsisdn(phone)}';
+}
+
+/// Fills [session] from the API: who the borrower is, their ID check,
+/// applications, offer and loans, and the Home state that follows.
+Future<void> syncSession(Session session, Backend backend) async {
+  final me = await backend.refreshMe();
+  final phone = (me['phone_number'] ?? me['mobile_money_number'] ?? '') as String;
+  final identity = me['identity_status'] as String? ?? 'not_started';
+
+  final apps = ((await backend.api.request('GET', '/v1/me/loan-applications')
+          as Map<String, dynamic>)['items'] as List)
+      .cast<Map<String, dynamic>>();
+  final loans = (await backend.api.request('GET', '/v1/me/loans') as List)
+      .cast<Map<String, dynamic>>();
+
+  session.phone = phone.startsWith('+') ? phone : (phone.isEmpty ? '' : '+$phone');
+  session.fullName = (me['display_name'] as String?) ?? session.fullName;
+  session.idConfirmed = identity == 'verified';
+
+  session.applications = [
+    for (final a in apps)
+      ApplicationRow(
+        _money(a['amount']),
+        _date(a['submitted_at']) ?? DateTime.now(),
+        switch (a['status']) {
+          'approved' => ApplicationStatus.offerReady,
+          'offer_accepted' => ApplicationStatus.received,
+          'rejected' => ApplicationStatus.notApproved,
+          'offer_expired' => ApplicationStatus.expired,
+          _ => ApplicationStatus.checking,
+        },
+        reference: a['id'] as String?,
+        decided: _date((a['decision'] as Map?)?['decided_at']),
+      ),
+  ];
+
+  session.loans = [
+    for (final l in loans)
+      Loan(
+        reference: l['id'] as String,
+        amount: _money(l['principal']),
+        interest: _money(l['total_interest']) + _money(l['fees']),
+        repaid: _money(l['paid']),
+        dueDate: _date(l['next_due_date']) ??
+            _date(((l['instalments'] as List?)?.lastOrNull as Map?)?['due_date']) ??
+            DateTime.now(),
+        startDate: _date(l['activated_at']) ?? _date(l['accepted_at']) ?? DateTime.now(),
+        payoutLabel: _label('${l['pay_to'] ?? phone}'),
+        purpose: '',
+        overdue: ((l['days_overdue'] as num?) ?? 0) > 0,
+        payments: [
+          for (final p in (l['payments'] as List).cast<Map<String, dynamic>>())
+            if (p['status'] == 'succeeded')
+              LoanMove(
+                incoming: p['kind'] == 'payout',
+                amount: _money(p['amount']),
+                date: _date(p['updated_at']) ?? DateTime.now(),
+                detail: p['kind'] == 'payout'
+                    ? _label('${l['pay_to'] ?? phone}')
+                    : _label('${p['pay_from'] ?? phone}'),
+              ),
+        ],
+      ),
+  ];
+
+  final open = apps.where((a) => a['status'] == 'submitted' || a['status'] == 'in_review').firstOrNull;
+  final offered = apps.where((a) => a['status'] == 'approved').firstOrNull;
+  final latest = apps.firstOrNull;
+  session.requestRef = (offered ?? open ?? latest)?['id'] as String?;
+
+  final offer = offered?['offer'] as Map<String, dynamic>?;
+  if (offer != null) {
+    final q = offer['quote'] as Map<String, dynamic>;
+    session.offer = LoanOffer(
+      amount: _money(q['principal']),
+      interest: _money(q['total_repayable']) - _money(q['principal']),
+      dueDate: _date(q['first_due_date']) ?? DateTime.now(),
+      payoutLabel: _label(session.phone),
+      network: _label(session.phone).split(' ').first,
+      expiresAt: _date(offer['expires_at']) ?? DateTime.now(),
+    );
+  }
+
+  final live = loans.where((l) => l['status'] != 'repaid').firstOrNull;
+  final HomeView home;
+  if (identity == 'not_started' || identity == 'in_progress' || identity == 'rejected') {
+    home = HomeStates.verifyId;
+  } else if (identity == 'pending') {
+    home = HomeStates.idChecking;
+  } else if (live != null) {
+    home = switch (live['status']) {
+      'awaiting_payout' => HomeStates.moneyOnWay,
+      'payout_failed' => HomeStates.notSent,
+      _ => ((live['days_overdue'] as num?) ?? 0) > 0
+          ? HomeStates.paymentLate
+          : HomeStates.loanActive,
+    };
+  } else if (offered != null) {
+    home = HomeStates.offerReady;
+  } else if (open != null) {
+    home = HomeStates.requestChecking;
+  } else {
+    home = HomeStates.ready;
+  }
+  session.update(home: home);
+  await backend.registerDevice();
+}

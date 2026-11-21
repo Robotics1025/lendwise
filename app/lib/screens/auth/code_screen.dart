@@ -126,8 +126,13 @@ class _CodeScreenState extends State<CodeScreen> {
 
   Future<void> _resendCode() async {
     if (_seconds > 0) return;
-    await widget.flow.gateway.sendCode(widget.flow.phone);
-    setState(_startTimer);
+    try {
+      await widget.flow.gateway.sendCode(widget.flow.phone);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+      return;
+    }
+    if (mounted) setState(_startTimer);
   }
 
   @override
@@ -142,7 +147,17 @@ class _CodeScreenState extends State<CodeScreen> {
       _busy = true;
       _error = null;
     });
-    final ok = await widget.flow.gateway.verifyCode(widget.flow.phone, _code);
+    bool ok;
+    try {
+      ok = await widget.flow.gateway.verifyCode(widget.flow.phone, _code);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = '$e';
+      });
+      return;
+    }
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {

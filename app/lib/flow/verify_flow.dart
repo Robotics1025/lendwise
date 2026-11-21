@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../screens/about/family_contact_screen.dart';
 import '../screens/verify/id_details_screen.dart';
 import '../screens/verify/payout_address_screens.dart';
 
@@ -16,6 +17,14 @@ abstract class VerifyGateway {
   Future<void> uploadSelfie(File selfie);
 
   Future<void> submitProfile({required HomeAddress address});
+
+  /// Sends the profile and About-you answers, then submits the ID for review.
+  Future<void> submitForReview({
+    required IdDetails details,
+    required String phone,
+    required Map<String, String> answers,
+    required FamilyContact contact,
+  });
 
   /// Waits for the identity review; true when the ID is confirmed.
   Future<bool> identityDecision();
@@ -37,6 +46,14 @@ class DevVerifyGateway implements VerifyGateway {
 
   @override
   Future<void> submitProfile({required HomeAddress address}) async {}
+
+  @override
+  Future<void> submitForReview({
+    required IdDetails details,
+    required String phone,
+    required Map<String, String> answers,
+    required FamilyContact contact,
+  }) async {}
 
   @override
   Future<bool> identityDecision() async {

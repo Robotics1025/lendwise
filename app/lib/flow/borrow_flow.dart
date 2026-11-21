@@ -54,6 +54,9 @@ abstract class BorrowGateway {
 
   /// Waits until the payout reaches the borrower's mobile money.
   Future<bool> payoutDelivered(String reference);
+
+  /// Accepts the open offer on the request [reference].
+  Future<void> acceptOffer(String reference);
 }
 
 /// Product terms used until the API provides quotes (CLAUDE.md: test-only
@@ -106,6 +109,9 @@ class DevBorrowGateway implements BorrowGateway {
     await Future<void>.delayed(const Duration(seconds: 6));
     return true;
   }
+
+  @override
+  Future<void> acceptOffer(String reference) async {}
 }
 
 class BorrowFlow {

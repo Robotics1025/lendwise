@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api/backend.dart';
+import 'api/borrow_api.dart';
+import 'api/push_messaging.dart';
+import 'api/verify_api.dart';
 import 'design/lw_theme.dart';
 import 'flow/auth_flow.dart';
 import 'flow/borrow_flow.dart';
@@ -18,13 +22,22 @@ void main() {
       systemNavigationBarColor: Colors.transparent,
     ),
   );
-  runApp(LendWiseApp(flow: AuthFlow(DevAuthGateway())));
+  if (backendConfigured) {
+    final backend = Backend();
+    activeBackend = backend;
+    runApp(LendWiseApp(flow: AuthFlow(ApiAuthGateway(backend)), backend: backend));
+  } else {
+    runApp(LendWiseApp(flow: AuthFlow(DevAuthGateway())));
+  }
 }
 
 class LendWiseApp extends StatefulWidget {
-  const LendWiseApp({super.key, required this.flow});
+  const LendWiseApp({super.key, required this.flow, this.backend});
 
   final AuthFlow flow;
+
+  /// The API connection; null runs the app on its own with test data.
+  final Backend? backend;
 
   @override
   State<LendWiseApp> createState() => _LendWiseAppState();
@@ -32,13 +45,34 @@ class LendWiseApp extends StatefulWidget {
 
 class _LendWiseAppState extends State<LendWiseApp> {
   final _session = Session();
-  final _verify = VerifyFlow(DevVerifyGateway());
-  final _borrow = BorrowFlow(DevBorrowGateway());
-  late final _router = createRouter(widget.flow, _session, _verify, _borrow);
+  late final _verify = VerifyFlow(
+    widget.backend == null ? DevVerifyGateway() : ApiVerifyGateway(widget.backend!),
+  );
+  late final _borrow = BorrowFlow(
+    widget.backend == null ? DevBorrowGateway() : ApiBorrowGateway(widget.backend!),
+  );
+  late final _router = createRouter(
+    widget.flow,
+    _session,
+    _verify,
+    _borrow,
+    backend: widget.backend,
+    restored: widget.backend?.restore(),
+  );
 
   @override
   void initState() {
     super.initState();
+    final backend = widget.backend;
+    if (backend != null) {
+      repayGateway = ApiRepayGateway(backend, () => _session.activeLoan?.reference);
+      backend.push = defaultPushMessaging();
+      backend.push.start(
+        open: (route) => _router.push(route),
+        received: () {},
+        tokenChanged: backend.registerDevice,
+      );
+    }
     watchDecisions(_session, _verify, _borrow);
     final push = LocalPush();
     _session.push = push;

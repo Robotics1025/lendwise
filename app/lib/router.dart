@@ -6,7 +6,13 @@ import 'design/lw_theme.dart';
 import 'design/lw_widgets.dart';
 import 'dart:io';
 
+import 'data/mobile_money.dart';
 import 'flow/auth_flow.dart';
+import 'flow/borrow_flow.dart';
+import 'screens/borrow/borrow_screens.dart';
+import 'screens/borrow/borrow_status_screens.dart';
+import 'screens/borrow/offer_screens.dart';
+import 'screens/checks/check_status_screen.dart';
 import 'flow/session.dart';
 import 'flow/verify_flow.dart';
 import 'screens/about/about_you_screens.dart';
@@ -37,7 +43,9 @@ CustomTransitionPage<void> _dissolve(GoRouterState state, Widget child,
       transitionsBuilder: lwDissolve,
     );
 
-GoRouter createRouter(AuthFlow flow, Session session, VerifyFlow verify) => GoRouter(
+GoRouter createRouter(AuthFlow flow, Session session, VerifyFlow verify,
+        BorrowFlow borrow) =>
+    GoRouter(
       initialLocation: '/',
       routes: [
         GoRoute(
@@ -265,9 +273,23 @@ GoRouter createRouter(AuthFlow flow, Session session, VerifyFlow verify) => GoRo
               builder: (context, _) => HomeScreen(
                 view: session.home,
                 name: session.fullName,
-                onCta: () {
-                  if (identical(session.home, HomeStates.verifyId)) {
+                onCta: () async {
+                  final home = session.home;
+                  if (identical(home, HomeStates.verifyId)) {
                     context.push('/verify');
+                  } else if (identical(home, HomeStates.ready)) {
+                    if (!session.scamTipsSeen) {
+                      if (!await showScamSafetySheet(context)) return;
+                      session.scamTipsSeen = true;
+                    }
+                    borrow.reset();
+                    final (min, max) = await borrow.gateway.limits();
+                    borrow
+                      ..min = min
+                      ..max = max;
+                    if (context.mounted) context.push('/borrow');
+                  } else if (identical(home, HomeStates.offerReady)) {
+                    context.push('/offer');
                   }
                 },
               ),
@@ -276,6 +298,8 @@ GoRouter createRouter(AuthFlow flow, Session session, VerifyFlow verify) => GoRo
         ),
         ..._verifyRoutes(session, verify),
         ..._aboutRoutes(session),
+        ..._borrowRoutes(session, borrow),
+        ..._offerRoutes(session),
       ],
     );
 
@@ -569,5 +593,271 @@ List<RouteBase> _aboutRoutes(Session session) => [
             },
           ),
         ),
+      ),
+    ];
+
+/// SC1 → B1 → B2 → B3 → B4 → credit check consent → checking → under review.
+List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
+      GoRoute(
+        path: '/borrow',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 300,
+          BorrowAmountScreen(
+            flow: b,
+            onClose: () => context.pop(),
+            onNext: () => context.push('/borrow/purpose'),
+            onAboveLimit: () => context.push('/borrow/above-limit'),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/borrow/above-limit',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          BorrowStops.aboveLimit(
+            max: b.max,
+            level: 3,
+            onUseMax: () {
+              b.digits = '${b.max}';
+              context.pushReplacement('/borrow/purpose');
+            },
+            onChange: () => context.pop(),
+            onBack: () => context.pop(),
+            onHelp: () => _help(context),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/borrow/purpose',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          BorrowPurposeScreen(
+            flow: b,
+            onBack: () => context.pop(),
+            onNext: () => context.push('/borrow/period'),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/borrow/period',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          BorrowPeriodScreen(
+            flow: b,
+            onBack: () => context.pop(),
+            onNext: () => context.push('/borrow/review'),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/borrow/review',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 200,
+          BorrowReviewScreen(
+            flow: b,
+            payoutLabel: _payoutLabel(session.phone),
+            onBack: () => context.pop(),
+            onAgreement: () {},
+            onConfirm: () => context.push('/borrow/consent'),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/borrow/consent',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 180,
+          CheckStatusScreen(
+            section: 'Loan request',
+            icon: 'ac_doc',
+            title: 'Allow a credit check?',
+            body:
+                'LendWise will ask gnuGrid, a credit reference bureau, for a credit score to assess this loan request.',
+            note:
+                'By continuing, you give LendWise permission to request your credit score for this application.',
+            primary: 'Agree and send request',
+            onPrimary: () => context.push('/borrow/checking'),
+            secondary: 'Back to request',
+            onSecondary: () => context.pop(),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/borrow/checking',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 180,
+          _Submitting(
+            submit: () => b.gateway.submit(
+                amount: b.amount, days: b.days, purpose: b.purpose ?? ''),
+            onDone: () => context.pushReplacement('/borrow/under-review'),
+            onError: () => context.pushReplacement('/borrow/delayed'),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/borrow/under-review',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 200,
+          CheckStatusScreen(
+            section: 'Loan request',
+            icon: 'ac_clock',
+            title: 'Your request is under review',
+            body:
+                'We’ll notify you when there’s a decision on your UGX ${ugx(b.amount)} request. You can come back here to check its status.',
+            primary: 'Back to Home',
+            onPrimary: () {
+              final q = b.quote;
+              session.offer = LoanOffer(
+                amount: q.amount,
+                interest: q.interest,
+                dueDate: q.dueDate,
+                payoutLabel: _payoutLabel(session.phone),
+                network: _payoutLabel(session.phone).split(' ').first,
+                expiresAt: DateTime.now().add(const Duration(days: 1)),
+              );
+              session.update(home: HomeStates.requestChecking);
+              context.go('/home');
+            },
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/borrow/delayed',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 200,
+          CheckStatusScreen(
+            section: 'Loan request',
+            icon: 'ac_alert',
+            title: 'The credit check is delayed',
+            body:
+                'We couldn’t reach the credit bureau. Your request is saved. We’ll let you know when there’s an update.',
+            primary: 'Get help',
+            onPrimary: () => _help(context),
+          ),
+        ),
+      ),
+    ];
+
+String _payoutLabel(String phone) {
+  final n = networkOf(phone);
+  final name = switch (n) {
+    MobileNetwork.mtn => 'MTN',
+    MobileNetwork.airtel => 'Airtel',
+    null => 'mobile money',
+  };
+  return '$name ${displayMsisdn(phone)}';
+}
+
+/// "Checking your credit" while the request is sent.
+class _Submitting extends StatefulWidget {
+  const _Submitting({required this.submit, required this.onDone, required this.onError});
+
+  final Future<Object?> Function() submit;
+  final VoidCallback onDone;
+  final VoidCallback onError;
+
+  @override
+  State<_Submitting> createState() => _SubmittingState();
+}
+
+class _SubmittingState extends State<_Submitting> {
+  @override
+  void initState() {
+    super.initState();
+    () async {
+      try {
+        await Future.wait([
+          widget.submit(),
+          Future<void>.delayed(const Duration(milliseconds: 1200)),
+        ]);
+        if (mounted) widget.onDone();
+      } catch (_) {
+        if (mounted) widget.onError();
+      }
+    }();
+  }
+
+  @override
+  Widget build(BuildContext context) => const CheckStatusScreen(
+        section: 'Loan request',
+        icon: 'ac_clock',
+        title: 'Checking your credit',
+        body:
+            'Your request has been submitted. We’re getting the information needed to review it.',
+        busy: true,
+      );
+}
+
+/// O1 → O3 → O4, or O1 → O2.
+List<RouteBase> _offerRoutes(Session session) => [
+      GoRoute(
+        path: '/offer',
+        pageBuilder: (context, state) {
+          final o = session.offer;
+          if (o == null) return _dissolve(state, const SizedBox());
+          return _dissolve(
+            state,
+            ms: 220,
+            OfferReviewScreen(
+              offer: o,
+              onBack: () => context.pop(),
+              onAgreement: () {},
+              onAccept: () async {
+                final ok = await showOfferSheet(
+                  context,
+                  title: 'Accept this loan?',
+                  body:
+                      'You’ll receive UGX ${ugx(o.amount)} on ${o.network}.\nRepay UGX ${ugx(o.total)} by ${shortDate(o.dueDate)}.',
+                  confirm: 'Accept and get money',
+                  cancel: 'Go back',
+                );
+                if (ok && context.mounted) context.pushReplacement('/offer/accepted');
+              },
+              onDecline: () async {
+                final ok = await showOfferSheet(
+                  context,
+                  title: 'Decline this offer?',
+                  body: 'You won’t receive any money or owe a repayment.',
+                  confirm: 'Decline offer',
+                  cancel: 'Keep offer',
+                  height: 320,
+                );
+                if (ok && context.mounted) {
+                  session.offer = null;
+                  session.update(home: HomeStates.ready);
+                  context.go('/home');
+                }
+              },
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/offer/accepted',
+        pageBuilder: (context, state) {
+          final o = session.offer;
+          return _dissolve(
+            state,
+            ms: 200,
+            SuccessScreen(
+              title: 'Offer accepted',
+              body:
+                  'We’re sending UGX ${ugx(o?.amount ?? 0)} to your ${o?.network ?? 'mobile money'} number.',
+              button: 'Track payout',
+              onButton: () {
+                session.update(home: HomeStates.moneyOnWay);
+                context.go('/home');
+              },
+            ),
+          );
+        },
       ),
     ];

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../screens/borrow/offer_screens.dart';
 import '../screens/home/home_model.dart';
 
 /// The signed-in borrower as the app knows them.
@@ -7,6 +8,12 @@ class Session extends ChangeNotifier {
   String phone = '';
   String fullName = '';
   HomeView home = HomeStates.verifyId;
+
+  /// SC1 is shown once, before the first loan request.
+  bool scamTipsSeen = false;
+
+  /// The approved offer, when there is one.
+  LoanOffer? offer;
 
   String get firstName => fullName.split(' ').first;
 

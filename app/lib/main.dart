@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'design/lw_theme.dart';
 import 'flow/auth_flow.dart';
+import 'flow/borrow_flow.dart';
 import 'flow/session.dart';
 import 'flow/verify_flow.dart';
 import 'router.dart';
@@ -28,7 +29,8 @@ class LendWiseApp extends StatefulWidget {
 
 class _LendWiseAppState extends State<LendWiseApp> {
   late final _router =
-      createRouter(widget.flow, Session(), VerifyFlow(DevVerifyGateway()));
+      createRouter(widget.flow, Session(), VerifyFlow(DevVerifyGateway()),
+          BorrowFlow(DevBorrowGateway()));
 
   @override
   Widget build(BuildContext context) => MaterialApp.router(

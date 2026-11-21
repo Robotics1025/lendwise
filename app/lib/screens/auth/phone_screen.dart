@@ -20,18 +20,18 @@ class PhoneScreen extends StatefulWidget {
     required this.onReferral,
     required this.onTerms,
     required this.onPrivacy,
-  })  : signUp = true,
-        onBack = null;
+  }) : signUp = true,
+       onBack = null;
 
   const PhoneScreen.logIn({
     super.key,
     required this.flow,
     required this.onContinue,
     required this.onBack,
-  })  : signUp = false,
-        onReferral = null,
-        onTerms = null,
-        onPrivacy = null;
+  }) : signUp = false,
+       onReferral = null,
+       onTerms = null,
+       onPrivacy = null;
 
   final AuthFlow flow;
   final bool signUp;
@@ -111,19 +111,29 @@ class _PhoneScreenState extends State<PhoneScreen> {
                               decoration: BoxDecoration(
                                 color: c.surface,
                                 borderRadius: const BorderRadius.vertical(
-                                    top: Radius.circular(31)),
+                                  top: Radius.circular(31),
+                                ),
                               ),
                               padding: EdgeInsets.fromLTRB(
-                                  24, 32, 24, 12 + bottom),
+                                24,
+                                32,
+                                24,
+                                12 + bottom,
+                              ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   _phoneRow(c),
                                   const SizedBox(height: 6),
-                                  Text('Enter the 9 digits after +256.',
-                                      textAlign: TextAlign.center,
-                                      style: lwText(13,
-                                          color: c.inkSoft, height: 1.35)),
+                                  Text(
+                                    'Enter the 9 digits after +256.',
+                                    textAlign: TextAlign.center,
+                                    style: lwText(
+                                      13,
+                                      color: c.inkSoft,
+                                      height: 1.35,
+                                    ),
+                                  ),
                                   if (widget.signUp) ...[
                                     const SizedBox(height: 5),
                                     _ReferralCard(
@@ -230,45 +240,45 @@ class _PhoneScreenState extends State<PhoneScreen> {
   }
 
   Widget _consent(LwColors c) => Semantics(
-        checked: widget.flow.marketingConsent,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.flow.toggleConsent,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                width: 20,
-                height: 20,
-                margin: const EdgeInsets.only(top: 1),
-                decoration: BoxDecoration(
-                  color: widget.flow.marketingConsent
-                      ? LwColors.purple
-                      : c.checkbox,
-                  borderRadius: BorderRadius.circular(5),
-                  border: Border.all(
-                      color: widget.flow.marketingConsent
-                          ? LwColors.purple
-                          : c.checkboxBorder,
-                      width: 1.5),
-                ),
-                child: widget.flow.marketingConsent
-                    ? const Icon(Icons.check_rounded,
-                        size: 15, color: Colors.white)
-                    : null,
+    checked: widget.flow.marketingConsent,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.flow.toggleConsent,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            width: 20,
+            height: 20,
+            margin: const EdgeInsets.only(top: 1),
+            decoration: BoxDecoration(
+              color: widget.flow.marketingConsent
+                  ? LwColors.purple
+                  : c.checkbox,
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(
+                color: widget.flow.marketingConsent
+                    ? LwColors.purple
+                    : c.checkboxBorder,
+                width: 1.5,
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  'I agree to receive personalised marketing and promotional messages from LendWise.',
-                  style: lwText(14, color: c.ink, height: 1.35),
-                ),
-              ),
-            ],
+            ),
+            child: widget.flow.marketingConsent
+                ? const Icon(Icons.check_rounded, size: 15, color: Colors.white)
+                : null,
           ),
-        ),
-      );
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              'I agree to receive personalised marketing and promotional messages from LendWise.',
+              style: lwText(14, color: c.ink, height: 1.35),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _termsLine(LwColors c) {
     final base = lwText(13, color: c.ink, height: 1.35);
@@ -276,13 +286,16 @@ class _PhoneScreenState extends State<PhoneScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Text.rich(
-        TextSpan(style: base, children: [
-          const TextSpan(text: 'By registering you agree to LendWise’s '),
-          TextSpan(text: 'Terms of Service', style: link, recognizer: _terms),
-          const TextSpan(text: ' and '),
-          TextSpan(text: 'Privacy Policy', style: link, recognizer: _privacy),
-          const TextSpan(text: '.'),
-        ]),
+        TextSpan(
+          style: base,
+          children: [
+            const TextSpan(text: 'By registering you agree to LendWise’s '),
+            TextSpan(text: 'Terms of Service', style: link, recognizer: _terms),
+            const TextSpan(text: ' and '),
+            TextSpan(text: 'Privacy Policy', style: link, recognizer: _privacy),
+            const TextSpan(text: '.'),
+          ],
+        ),
         textAlign: TextAlign.center,
       ),
     );
@@ -295,17 +308,20 @@ class _Illustration extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: 234,
-        height: 156,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            const LwSvg('signup_poster', width: 234, height: 156),
-            Image.asset('assets/figma/signup_anim.gif',
-                fit: BoxFit.contain, gaplessPlayback: true),
-          ],
+    width: 234,
+    height: 156,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        const LwSvg('signup_poster', width: 234, height: 156),
+        Image.asset(
+          'assets/figma/signup_anim.gif',
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
         ),
-      );
+      ],
+    ),
+  );
 }
 
 class _ReferralCard extends StatelessWidget {
@@ -335,9 +351,16 @@ class _ReferralCard extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                    color: c.referralIconBg, shape: BoxShape.circle),
+                  color: c.referralIconBg,
+                  shape: BoxShape.circle,
+                ),
                 alignment: Alignment.center,
-                child: LwSvg('icon_gift', width: 22, height: 22, color: iconColor),
+                child: LwSvg(
+                  'icon_gift',
+                  width: 22,
+                  height: 22,
+                  color: iconColor,
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -345,15 +368,26 @@ class _ReferralCard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(code == null ? 'Have an invite code?' : 'Referral code added',
-                        style: lwText(16, color: c.ink, height: 1.35)),
+                    Text(
+                      code == null
+                          ? 'Have an invite code?'
+                          : 'Referral code added',
+                      style: lwText(16, color: c.ink, height: 1.35),
+                    ),
                     const SizedBox(height: 2),
-                    Text(code ?? 'Add it (optional)',
-                        style: lwText(15, color: c.inkPurple, height: 1.35)),
+                    Text(
+                      code ?? 'Add it (optional)',
+                      style: lwText(15, color: c.inkPurple, height: 1.35),
+                    ),
                   ],
                 ),
               ),
-              LwSvg('icon_chevron_right', width: 20, height: 20, color: iconColor),
+              LwSvg(
+                'icon_chevron_right',
+                width: 20,
+                height: 20,
+                color: iconColor,
+              ),
             ],
           ),
         ),
@@ -375,8 +409,12 @@ class _DashedBorder extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     final path = Path()
-      ..addRRect(RRect.fromRectAndRadius(
-          Offset.zero & size, Radius.circular(radius)).deflate(0.5));
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          Offset.zero & size,
+          Radius.circular(radius),
+        ).deflate(0.5),
+      );
     for (final metric in path.computeMetrics()) {
       var d = 0.0;
       while (d < metric.length) {

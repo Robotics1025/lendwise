@@ -19,24 +19,24 @@ class SettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        decoration: BoxDecoration(
-          color: context.lw.surface,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Column(
-          children: [
-            for (var i = 0; i < children.length; i++) ...[
-              if (i > 0)
-                Padding(
-                  padding: const EdgeInsets.only(left: 46),
-                  child: Container(height: 1, color: context.c(0xF1EDF2)),
-                ),
-              children[i],
-            ],
-          ],
-        ),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    decoration: BoxDecoration(
+      color: context.lw.surface,
+      borderRadius: BorderRadius.circular(24),
+    ),
+    child: Column(
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0)
+            Padding(
+              padding: const EdgeInsets.only(left: 46),
+              child: Container(height: 1, color: context.c(0xF1EDF2)),
+            ),
+          children[i],
+        ],
+      ],
+    ),
+  );
 }
 
 /// One row: tinted icon circle, title, optional detail, chevron or switch.
@@ -83,10 +83,12 @@ class SettingsRow extends StatelessWidget {
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
-                child: LwSvg(icon!,
-                    width: 20,
-                    height: 20,
-                    color: danger ? context.c(0x9B3B53) : _rowIcon(context)),
+                child: LwSvg(
+                  icon!,
+                  width: 20,
+                  height: 20,
+                  color: danger ? context.c(0x9B3B53) : _rowIcon(context),
+                ),
               ),
               const SizedBox(width: 12),
             ],
@@ -96,26 +98,44 @@ class SettingsRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title,
-                        style: lwText(titleSize,
-                            weight: FontWeight.w600, color: titleColor, height: 1.3)),
+                    Text(
+                      title,
+                      style: lwText(
+                        titleSize,
+                        weight: FontWeight.w600,
+                        color: titleColor,
+                        height: 1.3,
+                      ),
+                    ),
                     if (detail != null) ...[
                       const SizedBox(height: 2),
-                      Text(detail!,
-                          style: lwText(titleSize > 14 ? 13 : 11,
-                              color: context.lw.inkSoft, height: 1.3)),
+                      Text(
+                        detail!,
+                        style: lwText(
+                          titleSize > 14 ? 13 : 11,
+                          color: context.lw.inkSoft,
+                          height: 1.3,
+                        ),
+                      ),
                     ],
                   ],
                 ),
               ),
             ),
             if (trailingText != null)
-              Text(trailingText!,
-                  style: lwText(14, color: context.lw.inkSoft, height: 1.3))
+              Text(
+                trailingText!,
+                style: lwText(14, color: context.lw.inkSoft, height: 1.3),
+              )
             else if (toggle != null)
               LwSwitch(value: toggle!, onChanged: onToggle)
             else if (!danger && onTap != null)
-              LwSvg('acc_chev', width: 20, height: 20, color: context.c(0x655B6D)),
+              LwSvg(
+                'acc_chev',
+                width: 20,
+                height: 20,
+                color: context.c(0x655B6D),
+              ),
           ],
         ),
       ),
@@ -132,31 +152,34 @@ class LwSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        toggled: value,
-        child: GestureDetector(
-          onTap: onChanged == null ? null : () => onChanged!(!value),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: 50,
-            height: 30,
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: value ? const Color(0xFF7832A1) : context.c(0xE4E9E6),
-              borderRadius: BorderRadius.circular(15),
-            ),
-            child: AnimatedAlign(
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
-              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-              child: Container(
-                width: 24,
-                height: 24,
-                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-              ),
+    toggled: value,
+    child: GestureDetector(
+      onTap: onChanged == null ? null : () => onChanged!(!value),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        width: 50,
+        height: 30,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: value ? const Color(0xFF7832A1) : context.c(0xE4E9E6),
+          borderRadius: BorderRadius.circular(15),
+        ),
+        child: AnimatedAlign(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            width: 24,
+            height: 24,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _RoundBack extends StatelessWidget {
@@ -166,24 +189,36 @@ class _RoundBack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: 'Back',
-        child: LwPressable(
-          onTap: onTap,
-          child: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(color: context.c(0xE9E5EC), shape: BoxShape.circle),
-            alignment: Alignment.center,
-            child: LwSvg('acc_back', width: 20, height: 20, color: _rowInk(context)),
-          ),
+    button: true,
+    label: 'Back',
+    child: LwPressable(
+      onTap: onTap,
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: context.c(0xE9E5EC),
+          shape: BoxShape.circle,
         ),
-      );
+        alignment: Alignment.center,
+        child: LwSvg(
+          'acc_back',
+          width: 20,
+          height: 20,
+          color: _rowInk(context),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Grey page with a centred title and the round back button.
 class _TitledPage extends StatelessWidget {
-  const _TitledPage({required this.title, required this.onBack, required this.children});
+  const _TitledPage({
+    required this.title,
+    required this.onBack,
+    required this.children,
+  });
 
   final String title;
   final VoidCallback onBack;
@@ -191,29 +226,38 @@ class _TitledPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: context.lw.page,
-        body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-            children: [
-              SizedBox(
-                height: 44,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Align(alignment: Alignment.centerLeft, child: _RoundBack(onTap: onBack)),
-                    Text(title,
-                        style: lwText(20,
-                            weight: FontWeight.w700, color: _rowInk(context), height: 1.3)),
-                  ],
+    backgroundColor: context.lw.page,
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        children: [
+          SizedBox(
+            height: 44,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _RoundBack(onTap: onBack),
                 ),
-              ),
-              const SizedBox(height: 17),
-              ...children,
-            ],
+                Text(
+                  title,
+                  style: lwText(
+                    20,
+                    weight: FontWeight.w700,
+                    color: _rowInk(context),
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      );
+          const SizedBox(height: 17),
+          ...children,
+        ],
+      ),
+    ),
+  );
 }
 
 /// A1 "Profile".
@@ -261,17 +305,30 @@ class AccountScreen extends StatelessWidget {
         bottom: false,
         child: ListView(
           padding: EdgeInsets.fromLTRB(
-              20, 8, 20, 120 + MediaQuery.paddingOf(context).bottom),
+            20,
+            8,
+            20,
+            120 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             SizedBox(
               height: 44,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  Align(alignment: Alignment.centerLeft, child: _RoundBack(onTap: onBack)),
-                  Text('Profile',
-                      style: lwText(20,
-                          weight: FontWeight.w700, color: _rowInk(context), height: 1.3)),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: _RoundBack(onTap: onBack),
+                  ),
+                  Text(
+                    'Profile',
+                    style: lwText(
+                      20,
+                      weight: FontWeight.w700,
+                      color: _rowInk(context),
+                      height: 1.3,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -292,9 +349,14 @@ class AccountScreen extends StatelessWidget {
                       backgroundColor: c.lavender,
                       backgroundImage: avatar,
                       child: avatar == null
-                          ? Text(name.isEmpty ? '' : name[0],
-                              style: lwText(17,
-                                  weight: FontWeight.w700, color: c.inkPurple))
+                          ? Text(
+                              name.isEmpty ? '' : name[0],
+                              style: lwText(
+                                17,
+                                weight: FontWeight.w700,
+                                color: c.inkPurple,
+                              ),
+                            )
                           : null,
                     ),
                     const SizedBox(width: 12),
@@ -303,34 +365,53 @@ class AccountScreen extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: lwText(17,
-                                  weight: FontWeight.w700,
-                                  color: _rowInk(context),
-                                  height: 1.3)),
-                          Text(phone, style: lwText(14, color: c.inkSoft, height: 1.3)),
+                          Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: lwText(
+                              17,
+                              weight: FontWeight.w700,
+                              color: _rowInk(context),
+                              height: 1.3,
+                            ),
+                          ),
+                          Text(
+                            phone,
+                            style: lwText(14, color: c.inkSoft, height: 1.3),
+                          ),
                         ],
                       ),
                     ),
                     if (idConfirmed)
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
                         decoration: BoxDecoration(
                           color: context.c(0xF1E8F6),
                           borderRadius: BorderRadius.circular(20),
                         ),
-                        child: Text('ID confirmed',
-                            style: lwText(12,
-                                weight: FontWeight.w600,
-                                color: context.isDark
-                                    ? const Color(0xFFE4B7FF)
-                                    : const Color(0xFF65218B),
-                                height: 1.3)),
+                        child: Text(
+                          'ID confirmed',
+                          style: lwText(
+                            12,
+                            weight: FontWeight.w600,
+                            color: context.isDark
+                                ? const Color(0xFFE4B7FF)
+                                : const Color(0xFF65218B),
+                            height: 1.3,
+                          ),
+                        ),
                       ),
                     const SizedBox(width: 8),
-                    LwSvg('acc_chev', width: 20, height: 20, color: context.c(0x655B6D)),
+                    LwSvg(
+                      'acc_chev',
+                      width: 20,
+                      height: 20,
+                      color: context.c(0x655B6D),
+                    ),
                   ],
                 ),
               ),
@@ -350,10 +431,16 @@ class AccountScreen extends StatelessWidget {
                     Container(
                       width: 44,
                       height: 44,
-                      decoration:
-                          const BoxDecoration(color: Color(0xFF493057), shape: BoxShape.circle),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF493057),
+                        shape: BoxShape.circle,
+                      ),
                       alignment: Alignment.center,
-                      child: const LwSvg('acc_level_star', width: 20, height: 20),
+                      child: const LwSvg(
+                        'acc_level_star',
+                        width: 20,
+                        height: 20,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -361,11 +448,19 @@ class AccountScreen extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('My level',
-                              style: lwText(16, weight: FontWeight.w700, color: Colors.white)),
+                          Text(
+                            'My level',
+                            style: lwText(
+                              16,
+                              weight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
                           const SizedBox(height: 6),
-                          Text('Level $level · View your progress',
-                              style: lwText(12, color: const Color(0xFFE5D5EA))),
+                          Text(
+                            'Level $level · View your progress',
+                            style: lwText(12, color: const Color(0xFFE5D5EA)),
+                          ),
                         ],
                       ),
                     ),
@@ -378,8 +473,14 @@ class AccountScreen extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          Text('View',
-                              style: lwText(12, weight: FontWeight.w700, color: Colors.white)),
+                          Text(
+                            'View',
+                            style: lwText(
+                              12,
+                              weight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
                           const SizedBox(width: 4),
                           const LwSvg('acc_next', width: 20, height: 20),
                         ],
@@ -390,44 +491,63 @@ class AccountScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            SettingsCard(children: [
-              SettingsRow(
+            SettingsCard(
+              children: [
+                SettingsRow(
                   icon: 'acc_card',
                   title: 'Payment methods',
                   detail: paymentSummary,
-                  onTap: () => onOpen('payments')),
-              SettingsRow(
+                  onTap: () => onOpen('payments'),
+                ),
+                SettingsRow(
                   icon: 'acc_lock',
                   title: 'Security',
                   detail: 'PIN and fingerprint',
-                  onTap: () => onOpen('security')),
-              SettingsRow(
+                  onTap: () => onOpen('security'),
+                ),
+                SettingsRow(
                   icon: 'acc_bell',
                   title: 'Settings',
                   detail: 'Notifications and your data',
-                  onTap: () => onOpen('settings')),
-              SettingsRow(
+                  onTap: () => onOpen('settings'),
+                ),
+                SettingsRow(
                   icon: 'acc_gift',
                   title: 'Invite friends',
                   detail: 'Your code: $referralCode',
-                  onTap: () => onOpen('invite')),
-              SettingsRow(
+                  onTap: () => onOpen('invite'),
+                ),
+                SettingsRow(
                   icon: 'acc_finger',
                   title: 'Unlock with fingerprint',
                   detail: 'Use your fingerprint instead of your PIN',
                   toggle: fingerprint,
-                  onToggle: onFingerprint),
-            ]),
+                  onToggle: onFingerprint,
+                ),
+              ],
+            ),
             const SizedBox(height: 16),
-            SettingsCard(children: [
-              SettingsRow(icon: 'acc_help', title: 'Help and support', onTap: () => onOpen('help')),
-              SettingsRow(
+            SettingsCard(
+              children: [
+                SettingsRow(
+                  icon: 'acc_help',
+                  title: 'Help and support',
+                  onTap: () => onOpen('help'),
+                ),
+                SettingsRow(
                   icon: 'acc_doc',
                   title: 'Terms, privacy and loan agreement',
                   titleSize: 13,
-                  onTap: () => onOpen('legal')),
-              SettingsRow(icon: 'acc_logout', title: 'Log out', danger: true, onTap: onLogOut),
-            ]),
+                  onTap: () => onOpen('legal'),
+                ),
+                SettingsRow(
+                  icon: 'acc_logout',
+                  title: 'Log out',
+                  danger: true,
+                  onTap: onLogOut,
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -475,90 +595,154 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     Widget heading(String t) => Padding(
-          padding: const EdgeInsets.only(top: 22, bottom: 12, left: 4),
-          child: Text(t,
-              style: lwText(13,
-                  weight: FontWeight.w700,
-                  color: context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF612785),
-                  height: 1.3)),
-        );
-    SettingsRow row(String t, {String? d, String? key, bool? toggle, ValueChanged<bool>? on}) =>
-        SettingsRow(
-          icon: null,
-          title: t,
-          detail: d,
-          titleSize: 16,
-          onTap: key == null ? null : () => widget.onOpen(key),
-          toggle: toggle,
-          onToggle: on,
-        );
+      padding: const EdgeInsets.only(top: 22, bottom: 12, left: 4),
+      child: Text(
+        t,
+        style: lwText(
+          13,
+          weight: FontWeight.w700,
+          color: context.isDark
+              ? const Color(0xFFDCB0F4)
+              : const Color(0xFF612785),
+          height: 1.3,
+        ),
+      ),
+    );
+    SettingsRow row(
+      String t, {
+      String? d,
+      String? key,
+      bool? toggle,
+      ValueChanged<bool>? on,
+    }) => SettingsRow(
+      icon: null,
+      title: t,
+      detail: d,
+      titleSize: 16,
+      onTap: key == null ? null : () => widget.onOpen(key),
+      toggle: toggle,
+      onToggle: on,
+    );
     return _TitledPage(
       title: 'Settings',
       onBack: widget.onBack,
       children: [
         heading('ACCOUNT'),
-        SettingsCard(children: [
-          row('Personal details', d: 'Name, date of birth, email', key: 'details'),
-          row('Home address', d: widget.addressSummary, key: 'address'),
-          row('Payment methods', d: widget.paymentSummary, key: 'payments'),
-        ]),
+        SettingsCard(
+          children: [
+            row(
+              'Personal details',
+              d: 'Name, date of birth, email',
+              key: 'details',
+            ),
+            row('Home address', d: widget.addressSummary, key: 'address'),
+            row('Payment methods', d: widget.paymentSummary, key: 'payments'),
+          ],
+        ),
         heading('SECURITY'),
-        SettingsCard(children: [
-          row('Change PIN', key: 'pin'),
-          row('Unlock with fingerprint',
+        SettingsCard(
+          children: [
+            row('Change PIN', key: 'pin'),
+            row(
+              'Unlock with fingerprint',
               d: 'Instead of typing your PIN',
               toggle: _finger,
               on: (v) {
                 setState(() => _finger = v);
                 widget.onFingerprint(v);
-              }),
-          SettingsRow(
+              },
+            ),
+            SettingsRow(
               icon: null,
               title: 'AI features',
               detail: 'Manage assistant access and chat history',
               titleSize: 15,
-              onTap: () => widget.onOpen('ai')),
-        ]),
+              onTap: () => widget.onOpen('ai'),
+            ),
+          ],
+        ),
         heading('NOTIFICATIONS'),
-        SettingsCard(children: [
-          row('App notifications',
+        SettingsCard(
+          children: [
+            row(
+              'App notifications',
               d: 'Decisions, payouts and payment reminders',
               toggle: _push,
-              on: (v) => setState(() => _push = v)),
-          row('SMS', d: 'Payment reminders by text', toggle: _sms, on: (v) => setState(() => _sms = v)),
-          row('Email',
+              on: (v) => setState(() => _push = v),
+            ),
+            row(
+              'SMS',
+              d: 'Payment reminders by text',
+              toggle: _sms,
+              on: (v) => setState(() => _sms = v),
+            ),
+            row(
+              'Email',
               d: 'Receipts and statements by email',
               toggle: _email,
-              on: (v) => setState(() => _email = v)),
-          row('Offers and news',
+              on: (v) => setState(() => _email = v),
+            ),
+            row(
+              'Offers and news',
               d: 'Promotions and product news from LendWise',
               toggle: _offers,
-              on: (v) => setState(() => _offers = v)),
-        ]),
+              on: (v) => setState(() => _offers = v),
+            ),
+          ],
+        ),
         heading('PRIVACY AND YOUR DATA'),
-        SettingsCard(children: [
-          row('Request my data', d: 'Get a copy of the data we hold about you', key: 'data'),
-          row('Correct my details', d: 'Ask us to fix something that is wrong', key: 'correct'),
-          row('Delete my account', d: 'Close your account and erase your data', key: 'delete'),
-        ]),
+        SettingsCard(
+          children: [
+            row(
+              'Request my data',
+              d: 'Get a copy of the data we hold about you',
+              key: 'data',
+            ),
+            row(
+              'Correct my details',
+              d: 'Ask us to fix something that is wrong',
+              key: 'correct',
+            ),
+            row(
+              'Delete my account',
+              d: 'Close your account and erase your data',
+              key: 'delete',
+            ),
+          ],
+        ),
         heading('LEGAL'),
-        SettingsCard(children: [
-          row('Privacy policy', key: 'privacy'),
-          row('Terms of service', key: 'terms'),
-          row('Loan agreement', key: 'agreement'),
-          row('Data protection notice', key: 'dataNotice'),
-        ]),
+        SettingsCard(
+          children: [
+            row('Privacy policy', key: 'privacy'),
+            row('Terms of service', key: 'terms'),
+            row('Loan agreement', key: 'agreement'),
+            row('Data protection notice', key: 'dataNotice'),
+          ],
+        ),
         heading('ABOUT'),
-        SettingsCard(children: [
-          row('Rate LendWise', key: 'rate'),
-          SettingsRow(
-              icon: null, title: 'App version', titleSize: 16, trailingText: widget.version),
-        ]),
+        SettingsCard(
+          children: [
+            row('Rate LendWise', key: 'rate'),
+            SettingsRow(
+              icon: null,
+              title: 'App version',
+              titleSize: 16,
+              trailingText: widget.version,
+            ),
+          ],
+        ),
         const SizedBox(height: 22),
-        SettingsCard(children: [
-          SettingsRow(
-              icon: null, title: 'Log out', titleSize: 17, danger: true, onTap: widget.onLogOut),
-        ]),
+        SettingsCard(
+          children: [
+            SettingsRow(
+              icon: null,
+              title: 'Log out',
+              titleSize: 17,
+              danger: true,
+              onTap: widget.onLogOut,
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -574,8 +758,12 @@ class PaymentNumber {
 
 /// A3 "Payment methods".
 class PaymentMethodsScreen extends StatelessWidget {
-  const PaymentMethodsScreen(
-      {super.key, required this.numbers, required this.onBack, required this.onAdd});
+  const PaymentMethodsScreen({
+    super.key,
+    required this.numbers,
+    required this.onBack,
+    required this.onAdd,
+  });
 
   final List<PaymentNumber> numbers;
   final VoidCallback onBack;
@@ -588,33 +776,48 @@ class PaymentMethodsScreen extends StatelessWidget {
       title: 'Payment methods',
       onBack: onBack,
       children: [
-        Text('Your loans are always sent to your own number. You can repay from any of these.',
-            style: lwText(15, color: c.inkSoft, height: 1.3)),
+        Text(
+          'Your loans are always sent to your own number. You can repay from any of these.',
+          style: lwText(15, color: c.inkSoft, height: 1.3),
+        ),
         const SizedBox(height: 18),
-        SettingsCard(children: [
-          for (final n in numbers)
-            Row(
-              children: [
-                Expanded(
-                  child: SettingsRow(icon: 'acc_card', title: n.display, detail: n.label),
-                ),
-                if (n.main)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: context.c(0xF1E8F6),
-                      borderRadius: BorderRadius.circular(20),
+        SettingsCard(
+          children: [
+            for (final n in numbers)
+              Row(
+                children: [
+                  Expanded(
+                    child: SettingsRow(
+                      icon: 'acc_card',
+                      title: n.display,
+                      detail: n.label,
                     ),
-                    child: Text('Main',
-                        style: lwText(12,
-                            weight: FontWeight.w600,
-                            color: context.isDark
-                                ? const Color(0xFFE4B7FF)
-                                : const Color(0xFF65218B))),
                   ),
-              ],
-            ),
-        ]),
+                  if (n.main)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: context.c(0xF1E8F6),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        'Main',
+                        style: lwText(
+                          12,
+                          weight: FontWeight.w600,
+                          color: context.isDark
+                              ? const Color(0xFFE4B7FF)
+                              : const Color(0xFF65218B),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
         const SizedBox(height: 16),
         LwPressable(
           onTap: onAdd,
@@ -625,10 +828,16 @@ class PaymentMethodsScreen extends StatelessWidget {
               borderRadius: BorderRadius.circular(18),
             ),
             alignment: Alignment.center,
-            child: Text('+  Add a number for repaying',
-                style: lwText(15,
-                    weight: FontWeight.w700,
-                    color: context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF612785))),
+            child: Text(
+              '+  Add a number for repaying',
+              style: lwText(
+                15,
+                weight: FontWeight.w700,
+                color: context.isDark
+                    ? const Color(0xFFDCB0F4)
+                    : const Color(0xFF612785),
+              ),
+            ),
           ),
         ),
       ],
@@ -662,33 +871,41 @@ class _SecurityScreenState extends State<SecurityScreen> {
 
   @override
   Widget build(BuildContext context) => _TitledPage(
-        title: 'Security',
-        onBack: widget.onBack,
+    title: 'Security',
+    onBack: widget.onBack,
+    children: [
+      SettingsCard(
         children: [
-          SettingsCard(children: [
-            SettingsRow(
-              icon: 'acc_finger',
-              title: 'Unlock with fingerprint',
-              detail: 'Use your fingerprint instead of your PIN',
-              toggle: _finger,
-              onToggle: (v) {
-                setState(() => _finger = v);
-                widget.onFingerprint(v);
-              },
-            ),
-            SettingsRow(icon: 'acc_lock', title: 'Change PIN', onTap: widget.onChangePin),
-          ]),
-          const SizedBox(height: 16),
-          SettingsCard(children: [
-            SettingsRow(
-              icon: 'acc_help',
-              title: 'Stay safe from scams',
-              detail: 'LendWise will never ask for your PIN by phone, SMS or WhatsApp.',
-              onTap: widget.onScamTips,
-            ),
-          ]),
+          SettingsRow(
+            icon: 'acc_finger',
+            title: 'Unlock with fingerprint',
+            detail: 'Use your fingerprint instead of your PIN',
+            toggle: _finger,
+            onToggle: (v) {
+              setState(() => _finger = v);
+              widget.onFingerprint(v);
+            },
+          ),
+          SettingsRow(
+            icon: 'acc_lock',
+            title: 'Change PIN',
+            onTap: widget.onChangePin,
+          ),
         ],
-      );
+      ),
+      const SizedBox(height: 16),
+      SettingsCard(
+        children: [
+          SettingsRow(
+            icon: 'acc_help',
+            title: 'Stay safe from scams',
+            detail: 'LendWise will never ask for your PIN by phone, SMS or WhatsApp.',
+            onTap: widget.onScamTips,
+          ),
+        ],
+      ),
+    ],
+  );
 }
 
 /// A5 "Invite friends".
@@ -701,7 +918,9 @@ class InviteScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.lw;
-    final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF612785);
+    final purple = context.isDark
+        ? const Color(0xFFDCB0F4)
+        : const Color(0xFF612785);
     return _TitledPage(
       title: 'Invite friends',
       onBack: onBack,
@@ -717,31 +936,61 @@ class InviteScreen extends StatelessWidget {
               Container(
                 width: 64,
                 height: 64,
-                decoration: BoxDecoration(color: context.c(0xF1E8F6), shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  color: context.c(0xF1E8F6),
+                  shape: BoxShape.circle,
+                ),
                 alignment: Alignment.center,
-                child: LwSvg('acc_gift', width: 30, height: 30, color: _rowIcon(context)),
+                child: LwSvg(
+                  'acc_gift',
+                  width: 30,
+                  height: 30,
+                  color: _rowIcon(context),
+                ),
               ),
               const SizedBox(height: 14),
-              Text('Share LendWise',
-                  style: lwText(22, weight: FontWeight.w700, color: _rowInk(context))),
+              Text(
+                'Share LendWise',
+                style: lwText(
+                  22,
+                  weight: FontWeight.w700,
+                  color: _rowInk(context),
+                ),
+              ),
               const SizedBox(height: 8),
               Text(
-                  'Share your referral code. Your friend can enter it when they create a LendWise account.',
-                  textAlign: TextAlign.center,
-                  style: lwText(14, color: c.inkSoft, height: 1.35)),
+                'Share your referral code. Your friend can enter it when they create a LendWise account.',
+                textAlign: TextAlign.center,
+                style: lwText(14, color: c.inkSoft, height: 1.35),
+              ),
               const SizedBox(height: 20),
-              Text('YOUR CODE',
-                  style: lwText(12, weight: FontWeight.w700, color: purple, height: 1.3)),
+              Text(
+                'YOUR CODE',
+                style: lwText(
+                  12,
+                  weight: FontWeight.w700,
+                  color: purple,
+                  height: 1.3,
+                ),
+              ),
               const SizedBox(height: 6),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   color: context.c(0xF2E7F7),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: Text(code,
-                    style: lwText(26, weight: FontWeight.w700, color: _rowInk(context))
-                        .copyWith(letterSpacing: 2)),
+                child: Text(
+                  code,
+                  style: lwText(
+                    26,
+                    weight: FontWeight.w700,
+                    color: _rowInk(context),
+                  ).copyWith(letterSpacing: 2),
+                ),
               ),
             ],
           ),
@@ -751,8 +1000,12 @@ class InviteScreen extends StatelessWidget {
           label: 'Share my code',
           height: 56,
           fontSize: 17,
-          onPressed: () => SharePlus.instance.share(ShareParams(
-              text: 'Join me on LendWise. Use my invite code $code when you sign up.')),
+          onPressed: () => SharePlus.instance.share(
+            ShareParams(
+              text:
+                  'Join me on LendWise. Use my invite code $code when you sign up.',
+            ),
+          ),
         ),
       ],
     );
@@ -785,22 +1038,30 @@ class PersonalDetailsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.lw;
-    final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF612785);
+    final purple = context.isDark
+        ? const Color(0xFFDCB0F4)
+        : const Color(0xFF612785);
     Widget heading(String t) => Padding(
-          padding: const EdgeInsets.only(top: 22, bottom: 12, left: 4),
-          child: Text(t, style: lwText(13, weight: FontWeight.w700, color: purple)),
-        );
+      padding: const EdgeInsets.only(top: 22, bottom: 12, left: 4),
+      child: Text(
+        t,
+        style: lwText(13, weight: FontWeight.w700, color: purple),
+      ),
+    );
     Widget value(String v, String k) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(v, style: lwText(16, weight: FontWeight.w600, color: _rowInk(context))),
-              const SizedBox(height: 2),
-              Text(k, style: lwText(13, color: c.inkSoft)),
-            ],
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            v,
+            style: lwText(16, weight: FontWeight.w600, color: _rowInk(context)),
           ),
-        );
+          const SizedBox(height: 2),
+          Text(k, style: lwText(13, color: c.inkSoft)),
+        ],
+      ),
+    );
     return _TitledPage(
       title: 'Personal details',
       onBack: onBack,
@@ -813,33 +1074,46 @@ class PersonalDetailsScreen extends StatelessWidget {
                 backgroundColor: c.lavender,
                 backgroundImage: avatar,
                 child: avatar == null
-                    ? Text(fullName.isEmpty ? '' : fullName[0],
-                        style: lwText(30, weight: FontWeight.w700, color: c.inkPurple))
+                    ? Text(
+                        fullName.isEmpty ? '' : fullName[0],
+                        style: lwText(
+                          30,
+                          weight: FontWeight.w700,
+                          color: c.inkPurple,
+                        ),
+                      )
                     : null,
               ),
               TextButton(
                 onPressed: onChangePhoto,
-                child: Text('Change profile photo',
-                    style: lwText(15, weight: FontWeight.w700, color: purple)),
+                child: Text(
+                  'Change profile photo',
+                  style: lwText(15, weight: FontWeight.w700, color: purple),
+                ),
               ),
             ],
           ),
         ),
         heading('FROM YOUR NATIONAL ID'),
-        SettingsCard(children: [
-          value(fullName, 'Full name'),
-          value(dateOfBirth, 'Date of birth'),
-          value(nin, 'National ID number'),
-        ]),
+        SettingsCard(
+          children: [
+            value(fullName, 'Full name'),
+            value(dateOfBirth, 'Date of birth'),
+            value(nin, 'National ID number'),
+          ],
+        ),
         heading('CONTACT'),
-        SettingsCard(children: [
-          value(phone, 'Phone · sign-in and payouts'),
-          value(email, 'Email · receipts only'),
-        ]),
+        SettingsCard(
+          children: [
+            value(phone, 'Phone · sign-in and payouts'),
+            value(email, 'Email · receipts only'),
+          ],
+        ),
         const SizedBox(height: 16),
         Text(
-            'Details from your ID can only be changed by our team. Use “Correct my details” in Settings.',
-            style: lwText(13, color: c.inkSoft, height: 1.35)),
+          'Details from your ID can only be changed by our team. Use “Correct my details” in Settings.',
+          style: lwText(13, color: c.inkSoft, height: 1.35),
+        ),
       ],
     );
   }
@@ -856,11 +1130,12 @@ Future<bool> showConfirmSheet(
 }) async {
   final c = context.lw;
   final ok = await showModalBottomSheet<bool>(
-    context: context,
+    context: lwNavigatorKey.currentContext ?? context,
     backgroundColor: c.sheet,
     barrierColor: c.shade,
     shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
     builder: (ctx) => SafeArea(
       top: false,
       child: Padding(
@@ -885,13 +1160,22 @@ Future<bool> showConfirmSheet(
               child: LwSvg(icon, width: 26, height: 26),
             ),
             const SizedBox(height: 14),
-            Text(title,
-                textAlign: TextAlign.center,
-                style: lwText(22, weight: FontWeight.w700, color: _rowInk(ctx), height: 1.35)),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: lwText(
+                22,
+                weight: FontWeight.w700,
+                color: _rowInk(ctx),
+                height: 1.35,
+              ),
+            ),
             const SizedBox(height: 10),
-            Text(body,
-                textAlign: TextAlign.center,
-                style: lwText(15, color: ctx.lw.inkSoft, height: 1.35)),
+            Text(
+              body,
+              textAlign: TextAlign.center,
+              style: lwText(15, color: ctx.lw.inkSoft, height: 1.35),
+            ),
             const SizedBox(height: 18),
             LwPressable(
               onTap: () => Navigator.of(ctx).pop(true),
@@ -902,8 +1186,14 @@ Future<bool> showConfirmSheet(
                   borderRadius: BorderRadius.circular(29),
                 ),
                 alignment: Alignment.center,
-                child: Text(confirm,
-                    style: lwText(17, weight: FontWeight.w700, color: Colors.white)),
+                child: Text(
+                  confirm,
+                  style: lwText(
+                    17,
+                    weight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 12),

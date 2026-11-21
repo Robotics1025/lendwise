@@ -47,8 +47,7 @@ class FloatingNav extends StatelessWidget {
                     ? null
                     : () {
                         final route = _routes[tab]!;
-                        if (GoRouter.of(context)
-                            .configuration
+                        if (GoRouter.of(context).configuration
                             .findMatch(Uri.parse(route))
                             .isNotEmpty) {
                           context.go(route);
@@ -97,19 +96,25 @@ class _Tab extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              LwSvg(tab == NavTab.home ? 'nav_home_active' : icon,
-                  width: 22,
-                  height: 22,
-                  color: active
-                      ? const Color(0xFF17131A)
-                      : const Color(0xFFDDD7E0)),
+              LwSvg(
+                tab == NavTab.home ? 'nav_home_active' : icon,
+                width: 22,
+                height: 22,
+                color: active
+                    ? const Color(0xFF17131A)
+                    : const Color(0xFFDDD7E0),
+              ),
               if (active) ...[
                 const SizedBox(width: 8),
-                Text(_labels[tab]!,
-                    style: lwText(15,
-                        weight: FontWeight.w700,
-                        color: const Color(0xFF17131A),
-                        height: 1.3)),
+                Text(
+                  _labels[tab]!,
+                  style: lwText(
+                    15,
+                    weight: FontWeight.w700,
+                    color: const Color(0xFF17131A),
+                    height: 1.3,
+                  ),
+                ),
               ],
             ],
           ),

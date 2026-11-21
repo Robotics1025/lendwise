@@ -15,11 +15,16 @@ class FamilyContact {
   String fullName = '';
 
   bool get complete =>
-      normaliseMsisdn(phone) != null && fullName.trim().split(RegExp(r'\s+')).length >= 2;
+      normaliseMsisdn(phone) != null &&
+      fullName.trim().split(RegExp(r'\s+')).length >= 2;
 
   String get initials {
     final source = label.isNotEmpty ? label : fullName;
-    final parts = source.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final parts = source
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
     if (parts.isEmpty) return '';
     if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
     return (parts.first[0] + parts.last[0]).toUpperCase();
@@ -76,7 +81,9 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.lw;
-    final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF7832A1);
+    final purple = context.isDark
+        ? const Color(0xFFDCB0F4)
+        : const Color(0xFF7832A1);
     final has = f.phone.isNotEmpty;
     return Scaffold(
       backgroundColor: c.page,
@@ -94,9 +101,15 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
                     const Spacer(),
                     GestureDetector(
                       onTap: widget.onHelp,
-                      child: Text('Help',
-                          style: lwText(17,
-                              weight: FontWeight.w700, color: purple, height: 1.35)),
+                      child: Text(
+                        'Help',
+                        style: lwText(
+                          17,
+                          weight: FontWeight.w700,
+                          color: purple,
+                          height: 1.35,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -122,9 +135,10 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
                         borderRadius: BorderRadius.circular(3),
                         boxShadow: const [
                           BoxShadow(
-                              color: Color(0x591FA84A),
-                              blurRadius: 10,
-                              offset: Offset(0, 3)),
+                            color: Color(0x591FA84A),
+                            blurRadius: 10,
+                            offset: Offset(0, 3),
+                          ),
                         ],
                       ),
                     ),
@@ -137,12 +151,20 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
                 children: [
                   SizedBox(height: has ? 202 : 357 - 112),
-                  Text('Family contact',
-                      style: lwText(32, weight: FontWeight.w700, color: c.ink, height: 1.35)),
+                  Text(
+                    'Family contact',
+                    style: lwText(
+                      32,
+                      weight: FontWeight.w700,
+                      color: c.ink,
+                      height: 1.35,
+                    ),
+                  ),
                   const SizedBox(height: 18),
                   Text(
-                      'Please give the phone number of a close family member (parent, sibling, child).',
-                      style: lwText(17, color: c.ink, height: 1.35)),
+                    'Please give the phone number of a close family member (parent, sibling, child).',
+                    style: lwText(17, color: c.ink, height: 1.35),
+                  ),
                   const SizedBox(height: 18),
                   if (!has)
                     LwPressable(
@@ -151,12 +173,21 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
                         height: 60,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: const Color(0xFF7832A1), width: 1.5),
+                          border: Border.all(
+                            color: const Color(0xFF7832A1),
+                            width: 1.5,
+                          ),
                         ),
                         alignment: Alignment.center,
-                        child: Text('Select from contacts',
-                            style: lwText(18,
-                                weight: FontWeight.w700, color: purple, height: 1.35)),
+                        child: Text(
+                          'Select from contacts',
+                          style: lwText(
+                            18,
+                            weight: FontWeight.w700,
+                            color: purple,
+                            height: 1.35,
+                          ),
+                        ),
                       ),
                     )
                   else ...[
@@ -167,7 +198,10 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 18),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFF7832A1), width: 1.5),
+                          border: Border.all(
+                            color: const Color(0xFF7832A1),
+                            width: 1.5,
+                          ),
                         ),
                         child: Row(
                           children: [
@@ -175,13 +209,19 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
                               width: 48,
                               height: 48,
                               decoration: BoxDecoration(
-                                  color: context.c(0xF0E6F5), shape: BoxShape.circle),
+                                color: context.c(0xF0E6F5),
+                                shape: BoxShape.circle,
+                              ),
                               alignment: Alignment.center,
-                              child: Text(f.initials,
-                                  style: lwText(17,
-                                      weight: FontWeight.w700,
-                                      color: purple,
-                                      height: 1.35)),
+                              child: Text(
+                                f.initials,
+                                style: lwText(
+                                  17,
+                                  weight: FontWeight.w700,
+                                  color: purple,
+                                  height: 1.35,
+                                ),
+                              ),
                             ),
                             const SizedBox(width: 14),
                             Expanded(
@@ -189,27 +229,47 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(f.label.isEmpty ? f.fullName : f.label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: lwText(18,
-                                          weight: FontWeight.w700,
-                                          color: c.ink,
-                                          height: 1.35)),
+                                  Text(
+                                    f.label.isEmpty ? f.fullName : f.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: lwText(
+                                      18,
+                                      weight: FontWeight.w700,
+                                      color: c.ink,
+                                      height: 1.35,
+                                    ),
+                                  ),
                                   const SizedBox(height: 2),
-                                  Text(displayMsisdn(normaliseMsisdn(f.phone) ?? f.phone),
-                                      style: lwText(16, color: c.ink, height: 1.35)),
+                                  Text(
+                                    displayMsisdn(
+                                      normaliseMsisdn(f.phone) ?? f.phone,
+                                    ),
+                                    style: lwText(
+                                      16,
+                                      color: c.ink,
+                                      height: 1.35,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
-                            LwSvg('icon_pencil', width: 22, height: 22, color: purple),
+                            LwSvg(
+                              'icon_pencil',
+                              width: 22,
+                              height: 22,
+                              color: purple,
+                            ),
                           ],
                         ),
                       ),
                     ),
                     const SizedBox(height: 18),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 12,
+                      ),
                       decoration: BoxDecoration(
                         color: context.c(0xFAFCFB),
                         borderRadius: BorderRadius.circular(16),
@@ -218,9 +278,15 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text("Contact's full name",
-                              style: lwText(13,
-                                  weight: FontWeight.w500, color: c.ink, height: 1.35)),
+                          Text(
+                            "Contact's full name",
+                            style: lwText(
+                              13,
+                              weight: FontWeight.w500,
+                              color: c.ink,
+                              height: 1.35,
+                            ),
+                          ),
                           const SizedBox(height: 2),
                           TextField(
                             controller: _name,
@@ -229,23 +295,33 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
                             style: lwText(18, color: c.ink, height: 1.35),
                             cursorColor: c.ink,
                             decoration: const InputDecoration(
-                                isCollapsed: true, border: InputBorder.none),
+                              isCollapsed: true,
+                              border: InputBorder.none,
+                            ),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 18),
-                    Text('Enter the full name of the selected contact, not a nickname or “Mum”.',
-                        style: lwText(14, color: purple, height: 1.35)),
+                    Text(
+                      'Enter the full name of the selected contact, not a nickname or “Mum”.',
+                      style: lwText(14, color: purple, height: 1.35),
+                    ),
                   ],
                   if (!has) ...[
                     const SizedBox(height: 14),
                     Center(
                       child: TextButton(
                         onPressed: _enterNumber,
-                        child: Text('Enter phone number',
-                            style: lwText(15,
-                                weight: FontWeight.w700, color: purple, height: 1.35)),
+                        child: Text(
+                          'Enter phone number',
+                          style: lwText(
+                            15,
+                            weight: FontWeight.w700,
+                            color: purple,
+                            height: 1.35,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -255,10 +331,11 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
               child: LwButton(
-                  label: 'Next',
-                  height: 60,
-                  fontSize: 18,
-                  onPressed: f.complete ? widget.onNext : null),
+                label: 'Next',
+                height: 60,
+                fontSize: 18,
+                onPressed: f.complete ? widget.onNext : null,
+              ),
             ),
           ],
         ),
@@ -270,152 +347,214 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
 /// FCE "Enter phone number" sheet.
 Future<bool?> showEnterNumberSheet(BuildContext context, FamilyContact f) {
   final phone = TextEditingController(
-      text: f.phone.isEmpty ? '' : displayMsisdn(normaliseMsisdn(f.phone) ?? f.phone));
+    text: f.phone.isEmpty
+        ? ''
+        : displayMsisdn(normaliseMsisdn(f.phone) ?? f.phone),
+  );
   final name = TextEditingController(text: f.fullName);
   return showModalBottomSheet<bool>(
-    context: context,
+    context: lwNavigatorKey.currentContext ?? context,
     isScrollControlled: true,
     backgroundColor: context.lw.sheet,
     barrierColor: context.lw.shade,
     shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-    builder: (ctx) => StatefulBuilder(builder: (ctx, setState) {
-      final ink = ctx.c(0x101814);
-      final valid = normaliseMsisdn(phone.text) != null &&
-          name.text.trim().split(RegExp(r'\s+')).length >= 2;
-      final network = networkOf(phone.text);
-      return Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: ctx.c(0xD9DFE3),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text('Enter phone number',
-                          style: lwText(22, weight: FontWeight.w700, color: ink, height: 1.3)),
-                    ),
-                    LwPressable(
-                      onTap: () => Navigator.of(ctx).pop(false),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration:
-                            BoxDecoration(color: ctx.c(0xF1F3F2), shape: BoxShape.circle),
-                        alignment: Alignment.center,
-                        child: LwSvg('icon_close_18', width: 18, height: 18, color: ink),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) {
+        final ink = ctx.c(0x101814);
+        final valid =
+            normaliseMsisdn(phone.text) != null &&
+            name.text.trim().split(RegExp(r'\s+')).length >= 2;
+        final network = networkOf(phone.text);
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: ctx.c(0xD9DFE3),
+                        borderRadius: BorderRadius.circular(3),
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Text('Phone number',
-                    style: lwText(14, weight: FontWeight.w600, color: ink, height: 1.3)),
-                const SizedBox(height: 14),
-                Container(
-                  height: 56,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF7832A1), width: 2),
                   ),
-                  child: Row(
+                  const SizedBox(height: 14),
+                  Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: phone,
-                          autofocus: true,
-                          keyboardType: TextInputType.phone,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(RegExp(r'[0-9 +]')),
-                            LengthLimitingTextInputFormatter(16),
-                          ],
-                          onChanged: (_) => setState(() {}),
-                          style: lwText(18, weight: FontWeight.w600, color: ink, height: 1.3),
-                          cursorColor: ink,
-                          decoration: const InputDecoration(
-                              isCollapsed: true, border: InputBorder.none, hintText: '07XX XXX XXX'),
+                        child: Text(
+                          'Enter phone number',
+                          style: lwText(
+                            22,
+                            weight: FontWeight.w700,
+                            color: ink,
+                            height: 1.3,
+                          ),
                         ),
                       ),
-                      if (network == MobileNetwork.mtn) const MtnLogo(width: 35.2),
+                      LwPressable(
+                        onTap: () => Navigator.of(ctx).pop(false),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: ctx.c(0xF1F3F2),
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: LwSvg(
+                            'icon_close_18',
+                            width: 18,
+                            height: 18,
+                            color: ink,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 14),
-                Text("Contact's full name",
-                    style: lwText(14, weight: FontWeight.w600, color: ink, height: 1.3)),
-                const SizedBox(height: 14),
-                Container(
-                  height: 56,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: ctx.c(0xC9D2CD), width: 1.5),
-                  ),
-                  alignment: Alignment.centerLeft,
-                  child: TextField(
-                    controller: name,
-                    textCapitalization: TextCapitalization.words,
-                    onChanged: (_) => setState(() {}),
-                    style: lwText(18, color: ink, height: 1.3),
-                    cursorColor: ink,
-                    decoration:
-                        const InputDecoration(isCollapsed: true, border: InputBorder.none),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text('Not a nickname or “Mum”.',
-                    style: lwText(13,
-                        color: ctx.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF7832A1),
-                        height: 1.3)),
-                const SizedBox(height: 14),
-                LwPressable(
-                  onTap: valid
-                      ? () {
-                          f.phone = phone.text;
-                          f.fullName = name.text.trim();
-                          if (f.label.isEmpty) f.label = f.fullName;
-                          Navigator.of(ctx).pop(true);
-                        }
-                      : null,
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 160),
-                    opacity: valid ? 1 : 0.45,
-                    child: Container(
-                      height: 58,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF7832A1),
-                        borderRadius: BorderRadius.circular(29),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text('Save contact',
-                          style: lwText(17,
-                              weight: FontWeight.w700, color: Colors.white, height: 1.3)),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Phone number',
+                    style: lwText(
+                      14,
+                      weight: FontWeight.w600,
+                      color: ink,
+                      height: 1.3,
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 14),
+                  Container(
+                    height: 56,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: const Color(0xFF7832A1),
+                        width: 2,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: phone,
+                            autofocus: true,
+                            keyboardType: TextInputType.phone,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[0-9 +]'),
+                              ),
+                              LengthLimitingTextInputFormatter(16),
+                            ],
+                            onChanged: (_) => setState(() {}),
+                            style: lwText(
+                              18,
+                              weight: FontWeight.w600,
+                              color: ink,
+                              height: 1.3,
+                            ),
+                            cursorColor: ink,
+                            decoration: const InputDecoration(
+                              isCollapsed: true,
+                              border: InputBorder.none,
+                              hintText: '07XX XXX XXX',
+                            ),
+                          ),
+                        ),
+                        if (network == MobileNetwork.mtn)
+                          const MtnLogo(width: 35.2),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    "Contact's full name",
+                    style: lwText(
+                      14,
+                      weight: FontWeight.w600,
+                      color: ink,
+                      height: 1.3,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    height: 56,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: ctx.c(0xC9D2CD), width: 1.5),
+                    ),
+                    alignment: Alignment.centerLeft,
+                    child: TextField(
+                      controller: name,
+                      textCapitalization: TextCapitalization.words,
+                      onChanged: (_) => setState(() {}),
+                      style: lwText(18, color: ink, height: 1.3),
+                      cursorColor: ink,
+                      decoration: const InputDecoration(
+                        isCollapsed: true,
+                        border: InputBorder.none,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Not a nickname or “Mum”.',
+                    style: lwText(
+                      13,
+                      color: ctx.isDark
+                          ? const Color(0xFFDCB0F4)
+                          : const Color(0xFF7832A1),
+                      height: 1.3,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  LwPressable(
+                    onTap: valid
+                        ? () {
+                            f.phone = phone.text;
+                            f.fullName = name.text.trim();
+                            if (f.label.isEmpty) f.label = f.fullName;
+                            Navigator.of(ctx).pop(true);
+                          }
+                        : null,
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 160),
+                      opacity: valid ? 1 : 0.45,
+                      child: Container(
+                        height: 58,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF7832A1),
+                          borderRadius: BorderRadius.circular(29),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          'Save contact',
+                          style: lwText(
+                            17,
+                            weight: FontWeight.w700,
+                            color: Colors.white,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      );
-    }),
+        );
+      },
+    ),
   );
 }
-

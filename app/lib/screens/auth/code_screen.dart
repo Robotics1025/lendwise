@@ -180,22 +180,32 @@ class _CodeScreenState extends State<CodeScreen> {
       ),
       body: Column(
         children: [
-          Text('Verify your phone',
-              textAlign: TextAlign.center,
-              style: lwText(28,
-                  weight: FontWeight.w700, color: c.ink, height: 1.35)),
+          Text(
+            'Verify your phone',
+            textAlign: TextAlign.center,
+            style: lwText(
+              28,
+              weight: FontWeight.w700,
+              color: c.ink,
+              height: 1.35,
+            ),
+          ),
           const SizedBox(height: 10),
-          Text('Enter the code we sent to +256 ${widget.flow.spaced}.',
-              textAlign: TextAlign.center,
-              style: lwText(16, color: c.inkSoft, height: 1.35)),
+          Text(
+            'Enter the code we sent to +256 ${widget.flow.spaced}.',
+            textAlign: TextAlign.center,
+            style: lwText(16, color: c.inkSoft, height: 1.35),
+          ),
           const SizedBox(height: 18),
           LwCodeBoxes(code: _code),
           const SizedBox(height: 26),
           Text.rich(
             TextSpan(
-              style: lwText(15,
-                  color: context.isDark ? c.inkSoft : const Color(0xFF5F6B76),
-                  height: 1.35),
+              style: lwText(
+                15,
+                color: context.isDark ? c.inkSoft : const Color(0xFF5F6B76),
+                height: 1.35,
+              ),
               children: [
                 const TextSpan(text: "Didn't get the SMS? "),
                 TextSpan(
@@ -212,9 +222,11 @@ class _CodeScreenState extends State<CodeScreen> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!,
-                textAlign: TextAlign.center,
-                style: lwText(14, color: LwColors.coral)),
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: lwText(14, color: LwColors.coral),
+            ),
           ],
         ],
       ),

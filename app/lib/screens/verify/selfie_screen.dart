@@ -36,9 +36,12 @@ class _SelfieScreenState extends State<SelfieScreen>
   CameraController? _camera;
   File? _photo;
   late final _hold = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 2400));
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  );
   final _faces = FaceDetector(
-      options: FaceDetectorOptions(performanceMode: FaceDetectorMode.accurate));
+    options: FaceDetectorOptions(performanceMode: FaceDetectorMode.accurate),
+  );
 
   @override
   void dispose() {
@@ -52,10 +55,15 @@ class _SelfieScreenState extends State<SelfieScreen>
     try {
       final cams = await availableCameras();
       final front = cams.firstWhere(
-          (c) => c.lensDirection == CameraLensDirection.front,
-          orElse: () => cams.first);
-      final ctrl = CameraController(front, ResolutionPreset.high,
-          enableAudio: false, imageFormatGroup: ImageFormatGroup.jpeg);
+        (c) => c.lensDirection == CameraLensDirection.front,
+        orElse: () => cams.first,
+      );
+      final ctrl = CameraController(
+        front,
+        ResolutionPreset.high,
+        enableAudio: false,
+        imageFormatGroup: ImageFormatGroup.jpeg,
+      );
       await ctrl.initialize();
       if (!mounted) {
         await ctrl.dispose();
@@ -92,9 +100,11 @@ class _SelfieScreenState extends State<SelfieScreen>
       return;
     }
     final size = cam.value.previewSize;
-    final big = faces.length == 1 &&
+    final big =
+        faces.length == 1 &&
         size != null &&
-        faces.first.boundingBox.width > math.min(size.width, size.height) * 0.28;
+        faces.first.boundingBox.width >
+            math.min(size.width, size.height) * 0.28;
     if (!big) {
       setState(() => _phase = _Phase.closer);
       await Future<void>.delayed(const Duration(milliseconds: 1600));
@@ -163,7 +173,9 @@ class _SelfieScreenState extends State<SelfieScreen>
                         },
                         onPressed: switch (_phase) {
                           _Phase.intro => _openCamera,
-                          _Phase.tooDark => () => setState(() => _phase = _Phase.intro),
+                          _Phase.tooDark => () => setState(
+                            () => _phase = _Phase.intro,
+                          ),
                           _ => () => widget.onDone(_photo!),
                         },
                       ),
@@ -198,7 +210,8 @@ class _SelfieScreenState extends State<SelfieScreen>
                   width: 48,
                   height: 48,
                   child: Center(
-                      child: LwSvg('back_26', width: 26, height: 26, color: ink)),
+                    child: LwSvg('back_26', width: 26, height: 26, color: ink),
+                  ),
                 ),
               ),
             ),
@@ -207,9 +220,15 @@ class _SelfieScreenState extends State<SelfieScreen>
               onTap: widget.onHelp,
               child: Padding(
                 padding: const EdgeInsets.only(right: 11),
-                child: Text('Help',
-                    style: lwText(17,
-                        weight: FontWeight.w700, color: help, height: 1.35)),
+                child: Text(
+                  'Help',
+                  style: lwText(
+                    17,
+                    weight: FontWeight.w700,
+                    color: help,
+                    height: 1.35,
+                  ),
+                ),
               ),
             ),
           ],
@@ -222,31 +241,50 @@ class _SelfieScreenState extends State<SelfieScreen>
     const lilac = Color(0xFFF0E6F5);
     final c = context.lw;
     Widget tick(String t) => Padding(
-          padding: const EdgeInsets.only(bottom: 11),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const LwSvg('selfie_tick', width: 16, height: 16),
-              const SizedBox(width: 8),
-              Text(t,
-                  style: lwText(14,
-                      weight: FontWeight.w500, color: Colors.white, height: 1.35)),
-            ],
+      padding: const EdgeInsets.only(bottom: 11),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const LwSvg('selfie_tick', width: 16, height: 16),
+          const SizedBox(width: 8),
+          Text(
+            t,
+            style: lwText(
+              14,
+              weight: FontWeight.w500,
+              color: Colors.white,
+              height: 1.35,
+            ),
           ),
-        );
+        ],
+      ),
+    );
     switch (_phase) {
       case _Phase.intro:
         return Column(
           children: [
             const SizedBox(height: 6),
-            Text('Take a selfie',
-                style: lwText(24,
-                    weight: FontWeight.w700, color: Colors.white, height: 1.35)),
+            Text(
+              'Take a selfie',
+              style: lwText(
+                24,
+                weight: FontWeight.w700,
+                color: Colors.white,
+                height: 1.35,
+              ),
+            ),
             const SizedBox(height: 6),
             const _Oval(child: null, dashed: true),
             const SizedBox(height: 20),
-            Text('Put your face in the oval',
-                style: lwText(16, weight: FontWeight.w500, color: lilac, height: 1.35)),
+            Text(
+              'Put your face in the oval',
+              style: lwText(
+                16,
+                weight: FontWeight.w500,
+                color: lilac,
+                height: 1.35,
+              ),
+            ),
             const SizedBox(height: 28),
             tick('Good lighting'),
             tick('Phone at eye level'),
@@ -277,8 +315,9 @@ class _SelfieScreenState extends State<SelfieScreen>
                 alignment: Alignment.center,
                 children: [
                   _Oval(
-                      border: closer ? const Color(0xFFF59E0B) : null,
-                      child: preview),
+                    border: closer ? const Color(0xFFF59E0B) : null,
+                    child: preview,
+                  ),
                   if (!closer)
                     AnimatedBuilder(
                       animation: _hold,
@@ -304,22 +343,27 @@ class _SelfieScreenState extends State<SelfieScreen>
                     const LwSvg('selfie_status_icon', width: 16, height: 16),
                     const SizedBox(width: 8),
                   ],
-                  Text(closer ? 'Move closer' : 'Look straight ahead',
-                      style: lwText(15,
-                          weight: FontWeight.w700,
-                          color: closer
-                              ? const Color(0xFF2A1A00)
-                              : const Color(0xFF7832A1),
-                          height: 1.35)),
+                  Text(
+                    closer ? 'Move closer' : 'Look straight ahead',
+                    style: lwText(
+                      15,
+                      weight: FontWeight.w700,
+                      color: closer
+                          ? const Color(0xFF2A1A00)
+                          : const Color(0xFF7832A1),
+                      height: 1.35,
+                    ),
+                  ),
                 ],
               ),
             ),
             const SizedBox(height: 11),
             Text(
-                closer
-                    ? 'Your face is too small in the oval.'
-                    : 'Hold steady until the photo is taken.',
-                style: lwText(15, color: lilac, height: 1.35)),
+              closer
+                  ? 'Your face is too small in the oval.'
+                  : 'Hold steady until the photo is taken.',
+              style: lwText(15, color: lilac, height: 1.35),
+            ),
           ],
         );
       case _Phase.tooDark:
@@ -339,10 +383,15 @@ class _SelfieScreenState extends State<SelfieScreen>
                     height: 256,
                     decoration: BoxDecoration(
                       shape: BoxShape.rectangle,
-                      borderRadius: const BorderRadius.all(Radius.elliptical(100, 128)),
+                      borderRadius: const BorderRadius.all(
+                        Radius.elliptical(100, 128),
+                      ),
                       border: Border.all(
-                          color: done ? const Color(0xFF7832A1) : const Color(0xFFEF4444),
-                          width: 4),
+                        color: done
+                            ? const Color(0xFF7832A1)
+                            : const Color(0xFFEF4444),
+                        width: 4,
+                      ),
                       image: _photo == null
                           ? null
                           : DecorationImage(
@@ -351,7 +400,10 @@ class _SelfieScreenState extends State<SelfieScreen>
                               colorFilter: done
                                   ? null
                                   : const ColorFilter.mode(
-                                      Color(0x99000000), BlendMode.darken)),
+                                      Color(0x99000000),
+                                      BlendMode.darken,
+                                    ),
+                            ),
                     ),
                   ),
                   Positioned(
@@ -360,34 +412,46 @@ class _SelfieScreenState extends State<SelfieScreen>
                       width: 52,
                       height: 52,
                       decoration: BoxDecoration(
-                        color: done ? const Color(0xFF7832A1) : const Color(0xFFEF4444),
+                        color: done
+                            ? const Color(0xFF7832A1)
+                            : const Color(0xFFEF4444),
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 4),
                       ),
                       alignment: Alignment.center,
-                      child: LwSvg(done ? 'check_white_26' : 'x_white_22',
-                          width: done ? 26 : 22, height: done ? 26 : 22),
+                      child: LwSvg(
+                        done ? 'check_white_26' : 'x_white_22',
+                        width: done ? 26 : 22,
+                        height: done ? 26 : 22,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 18),
-            Text(done ? 'Selfie looks good' : 'Too dark',
-                textAlign: TextAlign.center,
-                style: lwText(26,
-                    weight: FontWeight.w700, color: c.inkStrong, height: 1.35)),
+            Text(
+              done ? 'Selfie looks good' : 'Too dark',
+              textAlign: TextAlign.center,
+              style: lwText(
+                26,
+                weight: FontWeight.w700,
+                color: c.inkStrong,
+                height: 1.35,
+              ),
+            ),
             const SizedBox(height: 5),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 30),
               child: Text(
-                  done
-                      ? 'Clear face, good light. You can continue.'
-                      : 'This photo is too dark to read. Make sure your face is well lit, then take it again.',
-                  textAlign: TextAlign.center,
-                  style: lwText(16,
-                      color: context.isDark ? c.inkSoft : LwColors.offlineGrey,
-                      height: 1.35)),
+                done ? 'Clear face, good light. You can continue.' : 'This photo is too dark to read. Make sure your face is well lit, then take it again.',
+                textAlign: TextAlign.center,
+                style: lwText(
+                  16,
+                  color: context.isDark ? c.inkSoft : LwColors.offlineGrey,
+                  height: 1.35,
+                ),
+              ),
             ),
           ],
         );
@@ -405,18 +469,15 @@ class _Oval extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: 250,
-        height: 320,
-        child: CustomPaint(
-          foregroundPainter: _OvalBorder(dashed: dashed, color: border),
-          child: ClipOval(
-            child: Container(
-              color: const Color(0xFF1C2420),
-              child: child,
-            ),
-          ),
-        ),
-      );
+    width: 250,
+    height: 320,
+    child: CustomPaint(
+      foregroundPainter: _OvalBorder(dashed: dashed, color: border),
+      child: ClipOval(
+        child: Container(color: const Color(0xFF1C2420), child: child),
+      ),
+    ),
+  );
 }
 
 class _OvalBorder extends CustomPainter {
@@ -444,16 +505,18 @@ class _OvalBorder extends CustomPainter {
       }
     } else if (color != null) {
       canvas.drawOval(
-          rect,
-          Paint()
-            ..color = color!
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 4);
+        rect,
+        Paint()
+          ..color = color!
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4,
+      );
     }
   }
 
   @override
-  bool shouldRepaint(_OvalBorder old) => old.dashed != dashed || old.color != color;
+  bool shouldRepaint(_OvalBorder old) =>
+      old.dashed != dashed || old.color != color;
 }
 
 /// Purple ring that fills around the oval while the borrower holds steady.
@@ -466,24 +529,25 @@ class _RingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = (Offset.zero & size).deflate(3);
     canvas.drawOval(
-        rect,
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.2)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 6);
+      rect,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.2)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6,
+    );
     canvas.drawArc(
-        rect,
-        -math.pi / 2,
-        2 * math.pi * t,
-        false,
-        Paint()
-          ..color = const Color(0xFF7832A1)
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeWidth = 6);
+      rect,
+      -math.pi / 2,
+      2 * math.pi * t,
+      false,
+      Paint()
+        ..color = const Color(0xFF7832A1)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 6,
+    );
   }
 
   @override
   bool shouldRepaint(_RingPainter old) => old.t != t;
 }
-

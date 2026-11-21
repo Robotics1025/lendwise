@@ -14,7 +14,11 @@ Color _inkPurple(BuildContext context) =>
 
 /// "Get money" top bar with the round close/back button and "1 of 4".
 class _BorrowTopBar extends StatelessWidget {
-  const _BorrowTopBar({required this.step, required this.onTap, this.close = false});
+  const _BorrowTopBar({
+    required this.step,
+    required this.onTap,
+    this.close = false,
+  });
 
   final int step;
   final VoidCallback onTap;
@@ -37,21 +41,41 @@ class _BorrowTopBar extends StatelessWidget {
                   child: Container(
                     width: 44,
                     height: 44,
-                    decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      shape: BoxShape.circle,
+                    ),
                     alignment: Alignment.center,
-                    child: LwSvg(close ? 'icon_close_22' : 'chev_left_22',
-                        width: 22, height: 22, color: c.ink),
+                    child: LwSvg(
+                      close ? 'icon_close_22' : 'chev_left_22',
+                      width: 22,
+                      height: 22,
+                      color: c.ink,
+                    ),
                   ),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text('Get money',
-                    style: lwText(18, weight: FontWeight.w700, color: c.ink, height: 1.3)),
+                child: Text(
+                  'Get money',
+                  style: lwText(
+                    18,
+                    weight: FontWeight.w700,
+                    color: c.ink,
+                    height: 1.3,
+                  ),
+                ),
               ),
-              Text('$step of 4',
-                  style: lwText(14,
-                      weight: FontWeight.w500, color: _inkPurple(context), height: 1.3)),
+              Text(
+                '$step of 4',
+                style: lwText(
+                  14,
+                  weight: FontWeight.w500,
+                  color: _inkPurple(context),
+                  height: 1.3,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 20),
@@ -80,7 +104,12 @@ class _BorrowTopBar extends StatelessWidget {
 
 /// The black "Next" button used on B1 and B2.
 class _DarkButton extends StatelessWidget {
-  const _DarkButton({required this.label, required this.onTap, this.radius = 16, this.height = 56});
+  const _DarkButton({
+    required this.label,
+    required this.onTap,
+    this.radius = 16,
+    this.height = 56,
+  });
 
   final String label;
   final VoidCallback? onTap;
@@ -89,25 +118,31 @@ class _DarkButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LwPressable(
-        onTap: onTap,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 180),
-          opacity: onTap == null ? 0.4 : 1,
-          child: Container(
-            height: height,
-            decoration: BoxDecoration(
-              color: context.isDark ? const Color(0xFF9B50C9) : const Color(0xFF18151C),
-              borderRadius: BorderRadius.circular(radius),
-            ),
-            alignment: Alignment.center,
-            child: Text(label,
-                style: lwText(17,
-                    weight: radius > 20 ? FontWeight.w700 : FontWeight.w600,
-                    color: Colors.white,
-                    height: 1.3)),
+    onTap: onTap,
+    child: AnimatedOpacity(
+      duration: const Duration(milliseconds: 180),
+      opacity: onTap == null ? 0.4 : 1,
+      child: Container(
+        height: height,
+        decoration: BoxDecoration(
+          color: context.isDark
+              ? const Color(0xFF9B50C9)
+              : const Color(0xFF18151C),
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: lwText(
+            17,
+            weight: radius > 20 ? FontWeight.w700 : FontWeight.w600,
+            color: Colors.white,
+            height: 1.3,
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// B1 "How much do you need?"
@@ -132,8 +167,9 @@ class BorrowAmountScreen extends StatefulWidget {
 class _BorrowAmountScreenState extends State<BorrowAmountScreen>
     with SingleTickerProviderStateMixin {
   late final _caret = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1000))
-    ..repeat(reverse: true);
+    vsync: this,
+    duration: const Duration(milliseconds: 1000),
+  )..repeat(reverse: true);
 
   BorrowFlow get f => widget.flow;
 
@@ -166,29 +202,48 @@ class _BorrowAmountScreenState extends State<BorrowAmountScreen>
                 ),
                 child: Column(
                   children: [
-                    Text('How much do you need?',
-                        style: lwText(17, weight: FontWeight.w500, color: c.ink, height: 1.3)),
+                    Text(
+                      'How much do you need?',
+                      style: lwText(
+                        17,
+                        weight: FontWeight.w500,
+                        color: c.ink,
+                        height: 1.3,
+                      ),
+                    ),
                     const SizedBox(height: 10),
                     FittedBox(
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.baseline,
                         textBaseline: TextBaseline.alphabetic,
                         children: [
-                          Text('UGX',
-                              style: lwText(22,
-                                  weight: FontWeight.w600,
-                                  color: _inkPurple(context),
-                                  height: 1.3)),
+                          Text(
+                            'UGX',
+                            style: lwText(
+                              22,
+                              weight: FontWeight.w600,
+                              color: _inkPurple(context),
+                              height: 1.3,
+                            ),
+                          ),
                           const SizedBox(width: 8),
-                          Text(amount == 0 ? '0' : ugx(amount),
-                              style: lwText(48,
-                                  weight: FontWeight.w700,
-                                  color: amount == 0 ? c.inkHint : c.ink,
-                                  height: 1.3)),
+                          Text(
+                            amount == 0 ? '0' : ugx(amount),
+                            style: lwText(
+                              48,
+                              weight: FontWeight.w700,
+                              color: amount == 0 ? c.inkHint : c.ink,
+                              height: 1.3,
+                            ),
+                          ),
                           const SizedBox(width: 8),
                           FadeTransition(
                             opacity: _caret,
-                            child: Container(width: 3, height: 46, color: _purpleBar),
+                            child: Container(
+                              width: 3,
+                              height: 46,
+                              color: _purpleBar,
+                            ),
                           ),
                         ],
                       ),
@@ -196,13 +251,17 @@ class _BorrowAmountScreenState extends State<BorrowAmountScreen>
                     const SizedBox(height: 10),
                     GestureDetector(
                       onTap: widget.onAboveLimit,
-                      child: Text('UGX ${ugx(f.min)} to UGX ${ugx(f.max)}',
-                          style: lwText(14,
-                              weight: FontWeight.w500,
-                              color: amount > f.max
-                                  ? LwColors.coral
-                                  : context.c(0x554B5E),
-                              height: 1.3)),
+                      child: Text(
+                        'UGX ${ugx(f.min)} to UGX ${ugx(f.max)}',
+                        style: lwText(
+                          14,
+                          weight: FontWeight.w500,
+                          color: amount > f.max
+                              ? LwColors.coral
+                              : context.c(0x554B5E),
+                          height: 1.3,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -210,8 +269,10 @@ class _BorrowAmountScreenState extends State<BorrowAmountScreen>
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-              child: Text('Review the total cost before you send your request.',
-                  style: lwText(13, color: context.c(0x554B5E))),
+              child: Text(
+                'Review the total cost before you send your request.',
+                style: lwText(13, color: context.c(0x554B5E)),
+              ),
             ),
             const Spacer(),
             Padding(
@@ -239,7 +300,9 @@ class _BorrowAmountScreenState extends State<BorrowAmountScreen>
               },
               onDelete: () {
                 if (f.digits.isEmpty) return;
-                setState(() => f.digits = f.digits.substring(0, f.digits.length - 1));
+                setState(
+                  () => f.digits = f.digits.substring(0, f.digits.length - 1),
+                );
               },
             ),
           ],
@@ -251,8 +314,12 @@ class _BorrowAmountScreenState extends State<BorrowAmountScreen>
 
 /// B2 "What is the loan for?"
 class BorrowPurposeScreen extends StatefulWidget {
-  const BorrowPurposeScreen(
-      {super.key, required this.flow, required this.onBack, required this.onNext});
+  const BorrowPurposeScreen({
+    super.key,
+    required this.flow,
+    required this.onBack,
+    required this.onNext,
+  });
 
   final BorrowFlow flow;
   final VoidCallback onBack;
@@ -274,8 +341,9 @@ class BorrowPurposeScreen extends StatefulWidget {
 class _BorrowPurposeScreenState extends State<BorrowPurposeScreen>
     with SingleTickerProviderStateMixin {
   late final _t = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1200))
-    ..forward();
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  )..forward();
 
   @override
   void dispose() {
@@ -298,21 +366,33 @@ class _BorrowPurposeScreenState extends State<BorrowPurposeScreen>
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
                 children: [
-                  Text('What is the loan for?',
-                      style: lwText(25, weight: FontWeight.w700, color: c.ink, height: 1.3)),
+                  Text(
+                    'What is the loan for?',
+                    style: lwText(
+                      25,
+                      weight: FontWeight.w700,
+                      color: c.ink,
+                      height: 1.3,
+                    ),
+                  ),
                   const SizedBox(height: 20),
-                  Text('Choose the main reason. It won’t change your offer.',
-                      style: lwText(15, color: context.c(0x554B5E), height: 1.3)),
+                  Text(
+                    'Choose the main reason. It won’t change your offer.',
+                    style: lwText(15, color: context.c(0x554B5E), height: 1.3),
+                  ),
                   const SizedBox(height: 20),
-                  for (final (i, (label, art)) in BorrowPurposeScreen.purposes.indexed)
+                  for (final (i, (label, art))
+                      in BorrowPurposeScreen.purposes.indexed)
                     AnimatedBuilder(
                       animation: _t,
                       builder: (context, child) {
                         final start = 0.05 + i * 0.06;
-                        final p = Curves.easeOut
-                            .transform(((_t.value - start) / 0.2).clamp(0.0, 1.0));
+                        final p = Curves.easeOut.transform(
+                          ((_t.value - start) / 0.2).clamp(0.0, 1.0),
+                        );
                         final s = Curves.easeOutBack.transform(
-                            ((_t.value - start - 0.07) / 0.3).clamp(0.0, 1.0));
+                          ((_t.value - start - 0.07) / 0.3).clamp(0.0, 1.0),
+                        );
                         return Opacity(
                           opacity: p,
                           child: Transform.translate(
@@ -334,7 +414,9 @@ class _BorrowPurposeScreenState extends State<BorrowPurposeScreen>
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
               child: _DarkButton(
-                  label: 'Next', onTap: f.purpose == null ? null : widget.onNext),
+                label: 'Next',
+                onTap: f.purpose == null ? null : widget.onNext,
+              ),
             ),
           ],
         ),
@@ -373,8 +455,9 @@ class _PurposeRow extends StatelessWidget {
             color: selected ? context.c(0xF1E5F6) : c.surface,
             borderRadius: BorderRadius.circular(15),
             border: Border.all(
-                color: selected ? _purpleBar : context.c(0xE4E9E6),
-                width: selected ? 2 : 1),
+              color: selected ? _purpleBar : context.c(0xE4E9E6),
+              width: selected ? 2 : 1,
+            ),
           ),
           child: Row(
             children: [
@@ -383,10 +466,14 @@ class _PurposeRow extends StatelessWidget {
                 const SizedBox(width: 10),
               ],
               Expanded(
-                child: Text(label,
-                    style: lwText(17,
-                        weight: FontWeight.w600,
-                        color: selected ? _inkPurple(context) : c.ink)),
+                child: Text(
+                  label,
+                  style: lwText(
+                    17,
+                    weight: FontWeight.w600,
+                    color: selected ? _inkPurple(context) : c.ink,
+                  ),
+                ),
               ),
               Transform.scale(
                 scale: artScale,
@@ -402,8 +489,12 @@ class _PurposeRow extends StatelessWidget {
 
 /// B3 "Choose a repayment period".
 class BorrowPeriodScreen extends StatefulWidget {
-  const BorrowPeriodScreen(
-      {super.key, required this.flow, required this.onBack, required this.onNext});
+  const BorrowPeriodScreen({
+    super.key,
+    required this.flow,
+    required this.onBack,
+    required this.onNext,
+  });
 
   final BorrowFlow flow;
   final VoidCallback onBack;
@@ -432,12 +523,15 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
     final ink2 = context.c(0x554B5E);
     final purple = _inkPurple(context);
     Widget row(String k, String v) => Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(k, style: lwText(14, color: purple)),
-            Text(v, style: lwText(14, weight: FontWeight.w600, color: c.ink)),
-          ],
-        );
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(k, style: lwText(14, color: purple)),
+        Text(
+          v,
+          style: lwText(14, weight: FontWeight.w600, color: c.ink),
+        ),
+      ],
+    );
     Widget chip(int d) {
       final on = f.days == d;
       return LwPressable(
@@ -448,28 +542,40 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
           decoration: BoxDecoration(
             color: on ? context.c(0xECE5EF) : context.c(0xF1F3F2),
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: on ? _purpleBar : Colors.transparent, width: 1.5),
+            border: Border.all(
+              color: on ? _purpleBar : Colors.transparent,
+              width: 1.5,
+            ),
           ),
-          child: Text('$d days',
-              style: lwText(14, weight: FontWeight.w600, color: on ? purple : c.ink)),
+          child: Text(
+            '$d days',
+            style: lwText(
+              14,
+              weight: FontWeight.w600,
+              color: on ? purple : c.ink,
+            ),
+          ),
         ),
       );
     }
 
     Widget stepper({required bool plus}) => LwPressable(
-          onTap: () => _set(f.days + (plus ? 1 : -1)),
-          child: Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: plus ? _purpleBar : context.c(0xF1F3F2),
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Icon(plus ? Icons.add_rounded : Icons.remove_rounded,
-                size: 26, color: plus ? Colors.white : _purpleBar),
-          ),
-        );
+      onTap: () => _set(f.days + (plus ? 1 : -1)),
+      child: Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          color: plus ? _purpleBar : context.c(0xF1F3F2),
+          shape: BoxShape.circle,
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          plus ? Icons.add_rounded : Icons.remove_rounded,
+          size: 26,
+          color: plus ? Colors.white : _purpleBar,
+        ),
+      ),
+    );
 
     return Scaffold(
       backgroundColor: c.page,
@@ -482,11 +588,20 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(22, 18, 22, 12),
                 children: [
-                  Text('Choose a repayment period',
-                      style: lwText(25, weight: FontWeight.w700, color: c.ink, height: 1.35)),
+                  Text(
+                    'Choose a repayment period',
+                    style: lwText(
+                      25,
+                      weight: FontWeight.w700,
+                      color: c.ink,
+                      height: 1.35,
+                    ),
+                  ),
                   const SizedBox(height: 6),
-                  Text('UGX ${ugx(f.amount)} loan · $lo to $hi days',
-                      style: lwText(15, color: ink2, height: 1.35)),
+                  Text(
+                    'UGX ${ugx(f.amount)} loan · $lo to $hi days',
+                    style: lwText(15, color: ink2, height: 1.35),
+                  ),
                   const SizedBox(height: 18),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -500,18 +615,30 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
                               opacity: a,
                               child: SlideTransition(
                                 position: Tween(
-                                        begin: const Offset(0, 0.15), end: Offset.zero)
-                                    .animate(a),
+                                  begin: const Offset(0, 0.15),
+                                  end: Offset.zero,
+                                ).animate(a),
                                 child: child,
                               ),
                             ),
-                            child: Text('${f.days}',
-                                key: ValueKey(f.days),
-                                style: lwText(72, weight: FontWeight.w700, color: c.ink)
-                                    .copyWith(letterSpacing: -2.16, height: 1.05)),
+                            child: Text(
+                              '${f.days}',
+                              key: ValueKey(f.days),
+                              style: lwText(
+                                72,
+                                weight: FontWeight.w700,
+                                color: c.ink,
+                              ).copyWith(letterSpacing: -2.16, height: 1.05),
+                            ),
                           ),
-                          Text('days',
-                              style: lwText(17, weight: FontWeight.w500, color: purple)),
+                          Text(
+                            'days',
+                            style: lwText(
+                              17,
+                              weight: FontWeight.w500,
+                              color: purple,
+                            ),
+                          ),
                         ],
                       ),
                       stepper(plus: true),
@@ -538,25 +665,51 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Total to repay',
-                            style: lwText(14, weight: FontWeight.w500, color: ink2)),
+                        Text(
+                          'Total to repay',
+                          style: lwText(
+                            14,
+                            weight: FontWeight.w500,
+                            color: ink2,
+                          ),
+                        ),
                         const SizedBox(height: 2),
-                        Text('UGX ${ugx(q.total)}',
-                            style: lwText(30, weight: FontWeight.w700, color: c.ink)),
+                        Text(
+                          'UGX ${ugx(q.total)}',
+                          style: lwText(
+                            30,
+                            weight: FontWeight.w700,
+                            color: c.ink,
+                          ),
+                        ),
                         const SizedBox(height: 2),
-                        Text('Due ${shortDate(q.dueDate)}',
-                            style: lwText(15, weight: FontWeight.w600, color: purple)),
+                        Text(
+                          'Due ${shortDate(q.dueDate)}',
+                          style: lwText(
+                            15,
+                            weight: FontWeight.w600,
+                            color: purple,
+                          ),
+                        ),
                         const SizedBox(height: 14),
                         Container(height: 1, color: context.c(0xE4E9E6)),
                         const SizedBox(height: 14),
                         row('Amount you get', 'UGX ${ugx(q.amount)}'),
                         const SizedBox(height: 14),
-                        row('Interest · ${_rate(q)}% a month', 'UGX ${ugx(q.interest)}'),
+                        row(
+                          'Interest · ${_rate(q)}% a month',
+                          'UGX ${ugx(q.interest)}',
+                        ),
                         const SizedBox(height: 14),
-                        row('Fees', q.fees == 0 ? 'None' : 'UGX ${ugx(q.fees)}'),
+                        row(
+                          'Fees',
+                          q.fees == 0 ? 'None' : 'UGX ${ugx(q.fees)}',
+                        ),
                         const SizedBox(height: 14),
-                        Text('Pay any amount, any time before this date.',
-                            style: lwText(13, color: purple)),
+                        Text(
+                          'Pay any amount, any time before this date.',
+                          style: lwText(13, color: purple),
+                        ),
                       ],
                     ),
                   ),
@@ -566,7 +719,11 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 8, 22, 8),
               child: _DarkButton(
-                  label: 'Review request', radius: 29, height: 58, onTap: widget.onNext),
+                label: 'Review request',
+                radius: 29,
+                height: 58,
+                onTap: widget.onNext,
+              ),
             ),
           ],
         ),
@@ -604,18 +761,39 @@ class _LegacyHeader extends StatelessWidget {
                   child: Container(
                     width: 48,
                     height: 48,
-                    decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      shape: BoxShape.circle,
+                    ),
                     alignment: Alignment.center,
-                    child: LwSvg('chev_left_22', width: 22, height: 22, color: c.ink),
+                    child: LwSvg(
+                      'chev_left_22',
+                      width: 22,
+                      height: 22,
+                      color: c.ink,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text('Get money',
-                      style: lwText(17, weight: FontWeight.w600, color: c.ink, height: 1.35)),
+                  child: Text(
+                    'Get money',
+                    style: lwText(
+                      17,
+                      weight: FontWeight.w600,
+                      color: c.ink,
+                      height: 1.35,
+                    ),
+                  ),
                 ),
-                Text('$step of 4',
-                    style: lwText(14, weight: FontWeight.w500, color: context.c(0x554B5E))),
+                Text(
+                  '$step of 4',
+                  style: lwText(
+                    14,
+                    weight: FontWeight.w500,
+                    color: context.c(0x554B5E),
+                  ),
+                ),
               ],
             ),
           ),
@@ -683,20 +861,29 @@ class _BorrowReviewScreenState extends State<BorrowReviewScreen> {
     final q = f.quote;
     final purple = _inkPurple(context);
     Widget detail(String k, String v, {bool last = false}) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            border: last
-                ? null
-                : Border(bottom: BorderSide(color: context.c(0xECEFED))),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        border: last
+            ? null
+            : Border(bottom: BorderSide(color: context.c(0xECEFED))),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(k, style: lwText(15, color: purple, height: 1.35)),
           ),
-          child: Row(
-            children: [
-              Expanded(child: Text(k, style: lwText(15, color: purple, height: 1.35))),
-              Text(v,
-                  style: lwText(15, weight: FontWeight.w600, color: c.ink, height: 1.35)),
-            ],
+          Text(
+            v,
+            style: lwText(
+              15,
+              weight: FontWeight.w600,
+              color: c.ink,
+              height: 1.35,
+            ),
           ),
-        );
+        ],
+      ),
+    );
     return Scaffold(
       backgroundColor: c.page,
       body: SafeArea(
@@ -708,32 +895,60 @@ class _BorrowReviewScreenState extends State<BorrowReviewScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(22, 18, 22, 12),
                 children: [
-                  Text('Review your request',
-                      style: lwText(26, weight: FontWeight.w700, color: c.ink, height: 1.35)),
+                  Text(
+                    'Review your request',
+                    style: lwText(
+                      26,
+                      weight: FontWeight.w700,
+                      color: c.ink,
+                      height: 1.35,
+                    ),
+                  ),
                   const SizedBox(height: 14),
                   Container(
-                    padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 20),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 20,
+                      horizontal: 20,
+                    ),
                     decoration: BoxDecoration(
                       color: context.c(0xF1E5F6),
                       borderRadius: BorderRadius.circular(22),
                     ),
                     child: Column(
                       children: [
-                        Text('Amount requested',
-                            style: lwText(13,
-                                weight: FontWeight.w500, color: purple, height: 1.35)),
+                        Text(
+                          'Amount requested',
+                          style: lwText(
+                            13,
+                            weight: FontWeight.w500,
+                            color: purple,
+                            height: 1.35,
+                          ),
+                        ),
                         const SizedBox(height: 4),
                         TweenAnimationBuilder<double>(
                           tween: Tween(begin: 0, end: q.amount.toDouble()),
                           duration: const Duration(milliseconds: 700),
                           curve: Curves.easeOutCubic,
-                          builder: (_, v, _) => Text('UGX ${ugx(v.round())}',
-                              style: lwText(32,
-                                  weight: FontWeight.w700, color: c.ink, height: 1.35)),
+                          builder: (_, v, _) => Text(
+                            'UGX ${ugx(v.round())}',
+                            style: lwText(
+                              32,
+                              weight: FontWeight.w700,
+                              color: c.ink,
+                              height: 1.35,
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 4),
-                        Text('Payout to ${widget.payoutLabel}',
-                            style: lwText(13, color: context.c(0x554B5E), height: 1.35)),
+                        Text(
+                          'Payout to ${widget.payoutLabel}',
+                          style: lwText(
+                            13,
+                            color: context.c(0x554B5E),
+                            height: 1.35,
+                          ),
+                        ),
                         const SizedBox(height: 4),
                         Container(height: 1, color: context.c(0xECE5EF)),
                         const SizedBox(height: 4),
@@ -743,25 +958,49 @@ class _BorrowReviewScreenState extends State<BorrowReviewScreen> {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('Total to repay',
-                                    style: lwText(12,
-                                        weight: FontWeight.w500, color: purple, height: 1.35)),
+                                Text(
+                                  'Total to repay',
+                                  style: lwText(
+                                    12,
+                                    weight: FontWeight.w500,
+                                    color: purple,
+                                    height: 1.35,
+                                  ),
+                                ),
                                 const SizedBox(height: 2),
-                                Text('UGX ${ugx(q.total)}',
-                                    style: lwText(17,
-                                        weight: FontWeight.w700, color: c.ink, height: 1.35)),
+                                Text(
+                                  'UGX ${ugx(q.total)}',
+                                  style: lwText(
+                                    17,
+                                    weight: FontWeight.w700,
+                                    color: c.ink,
+                                    height: 1.35,
+                                  ),
+                                ),
                               ],
                             ),
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                Text('Repay by',
-                                    style: lwText(12,
-                                        weight: FontWeight.w500, color: purple, height: 1.35)),
+                                Text(
+                                  'Repay by',
+                                  style: lwText(
+                                    12,
+                                    weight: FontWeight.w500,
+                                    color: purple,
+                                    height: 1.35,
+                                  ),
+                                ),
                                 const SizedBox(height: 2),
-                                Text(shortDate(q.dueDate),
-                                    style: lwText(17,
-                                        weight: FontWeight.w700, color: c.ink, height: 1.35)),
+                                Text(
+                                  shortDate(q.dueDate),
+                                  style: lwText(
+                                    17,
+                                    weight: FontWeight.w700,
+                                    color: c.ink,
+                                    height: 1.35,
+                                  ),
+                                ),
                               ],
                             ),
                           ],
@@ -777,8 +1016,14 @@ class _BorrowReviewScreenState extends State<BorrowReviewScreen> {
                     ),
                     child: Column(
                       children: [
-                        detail('Interest (${_rate(q)}% a month)', 'UGX ${ugx(q.interest)}'),
-                        detail('Fees', q.fees == 0 ? 'None' : 'UGX ${ugx(q.fees)}'),
+                        detail(
+                          'Interest (${_rate(q)}% a month)',
+                          'UGX ${ugx(q.interest)}',
+                        ),
+                        detail(
+                          'Fees',
+                          q.fees == 0 ? 'None' : 'UGX ${ugx(q.fees)}',
+                        ),
                         detail('Purpose', f.purpose ?? ''),
                         detail('Lender', 'LendWise Ltd', last: true),
                       ],
@@ -793,20 +1038,35 @@ class _BorrowReviewScreenState extends State<BorrowReviewScreen> {
                       decoration: BoxDecoration(
                         color: c.surface,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: context.c(0xDDE3E0), width: 1.5),
+                        border: Border.all(
+                          color: context.c(0xDDE3E0),
+                          width: 1.5,
+                        ),
                       ),
                       child: Row(
                         children: [
                           const LwSvg('icon_doc_22', width: 22, height: 22),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Text('Draft loan agreement',
-                                style: lwText(15,
-                                    weight: FontWeight.w600, color: c.ink, height: 1.35)),
+                            child: Text(
+                              'Draft loan agreement',
+                              style: lwText(
+                                15,
+                                weight: FontWeight.w600,
+                                color: c.ink,
+                                height: 1.35,
+                              ),
+                            ),
                           ),
-                          Text('Read',
-                              style: lwText(14,
-                                  weight: FontWeight.w700, color: purple, height: 1.35)),
+                          Text(
+                            'Read',
+                            style: lwText(
+                              14,
+                              weight: FontWeight.w700,
+                              color: purple,
+                              height: 1.35,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -832,18 +1092,29 @@ class _BorrowReviewScreenState extends State<BorrowReviewScreen> {
                             decoration: BoxDecoration(
                               color: _legal ? _purpleBar : Colors.transparent,
                               borderRadius: BorderRadius.circular(6),
-                              border:
-                                  _legal ? null : Border.all(color: c.inkHint, width: 1.5),
+                              border: _legal
+                                  ? null
+                                  : Border.all(color: c.inkHint, width: 1.5),
                             ),
                             alignment: Alignment.center,
                             child: _legal
-                                ? const LwSvg('tick_white_14', width: 14, height: 14)
+                                ? const LwSvg(
+                                    'tick_white_14',
+                                    width: 14,
+                                    height: 14,
+                                  )
                                 : null,
                           ),
                           const SizedBox(width: 12),
-                          Text('I will not use this loan for anything illegal.',
-                              style: lwText(14,
-                                  weight: FontWeight.w500, color: c.ink, height: 1.35)),
+                          Text(
+                            'I will not use this loan for anything illegal.',
+                            style: lwText(
+                              14,
+                              weight: FontWeight.w500,
+                              color: c.ink,
+                              height: 1.35,
+                            ),
+                          ),
                         ],
                       ),
                     ),

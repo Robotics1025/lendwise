@@ -153,7 +153,9 @@ extension LwPick on BuildContext {
   /// The Figma light colour [rgb] (0xRRGGBB), swapped for its dark-page twin
   /// in dark mode. Colours that keep their value in dark mode pass through.
   Color c(int rgb, {double opacity = 1}) {
-    final v = isDark ? (_darkOf[rgb] ?? (0xFF000000 | rgb)) : (0xFF000000 | rgb);
+    final v = isDark
+        ? (_darkOf[rgb] ?? (0xFF000000 | rgb))
+        : (0xFF000000 | rgb);
     final color = Color(v);
     return opacity == 1 ? color : color.withValues(alpha: opacity);
   }

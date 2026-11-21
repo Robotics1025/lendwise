@@ -91,15 +91,23 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
     final totalToPay = open.fold<int>(0, (s, l) => s + l.left);
     final overdueSum = overdue.fold<int>(0, (s, l) => s + l.left);
     final muted = context.c(0x665A6E);
-    final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF612785);
+    final purple = context.isDark
+        ? const Color(0xFFDCB0F4)
+        : const Color(0xFF612785);
     Widget stat(String k, String v) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(k, style: lwText(11, weight: FontWeight.w500, color: muted)),
-            const SizedBox(height: 4),
-            Text(v, style: lwText(13, weight: FontWeight.w700, color: purple)),
-          ],
-        );
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          k,
+          style: lwText(11, weight: FontWeight.w500, color: muted),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          v,
+          style: lwText(13, weight: FontWeight.w700, color: purple),
+        ),
+      ],
+    );
     final list = switch (_tab) {
       _Tab.inProgress => open,
       _Tab.overdue => overdue,
@@ -113,11 +121,21 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
         bottom: false,
         child: ListView(
           padding: EdgeInsets.fromLTRB(
-              20, 8, 20, 120 + MediaQuery.paddingOf(context).bottom),
+            20,
+            8,
+            20,
+            120 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
-            Text('My loans',
-                style: lwText(30,
-                    weight: FontWeight.w700, color: context.c(0x101814), height: 1.3)),
+            Text(
+              'My loans',
+              style: lwText(
+                30,
+                weight: FontWeight.w700,
+                color: context.c(0x101814),
+                height: 1.3,
+              ),
+            ),
             const SizedBox(height: 15),
             Container(
               height: 134,
@@ -129,16 +147,26 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Total to pay',
-                      style: lwText(13, weight: FontWeight.w500, color: muted)),
+                  Text(
+                    'Total to pay',
+                    style: lwText(13, weight: FontWeight.w500, color: muted),
+                  ),
                   const SizedBox(height: 2),
-                  Text('UGX ${ugx(totalToPay)}',
-                      style: lwText(31, weight: FontWeight.w700, color: c.ink)),
+                  Text(
+                    'UGX ${ugx(totalToPay)}',
+                    style: lwText(31, weight: FontWeight.w700, color: c.ink),
+                  ),
                   const Spacer(),
                   Row(
                     children: [
-                      SizedBox(width: 132, child: stat('In progress', 'UGX ${ugx(totalToPay)}')),
-                      SizedBox(width: 124, child: stat('Overdue', 'UGX ${ugx(overdueSum)}')),
+                      SizedBox(
+                        width: 132,
+                        child: stat('In progress', 'UGX ${ugx(totalToPay)}'),
+                      ),
+                      SizedBox(
+                        width: 124,
+                        child: stat('Overdue', 'UGX ${ugx(overdueSum)}'),
+                      ),
                       stat('Loans', '${widget.loans.length}'),
                     ],
                   ),
@@ -171,20 +199,24 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
                           decoration: BoxDecoration(
                             color: _tab == t
                                 ? (context.isDark
-                                    ? const Color(0xFFF6F1F8)
-                                    : const Color(0xFF171419))
+                                      ? const Color(0xFFF6F1F8)
+                                      : const Color(0xFF171419))
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           alignment: Alignment.center,
-                          child: Text(label,
-                              style: lwText(13,
-                                  weight: FontWeight.w500,
-                                  color: _tab == t
-                                      ? (context.isDark
-                                          ? const Color(0xFF171419)
-                                          : Colors.white)
-                                      : c.ink)),
+                          child: Text(
+                            label,
+                            style: lwText(
+                              13,
+                              weight: FontWeight.w500,
+                              color: _tab == t
+                                  ? (context.isDark
+                                        ? const Color(0xFF171419)
+                                        : Colors.white)
+                                  : c.ink,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -204,7 +236,10 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
                             Padding(
                               padding: const EdgeInsets.only(bottom: 12),
                               child: _tab == _Tab.completed
-                                  ? _PastLoanCard(loan: l, onTap: () => widget.onDetails(l))
+                                  ? _PastLoanCard(
+                                      loan: l,
+                                      onTap: () => widget.onDetails(l),
+                                    )
                                   : _ActiveLoanCard(
                                       loan: l,
                                       onPay: () => widget.onPay(l),
@@ -223,7 +258,11 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
 }
 
 class _ActiveLoanCard extends StatelessWidget {
-  const _ActiveLoanCard({required this.loan, required this.onPay, required this.onDetails});
+  const _ActiveLoanCard({
+    required this.loan,
+    required this.onPay,
+    required this.onDetails,
+  });
 
   final Loan loan;
   final VoidCallback onPay;
@@ -247,8 +286,10 @@ class _ActiveLoanCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text('Due ${shortDate(loan.dueDate)}',
-                    style: lwText(12, weight: FontWeight.w500, color: muted)),
+                child: Text(
+                  'Due ${shortDate(loan.dueDate)}',
+                  style: lwText(12, weight: FontWeight.w500, color: muted),
+                ),
               ),
               Container(
                 width: 90,
@@ -258,8 +299,10 @@ class _ActiveLoanCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 alignment: Alignment.center,
-                child: Text(badge,
-                    style: lwText(11, weight: FontWeight.w500, color: badgeInk)),
+                child: Text(
+                  badge,
+                  style: lwText(11, weight: FontWeight.w500, color: badgeInk),
+                ),
               ),
             ],
           ),
@@ -281,16 +324,22 @@ class _ActiveLoanCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Loan ${loan.reference}',
-                        style: lwText(14, weight: FontWeight.w700, color: c.ink)),
+                    Text(
+                      'Loan ${loan.reference}',
+                      style: lwText(14, weight: FontWeight.w700, color: c.ink),
+                    ),
                     const SizedBox(height: 5),
-                    Text('Left to repay',
-                        style: lwText(12, weight: FontWeight.w500, color: muted)),
+                    Text(
+                      'Left to repay',
+                      style: lwText(12, weight: FontWeight.w500, color: muted),
+                    ),
                   ],
                 ),
               ),
-              Text('UGX ${ugx(loan.left)}',
-                  style: lwText(15, weight: FontWeight.w700, color: c.ink)),
+              Text(
+                'UGX ${ugx(loan.left)}',
+                style: lwText(15, weight: FontWeight.w700, color: c.ink),
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -308,8 +357,14 @@ class _ActiveLoanCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     alignment: Alignment.center,
-                    child: Text('Pay',
-                        style: lwText(13, weight: FontWeight.w500, color: Colors.white)),
+                    child: Text(
+                      'Pay',
+                      style: lwText(
+                        13,
+                        weight: FontWeight.w500,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -325,8 +380,10 @@ class _ActiveLoanCard extends StatelessWidget {
                     border: Border.all(color: context.c(0xE6DDE9)),
                   ),
                   alignment: Alignment.center,
-                  child: Text('Details',
-                      style: lwText(13, weight: FontWeight.w500, color: c.ink)),
+                  child: Text(
+                    'Details',
+                    style: lwText(13, weight: FontWeight.w500, color: c.ink),
+                  ),
                 ),
               ),
             ],
@@ -346,7 +403,9 @@ class _PastLoanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.lw;
-    final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF612785);
+    final purple = context.isDark
+        ? const Color(0xFFDCB0F4)
+        : const Color(0xFF612785);
     final fmt = DateFormat('d MMM');
     return LwPressable(
       onTap: onTap,
@@ -362,7 +421,9 @@ class _PastLoanCard extends StatelessWidget {
               width: 46,
               height: 46,
               decoration: const BoxDecoration(
-                  color: Color(0x24612785), shape: BoxShape.circle),
+                color: Color(0x24612785),
+                shape: BoxShape.circle,
+              ),
               alignment: Alignment.center,
               child: LwSvg('past_check', width: 20, height: 20, color: purple),
             ),
@@ -371,24 +432,39 @@ class _PastLoanCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('UGX ${ugx(loan.amount)}',
-                      style: lwText(17,
-                          weight: FontWeight.w700,
-                          color: context.c(0x101814),
-                          height: 1.3)),
+                  Text(
+                    'UGX ${ugx(loan.amount)}',
+                    style: lwText(
+                      17,
+                      weight: FontWeight.w700,
+                      color: context.c(0x101814),
+                      height: 1.3,
+                    ),
+                  ),
                   const SizedBox(height: 3),
-                  Text('${fmt.format(loan.startDate)} → ${shortDate(loan.dueDate)}',
-                      style: lwText(12, color: purple, height: 1.3)),
+                  Text(
+                    '${fmt.format(loan.startDate)} → ${shortDate(loan.dueDate)}',
+                    style: lwText(12, color: purple, height: 1.3),
+                  ),
                   const SizedBox(height: 3),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: context.c(0xEFE3F4),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Text(loan.closedOnTime == false ? 'Late' : 'On time',
-                        style: lwText(12,
-                            weight: FontWeight.w700, color: purple, height: 1.3)),
+                    child: Text(
+                      loan.closedOnTime == false ? 'Late' : 'On time',
+                      style: lwText(
+                        12,
+                        weight: FontWeight.w700,
+                        color: purple,
+                        height: 1.3,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -410,9 +486,15 @@ class _Empty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (title, body) = switch (tab) {
-      _Tab.inProgress => ('No loans in progress', 'Your active loans will appear here.'),
+      _Tab.inProgress => (
+        'No loans in progress',
+        'Your active loans will appear here.',
+      ),
       _Tab.overdue => ('No overdue loans', 'You have no overdue payments.'),
-      _Tab.completed => ('No completed loans', 'Loans you’ve fully repaid will appear here.'),
+      _Tab.completed => (
+        'No completed loans',
+        'Loans you’ve fully repaid will appear here.',
+      ),
     };
     return Padding(
       padding: const EdgeInsets.only(top: 20, bottom: 18),
@@ -422,8 +504,9 @@ class _Empty extends StatelessWidget {
             tween: Tween(begin: 0, end: 1),
             duration: const Duration(milliseconds: 900),
             builder: (_, t, _) {
-              double seg(double a, double b) => Curves.easeOutBack
-                  .transform(((t - a) / (b - a)).clamp(0.0, 1.0));
+              double seg(double a, double b) => Curves.easeOutBack.transform(
+                ((t - a) / (b - a)).clamp(0.0, 1.0),
+              );
               return SizedBox(
                 width: 120,
                 height: 120,
@@ -434,10 +517,14 @@ class _Empty extends StatelessWidget {
                       top: 10,
                       child: Transform.scale(
                         scale: 0.6 + 0.4 * seg(0, 0.4),
-                        child: LwSvg('empty_blob',
-                            width: 104,
-                            height: 104,
-                            color: context.isDark ? const Color(0xFF2B2531) : null),
+                        child: LwSvg(
+                          'empty_blob',
+                          width: 104,
+                          height: 104,
+                          color: context.isDark
+                              ? const Color(0xFF2B2531)
+                              : null,
+                        ),
                       ),
                     ),
                     Positioned(
@@ -445,7 +532,11 @@ class _Empty extends StatelessWidget {
                       top: 26.75 + 10 * (1 - seg(0.2, 0.6)),
                       child: Opacity(
                         opacity: seg(0.2, 0.5).clamp(0, 1),
-                        child: const LwSvg('empty_note', width: 54.5, height: 36.5),
+                        child: const LwSvg(
+                          'empty_note',
+                          width: 54.5,
+                          height: 36.5,
+                        ),
                       ),
                     ),
                     Positioned(
@@ -453,7 +544,11 @@ class _Empty extends StatelessWidget {
                       top: 37.75,
                       child: Transform.scale(
                         scale: seg(0.45, 0.75),
-                        child: const LwSvg('empty_note_mark', width: 14.5, height: 14.5),
+                        child: const LwSvg(
+                          'empty_note_mark',
+                          width: 14.5,
+                          height: 14.5,
+                        ),
                       ),
                     ),
                     Positioned(
@@ -477,16 +572,28 @@ class _Empty extends StatelessWidget {
             },
           ),
           const SizedBox(height: 12),
-          Text(title,
-              textAlign: TextAlign.center,
-              style: lwText(22,
-                  weight: FontWeight.w700, color: context.c(0x101814), height: 1.3)),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: lwText(
+              22,
+              weight: FontWeight.w700,
+              color: context.c(0x101814),
+              height: 1.3,
+            ),
+          ),
           const SizedBox(height: 12),
-          Text(body,
-              textAlign: TextAlign.center,
-              style: lwText(15,
-                  color: context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF612785),
-                  height: 1.3)),
+          Text(
+            body,
+            textAlign: TextAlign.center,
+            style: lwText(
+              15,
+              color: context.isDark
+                  ? const Color(0xFFDCB0F4)
+                  : const Color(0xFF612785),
+              height: 1.3,
+            ),
+          ),
         ],
       ),
     );
@@ -517,87 +624,133 @@ class LoanDetailScreen extends StatelessWidget {
     final progress = loan.total == 0 ? 0.0 : loan.repaid / loan.total;
     final dueDay = DateFormat('d MMM').format(loan.dueDate);
     Widget heading(String t) => Padding(
-          padding: const EdgeInsets.only(top: 18, bottom: 18),
-          child: Text(t, style: lwText(13, weight: FontWeight.w700, color: c.ink, height: 1.3)),
-        );
-    Widget payRow(String icon, String title, String sub, String chip, bool last) => Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            border:
-                last ? null : Border(bottom: BorderSide(color: context.c(0xE4E9E6))),
+      padding: const EdgeInsets.only(top: 18, bottom: 18),
+      child: Text(
+        t,
+        style: lwText(13, weight: FontWeight.w700, color: c.ink, height: 1.3),
+      ),
+    );
+    Widget payRow(
+      String icon,
+      String title,
+      String sub,
+      String chip,
+      bool last,
+    ) => Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(
+        border: last
+            ? null
+            : Border(bottom: BorderSide(color: context.c(0xE4E9E6))),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: context.c(0xF0EDF1),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            alignment: Alignment.center,
+            child: LwSvg(
+              icon,
+              width: 22,
+              height: 22,
+              color: context.c(0x554B5E),
+            ),
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: context.c(0xF0EDF1),
-                  borderRadius: BorderRadius.circular(14),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: lwText(
+                    16,
+                    weight: FontWeight.w600,
+                    color: c.ink,
+                    height: 1.3,
+                  ),
                 ),
-                alignment: Alignment.center,
-                child: LwSvg(icon, width: 22, height: 22, color: context.c(0x554B5E)),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        style: lwText(16, weight: FontWeight.w600, color: c.ink, height: 1.3)),
-                    const SizedBox(height: 2),
-                    Text(sub, style: lwText(13, color: ink2, height: 1.3)),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: context.c(0xF0EDF1),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(chip,
-                    style: lwText(13,
-                        weight: FontWeight.w600, color: context.c(0x554B5E), height: 1.3)),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(sub, style: lwText(13, color: ink2, height: 1.3)),
+              ],
+            ),
           ),
-        );
-    Widget detail(String k, String v) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5.5),
-          child: Row(
-            children: [
-              Expanded(child: Text(k, style: lwText(15, color: ink2, height: 1.3))),
-              Text(v, style: lwText(15, weight: FontWeight.w600, color: c.ink, height: 1.3)),
-            ],
-          ),
-        );
-    Widget docButton(String icon, double size, String label, VoidCallback onTap,
-            {bool bold = false}) =>
-        Expanded(
-          child: LwPressable(
-            onTap: onTap,
-            child: Container(
-              height: 44,
-              decoration: BoxDecoration(
-                color: c.surface,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  LwSvg(icon, width: size, height: size, color: c.ink),
-                  SizedBox(width: bold ? 6 : 8),
-                  Text(label,
-                      style: lwText(bold ? 14 : 15,
-                          weight: bold ? FontWeight.w700 : FontWeight.w600,
-                          color: c.ink,
-                          height: 1.3)),
-                ],
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: context.c(0xF0EDF1),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              chip,
+              style: lwText(
+                13,
+                weight: FontWeight.w600,
+                color: context.c(0x554B5E),
+                height: 1.3,
               ),
             ),
           ),
-        );
+        ],
+      ),
+    );
+    Widget detail(String k, String v) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5.5),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(k, style: lwText(15, color: ink2, height: 1.3)),
+          ),
+          Text(
+            v,
+            style: lwText(
+              15,
+              weight: FontWeight.w600,
+              color: c.ink,
+              height: 1.3,
+            ),
+          ),
+        ],
+      ),
+    );
+    Widget docButton(
+      String icon,
+      double size,
+      String label,
+      VoidCallback onTap, {
+      bool bold = false,
+    }) => Expanded(
+      child: LwPressable(
+        onTap: onTap,
+        child: Container(
+          height: 44,
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              LwSvg(icon, width: size, height: size, color: c.ink),
+              SizedBox(width: bold ? 6 : 8),
+              Text(
+                label,
+                style: lwText(
+                  bold ? 14 : 15,
+                  weight: bold ? FontWeight.w700 : FontWeight.w600,
+                  color: c.ink,
+                  height: 1.3,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
     return Scaffold(
       backgroundColor: c.page,
       body: SafeArea(
@@ -615,19 +768,37 @@ class LoanDetailScreen extends StatelessWidget {
                         child: Container(
                           width: 44,
                           height: 44,
-                          decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
+                          decoration: BoxDecoration(
+                            color: c.surface,
+                            shape: BoxShape.circle,
+                          ),
                           alignment: Alignment.center,
-                          child: LwSvg('chev_left_22', width: 22, height: 22, color: c.ink),
+                          child: LwSvg(
+                            'chev_left_22',
+                            width: 22,
+                            height: 22,
+                            color: c.ink,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Text(loan.reference,
-                          style: lwText(18, weight: FontWeight.w700, color: c.ink, height: 1.3)),
+                      Text(
+                        loan.reference,
+                        style: lwText(
+                          18,
+                          weight: FontWeight.w700,
+                          color: c.ink,
+                          height: 1.3,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 18),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 22,
+                    ),
                     decoration: BoxDecoration(
                       color: LwColors.purple,
                       borderRadius: BorderRadius.circular(24),
@@ -635,15 +806,25 @@ class LoanDetailScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Left to repay',
-                            style: lwText(14,
-                                weight: FontWeight.w500,
-                                color: const Color(0xFFF7EAFE),
-                                height: 1.3)),
+                        Text(
+                          'Left to repay',
+                          style: lwText(
+                            14,
+                            weight: FontWeight.w500,
+                            color: const Color(0xFFF7EAFE),
+                            height: 1.3,
+                          ),
+                        ),
                         const SizedBox(height: 8),
-                        Text('UGX ${ugx(loan.left)}',
-                            style: lwText(34,
-                                weight: FontWeight.w700, color: Colors.white, height: 1.3)),
+                        Text(
+                          'UGX ${ugx(loan.left)}',
+                          style: lwText(
+                            34,
+                            weight: FontWeight.w700,
+                            color: Colors.white,
+                            height: 1.3,
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(4),
@@ -672,17 +853,23 @@ class LoanDetailScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                            'UGX ${ugx(loan.repaid)} of ${ugx(loan.total)} repaid · due $dueDay',
-                            style: lwText(13,
-                                weight: FontWeight.w500,
-                                color: const Color(0xFFF7EAFE),
-                                height: 1.3)),
+                          'UGX ${ugx(loan.repaid)} of ${ugx(loan.total)} repaid · due $dueDay',
+                          style: lwText(
+                            13,
+                            weight: FontWeight.w500,
+                            color: const Color(0xFFF7EAFE),
+                            height: 1.3,
+                          ),
+                        ),
                       ],
                     ),
                   ),
                   heading('PAYMENTS SO FAR'),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: c.surface,
                       borderRadius: BorderRadius.circular(24),
@@ -690,17 +877,30 @@ class LoanDetailScreen extends StatelessWidget {
                     child: Column(
                       children: [
                         for (final p in loan.payments.where((p) => !p.incoming))
-                          payRow('pay_check', 'You paid UGX ${ugx(p.amount)}',
-                              '${shortDate(p.date)} · ${p.detail}', 'Paid', false),
+                          payRow(
+                            'pay_check',
+                            'You paid UGX ${ugx(p.amount)}',
+                            '${shortDate(p.date)} · ${p.detail}',
+                            'Paid',
+                            false,
+                          ),
                         if (!loan.paid)
-                          payRow('pay_clock', 'UGX ${ugx(loan.left)} left',
-                              'Pay any amount before ${shortDate(loan.dueDate)}', 'Open', true),
+                          payRow(
+                            'pay_clock',
+                            'UGX ${ugx(loan.left)} left',
+                            'Pay any amount before ${shortDate(loan.dueDate)}',
+                            'Open',
+                            true,
+                          ),
                       ],
                     ),
                   ),
                   heading('DETAILS'),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12.5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12.5,
+                    ),
                     decoration: BoxDecoration(
                       color: c.surface,
                       borderRadius: BorderRadius.circular(24),
@@ -719,7 +919,13 @@ class LoanDetailScreen extends StatelessWidget {
                     children: [
                       docButton('doc_18', 18, 'Loan agreement', onAgreement),
                       const SizedBox(width: 10),
-                      docButton('doc_16', 16, 'Statement', onStatement, bold: true),
+                      docButton(
+                        'doc_16',
+                        16,
+                        'Statement',
+                        onStatement,
+                        bold: true,
+                      ),
                     ],
                   ),
                 ],
@@ -739,9 +945,15 @@ class LoanDetailScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(16),
                     ),
                     alignment: Alignment.center,
-                    child: Text('Repay',
-                        style: lwText(17,
-                            weight: FontWeight.w600, color: Colors.white, height: 1.3)),
+                    child: Text(
+                      'Repay',
+                      style: lwText(
+                        17,
+                        weight: FontWeight.w600,
+                        color: Colors.white,
+                        height: 1.3,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -754,7 +966,11 @@ class LoanDetailScreen extends StatelessWidget {
 
 /// L3 "Money in and out", grouped by month.
 class MoneyInOutScreen extends StatelessWidget {
-  const MoneyInOutScreen({super.key, required this.moves, required this.onBack});
+  const MoneyInOutScreen({
+    super.key,
+    required this.moves,
+    required this.onBack,
+  });
 
   final List<LoanMove> moves;
   final VoidCallback onBack;
@@ -762,54 +978,81 @@ class MoneyInOutScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.lw;
-    final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF612785);
+    final purple = context.isDark
+        ? const Color(0xFFDCB0F4)
+        : const Color(0xFF612785);
     final sorted = [...moves]..sort((a, b) => b.date.compareTo(a.date));
     final groups = <String, List<LoanMove>>{};
     for (final m in sorted) {
-      groups.putIfAbsent(DateFormat('MMMM y').format(m.date).toUpperCase(), () => []).add(m);
+      groups
+          .putIfAbsent(
+            DateFormat('MMMM y').format(m.date).toUpperCase(),
+            () => [],
+          )
+          .add(m);
     }
     Widget row(LoanMove m, bool last) => Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            border:
-                last ? null : Border(bottom: BorderSide(color: context.c(0xE4E9E6))),
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(
+        border: last
+            ? null
+            : Border(bottom: BorderSide(color: context.c(0xE4E9E6))),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: m.incoming
+                  ? const Color(0x1F7832A1)
+                  : const Color(0x1F612785),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            alignment: Alignment.center,
+            child: LwSvg(
+              m.incoming ? 'arrow_down_22' : 'arrow_up_22',
+              width: 22,
+              height: 22,
+              color: purple,
+            ),
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: m.incoming ? const Color(0x1F7832A1) : const Color(0x1F612785),
-                  borderRadius: BorderRadius.circular(14),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  m.incoming ? 'Loan received' : 'You paid',
+                  style: lwText(
+                    16,
+                    weight: FontWeight.w600,
+                    color: c.ink,
+                    height: 1.3,
+                  ),
                 ),
-                alignment: Alignment.center,
-                child: LwSvg(m.incoming ? 'arrow_down_22' : 'arrow_up_22',
-                    width: 22, height: 22, color: purple),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(m.incoming ? 'Loan received' : 'You paid',
-                        style: lwText(16, weight: FontWeight.w600, color: c.ink, height: 1.3)),
-                    const SizedBox(height: 2),
-                    Text('${DateFormat('d MMM').format(m.date)} · ${m.detail}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: lwText(13, color: purple, height: 1.3)),
-                  ],
+                const SizedBox(height: 2),
+                Text(
+                  '${DateFormat('d MMM').format(m.date)} · ${m.detail}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: lwText(13, color: purple, height: 1.3),
                 ),
-              ),
-              Text('${m.incoming ? '+' : '−'} UGX ${ugx(m.amount)}',
-                  style: lwText(15,
-                      weight: FontWeight.w700,
-                      color: m.incoming ? purple : c.ink,
-                      height: 1.3)),
-            ],
+              ],
+            ),
           ),
-        );
+          Text(
+            '${m.incoming ? '+' : '−'} UGX ${ugx(m.amount)}',
+            style: lwText(
+              15,
+              weight: FontWeight.w700,
+              color: m.incoming ? purple : c.ink,
+              height: 1.3,
+            ),
+          ),
+        ],
+      ),
+    );
     return Scaffold(
       backgroundColor: context.c(0xF3F1F4),
       body: SafeArea(
@@ -823,33 +1066,61 @@ class MoneyInOutScreen extends StatelessWidget {
                   child: Container(
                     width: 44,
                     height: 44,
-                    decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      shape: BoxShape.circle,
+                    ),
                     alignment: Alignment.center,
-                    child: LwSvg('chev_left_22', width: 22, height: 22, color: c.ink),
+                    child: LwSvg(
+                      'chev_left_22',
+                      width: 22,
+                      height: 22,
+                      color: c.ink,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text('Money in and out',
-                    style: lwText(18, weight: FontWeight.w700, color: c.ink, height: 1.3)),
+                Text(
+                  'Money in and out',
+                  style: lwText(
+                    18,
+                    weight: FontWeight.w700,
+                    color: c.ink,
+                    height: 1.3,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 18),
-            Text('Money sent to you and your repayments.',
-                style: lwText(15, color: purple, height: 1.3)),
+            Text(
+              'Money sent to you and your repayments.',
+              style: lwText(15, color: purple, height: 1.3),
+            ),
             for (final e in groups.entries) ...[
               const SizedBox(height: 18),
-              Text(e.key,
-                  style: lwText(13, weight: FontWeight.w700, color: purple, height: 1.3)),
+              Text(
+                e.key,
+                style: lwText(
+                  13,
+                  weight: FontWeight.w700,
+                  color: purple,
+                  height: 1.3,
+                ),
+              ),
               const SizedBox(height: 18),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: c.surface,
                   borderRadius: BorderRadius.circular(24),
                 ),
                 child: Column(
                   children: [
-                    for (final (i, m) in e.value.indexed) row(m, i == e.value.length - 1),
+                    for (final (i, m) in e.value.indexed)
+                      row(m, i == e.value.length - 1),
                   ],
                 ),
               ),

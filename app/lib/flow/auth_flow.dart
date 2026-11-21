@@ -43,8 +43,7 @@ class DevAuthGateway implements AuthGateway {
     required String pin,
     String? referralCode,
     required bool marketingConsent,
-  }) =>
-      Future<void>.delayed(const Duration(milliseconds: 1400));
+  }) => Future<void>.delayed(const Duration(milliseconds: 1400));
 
   @override
   Future<bool> logIn({required String phone, required String pin}) async =>

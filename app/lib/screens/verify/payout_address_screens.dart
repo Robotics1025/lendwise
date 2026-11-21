@@ -58,7 +58,9 @@ class _PayoutNumberScreenState extends State<PayoutNumberScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.lw;
-    final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF7832A1);
+    final purple = context.isDark
+        ? const Color(0xFFDCB0F4)
+        : const Color(0xFF7832A1);
     final network = networkOf(widget.phone);
     return Scaffold(
       backgroundColor: c.page,
@@ -67,26 +69,41 @@ class _PayoutNumberScreenState extends State<PayoutNumberScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             StepHeader(
-                title: 'Verify your ID', step: 4, onBack: widget.onBack, backdrop: false),
+              title: 'Verify your ID',
+              step: 4,
+              onBack: widget.onBack,
+              backdrop: false,
+            ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
                 children: [
                   const StepProgress(done: 5),
                   const SizedBox(height: 12),
-                  Text('Where should we send your loans?',
-                      style: lwText(26,
-                          weight: FontWeight.w700, color: c.ink, height: 1.3)),
+                  Text(
+                    'Where should we send your loans?',
+                    style: lwText(
+                      26,
+                      weight: FontWeight.w700,
+                      color: c.ink,
+                      height: 1.3,
+                    ),
+                  ),
                   const SizedBox(height: 12),
-                  Text('Payouts go to the number you signed in with, in your own name.',
-                      style: lwText(15, color: purple, height: 1.3)),
+                  Text(
+                    'Payouts go to the number you signed in with, in your own name.',
+                    style: lwText(15, color: purple, height: 1.3),
+                  ),
                   const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: context.c(0xF0E6F5),
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: const Color(0xFF7832A1), width: 2),
+                      border: Border.all(
+                        color: const Color(0xFF7832A1),
+                        width: 2,
+                      ),
                     ),
                     child: Row(
                       children: [
@@ -99,9 +116,14 @@ class _PayoutNumberScreenState extends State<PayoutNumberScreen> {
                               borderRadius: BorderRadius.circular(8),
                             ),
                             alignment: Alignment.center,
-                            child: Text('airtel',
-                                style: lwText(13,
-                                    weight: FontWeight.w700, color: Colors.white)),
+                            child: Text(
+                              'airtel',
+                              style: lwText(
+                                13,
+                                weight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
                           )
                         else
                           const MtnLogo(),
@@ -110,15 +132,20 @@ class _PayoutNumberScreenState extends State<PayoutNumberScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(displayMsisdn(widget.phone),
-                                  style: lwText(17,
-                                      weight: FontWeight.w700,
-                                      color: c.ink,
-                                      height: 1.3)),
+                              Text(
+                                displayMsisdn(widget.phone),
+                                style: lwText(
+                                  17,
+                                  weight: FontWeight.w700,
+                                  color: c.ink,
+                                  height: 1.3,
+                                ),
+                              ),
                               const SizedBox(height: 2),
                               Text(
-                                  '${widget.fullName} · ${network == null ? 'Mobile money' : network.label}',
-                                  style: lwText(13, color: purple, height: 1.3)),
+                                '${widget.fullName} · ${network == null ? 'Mobile money' : network.label}',
+                                style: lwText(13, color: purple, height: 1.3),
+                              ),
                             ],
                           ),
                         ),
@@ -152,17 +179,24 @@ class _PayoutNumberScreenState extends State<PayoutNumberScreen> {
                               ),
                               alignment: Alignment.center,
                               child: _true
-                                  ? const LwSvg('tick_white', width: 15, height: 15)
+                                  ? const LwSvg(
+                                      'tick_white',
+                                      width: 15,
+                                      height: 15,
+                                    )
                                   : null,
                             ),
                             const SizedBox(width: 14),
                             Expanded(
                               child: Text(
-                                  'The information I have given is true and accurate.',
-                                  style: lwText(15,
-                                      weight: FontWeight.w500,
-                                      color: c.ink,
-                                      height: 1.3)),
+                                'The information I have given is true and accurate.',
+                                style: lwText(
+                                  15,
+                                  weight: FontWeight.w500,
+                                  color: c.ink,
+                                  height: 1.3,
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -175,10 +209,11 @@ class _PayoutNumberScreenState extends State<PayoutNumberScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
               child: LwButton(
-                  label: 'Continue',
-                  height: 56,
-                  fontSize: 17,
-                  onPressed: _true ? widget.onContinue : null),
+                label: 'Continue',
+                height: 56,
+                fontSize: 17,
+                onPressed: _true ? widget.onContinue : null,
+              ),
             ),
           ],
         ),
@@ -263,15 +298,23 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
         throw Exception('permission');
       }
       final pos = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium));
-      final marks = await Geocoding().placemarkFromCoordinates(pos.latitude, pos.longitude);
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+        ),
+      );
+      final marks = await Geocoding().placemarkFromCoordinates(
+        pos.latitude,
+        pos.longitude,
+      );
       final m = marks.first;
-      final guess = _units!.matchPlace(PlaceHint(
-        administrativeArea: m.administrativeArea,
-        subAdministrativeArea: m.subAdministrativeArea,
-        locality: m.locality,
-        subLocality: m.subLocality,
-      ));
+      final guess = _units!.matchPlace(
+        PlaceHint(
+          administrativeArea: m.administrativeArea,
+          subAdministrativeArea: m.subAdministrativeArea,
+          locality: m.locality,
+          subLocality: m.subLocality,
+        ),
+      );
       setState(() {
         a.district = guess.district ?? a.district;
         a.county = guess.county ?? a.county;
@@ -282,41 +325,46 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
         }
       });
     } catch (_) {
-      setState(() => _locationError = 'We could not find your location. Choose it below.');
+      setState(
+        () => _locationError =
+            'We could not find your location. Choose it below.',
+      );
     } finally {
       if (mounted) setState(() => _locating = false);
     }
   }
 
-  Future<String?> _pick(String title, List<String> options) => showLwSheet<String>(
-        context,
-        (ctx) {
-          final c = ctx.lw;
-          return SizedBox(
-            height: MediaQuery.sizeOf(ctx).height * 0.6,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 17, 22, 8),
-                  child: Text(title,
-                      style: lwText(22, weight: FontWeight.w700, color: c.ink)),
+  Future<String?> _pick(String title, List<String> options) =>
+      showLwSheet<String>(context, (ctx) {
+        final c = ctx.lw;
+        return SizedBox(
+          height: MediaQuery.sizeOf(ctx).height * 0.6,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 17, 22, 8),
+                child: Text(
+                  title,
+                  style: lwText(22, weight: FontWeight.w700, color: c.ink),
                 ),
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: options.length,
-                    itemBuilder: (_, i) => ListTile(
-                      title: Text(_title(options[i]),
-                          style: lwText(16, weight: FontWeight.w500, color: c.ink)),
-                      onTap: () => Navigator.of(ctx).pop(options[i]),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: options.length,
+                  itemBuilder: (_, i) => ListTile(
+                    title: Text(
+                      _title(options[i]),
+                      style: lwText(16, weight: FontWeight.w500, color: c.ink),
                     ),
+                    onTap: () => Navigator.of(ctx).pop(options[i]),
                   ),
                 ),
-              ],
-            ),
-          );
-        },
-      );
+              ),
+            ],
+          ),
+        );
+      });
 
   static String _title(String upper) => upper
       .toLowerCase()
@@ -327,39 +375,47 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.lw;
-    final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF7832A1);
+    final purple = context.isDark
+        ? const Color(0xFFDCB0F4)
+        : const Color(0xFF7832A1);
     final border = context.c(0xE4E9E6);
     Widget label(String t) => Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Text(t,
-              style: lwText(14, weight: FontWeight.w600, color: c.ink, height: 1.3)),
-        );
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(
+        t,
+        style: lwText(14, weight: FontWeight.w600, color: c.ink, height: 1.3),
+      ),
+    );
     Widget dropdown(String? value, String hint, VoidCallback? onTap) => Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: GestureDetector(
-            onTap: onTap,
-            child: Container(
-              height: 54,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: border, width: 1.5),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(value == null ? hint : _title(value),
-                        style: lwText(16,
-                            weight: FontWeight.w500,
-                            color: value == null ? purple : c.ink,
-                            height: 1.3)),
-                  ),
-                  LwSvg('chev_down_20', width: 20, height: 20, color: purple),
-                ],
-              ),
-            ),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 54,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: border, width: 1.5),
           ),
-        );
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  value == null ? hint : _title(value),
+                  style: lwText(
+                    16,
+                    weight: FontWeight.w500,
+                    color: value == null ? purple : c.ink,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+              LwSvg('chev_down_20', width: 20, height: 20, color: purple),
+            ],
+          ),
+        ),
+      ),
+    );
     return Scaffold(
       backgroundColor: c.page,
       body: SafeArea(
@@ -367,16 +423,26 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             StepHeader(
-                title: 'Your National ID', step: 5, onBack: widget.onBack, backdrop: false),
+              title: 'Your National ID',
+              step: 5,
+              onBack: widget.onBack,
+              backdrop: false,
+            ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
                 children: [
                   const StepProgress(done: 6),
                   const SizedBox(height: 12),
-                  Text('Enter your current home address',
-                      style: lwText(26,
-                          weight: FontWeight.w700, color: c.ink, height: 1.3)),
+                  Text(
+                    'Enter your current home address',
+                    style: lwText(
+                      26,
+                      weight: FontWeight.w700,
+                      color: c.ink,
+                      height: 1.3,
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   LwPressable(
                     onTap: _units == null || _locating ? null : _useLocation,
@@ -389,25 +455,39 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
                       ),
                       child: Row(
                         children: [
-                          LwSvg('icon_pin', width: 22, height: 22, color: purple),
+                          LwSvg(
+                            'icon_pin',
+                            width: 22,
+                            height: 22,
+                            color: purple,
+                          ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
-                                _locating ? 'Finding you…' : 'Use my current location',
-                                style: lwText(16,
-                                    weight: FontWeight.w600,
-                                    color: c.ink,
-                                    height: 1.3)),
+                              _locating
+                                  ? 'Finding you…'
+                                  : 'Use my current location',
+                              style: lwText(
+                                16,
+                                weight: FontWeight.w600,
+                                color: c.ink,
+                                height: 1.3,
+                              ),
+                            ),
                           ),
                         ],
                       ),
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Text(_locationError ?? 'We only use it to fill in this form.',
-                      style: lwText(13,
-                          color: _locationError == null ? purple : LwColors.coral,
-                          height: 1.3)),
+                  Text(
+                    _locationError ?? 'We only use it to fill in this form.',
+                    style: lwText(
+                      13,
+                      color: _locationError == null ? purple : LwColors.coral,
+                      height: 1.3,
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   label('District'),
                   dropdown(a.district, 'Choose district', () async {
@@ -421,20 +501,24 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
                     }
                   }),
                   label('Sub county'),
-                  dropdown(a.subCounty, 'Choose sub county',
-                      a.district == null
-                          ? null
-                          : () async {
-                              final list = _subCounties;
-                              final v = await _pick(
-                                  'Sub county', [for (final x in list) x.$2]);
-                              if (v != null) {
-                                setState(() {
-                                  a.subCounty = v;
-                                  a.county = list.firstWhere((x) => x.$2 == v).$1;
-                                });
-                              }
-                            }),
+                  dropdown(
+                    a.subCounty,
+                    'Choose sub county',
+                    a.district == null
+                        ? null
+                        : () async {
+                            final list = _subCounties;
+                            final v = await _pick('Sub county', [
+                              for (final x in list) x.$2,
+                            ]);
+                            if (v != null) {
+                              setState(() {
+                                a.subCounty = v;
+                                a.county = list.firstWhere((x) => x.$2 == v).$1;
+                              });
+                            }
+                          },
+                  ),
                   label('Village'),
                   Container(
                     height: 54,
@@ -448,13 +532,22 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
                       controller: _village,
                       textCapitalization: TextCapitalization.words,
                       onChanged: (v) => setState(() => a.village = v),
-                      style: lwText(16, weight: FontWeight.w500, color: c.ink, height: 1.3),
+                      style: lwText(
+                        16,
+                        weight: FontWeight.w500,
+                        color: c.ink,
+                        height: 1.3,
+                      ),
                       cursorColor: c.ink,
                       decoration: InputDecoration(
                         isCollapsed: true,
                         border: InputBorder.none,
                         hintText: 'Your village',
-                        hintStyle: lwText(16, weight: FontWeight.w500, color: purple),
+                        hintStyle: lwText(
+                          16,
+                          weight: FontWeight.w500,
+                          color: purple,
+                        ),
                       ),
                     ),
                   ),
@@ -464,10 +557,11 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
               child: LwButton(
-                  label: 'Continue',
-                  height: 56,
-                  fontSize: 17,
-                  onPressed: a.complete ? widget.onContinue : null),
+                label: 'Continue',
+                height: 56,
+                fontSize: 17,
+                onPressed: a.complete ? widget.onContinue : null,
+              ),
             ),
           ],
         ),

@@ -20,9 +20,11 @@ ThemeData lwTheme(Brightness brightness) {
     appBarTheme: AppBarTheme(
       systemOverlayStyle: dark
           ? SystemUiOverlayStyle.light.copyWith(
-              statusBarColor: Colors.transparent)
+              statusBarColor: Colors.transparent,
+            )
           : SystemUiOverlayStyle.dark.copyWith(
-              statusBarColor: Colors.transparent),
+              statusBarColor: Colors.transparent,
+            ),
     ),
     extensions: [colors],
   );
@@ -34,8 +36,7 @@ Widget lwDissolve(
   Animation<double> animation,
   Animation<double> secondary,
   Widget child,
-) =>
-    FadeTransition(
-      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-      child: child,
-    );
+) => FadeTransition(
+  opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+  child: child,
+);

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'design/lw_colors.dart';
 import 'design/lw_theme.dart';
 import 'design/lw_widgets.dart';
+
 import 'dart:io';
 
 import 'data/mobile_money.dart';
@@ -37,723 +38,729 @@ import 'screens/home/home_screen.dart';
 import 'screens/launch/splash_screen.dart';
 
 /// Every screen change uses the prototype's dissolve and its duration.
-CustomTransitionPage<void> _dissolve(GoRouterState state, Widget child,
-        {int ms = 270}) =>
-    CustomTransitionPage<void>(
-      key: state.pageKey,
-      child: child,
-      transitionDuration: Duration(milliseconds: ms),
-      reverseTransitionDuration: Duration(milliseconds: ms),
-      transitionsBuilder: lwDissolve,
-    );
+CustomTransitionPage<void> _dissolve(
+  GoRouterState state,
+  Widget child, {
+  int ms = 270,
+}) => CustomTransitionPage<void>(
+  key: state.pageKey,
+  child: child,
+  transitionDuration: Duration(milliseconds: ms),
+  reverseTransitionDuration: Duration(milliseconds: ms),
+  transitionsBuilder: lwDissolve,
+);
 
-GoRouter createRouter(AuthFlow flow, Session session, VerifyFlow verify,
-        BorrowFlow borrow) =>
-    GoRouter(
-      initialLocation: '/',
+GoRouter createRouter(
+  AuthFlow flow,
+  Session session,
+  VerifyFlow verify,
+  BorrowFlow borrow,
+) => GoRouter(
+  navigatorKey: lwNavigatorKey,
+  initialLocation: '/',
+  routes: [
+    GoRoute(
+      path: '/',
+      pageBuilder: (context, state) =>
+          _dissolve(state, SplashScreen(onDone: () => context.go('/signup'))),
+    ),
+    GoRoute(
+      path: '/signup',
+      pageBuilder: (context, state) => _dissolve(
+        state,
+        PhoneScreen.signUp(
+          flow: flow,
+          onReferral: () => context.push('/signup/referral'),
+          onTerms: () {},
+          onPrivacy: () {},
+          onContinue: () async {
+            if (await flow.gateway.accountExists(flow.phone)) {
+              if (context.mounted) context.push('/login/pin');
+              return;
+            }
+            await flow.gateway.sendCode(flow.phone);
+            if (context.mounted) context.push('/signup/code');
+          },
+        ),
+      ),
       routes: [
         GoRoute(
-          path: '/',
-          pageBuilder: (context, state) => _dissolve(
-            state,
-            SplashScreen(onDone: () => context.go('/signup')),
-          ),
-        ),
-        GoRoute(
-          path: '/signup',
-          pageBuilder: (context, state) => _dissolve(
-            state,
-            PhoneScreen.signUp(
-              flow: flow,
-              onReferral: () => context.push('/signup/referral'),
-              onTerms: () {},
-              onPrivacy: () {},
-              onContinue: () async {
-                if (await flow.gateway.accountExists(flow.phone)) {
-                  if (context.mounted) context.push('/login/pin');
-                  return;
-                }
-                await flow.gateway.sendCode(flow.phone);
-                if (context.mounted) context.push('/signup/code');
-              },
-            ),
-          ),
-          routes: [
-            GoRoute(
-              path: 'referral',
-              pageBuilder: (context, state) => _dissolve(
-                state,
-                ms: 200,
-                ReferralScreen(flow: flow, onDone: () => context.pop()),
-              ),
-            ),
-            GoRoute(
-              path: 'code',
-              pageBuilder: (context, state) => _dissolve(
-                state,
-                CodeScreen(
-                  flow: flow,
-                  onBack: () => context.pop(),
-                  onVerified: () => context.push('/signup/pin'),
-                ),
-              ),
-            ),
-            GoRoute(
-              path: 'pin',
-              pageBuilder: (context, state) => _dissolve(
-                state,
-                PinScreen.create(
-                  onBack: () => context.pop(),
-                  onSubmit: (pin) async {
-                    flow.pin = pin;
-                    context.go('/signup/creating');
-                    return true;
-                  },
-                ),
-              ),
-            ),
-          ],
-        ),
-        GoRoute(
-          path: '/signup/creating',
-          pageBuilder: (context, state) => _dissolve(
-            state,
-            CreatingAccountScreen(
-              work: () => flow.gateway.createAccount(
-                phone: flow.phone,
-                pin: flow.pin,
-                referralCode: flow.referralCode,
-                marketingConsent: flow.marketingConsent,
-              ),
-              onDone: () {
-                session.update(phone: flow.phone);
-                context.go('/signup/done');
-              },
-              onError: (_) => context.go('/offline'),
-            ),
-          ),
-        ),
-        GoRoute(
-          path: '/signup/done',
-          pageBuilder: (context, state) => _dissolve(
-            state,
-            ms: 250,
-            AccountCreatedScreen(
-              onContinue: () async {
-                await showPermissionsSheet(context);
-                if (context.mounted) context.go('/home');
-              },
-            ),
-          ),
-        ),
-        GoRoute(
-          path: '/login',
-          pageBuilder: (context, state) => _dissolve(
-            state,
-            PhoneScreen.logIn(
-              flow: flow,
-              onBack: () => context.go('/signup'),
-              onContinue: () => context.push('/login/pin'),
-            ),
-          ),
-        ),
-        GoRoute(
-          path: '/login/pin',
-          pageBuilder: (context, state) => _dissolve(
-            state,
-            PinScreen.enter(
-              onBack: () => context.pop(),
-              onSubmit: (pin) async {
-                final ok =
-                    await flow.gateway.logIn(phone: flow.phone, pin: pin);
-                if (ok && context.mounted) {
-                  session.update(phone: flow.phone);
-                  context.go('/home');
-                }
-                return ok;
-              },
-            ),
-          ),
-        ),
-        GoRoute(
-          path: '/locked',
-          pageBuilder: (context, state) => _dissolve(
-            state,
-            ms: 220,
-            AppLockedScreen(
-              firstName: '',
-              avatar: null,
-              onFingerprint: () => context.go('/home'),
-              onUsePin: () => context.go('/login/pin'),
-            ),
-          ),
-        ),
-        GoRoute(
-          path: '/expired',
-          pageBuilder: (context, state) => _dissolve(
-            state,
-            LwStateScreen(
-              icon: 'icon_clock',
-              badge: LwColors.warnAmber,
-              title: 'Signed out for your safety',
-              body:
-                  'You were away for a while, so we signed you out. Sign in again to continue.',
-              buttons: [
-                LwButton(
-                  label: 'Sign in',
-                  kind: LwButtonKind.green,
-                  height: 58,
-                  radius: 29,
-                  fontSize: 17,
-                  onPressed: () => context.go('/login'),
-                ),
-              ],
-            ),
-          ),
-        ),
-        GoRoute(
-          path: '/offline',
-          pageBuilder: (context, state) => _dissolve(
-            state,
-            ms: 220,
-            LwStateScreen(
-              icon: 'icon_wifi_off',
-              badge: LwColors.offlineGrey,
-              title: 'No internet connection',
-              body:
-                  'Check your data or Wi-Fi and try again. Your information is safe.',
-              buttons: [
-                LwButton(
-                  label: 'Try again',
-                  kind: LwButtonKind.green,
-                  height: 58,
-                  radius: 29,
-                  fontSize: 17,
-                  onPressed: () => context.go('/'),
-                ),
-              ],
-            ),
-          ),
-        ),
-        GoRoute(
-          path: '/update',
-          pageBuilder: (context, state) => _dissolve(
-            state,
-            ms: 220,
-            LwStateScreen(
-              icon: 'icon_refresh',
-              badge: LwColors.updateBlue,
-              title: 'Update LendWise',
-              body:
-                  'A newer version is needed to keep your account secure. It only takes a minute.',
-              buttons: [
-                LwButton(
-                  label: 'Update now',
-                  kind: LwButtonKind.green,
-                  height: 58,
-                  radius: 29,
-                  fontSize: 17,
-                  onPressed: () => context.go('/home'),
-                ),
-                LwButton(
-                  label: 'Later',
-                  kind: LwButtonKind.outline,
-                  height: 58,
-                  radius: 29,
-                  fontSize: 17,
-                  onPressed: () => context.go('/home'),
-                ),
-              ],
-            ),
-          ),
-        ),
-        GoRoute(
-          path: '/home',
+          path: 'referral',
           pageBuilder: (context, state) => _dissolve(
             state,
             ms: 200,
-            ListenableBuilder(
-              listenable: session,
-              builder: (context, _) => HomeScreen(
-                view: session.home,
-                name: session.fullName,
-                onCta: () async {
-                  final home = session.home;
-                  if (identical(home, HomeStates.verifyId)) {
-                    context.push('/verify');
-                  } else if (identical(home, HomeStates.ready)) {
-                    if (!session.scamTipsSeen) {
-                      if (!await showScamSafetySheet(context)) return;
-                      session.scamTipsSeen = true;
-                    }
-                    borrow.reset();
-                    final (min, max) = await borrow.gateway.limits();
-                    borrow
-                      ..min = min
-                      ..max = max;
-                    if (context.mounted) context.push('/borrow');
-                  } else if (identical(home, HomeStates.offerReady)) {
-                    context.push('/offer');
-                  } else if (identical(home, HomeStates.loanActive) ||
-                      identical(home, HomeStates.paymentLate)) {
-                    await _repay(context, session);
-                  }
-                },
-              ),
+            ReferralScreen(flow: flow, onDone: () => context.pop()),
+          ),
+        ),
+        GoRoute(
+          path: 'code',
+          pageBuilder: (context, state) => _dissolve(
+            state,
+            CodeScreen(
+              flow: flow,
+              onBack: () => context.pop(),
+              onVerified: () => context.push('/signup/pin'),
             ),
           ),
         ),
-        ..._verifyRoutes(session, verify),
-        ..._aboutRoutes(session),
-        ..._borrowRoutes(session, borrow),
-        ..._offerRoutes(session),
-        ..._loanRoutes(session),
-        ..._accountRoutes(session, flow.gateway),
+        GoRoute(
+          path: 'pin',
+          pageBuilder: (context, state) => _dissolve(
+            state,
+            PinScreen.create(
+              onBack: () => context.pop(),
+              onSubmit: (pin) async {
+                flow.pin = pin;
+                context.go('/signup/creating');
+                return true;
+              },
+            ),
+          ),
+        ),
       ],
-    );
+    ),
+    GoRoute(
+      path: '/signup/creating',
+      pageBuilder: (context, state) => _dissolve(
+        state,
+        CreatingAccountScreen(
+          work: () => flow.gateway.createAccount(
+            phone: flow.phone,
+            pin: flow.pin,
+            referralCode: flow.referralCode,
+            marketingConsent: flow.marketingConsent,
+          ),
+          onDone: () {
+            session.update(phone: flow.phone);
+            context.go('/signup/done');
+          },
+          onError: (_) => context.go('/offline'),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: '/signup/done',
+      pageBuilder: (context, state) => _dissolve(
+        state,
+        ms: 250,
+        AccountCreatedScreen(
+          onContinue: () async {
+            await showPermissionsSheet(context);
+            if (context.mounted) context.go('/home');
+          },
+        ),
+      ),
+    ),
+    GoRoute(
+      path: '/login',
+      pageBuilder: (context, state) => _dissolve(
+        state,
+        PhoneScreen.logIn(
+          flow: flow,
+          onBack: () => context.go('/signup'),
+          onContinue: () => context.push('/login/pin'),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: '/login/pin',
+      pageBuilder: (context, state) => _dissolve(
+        state,
+        PinScreen.enter(
+          onBack: () => context.pop(),
+          onSubmit: (pin) async {
+            final ok = await flow.gateway.logIn(phone: flow.phone, pin: pin);
+            if (ok && context.mounted) {
+              session.update(phone: flow.phone);
+              context.go('/home');
+            }
+            return ok;
+          },
+        ),
+      ),
+    ),
+    GoRoute(
+      path: '/locked',
+      pageBuilder: (context, state) => _dissolve(
+        state,
+        ms: 220,
+        AppLockedScreen(
+          firstName: '',
+          avatar: null,
+          onFingerprint: () => context.go('/home'),
+          onUsePin: () => context.go('/login/pin'),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: '/expired',
+      pageBuilder: (context, state) => _dissolve(
+        state,
+        LwStateScreen(
+          icon: 'icon_clock',
+          badge: LwColors.warnAmber,
+          title: 'Signed out for your safety',
+          body: 'You were away for a while, so we signed you out. Sign in again to continue.',
+          buttons: [
+            LwButton(
+              label: 'Sign in',
+              kind: LwButtonKind.green,
+              height: 58,
+              radius: 29,
+              fontSize: 17,
+              onPressed: () => context.go('/login'),
+            ),
+          ],
+        ),
+      ),
+    ),
+    GoRoute(
+      path: '/offline',
+      pageBuilder: (context, state) => _dissolve(
+        state,
+        ms: 220,
+        LwStateScreen(
+          icon: 'icon_wifi_off',
+          badge: LwColors.offlineGrey,
+          title: 'No internet connection',
+          body: 'Check your data or Wi-Fi and try again. Your information is safe.',
+          buttons: [
+            LwButton(
+              label: 'Try again',
+              kind: LwButtonKind.green,
+              height: 58,
+              radius: 29,
+              fontSize: 17,
+              onPressed: () => context.go('/'),
+            ),
+          ],
+        ),
+      ),
+    ),
+    GoRoute(
+      path: '/update',
+      pageBuilder: (context, state) => _dissolve(
+        state,
+        ms: 220,
+        LwStateScreen(
+          icon: 'icon_refresh',
+          badge: LwColors.updateBlue,
+          title: 'Update LendWise',
+          body: 'A newer version is needed to keep your account secure. It only takes a minute.',
+          buttons: [
+            LwButton(
+              label: 'Update now',
+              kind: LwButtonKind.green,
+              height: 58,
+              radius: 29,
+              fontSize: 17,
+              onPressed: () => context.go('/home'),
+            ),
+            LwButton(
+              label: 'Later',
+              kind: LwButtonKind.outline,
+              height: 58,
+              radius: 29,
+              fontSize: 17,
+              onPressed: () => context.go('/home'),
+            ),
+          ],
+        ),
+      ),
+    ),
+    GoRoute(
+      path: '/home',
+      pageBuilder: (context, state) => _dissolve(
+        state,
+        ms: 200,
+        ListenableBuilder(
+          listenable: session,
+          builder: (context, _) => HomeScreen(
+            view: session.home,
+            name: session.fullName,
+            onCta: () async {
+              final home = session.home;
+              if (identical(home, HomeStates.verifyId)) {
+                context.push('/verify');
+              } else if (identical(home, HomeStates.ready)) {
+                if (!session.scamTipsSeen) {
+                  if (!await showScamSafetySheet(context)) return;
+                  session.scamTipsSeen = true;
+                }
+                borrow.reset();
+                final (min, max) = await borrow.gateway.limits();
+                borrow
+                  ..min = min
+                  ..max = max;
+                if (context.mounted) context.push('/borrow');
+              } else if (identical(home, HomeStates.offerReady)) {
+                context.push('/offer');
+              } else if (identical(home, HomeStates.loanActive) ||
+                  identical(home, HomeStates.paymentLate)) {
+                await _repay(context, session);
+              }
+            },
+          ),
+        ),
+      ),
+    ),
+    ..._verifyRoutes(session, verify),
+    ..._aboutRoutes(session),
+    ..._borrowRoutes(session, borrow),
+    ..._offerRoutes(session),
+    ..._loanRoutes(session),
+    ..._accountRoutes(session, flow.gateway),
+  ],
+);
 
 void _help(BuildContext context) {
-  if (GoRouter.of(context).configuration.findMatch(Uri.parse('/help')).isNotEmpty) {
+  if (GoRouter.of(context).configuration
+      .findMatch(Uri.parse('/help'))
+      .isNotEmpty) {
     context.push('/help');
   }
 }
 
 /// K0 → K0b → ID1 → K1 → ID2/ID3 → K2 → K3 → K4 → selfie → K6 → K7 → K8.
 List<RouteBase> _verifyRoutes(Session session, VerifyFlow v) => [
-      GoRoute(
-        path: '/verify',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 300,
-          VerifyWhatYouNeedScreen(
-            onBack: () => context.pop(),
-            onHelp: () => _help(context),
-            onStart: () => context.push('/verify/consent'),
-          ),
-        ),
+  GoRoute(
+    path: '/verify',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 300,
+      VerifyWhatYouNeedScreen(
+        onBack: () => context.pop(),
+        onHelp: () => _help(context),
+        onStart: () => context.push('/verify/consent'),
       ),
-      GoRoute(
-        path: '/verify/consent',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 300,
-          VerifyConsentScreen(
-            onBack: () => context.pop(),
-            onHelp: () => _help(context),
-            onPrivacy: () {},
-            onAgree: () => context.push('/verify/tips'),
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/verify/consent',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 300,
+      VerifyConsentScreen(
+        onBack: () => context.pop(),
+        onHelp: () => _help(context),
+        onPrivacy: () {},
+        onAgree: () => context.push('/verify/tips'),
       ),
-      GoRoute(
-        path: '/verify/tips',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 300,
-          PhotoTipsScreen(
-            onBack: () => context.pop(),
-            onHelp: () => _help(context),
-            onReady: () => context.push('/verify/front'),
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/verify/tips',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 300,
+      PhotoTipsScreen(
+        onBack: () => context.pop(),
+        onHelp: () => _help(context),
+        onReady: () => context.push('/verify/front'),
       ),
-      GoRoute(
-        path: '/verify/front',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          IdCaptureScreen(
-            title: 'Front of National ID',
-            step: 1,
-            prompt: 'Take a clear photo of the whole card.',
-            onBack: () => context.pop(),
-            onCaptured: (file) {
-              v.front = File(file.path);
-              v.reviewing = 'front';
-              context.push('/verify/review');
-            },
-          ),
-        ),
-      ),
-      GoRoute(
-        path: '/verify/back',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          IdCaptureScreen(
-            title: 'Back of National ID',
-            step: 2,
-            prompt: 'Take a clear photo of the whole card.',
-            onBack: () => context.pop(),
-            onCaptured: (file) {
-              v.back = File(file.path);
-              v.reviewing = 'back';
-              context.push('/verify/review');
-            },
-          ),
-        ),
-      ),
-      GoRoute(
-        path: '/verify/review',
-        pageBuilder: (context, state) {
-          final photo = v.reviewing == 'front' ? v.front : v.back;
-          return _dissolve(
-            state,
-            ms: 220,
-            PhotoReviewScreen(
-              photo: photo,
-              onBack: () => context.pop(),
-              onHelp: () => _help(context),
-              onRetake: () => context.pop(),
-              onUse: () async {
-                if (photo == null) return;
-                final read = await v.gateway.uploadIdPhoto(v.reviewing, photo);
-                if (read != null) {
-                  v.details = read;
-                  v.prefilled = true;
-                }
-                if (!context.mounted) return;
-                context.push(v.reviewing == 'front' ? '/verify/back' : '/verify/details');
-              },
-            ),
-          );
+    ),
+  ),
+  GoRoute(
+    path: '/verify/front',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      IdCaptureScreen(
+        title: 'Front of National ID',
+        step: 1,
+        prompt: 'Take a clear photo of the whole card.',
+        onBack: () => context.pop(),
+        onCaptured: (file) {
+          v.front = File(file.path);
+          v.reviewing = 'front';
+          context.push('/verify/review');
         },
       ),
-      GoRoute(
-        path: '/verify/details',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          IdDetailsScreen(
-            details: v.details,
-            prefilled: v.prefilled,
-            onBack: () async {
-              if (await showLeaveSetupSheet(context) && context.mounted) {
-                context.go('/home');
-              }
-            },
-            onContinue: () => context.push(
-                genderClashesWithNin(v.details.nin, v.details.gender)
-                    ? '/verify/gender'
-                    : '/verify/checking'),
-          ),
+    ),
+  ),
+  GoRoute(
+    path: '/verify/back',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      IdCaptureScreen(
+        title: 'Back of National ID',
+        step: 2,
+        prompt: 'Take a clear photo of the whole card.',
+        onBack: () => context.pop(),
+        onCaptured: (file) {
+          v.back = File(file.path);
+          v.reviewing = 'back';
+          context.push('/verify/review');
+        },
+      ),
+    ),
+  ),
+  GoRoute(
+    path: '/verify/review',
+    pageBuilder: (context, state) {
+      final photo = v.reviewing == 'front' ? v.front : v.back;
+      return _dissolve(
+        state,
+        ms: 220,
+        PhotoReviewScreen(
+          photo: photo,
+          onBack: () => context.pop(),
+          onHelp: () => _help(context),
+          onRetake: () => context.pop(),
+          onUse: () async {
+            if (photo == null) return;
+            final read = await v.gateway.uploadIdPhoto(v.reviewing, photo);
+            if (read != null) {
+              v.details = read;
+              v.prefilled = true;
+            }
+            if (!context.mounted) return;
+            context.push(
+              v.reviewing == 'front' ? '/verify/back' : '/verify/details',
+            );
+          },
+        ),
+      );
+    },
+  ),
+  GoRoute(
+    path: '/verify/details',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      IdDetailsScreen(
+        details: v.details,
+        prefilled: v.prefilled,
+        onBack: () async {
+          if (await showLeaveSetupSheet(context) && context.mounted) {
+            context.go('/home');
+          }
+        },
+        onContinue: () => context.push(
+          genderClashesWithNin(v.details.nin, v.details.gender)
+              ? '/verify/gender'
+              : '/verify/checking',
         ),
       ),
-      GoRoute(
-        path: '/verify/gender',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          GenderCheckScreen(
-            details: v.details,
-            onBack: () => context.pop(),
-            onHelp: () => _help(context),
-            onSave: () => context.pushReplacement('/verify/checking'),
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/verify/gender',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      GenderCheckScreen(
+        details: v.details,
+        onBack: () => context.pop(),
+        onHelp: () => _help(context),
+        onSave: () => context.pushReplacement('/verify/checking'),
       ),
-      GoRoute(
-        path: '/verify/checking',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 420,
-          CreatingAccountScreen(
-            title: 'Checking your ID',
-            titleSize: 24,
-            body: 'We’re checking your National ID details with the registry.',
-            work: () async {
-              final r = await v.gateway.checkRegistry(v.details);
-              if (r != RegistryResult.matched) throw r;
-            },
-            onDone: () => context.pushReplacement('/verify/selfie'),
-            onError: (_) => context.pushReplacement('/verify/not-matched'),
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/verify/checking',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 420,
+      CreatingAccountScreen(
+        title: 'Checking your ID',
+        titleSize: 24,
+        body: 'We’re checking your National ID details with the registry.',
+        work: () async {
+          final r = await v.gateway.checkRegistry(v.details);
+          if (r != RegistryResult.matched) throw r;
+        },
+        onDone: () => context.pushReplacement('/verify/selfie'),
+        onError: (_) => context.pushReplacement('/verify/not-matched'),
       ),
-      GoRoute(
-        path: '/verify/not-matched',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          IdProblemScreen(
-            icon: 'is_idcard',
-            badge: const Color(0xFFE5484D),
-            title: 'We could not verify your details',
-            body:
-                'The details you typed do not match the national ID registry. Please check them against your card.',
-            checks: const [('Check', 'NIN and card number'), ('Also check', 'Date of birth')],
-            primary: 'Fix details',
-            onPrimary: () => context.pop(),
-            secondary: 'Talk to us',
-            onSecondary: () => _help(context),
-            onBack: () => context.pop(),
-            onHelp: () => _help(context),
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/verify/not-matched',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      IdProblemScreen(
+        icon: 'is_idcard',
+        badge: const Color(0xFFE5484D),
+        title: 'We could not verify your details',
+        body: 'The details you typed do not match the national ID registry. Please check them against your card.',
+        checks: const [
+          ('Check', 'NIN and card number'),
+          ('Also check', 'Date of birth'),
+        ],
+        primary: 'Fix details',
+        onPrimary: () => context.pop(),
+        secondary: 'Talk to us',
+        onSecondary: () => _help(context),
+        onBack: () => context.pop(),
+        onHelp: () => _help(context),
       ),
-      GoRoute(
-        path: '/verify/selfie',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          SelfieScreen(
-            onBack: () => context.go('/verify/details'),
-            onHelp: () => _help(context),
-            onDone: (file) async {
-              v.selfie = file;
-              await v.gateway.uploadSelfie(file);
-              if (context.mounted) context.push('/verify/payout');
-            },
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/verify/selfie',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      SelfieScreen(
+        onBack: () => context.go('/verify/details'),
+        onHelp: () => _help(context),
+        onDone: (file) async {
+          v.selfie = file;
+          await v.gateway.uploadSelfie(file);
+          if (context.mounted) context.push('/verify/payout');
+        },
       ),
-      GoRoute(
-        path: '/verify/payout',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          PayoutNumberScreen(
-            phone: session.phone,
+    ),
+  ),
+  GoRoute(
+    path: '/verify/payout',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      PayoutNumberScreen(
+        phone: session.phone,
+        fullName: [v.details.givenName, v.details.surname]
+            .where((s) => s.isNotEmpty)
+            .map((s) => s[0] + s.substring(1).toLowerCase())
+            .join(' '),
+        onBack: () => context.pop(),
+        onContinue: () => context.push('/verify/address'),
+      ),
+    ),
+  ),
+  GoRoute(
+    path: '/verify/address',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      HomeAddressScreen(
+        address: v.address,
+        onBack: () => context.pop(),
+        onContinue: () async {
+          await v.gateway.submitProfile(address: v.address);
+          session.update(
             fullName: [v.details.givenName, v.details.surname]
                 .where((s) => s.isNotEmpty)
                 .map((s) => s[0] + s.substring(1).toLowerCase())
                 .join(' '),
-            onBack: () => context.pop(),
-            onContinue: () => context.push('/verify/address'),
-          ),
-        ),
+            home: HomeStates.idChecking,
+          );
+          if (context.mounted) context.go('/verify/done');
+        },
       ),
-      GoRoute(
-        path: '/verify/address',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          HomeAddressScreen(
-            address: v.address,
-            onBack: () => context.pop(),
-            onContinue: () async {
-              await v.gateway.submitProfile(address: v.address);
-              session.update(
-                fullName: [v.details.givenName, v.details.surname]
-                    .where((s) => s.isNotEmpty)
-                    .map((s) => s[0] + s.substring(1).toLowerCase())
-                    .join(' '),
-                home: HomeStates.idChecking,
-              );
-              if (context.mounted) context.go('/verify/done');
-            },
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/verify/done',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      IdVerifiedScreen(
+        onContinue: () {
+          if (GoRouter.of(context).configuration
+              .findMatch(Uri.parse('/about'))
+              .isNotEmpty) {
+            context.go('/about');
+          } else {
+            context.go('/home');
+          }
+        },
       ),
-      GoRoute(
-        path: '/verify/done',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          IdVerifiedScreen(
-            onContinue: () {
-              if (GoRouter.of(context)
-                  .configuration
-                  .findMatch(Uri.parse('/about'))
-                  .isNotEmpty) {
-                context.go('/about');
-              } else {
-                context.go('/home');
-              }
-            },
-          ),
-        ),
-      ),
-    ];
+    ),
+  ),
+];
 
 final _aboutAnswers = <String, String>{};
 final _familyContact = FamilyContact();
 
 /// Q1 → Q2 → Q3 → FC1/FC3.
 List<RouteBase> _aboutRoutes(Session session) => [
-      for (final (i, page) in AboutPages.all.indexed)
-        GoRoute(
-          path: i == 0 ? '/about' : '/about/${i + 1}',
-          pageBuilder: (context, state) => _dissolve(
-            state,
-            ms: 220,
-            AboutYouScreen(
-              page: page,
-              step: i + 1,
-              answers: _aboutAnswers,
-              onBack: () => context.pop(),
-              onNext: () =>
-                  context.push(i == 2 ? '/about/family' : '/about/${i + 2}'),
-            ),
-          ),
-        ),
-      GoRoute(
-        path: '/about/family',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 300,
-          FamilyContactScreen(
-            contact: _familyContact,
-            onBack: () => context.pop(),
-            onHelp: () => _help(context),
-            onNext: () {
-              session.update(home: HomeStates.idChecking);
-              context.go('/home');
-            },
-          ),
+  for (final (i, page) in AboutPages.all.indexed)
+    GoRoute(
+      path: i == 0 ? '/about' : '/about/${i + 1}',
+      pageBuilder: (context, state) => _dissolve(
+        state,
+        ms: 220,
+        AboutYouScreen(
+          page: page,
+          step: i + 1,
+          answers: _aboutAnswers,
+          onBack: () => context.pop(),
+          onNext: () =>
+              context.push(i == 2 ? '/about/family' : '/about/${i + 2}'),
         ),
       ),
-    ];
+    ),
+  GoRoute(
+    path: '/about/family',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 300,
+      FamilyContactScreen(
+        contact: _familyContact,
+        onBack: () => context.pop(),
+        onHelp: () => _help(context),
+        onNext: () {
+          session.update(home: HomeStates.idChecking);
+          context.go('/home');
+        },
+      ),
+    ),
+  ),
+];
 
 /// SC1 → B1 → B2 → B3 → B4 → credit check consent → checking → under review.
 List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
-      GoRoute(
-        path: '/borrow',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 300,
-          BorrowAmountScreen(
-            flow: b,
-            onClose: () => context.pop(),
-            onNext: () => context.push('/borrow/purpose'),
-            onAboveLimit: () => context.push('/borrow/above-limit'),
-          ),
-        ),
+  GoRoute(
+    path: '/borrow',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 300,
+      BorrowAmountScreen(
+        flow: b,
+        onClose: () => context.pop(),
+        onNext: () => context.push('/borrow/purpose'),
+        onAboveLimit: () => context.push('/borrow/above-limit'),
       ),
-      GoRoute(
-        path: '/borrow/above-limit',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          BorrowStops.aboveLimit(
-            max: b.max,
-            level: 3,
-            onUseMax: () {
-              b.digits = '${b.max}';
-              context.pushReplacement('/borrow/purpose');
-            },
-            onChange: () => context.pop(),
-            onBack: () => context.pop(),
-            onHelp: () => _help(context),
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/borrow/above-limit',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      BorrowStops.aboveLimit(
+        max: b.max,
+        level: 3,
+        onUseMax: () {
+          b.digits = '${b.max}';
+          context.pushReplacement('/borrow/purpose');
+        },
+        onChange: () => context.pop(),
+        onBack: () => context.pop(),
+        onHelp: () => _help(context),
       ),
-      GoRoute(
-        path: '/borrow/purpose',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          BorrowPurposeScreen(
-            flow: b,
-            onBack: () => context.pop(),
-            onNext: () => context.push('/borrow/period'),
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/borrow/purpose',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      BorrowPurposeScreen(
+        flow: b,
+        onBack: () => context.pop(),
+        onNext: () => context.push('/borrow/period'),
       ),
-      GoRoute(
-        path: '/borrow/period',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          BorrowPeriodScreen(
-            flow: b,
-            onBack: () => context.pop(),
-            onNext: () => context.push('/borrow/review'),
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/borrow/period',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      BorrowPeriodScreen(
+        flow: b,
+        onBack: () => context.pop(),
+        onNext: () => context.push('/borrow/review'),
       ),
-      GoRoute(
-        path: '/borrow/review',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 200,
-          BorrowReviewScreen(
-            flow: b,
+    ),
+  ),
+  GoRoute(
+    path: '/borrow/review',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 200,
+      BorrowReviewScreen(
+        flow: b,
+        payoutLabel: _payoutLabel(session.phone),
+        onBack: () => context.pop(),
+        onAgreement: () {},
+        onConfirm: () => context.push('/borrow/consent'),
+      ),
+    ),
+  ),
+  GoRoute(
+    path: '/borrow/consent',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 180,
+      CheckStatusScreen(
+        section: 'Loan request',
+        icon: 'ac_doc',
+        title: 'Allow a credit check?',
+        body: 'LendWise will ask gnuGrid, a credit reference bureau, for a credit score to assess this loan request.',
+        note: 'By continuing, you give LendWise permission to request your credit score for this application.',
+        primary: 'Agree and send request',
+        onPrimary: () => context.push('/borrow/checking'),
+        secondary: 'Back to request',
+        onSecondary: () => context.pop(),
+      ),
+    ),
+  ),
+  GoRoute(
+    path: '/borrow/checking',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 180,
+      _Submitting(
+        submit: () => b.gateway.submit(
+          amount: b.amount,
+          days: b.days,
+          purpose: b.purpose ?? '',
+        ),
+        onDone: () => context.pushReplacement('/borrow/under-review'),
+        onError: () => context.pushReplacement('/borrow/delayed'),
+      ),
+    ),
+  ),
+  GoRoute(
+    path: '/borrow/under-review',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 200,
+      CheckStatusScreen(
+        section: 'Loan request',
+        icon: 'ac_clock',
+        title: 'Your request is under review',
+        body:
+            'We’ll notify you when there’s a decision on your UGX ${ugx(b.amount)} request. You can come back here to check its status.',
+        primary: 'Back to Home',
+        onPrimary: () {
+          final q = b.quote;
+          session.offer = LoanOffer(
+            amount: q.amount,
+            interest: q.interest,
+            dueDate: q.dueDate,
             payoutLabel: _payoutLabel(session.phone),
-            onBack: () => context.pop(),
-            onAgreement: () {},
-            onConfirm: () => context.push('/borrow/consent'),
-          ),
-        ),
+            network: _payoutLabel(session.phone).split(' ').first,
+            expiresAt: DateTime.now().add(const Duration(days: 1)),
+          );
+          session.update(home: HomeStates.requestChecking);
+          context.go('/home');
+        },
       ),
-      GoRoute(
-        path: '/borrow/consent',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 180,
-          CheckStatusScreen(
-            section: 'Loan request',
-            icon: 'ac_doc',
-            title: 'Allow a credit check?',
-            body:
-                'LendWise will ask gnuGrid, a credit reference bureau, for a credit score to assess this loan request.',
-            note:
-                'By continuing, you give LendWise permission to request your credit score for this application.',
-            primary: 'Agree and send request',
-            onPrimary: () => context.push('/borrow/checking'),
-            secondary: 'Back to request',
-            onSecondary: () => context.pop(),
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/borrow/delayed',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 200,
+      CheckStatusScreen(
+        section: 'Loan request',
+        icon: 'ac_alert',
+        title: 'The credit check is delayed',
+        body: 'We couldn’t reach the credit bureau. Your request is saved. We’ll let you know when there’s an update.',
+        primary: 'Get help',
+        onPrimary: () => _help(context),
       ),
-      GoRoute(
-        path: '/borrow/checking',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 180,
-          _Submitting(
-            submit: () => b.gateway.submit(
-                amount: b.amount, days: b.days, purpose: b.purpose ?? ''),
-            onDone: () => context.pushReplacement('/borrow/under-review'),
-            onError: () => context.pushReplacement('/borrow/delayed'),
-          ),
-        ),
-      ),
-      GoRoute(
-        path: '/borrow/under-review',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 200,
-          CheckStatusScreen(
-            section: 'Loan request',
-            icon: 'ac_clock',
-            title: 'Your request is under review',
-            body:
-                'We’ll notify you when there’s a decision on your UGX ${ugx(b.amount)} request. You can come back here to check its status.',
-            primary: 'Back to Home',
-            onPrimary: () {
-              final q = b.quote;
-              session.offer = LoanOffer(
-                amount: q.amount,
-                interest: q.interest,
-                dueDate: q.dueDate,
-                payoutLabel: _payoutLabel(session.phone),
-                network: _payoutLabel(session.phone).split(' ').first,
-                expiresAt: DateTime.now().add(const Duration(days: 1)),
-              );
-              session.update(home: HomeStates.requestChecking);
-              context.go('/home');
-            },
-          ),
-        ),
-      ),
-      GoRoute(
-        path: '/borrow/delayed',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 200,
-          CheckStatusScreen(
-            section: 'Loan request',
-            icon: 'ac_alert',
-            title: 'The credit check is delayed',
-            body:
-                'We couldn’t reach the credit bureau. Your request is saved. We’ll let you know when there’s an update.',
-            primary: 'Get help',
-            onPrimary: () => _help(context),
-          ),
-        ),
-      ),
-    ];
+    ),
+  ),
+];
 
 String _payoutLabel(String phone) {
   final n = networkOf(phone);
@@ -767,7 +774,11 @@ String _payoutLabel(String phone) {
 
 /// "Checking your credit" while the request is sent.
 class _Submitting extends StatefulWidget {
-  const _Submitting({required this.submit, required this.onDone, required this.onError});
+  const _Submitting({
+    required this.submit,
+    required this.onDone,
+    required this.onError,
+  });
 
   final Future<Object?> Function() submit;
   final VoidCallback onDone;
@@ -796,152 +807,154 @@ class _SubmittingState extends State<_Submitting> {
 
   @override
   Widget build(BuildContext context) => const CheckStatusScreen(
-        section: 'Loan request',
-        icon: 'ac_clock',
-        title: 'Checking your credit',
-        body:
-            'Your request has been submitted. We’re getting the information needed to review it.',
-        busy: true,
-      );
+    section: 'Loan request',
+    icon: 'ac_clock',
+    title: 'Checking your credit',
+    body: 'Your request has been submitted. We’re getting the information needed to review it.',
+    busy: true,
+  );
 }
 
 /// O1 → O3 → O4, or O1 → O2.
 List<RouteBase> _offerRoutes(Session session) => [
-      GoRoute(
-        path: '/offer',
-        pageBuilder: (context, state) {
-          final o = session.offer;
-          if (o == null) return _dissolve(state, const SizedBox());
-          return _dissolve(
-            state,
-            ms: 220,
-            OfferReviewScreen(
-              offer: o,
-              onBack: () => context.pop(),
-              onAgreement: () {},
-              onAccept: () async {
-                final ok = await showOfferSheet(
-                  context,
-                  title: 'Accept this loan?',
-                  body:
-                      'You’ll receive UGX ${ugx(o.amount)} on ${o.network}.\nRepay UGX ${ugx(o.total)} by ${shortDate(o.dueDate)}.',
-                  confirm: 'Accept and get money',
-                  cancel: 'Go back',
-                );
-                if (ok && context.mounted) context.pushReplacement('/offer/accepted');
-              },
-              onDecline: () async {
-                final ok = await showOfferSheet(
-                  context,
-                  title: 'Decline this offer?',
-                  body: 'You won’t receive any money or owe a repayment.',
-                  confirm: 'Decline offer',
-                  cancel: 'Keep offer',
-                  height: 320,
-                );
-                if (ok && context.mounted) {
-                  session.offer = null;
-                  session.update(home: HomeStates.ready);
-                  context.go('/home');
-                }
-              },
-            ),
-          );
-        },
-      ),
-      GoRoute(
-        path: '/offer/accepted',
-        pageBuilder: (context, state) {
-          final o = session.offer;
-          return _dissolve(
-            state,
-            ms: 200,
-            SuccessScreen(
-              title: 'Offer accepted',
+  GoRoute(
+    path: '/offer',
+    pageBuilder: (context, state) {
+      final o = session.offer;
+      if (o == null) return _dissolve(state, const SizedBox());
+      return _dissolve(
+        state,
+        ms: 220,
+        OfferReviewScreen(
+          offer: o,
+          onBack: () => context.pop(),
+          onAgreement: () {},
+          onAccept: () async {
+            final ok = await showOfferSheet(
+              context,
+              title: 'Accept this loan?',
               body:
-                  'We’re sending UGX ${ugx(o?.amount ?? 0)} to your ${o?.network ?? 'mobile money'} number.',
-              button: 'Track payout',
-              onButton: () {
-                if (o != null) {
-                  final now = DateTime.now();
-                  session.loans = [
-                    Loan(
-                      reference: 'LN-${now.year}-${(session.loans.length + 1).toString().padLeft(4, '0')}',
+                  'You’ll receive UGX ${ugx(o.amount)} on ${o.network}.\nRepay UGX ${ugx(o.total)} by ${shortDate(o.dueDate)}.',
+              confirm: 'Accept and get money',
+              cancel: 'Go back',
+            );
+            if (ok && context.mounted)
+              context.pushReplacement('/offer/accepted');
+          },
+          onDecline: () async {
+            final ok = await showOfferSheet(
+              context,
+              title: 'Decline this offer?',
+              body: 'You won’t receive any money or owe a repayment.',
+              confirm: 'Decline offer',
+              cancel: 'Keep offer',
+              height: 320,
+            );
+            if (ok && context.mounted) {
+              session.offer = null;
+              session.update(home: HomeStates.ready);
+              context.go('/home');
+            }
+          },
+        ),
+      );
+    },
+  ),
+  GoRoute(
+    path: '/offer/accepted',
+    pageBuilder: (context, state) {
+      final o = session.offer;
+      return _dissolve(
+        state,
+        ms: 200,
+        SuccessScreen(
+          title: 'Offer accepted',
+          body:
+              'We’re sending UGX ${ugx(o?.amount ?? 0)} to your ${o?.network ?? 'mobile money'} number.',
+          button: 'Track payout',
+          onButton: () {
+            if (o != null) {
+              final now = DateTime.now();
+              session.loans = [
+                Loan(
+                  reference:
+                      'LN-${now.year}-${(session.loans.length + 1).toString().padLeft(4, '0')}',
+                  amount: o.amount,
+                  interest: o.interest,
+                  repaid: 0,
+                  dueDate: o.dueDate,
+                  startDate: now,
+                  payoutLabel: o.payoutLabel,
+                  purpose: 'Business',
+                  payments: [
+                    LoanMove(
+                      incoming: true,
                       amount: o.amount,
-                      interest: o.interest,
-                      repaid: 0,
-                      dueDate: o.dueDate,
-                      startDate: now,
-                      payoutLabel: o.payoutLabel,
-                      purpose: 'Business',
-                      payments: [
-                        LoanMove(
-                            incoming: true,
-                            amount: o.amount,
-                            date: now,
-                            detail: o.payoutLabel),
-                      ],
+                      date: now,
+                      detail: o.payoutLabel,
                     ),
-                    ...session.loans,
-                  ];
-                  session.offer = null;
-                }
-                session.update(home: HomeStates.moneyOnWay);
-                context.go('/home');
-              },
-            ),
-          );
-        },
-      ),
-    ];
+                  ],
+                ),
+                ...session.loans,
+              ];
+              session.offer = null;
+            }
+            session.update(home: HomeStates.moneyOnWay);
+            context.go('/home');
+          },
+        ),
+      );
+    },
+  ),
+];
 
 /// L0–L5 → L2 → L3.
 List<RouteBase> _loanRoutes(Session session) => [
-      GoRoute(
-        path: '/loans',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 200,
-          ListenableBuilder(
-            listenable: session,
-            builder: (context, _) => MyLoansScreen(
-              loans: session.loans,
-              onPay: (l) => _repay(context, session),
-              onDetails: (l) => context.push('/loans/detail', extra: l),
-            ),
-          ),
+  GoRoute(
+    path: '/loans',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 200,
+      ListenableBuilder(
+        listenable: session,
+        builder: (context, _) => MyLoansScreen(
+          loans: session.loans,
+          onPay: (l) => _repay(context, session),
+          onDetails: (l) => context.push('/loans/detail', extra: l),
         ),
       ),
-      GoRoute(
-        path: '/loans/detail',
-        pageBuilder: (context, state) {
-          final loan = state.extra as Loan? ?? session.activeLoan;
-          if (loan == null) return _dissolve(state, const SizedBox());
-          return _dissolve(
-            state,
-            ms: 220,
-            LoanDetailScreen(
-              loan: loan,
-              onBack: () => context.pop(),
-              onAgreement: () {},
-              onStatement: () => context.push('/loans/activity'),
-              onRepay: () => _repay(context, session),
-            ),
-          );
-        },
-      ),
-      GoRoute(
-        path: '/loans/activity',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          MoneyInOutScreen(
-            moves: [for (final l in session.loans) ...l.payments],
-            onBack: () => context.pop(),
-          ),
+    ),
+  ),
+  GoRoute(
+    path: '/loans/detail',
+    pageBuilder: (context, state) {
+      final loan = state.extra as Loan? ?? session.activeLoan;
+      if (loan == null) return _dissolve(state, const SizedBox());
+      return _dissolve(
+        state,
+        ms: 220,
+        LoanDetailScreen(
+          loan: loan,
+          onBack: () => context.pop(),
+          onAgreement: () {},
+          onStatement: () => context.push('/loans/activity'),
+          onRepay: () => _repay(context, session),
         ),
+      );
+    },
+  ),
+  GoRoute(
+    path: '/loans/activity',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      MoneyInOutScreen(
+        moves: [for (final l in session.loans) ...l.payments],
+        onBack: () => context.pop(),
       ),
-    ];
+    ),
+  ),
+];
 
 final _repayGateway = DevRepayGateway();
 
@@ -977,7 +990,9 @@ Future<void> _repay(BuildContext context, Session session) async {
       ...loan.payments,
     ],
   );
-  session.loans = [for (final l in session.loans) identical(l, loan) ? updated : l];
+  session.loans = [
+    for (final l in session.loans) identical(l, loan) ? updated : l,
+  ];
   session.update(home: updated.paid ? HomeStates.ready : session.home);
 }
 
@@ -1000,222 +1015,223 @@ String _paymentSummary(Session s) => _payoutLabel(s.phone);
 
 /// A1 → A2–A6, CL1, AC1–AC7.
 List<RouteBase> _accountRoutes(Session session, AuthGateway authGateway) => [
-      GoRoute(
-        path: '/account',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 200,
-          ListenableBuilder(
-            listenable: session,
-            builder: (context, _) => AccountScreen(
-              name: session.fullName,
-              phone: displayMsisdn(session.phone),
-              idConfirmed: session.idConfirmed,
-              level: session.level,
-              referralCode: session.referralCode,
-              paymentSummary: _paymentSummary(session),
-              fingerprint: session.fingerprint,
-              onFingerprint: (v) {
-                session.fingerprint = v;
-                session.update();
-              },
-              onBack: () => context.go('/home'),
-              onLogOut: () => _logOut(context, session),
-              onOpen: (key) => switch (key) {
-                'help' => _help(context),
-                'legal' => context.push('/settings'),
-                _ => context.push('/account/$key'),
-              },
-            ),
-          ),
+  GoRoute(
+    path: '/account',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 200,
+      ListenableBuilder(
+        listenable: session,
+        builder: (context, _) => AccountScreen(
+          name: session.fullName,
+          phone: displayMsisdn(session.phone),
+          idConfirmed: session.idConfirmed,
+          level: session.level,
+          referralCode: session.referralCode,
+          paymentSummary: _paymentSummary(session),
+          fingerprint: session.fingerprint,
+          onFingerprint: (v) {
+            session.fingerprint = v;
+            session.update();
+          },
+          onBack: () => context.go('/home'),
+          onLogOut: () => _logOut(context, session),
+          onOpen: (key) => switch (key) {
+            'help' => _help(context),
+            'legal' => context.push('/settings'),
+            _ => context.push('/account/$key'),
+          },
         ),
       ),
-      GoRoute(
-        path: '/account/level',
-        pageBuilder: (context, state) {
-          final loan = session.activeLoan;
-          return _dissolve(
-            state,
-            ms: 220,
-            MyLevelScreen(
-              level: session.level.clamp(1, 6),
-              progressToNext: loan == null ? 0 : loan.repaid / loan.total,
-              dueLabel: loan == null ? null : shortDate(loan.dueDate).replaceAll(RegExp(r' \d{4}$'), ''),
-              initial: session.fullName.isEmpty ? '' : session.fullName[0],
-              onBack: () => context.pop(),
-              onRepay: () => _repay(context, session),
-            ),
-          );
+    ),
+  ),
+  GoRoute(
+    path: '/account/level',
+    pageBuilder: (context, state) {
+      final loan = session.activeLoan;
+      return _dissolve(
+        state,
+        ms: 220,
+        MyLevelScreen(
+          level: session.level.clamp(1, 6),
+          progressToNext: loan == null ? 0 : loan.repaid / loan.total,
+          dueLabel: loan == null
+              ? null
+              : shortDate(loan.dueDate).replaceAll(RegExp(r' \d{4}$'), ''),
+          initial: session.fullName.isEmpty ? '' : session.fullName[0],
+          onBack: () => context.pop(),
+          onRepay: () => _repay(context, session),
+        ),
+      );
+    },
+  ),
+  GoRoute(path: '/account/settings', redirect: (_, _) => '/settings'),
+  GoRoute(
+    path: '/settings',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      SettingsScreen(
+        addressSummary: session.addressSummary,
+        paymentSummary: _paymentSummary(session),
+        fingerprint: session.fingerprint,
+        onFingerprint: (v) => session.fingerprint = v,
+        version: '1.0.0',
+        onBack: () => context.pop(),
+        onLogOut: () => _logOut(context, session),
+        onOpen: (key) async {
+          switch (key) {
+            case 'details':
+              context.push('/account/details');
+            case 'payments':
+              context.push('/account/payments');
+            case 'pin':
+              context.push('/account/pin');
+            case 'data':
+              context.push('/account/data-requested');
+            case 'delete':
+              final ok = await showConfirmSheet(
+                context,
+                icon: 'sheet_trash',
+                badge: const Color(0xFFE5484D),
+                title: 'Delete your account?',
+                body: 'We close your account and erase your data, except records the law says we must keep. You need to have no open loan.',
+                confirm: 'Delete my account',
+              );
+              if (ok && context.mounted)
+                context.push('/account/deletion-requested');
+            case 'privacy' || 'terms' || 'agreement' || 'dataNotice':
+              context.push('/legal/$key');
+            case 'correct':
+              _help(context);
+          }
         },
       ),
-      GoRoute(
-        path: '/account/settings',
-        redirect: (_, _) => '/settings',
-      ),
-      GoRoute(
-        path: '/settings',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          SettingsScreen(
-            addressSummary: session.addressSummary,
-            paymentSummary: _paymentSummary(session),
-            fingerprint: session.fingerprint,
-            onFingerprint: (v) => session.fingerprint = v,
-            version: '1.0.0',
-            onBack: () => context.pop(),
-            onLogOut: () => _logOut(context, session),
-            onOpen: (key) async {
-              switch (key) {
-                case 'details':
-                  context.push('/account/details');
-                case 'payments':
-                  context.push('/account/payments');
-                case 'pin':
-                  context.push('/account/pin');
-                case 'data':
-                  context.push('/account/data-requested');
-                case 'delete':
-                  final ok = await showConfirmSheet(
-                    context,
-                    icon: 'sheet_trash',
-                    badge: const Color(0xFFE5484D),
-                    title: 'Delete your account?',
-                    body:
-                        'We close your account and erase your data, except records the law says we must keep. You need to have no open loan.',
-                    confirm: 'Delete my account',
-                  );
-                  if (ok && context.mounted) context.push('/account/deletion-requested');
-                case 'privacy' || 'terms' || 'agreement' || 'dataNotice':
-                  context.push('/legal/$key');
-                case 'correct':
-                  _help(context);
-              }
-            },
+    ),
+  ),
+  GoRoute(
+    path: '/account/payments',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      PaymentMethodsScreen(
+        numbers: [
+          PaymentNumber(
+            displayMsisdn(session.phone),
+            'Your number · loans are sent here',
+            main: true,
           ),
-        ),
+        ],
+        onBack: () => context.pop(),
+        onAdd: () {},
       ),
-      GoRoute(
-        path: '/account/payments',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          PaymentMethodsScreen(
-            numbers: [
-              PaymentNumber(displayMsisdn(session.phone), 'Your number · loans are sent here',
-                  main: true),
-            ],
-            onBack: () => context.pop(),
-            onAdd: () {},
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/account/security',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      SecurityScreen(
+        fingerprint: session.fingerprint,
+        onFingerprint: (v) => session.fingerprint = v,
+        onChangePin: () => context.push('/account/pin'),
+        onScamTips: () => showScamSafetySheet(context),
+        onBack: () => context.pop(),
       ),
-      GoRoute(
-        path: '/account/security',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          SecurityScreen(
-            fingerprint: session.fingerprint,
-            onFingerprint: (v) => session.fingerprint = v,
-            onChangePin: () => context.push('/account/pin'),
-            onScamTips: () => showScamSafetySheet(context),
-            onBack: () => context.pop(),
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/account/invite',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      InviteScreen(code: session.referralCode, onBack: () => context.pop()),
+    ),
+  ),
+  GoRoute(
+    path: '/account/details',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      PersonalDetailsScreen(
+        fullName: session.fullName,
+        dateOfBirth: session.dateOfBirth,
+        nin: session.nin,
+        phone: displayMsisdn(session.phone),
+        email: session.email,
+        onBack: () => context.pop(),
+        onChangePhoto: () {},
       ),
-      GoRoute(
-        path: '/account/invite',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          InviteScreen(code: session.referralCode, onBack: () => context.pop()),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/account/pin',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      PinScreen.enter(
+        onBack: () => context.pop(),
+        onSubmit: (pin) async {
+          final ok = await authGateway.logIn(phone: session.phone, pin: pin);
+          if (ok && context.mounted)
+            context.pushReplacement('/account/pin/new');
+          return ok;
+        },
       ),
-      GoRoute(
-        path: '/account/details',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          PersonalDetailsScreen(
-            fullName: session.fullName,
-            dateOfBirth: session.dateOfBirth,
-            nin: session.nin,
-            phone: displayMsisdn(session.phone),
-            email: session.email,
-            onBack: () => context.pop(),
-            onChangePhoto: () {},
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/account/pin/new',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      PinScreen.create(
+        onBack: () => context.pop(),
+        onSubmit: (pin) async {
+          context.pushReplacement('/account/pin/done');
+          return true;
+        },
       ),
-      GoRoute(
-        path: '/account/pin',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          PinScreen.enter(
-            onBack: () => context.pop(),
-            onSubmit: (pin) async {
-              final ok = await authGateway.logIn(phone: session.phone, pin: pin);
-              if (ok && context.mounted) context.pushReplacement('/account/pin/new');
-              return ok;
-            },
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/account/pin/done',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      SuccessScreen(
+        title: 'PIN changed',
+        body: 'Use your new PIN next time you sign in.',
+        button: 'Done',
+        onButton: () => context.pop(),
       ),
-      GoRoute(
-        path: '/account/pin/new',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          PinScreen.create(
-            onBack: () => context.pop(),
-            onSubmit: (pin) async {
-              context.pushReplacement('/account/pin/done');
-              return true;
-            },
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/account/data-requested',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      SuccessScreen(
+        title: 'We are preparing your data',
+        body: 'Our team is preparing a copy of the data we hold about you. We will let you know when it is ready.',
+        button: 'Done',
+        onButton: () => context.pop(),
       ),
-      GoRoute(
-        path: '/account/pin/done',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          SuccessScreen(
-            title: 'PIN changed',
-            body: 'Use your new PIN next time you sign in.',
-            button: 'Done',
-            onButton: () => context.pop(),
-          ),
-        ),
+    ),
+  ),
+  GoRoute(
+    path: '/account/deletion-requested',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      SuccessScreen(
+        title: 'Request received',
+        body: 'Our team will close your account and erase your data. We will let you know when it is done.',
+        button: 'Done',
+        onButton: () => context.go('/home'),
       ),
-      GoRoute(
-        path: '/account/data-requested',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          SuccessScreen(
-            title: 'We are preparing your data',
-            body:
-                'Our team is preparing a copy of the data we hold about you. We will let you know when it is ready.',
-            button: 'Done',
-            onButton: () => context.pop(),
-          ),
-        ),
-      ),
-      GoRoute(
-        path: '/account/deletion-requested',
-        pageBuilder: (context, state) => _dissolve(
-          state,
-          ms: 220,
-          SuccessScreen(
-            title: 'Request received',
-            body:
-                'Our team will close your account and erase your data. We will let you know when it is done.',
-            button: 'Done',
-            onButton: () => context.go('/home'),
-          ),
-        ),
-      ),
-    ];
+    ),
+  ),
+];

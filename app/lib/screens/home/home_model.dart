@@ -46,7 +46,13 @@ class QuickAction {
 enum ActivityKind { id, repaid, received, request, onWay, paid, loanReceived }
 
 class ActivityItem {
-  const ActivityItem(this.kind, this.title, this.detail, {this.amount, this.amountPurple = true});
+  const ActivityItem(
+    this.kind,
+    this.title,
+    this.detail, {
+    this.amount,
+    this.amountPurple = true,
+  });
   final ActivityKind kind;
   final String title;
   final String detail;
@@ -103,16 +109,22 @@ abstract final class HomeStates {
     ],
     activity: [
       ActivityItem(ActivityKind.id, 'ID confirmed', '12 Nov'),
-      ActivityItem(ActivityKind.repaid, 'Loan repaid', '2 Nov · LN-2026-0201',
-          amount: 'UGX 210,167'),
-      ActivityItem(ActivityKind.received, 'Money received',
-          '2 Sep · MTN 0772 123 456',
-          amount: '+ UGX 200,000'),
+      ActivityItem(
+        ActivityKind.repaid,
+        'Loan repaid',
+        '2 Nov · LN-2026-0201',
+        amount: 'UGX 210,167',
+      ),
+      ActivityItem(
+        ActivityKind.received,
+        'Money received',
+        '2 Sep · MTN 0772 123 456',
+        amount: '+ UGX 200,000',
+      ),
     ],
     level: 3,
     levelLimit: 'UGX 400,000',
-    levelNote:
-        'Repay your next loan on time to reach Level 4 and borrow up to UGX 700,000.',
+    levelNote: 'Repay your next loan on time to reach Level 4 and borrow up to UGX 700,000.',
   );
 
   static const requestChecking = HomeView(
@@ -129,10 +141,19 @@ abstract final class HomeStates {
       _invite,
     ],
     activity: [
-      ActivityItem(ActivityKind.request, 'Request sent', 'Today 09:42',
-          amount: 'UGX 300,000', amountPurple: false),
-      ActivityItem(ActivityKind.repaid, 'Loan repaid', '2 Nov · LN-2026-0201',
-          amount: 'UGX 210,167'),
+      ActivityItem(
+        ActivityKind.request,
+        'Request sent',
+        'Today 09:42',
+        amount: 'UGX 300,000',
+        amountPurple: false,
+      ),
+      ActivityItem(
+        ActivityKind.repaid,
+        'Loan repaid',
+        '2 Nov · LN-2026-0201',
+        amount: 'UGX 210,167',
+      ),
     ],
     level: 3,
     levelLimit: 'UGX 400,000',
@@ -153,10 +174,19 @@ abstract final class HomeStates {
       _invite,
     ],
     activity: [
-      ActivityItem(ActivityKind.request, 'Request sent', 'Today 09:42',
-          amount: 'UGX 300,000', amountPurple: false),
-      ActivityItem(ActivityKind.repaid, 'Loan repaid', '2 Nov · LN-2026-0201',
-          amount: 'UGX 210,167'),
+      ActivityItem(
+        ActivityKind.request,
+        'Request sent',
+        'Today 09:42',
+        amount: 'UGX 300,000',
+        amountPurple: false,
+      ),
+      ActivityItem(
+        ActivityKind.repaid,
+        'Loan repaid',
+        '2 Nov · LN-2026-0201',
+        amount: 'UGX 210,167',
+      ),
     ],
     level: 3,
     levelLimit: 'UGX 400,000',
@@ -176,10 +206,20 @@ abstract final class HomeStates {
       _invite,
     ],
     activity: [
-      ActivityItem(ActivityKind.onWay, 'Money on its way', 'Today 10:02 · MTN',
-          amount: 'UGX 300,000', amountPurple: false),
-      ActivityItem(ActivityKind.request, 'Request sent', 'Today 09:42',
-          amount: 'UGX 300,000', amountPurple: false),
+      ActivityItem(
+        ActivityKind.onWay,
+        'Money on its way',
+        'Today 10:02 · MTN',
+        amount: 'UGX 300,000',
+        amountPurple: false,
+      ),
+      ActivityItem(
+        ActivityKind.request,
+        'Request sent',
+        'Today 09:42',
+        amount: 'UGX 300,000',
+        amountPurple: false,
+      ),
     ],
     level: 3,
     levelLimit: 'UGX 400,000',
@@ -200,10 +240,19 @@ abstract final class HomeStates {
       _invite,
     ],
     activity: [
-      ActivityItem(ActivityKind.paid, 'You paid', '16 Dec · MTN',
-          amount: '− UGX 100,000', amountPurple: false),
-      ActivityItem(ActivityKind.loanReceived, 'Loan received', '17 Nov · MTN',
-          amount: '+ UGX 300,000'),
+      ActivityItem(
+        ActivityKind.paid,
+        'You paid',
+        '16 Dec · MTN',
+        amount: '− UGX 100,000',
+        amountPurple: false,
+      ),
+      ActivityItem(
+        ActivityKind.loanReceived,
+        'Loan received',
+        '17 Nov · MTN',
+        amount: '+ UGX 300,000',
+      ),
     ],
     level: 3,
     levelLimit: 'UGX 400,000',
@@ -225,8 +274,13 @@ abstract final class HomeStates {
       _invite,
     ],
     activity: [
-      ActivityItem(ActivityKind.paid, 'You paid', '16 Dec · MTN',
-          amount: '− UGX 100,000', amountPurple: false),
+      ActivityItem(
+        ActivityKind.paid,
+        'You paid',
+        '16 Dec · MTN',
+        amount: '− UGX 100,000',
+        amountPurple: false,
+      ),
     ],
     level: 3,
     levelLimit: 'UGX 400,000',
@@ -249,8 +303,13 @@ abstract final class HomeStates {
       _invite,
     ],
     activity: [
-      ActivityItem(ActivityKind.request, 'Request sent', 'Today 09:42',
-          amount: 'UGX 300,000', amountPurple: false),
+      ActivityItem(
+        ActivityKind.request,
+        'Request sent',
+        'Today 09:42',
+        amount: 'UGX 300,000',
+        amountPurple: false,
+      ),
     ],
     level: 3,
     levelLimit: 'UGX 400,000',
@@ -268,5 +327,4 @@ abstract final class HomeStates {
     paymentLate,
     notSent,
   ];
-
 }

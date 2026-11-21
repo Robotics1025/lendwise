@@ -39,23 +39,43 @@ class StepHeader extends StatelessWidget {
               child: Container(
                 width: 44,
                 height: 44,
-                decoration:
-                    BoxDecoration(color: context.c(0xF5F7F5), shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  color: context.c(0xF5F7F5),
+                  shape: BoxShape.circle,
+                ),
                 alignment: Alignment.center,
-                child: LwSvg('chev_left_22', width: 22, height: 22, color: c.ink),
+                child: LwSvg(
+                  'chev_left_22',
+                  width: 22,
+                  height: 22,
+                  color: c.ink,
+                ),
               ),
             ),
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(title,
-                style: lwText(16, weight: FontWeight.w600, color: c.ink, height: 1.3)),
+            child: Text(
+              title,
+              style: lwText(
+                16,
+                weight: FontWeight.w600,
+                color: c.ink,
+                height: 1.3,
+              ),
+            ),
           ),
-          Text('$step of 5',
-              style: lwText(14,
-                  weight: FontWeight.w500,
-                  color: context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF7832A1),
-                  height: 1.3)),
+          Text(
+            '$step of 5',
+            style: lwText(
+              14,
+              weight: FontWeight.w500,
+              color: context.isDark
+                  ? const Color(0xFFDCB0F4)
+                  : const Color(0xFF7832A1),
+              height: 1.3,
+            ),
+          ),
         ],
       ),
     );
@@ -69,21 +89,21 @@ class StepProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-        children: [
-          for (var i = 0; i < 6; i++) ...[
-            if (i > 0) const SizedBox(width: 5),
-            Expanded(
-              child: Container(
-                height: 5,
-                decoration: BoxDecoration(
-                  color: i < done ? const Color(0xFF7832A1) : context.c(0xE4E9E6),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
+    children: [
+      for (var i = 0; i < 6; i++) ...[
+        if (i > 0) const SizedBox(width: 5),
+        Expanded(
+          child: Container(
+            height: 5,
+            decoration: BoxDecoration(
+              color: i < done ? const Color(0xFF7832A1) : context.c(0xE4E9E6),
+              borderRadius: BorderRadius.circular(3),
             ),
-          ],
-        ],
-      );
+          ),
+        ),
+      ],
+    ],
+  );
 }
 
 enum Gender { female, male }
@@ -155,47 +175,53 @@ class _IdDetailsScreenState extends State<IdDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.lw;
-    final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF7832A1);
+    final purple = context.isDark
+        ? const Color(0xFFDCB0F4)
+        : const Color(0xFF7832A1);
     final border = context.c(0xE4E9E6);
     Widget label(String t) => Padding(
-          padding: const EdgeInsets.only(top: 8, bottom: 8),
-          child: Text(t,
-              style: lwText(14, weight: FontWeight.w600, color: c.ink, height: 1.3)),
-        );
+      padding: const EdgeInsets.only(top: 8, bottom: 8),
+      child: Text(
+        t,
+        style: lwText(14, weight: FontWeight.w600, color: c.ink, height: 1.3),
+      ),
+    );
     InputDecoration deco(String? hint) => InputDecoration(
-          isCollapsed: true,
-          border: InputBorder.none,
-          hintText: hint,
-          hintStyle: lwText(16, weight: FontWeight.w500, color: purple),
-        );
+      isCollapsed: true,
+      border: InputBorder.none,
+      hintText: hint,
+      hintStyle: lwText(16, weight: FontWeight.w500, color: purple),
+    );
     Widget box({required Widget child, VoidCallback? onTap}) => GestureDetector(
-          onTap: onTap,
-          child: Container(
-            height: 48,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: border, width: 1.5),
-            ),
-            alignment: Alignment.centerLeft,
-            child: child,
-          ),
-        );
-    Widget field(String initial, ValueChanged<String> onChanged,
-            {String? hint,
-            TextCapitalization caps = TextCapitalization.characters,
-            List<TextInputFormatter>? formatters}) =>
-        box(
-          child: TextFormField(
-            initialValue: initial,
-            onChanged: (v) => setState(() => onChanged(v)),
-            textCapitalization: caps,
-            inputFormatters: formatters,
-            style: lwText(16, weight: FontWeight.w500, color: c.ink, height: 1.3),
-            cursorColor: c.ink,
-            decoration: deco(hint),
-          ),
-        );
+      onTap: onTap,
+      child: Container(
+        height: 48,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: border, width: 1.5),
+        ),
+        alignment: Alignment.centerLeft,
+        child: child,
+      ),
+    );
+    Widget field(
+      String initial,
+      ValueChanged<String> onChanged, {
+      String? hint,
+      TextCapitalization caps = TextCapitalization.characters,
+      List<TextInputFormatter>? formatters,
+    }) => box(
+      child: TextFormField(
+        initialValue: initial,
+        onChanged: (v) => setState(() => onChanged(v)),
+        textCapitalization: caps,
+        inputFormatters: formatters,
+        style: lwText(16, weight: FontWeight.w500, color: c.ink, height: 1.3),
+        cursorColor: c.ink,
+        decoration: deco(hint),
+      ),
+    );
     Widget gender(Gender g, String text) {
       final on = d.gender == g;
       return Expanded(
@@ -208,11 +234,15 @@ class _IdDetailsScreenState extends State<IdDetailsScreen> {
               color: on ? context.c(0xF0E6F5) : c.surface,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                  color: on ? const Color(0xFF7832A1) : border, width: on ? 2 : 1.5),
+                color: on ? const Color(0xFF7832A1) : border,
+                width: on ? 2 : 1.5,
+              ),
             ),
             alignment: Alignment.center,
-            child: Text(text,
-                style: lwText(16, weight: FontWeight.w600, color: c.ink)),
+            child: Text(
+              text,
+              style: lwText(16, weight: FontWeight.w600, color: c.ink),
+            ),
           ),
         ),
       );
@@ -223,39 +253,61 @@ class _IdDetailsScreenState extends State<IdDetailsScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            StepHeader(title: 'Your National ID', step: 3, onBack: widget.onBack),
+            StepHeader(
+              title: 'Your National ID',
+              step: 3,
+              onBack: widget.onBack,
+            ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(24, 6, 24, 16),
                 children: [
                   const StepProgress(done: 3),
                   const SizedBox(height: 8),
-                  Text('ID card details',
-                      style: lwText(26,
-                          weight: FontWeight.w700, color: c.ink, height: 1.3)),
+                  Text(
+                    'ID card details',
+                    style: lwText(
+                      26,
+                      weight: FontWeight.w700,
+                      color: c.ink,
+                      height: 1.3,
+                    ),
+                  ),
                   const SizedBox(height: 8),
-                  Text('Enter your information exactly as stated on your ID.',
-                      style: lwText(15, color: purple, height: 1.3)),
+                  Text(
+                    'Enter your information exactly as stated on your ID.',
+                    style: lwText(15, color: purple, height: 1.3),
+                  ),
                   if (widget.prefilled) ...[
                     const SizedBox(height: 8),
                     Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: context.c(0xF0E6F5),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
                         children: [
-                          LwSvg('note_check', width: 18, height: 18, color: purple),
+                          LwSvg(
+                            'note_check',
+                            width: 18,
+                            height: 18,
+                            color: purple,
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                                'We filled in what we could read from your ID. Please check it.',
-                                style: lwText(13,
-                                    weight: FontWeight.w500,
-                                    color: c.ink,
-                                    height: 1.3)),
+                              'We filled in what we could read from your ID. Please check it.',
+                              style: lwText(
+                                13,
+                                weight: FontWeight.w500,
+                                color: c.ink,
+                                height: 1.3,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -266,7 +318,11 @@ class _IdDetailsScreenState extends State<IdDetailsScreen> {
                   label('Given name'),
                   field(d.givenName, (v) => d.givenName = v),
                   label('Other given names'),
-                  field(d.otherNames, (v) => d.otherNames = v, hint: 'Optional'),
+                  field(
+                    d.otherNames,
+                    (v) => d.otherNames = v,
+                    hint: 'Optional',
+                  ),
                   label('Date of birth'),
                   box(
                     onTap: _pickDate,
@@ -277,13 +333,20 @@ class _IdDetailsScreenState extends State<IdDetailsScreen> {
                             d.dateOfBirth == null
                                 ? 'Choose a date'
                                 : DateFormat('d MMMM y').format(d.dateOfBirth!),
-                            style: lwText(16,
-                                weight: FontWeight.w500,
-                                color: d.dateOfBirth == null ? purple : c.ink,
-                                height: 1.3),
+                            style: lwText(
+                              16,
+                              weight: FontWeight.w500,
+                              color: d.dateOfBirth == null ? purple : c.ink,
+                              height: 1.3,
+                            ),
                           ),
                         ),
-                        LwSvg('icon_calendar', width: 20, height: 20, color: purple),
+                        LwSvg(
+                          'icon_calendar',
+                          width: 20,
+                          height: 20,
+                          color: purple,
+                        ),
                       ],
                     ),
                   ),
@@ -297,21 +360,30 @@ class _IdDetailsScreenState extends State<IdDetailsScreen> {
                   ),
                   label('Nationality'),
                   box(
-                    child: Text(d.nationality,
-                        style: lwText(16, weight: FontWeight.w500, color: purple)),
+                    child: Text(
+                      d.nationality,
+                      style: lwText(16, weight: FontWeight.w500, color: purple),
+                    ),
                   ),
                   label('NIN'),
-                  field(d.nin, (v) => d.nin = v.toUpperCase(), formatters: [
-                    FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
-                    LengthLimitingTextInputFormatter(14),
-                  ]),
+                  field(
+                    d.nin,
+                    (v) => d.nin = v.toUpperCase(),
+                    formatters: [
+                      FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+                      LengthLimitingTextInputFormatter(14),
+                    ],
+                  ),
                   label('Card number'),
-                  field(d.cardNumber, (v) => d.cardNumber = v,
-                      caps: TextCapitalization.none,
-                      formatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(12),
-                      ]),
+                  field(
+                    d.cardNumber,
+                    (v) => d.cardNumber = v,
+                    caps: TextCapitalization.none,
+                    formatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(12),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -330,4 +402,3 @@ class _IdDetailsScreenState extends State<IdDetailsScreen> {
     );
   }
 }
-

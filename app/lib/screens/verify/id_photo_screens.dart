@@ -13,7 +13,12 @@ import '../../design/lw_widgets.dart';
 
 /// The purple ID card drawing used in tips and as the camera placeholder.
 class IdCardArt extends StatelessWidget {
-  const IdCardArt({super.key, required this.width, this.photo, this.header = false});
+  const IdCardArt({
+    super.key,
+    required this.width,
+    this.photo,
+    this.header = false,
+  });
 
   final double width;
   final ImageProvider? photo;
@@ -65,8 +70,12 @@ class IdCardArt extends StatelessWidget {
 
 /// ID1 "How to take a good photo": swipeable tip cards.
 class PhotoTipsScreen extends StatefulWidget {
-  const PhotoTipsScreen(
-      {super.key, required this.onBack, required this.onHelp, required this.onReady});
+  const PhotoTipsScreen({
+    super.key,
+    required this.onBack,
+    required this.onHelp,
+    required this.onReady,
+  });
 
   final VoidCallback onBack;
   final VoidCallback onHelp;
@@ -88,7 +97,9 @@ class _PhotoTipsScreenState extends State<PhotoTipsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF7832A1);
+    final purple = context.isDark
+        ? const Color(0xFFDCB0F4)
+        : const Color(0xFF7832A1);
     final ink = context.c(0x101814);
     Widget tip({
       required Color bg,
@@ -98,97 +109,112 @@ class _PhotoTipsScreenState extends State<PhotoTipsScreen> {
       required String body,
       bool animation = false,
       bool glare = false,
-    }) =>
-        Container(
-          margin: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 10),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(28),
-          ),
-          child: Stack(
-            children: [
-              Positioned(
-                left: 40,
-                top: 50,
-                child: Stack(
-                  children: [
-                    const IdCardArt(width: 220),
-                    if (glare)
-                      Positioned(
-                        left: 92.4,
-                        top: 13.8,
-                        child: ImageFiltered(
-                          imageFilter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
-                          child: Container(
-                            width: 99,
-                            height: 75.9,
-                            decoration: const BoxDecoration(
-                              color: Color(0xEBFFFFFF),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
+    }) => Container(
+      margin: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 10),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(28),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            left: 40,
+            top: 50,
+            child: Stack(
+              children: [
+                const IdCardArt(width: 220),
+                if (glare)
+                  Positioned(
+                    left: 92.4,
+                    top: 13.8,
+                    child: ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+                      child: Container(
+                        width: 99,
+                        height: 75.9,
+                        decoration: const BoxDecoration(
+                          color: Color(0xEBFFFFFF),
+                          shape: BoxShape.circle,
                         ),
                       ),
-                  ],
-                ),
-              ),
-              if (animation)
-                Positioned(
-                  left: 16,
-                  top: 16,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xBF101814),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        const LwSvg('tip_play', width: 11, height: 11),
-                        const SizedBox(width: 6),
-                        Text('Animation',
-                            style: lwText(12,
-                                weight: FontWeight.w700,
-                                color: Colors.white,
-                                height: 1.35)),
-                      ],
                     ),
                   ),
+              ],
+            ),
+          ),
+          if (animation)
+            Positioned(
+              left: 16,
+              top: 16,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
                 ),
-              Positioned(
-                left: 128,
-                top: 206,
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(color: badge, shape: BoxShape.circle),
-                  alignment: Alignment.center,
-                  child: LwSvg(badgeIcon, width: 22, height: 22),
+                decoration: BoxDecoration(
+                  color: const Color(0xBF101814),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-              ),
-              Positioned(
-                left: 20,
-                right: 20,
-                top: 264,
-                child: Column(
+                child: Row(
                   children: [
-                    Text(title,
-                        textAlign: TextAlign.center,
-                        style: lwText(20,
-                            weight: FontWeight.w700,
-                            color: const Color(0xFF101814),
-                            height: 1.35)),
-                    const SizedBox(height: 5),
-                    Text(body,
-                        textAlign: TextAlign.center,
-                        style: lwText(14,
-                            color: const Color(0xFF7832A1), height: 1.35)),
+                    const LwSvg('tip_play', width: 11, height: 11),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Animation',
+                      style: lwText(
+                        12,
+                        weight: FontWeight.w700,
+                        color: Colors.white,
+                        height: 1.35,
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ],
+            ),
+          Positioned(
+            left: 128,
+            top: 206,
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: badge, shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: LwSvg(badgeIcon, width: 22, height: 22),
+            ),
           ),
-        );
+          Positioned(
+            left: 20,
+            right: 20,
+            top: 264,
+            child: Column(
+              children: [
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: lwText(
+                    20,
+                    weight: FontWeight.w700,
+                    color: const Color(0xFF101814),
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  body,
+                  textAlign: TextAlign.center,
+                  style: lwText(
+                    14,
+                    color: const Color(0xFF7832A1),
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
 
     final tips = [
       tip(
@@ -215,15 +241,33 @@ class _PhotoTipsScreenState extends State<PhotoTipsScreen> {
       helpColor: purple,
       scroll: false,
       bottom: LwButton(
-          label: 'I am ready', height: 58, fontSize: 17, onPressed: widget.onReady),
+        label: 'I am ready',
+        height: 58,
+        fontSize: 17,
+        onPressed: widget.onReady,
+      ),
       body: Column(
         children: [
-          Text('How to take a good photo',
-              textAlign: TextAlign.center,
-              style: lwText(26, weight: FontWeight.w700, color: ink, height: 1.35)),
+          Text(
+            'How to take a good photo',
+            textAlign: TextAlign.center,
+            style: lwText(
+              26,
+              weight: FontWeight.w700,
+              color: ink,
+              height: 1.35,
+            ),
+          ),
           const SizedBox(height: 5),
-          Text('Swipe to see each tip',
-              style: lwText(14, weight: FontWeight.w500, color: purple, height: 1.35)),
+          Text(
+            'Swipe to see each tip',
+            style: lwText(
+              14,
+              weight: FontWeight.w500,
+              color: purple,
+              height: 1.35,
+            ),
+          ),
           const SizedBox(height: 7),
           SizedBox(
             height: 380,
@@ -248,7 +292,9 @@ class _PhotoTipsScreenState extends State<PhotoTipsScreen> {
                   width: i == _page ? 22 : 8,
                   height: 8,
                   decoration: BoxDecoration(
-                    color: i == _page ? const Color(0xFF7832A1) : context.c(0xD5DCD8),
+                    color: i == _page
+                        ? const Color(0xFF7832A1)
+                        : context.c(0xD5DCD8),
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
@@ -300,10 +346,15 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
     try {
       final cams = await availableCameras();
       final back = cams.firstWhere(
-          (c) => c.lensDirection == CameraLensDirection.back,
-          orElse: () => cams.first);
-      final ctrl = CameraController(back, ResolutionPreset.high,
-          enableAudio: false, imageFormatGroup: ImageFormatGroup.jpeg);
+        (c) => c.lensDirection == CameraLensDirection.back,
+        orElse: () => cams.first,
+      );
+      final ctrl = CameraController(
+        back,
+        ResolutionPreset.high,
+        enableAudio: false,
+        imageFormatGroup: ImageFormatGroup.jpeg,
+      );
       await ctrl.initialize();
       await ctrl.setFlashMode(FlashMode.off);
       if (!mounted) {
@@ -352,26 +403,32 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
   Widget build(BuildContext context) {
     final bg = context.c(0x0E1411);
     Widget chip(String text) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(16),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const LwSvg('cam_tick', width: 14, height: 14),
+          const SizedBox(width: 6),
+          Text(
+            text,
+            style: lwText(
+              13,
+              weight: FontWeight.w500,
+              color: Colors.white,
+              height: 1.3,
+            ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const LwSvg('cam_tick', width: 14, height: 14),
-              const SizedBox(width: 6),
-              Text(text,
-                  style: lwText(13,
-                      weight: FontWeight.w500, color: Colors.white, height: 1.3)),
-            ],
-          ),
-        );
+        ],
+      ),
+    );
     Widget corner(double turns) => RotatedBox(
-          quarterTurns: turns.toInt(),
-          child: const LwSvg('cam_corner', width: 26, height: 26),
-        );
+      quarterTurns: turns.toInt(),
+      child: const LwSvg('cam_corner', width: 26, height: 26),
+    );
     final cam = _camera;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -398,22 +455,34 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
                               shape: BoxShape.circle,
                             ),
                             alignment: Alignment.center,
-                            child: const LwSvg('cam_back', width: 22, height: 22),
+                            child: const LwSvg(
+                              'cam_back',
+                              width: 22,
+                              height: 22,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Text(widget.title,
-                              style: lwText(16,
-                                  weight: FontWeight.w600,
-                                  color: Colors.white,
-                                  height: 1.3)),
+                          child: Text(
+                            widget.title,
+                            style: lwText(
+                              16,
+                              weight: FontWeight.w600,
+                              color: Colors.white,
+                              height: 1.3,
+                            ),
+                          ),
                         ),
-                        Text('${widget.step} of 5',
-                            style: lwText(14,
-                                weight: FontWeight.w500,
-                                color: const Color(0xFFF0E6F5),
-                                height: 1.3)),
+                        Text(
+                          '${widget.step} of 5',
+                          style: lwText(
+                            14,
+                            weight: FontWeight.w500,
+                            color: const Color(0xFFF0E6F5),
+                            height: 1.3,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 14),
@@ -436,11 +505,15 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    Text(widget.prompt,
-                        style: lwText(20,
-                            weight: FontWeight.w700,
-                            color: Colors.white,
-                            height: 1.3)),
+                    Text(
+                      widget.prompt,
+                      style: lwText(
+                        20,
+                        weight: FontWeight.w700,
+                        color: Colors.white,
+                        height: 1.3,
+                      ),
+                    ),
                     const SizedBox(height: 14),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(18),
@@ -488,20 +561,29 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    _CamAction(icon: 'cam_upload', label: 'Upload', onTap: _upload),
+                    _CamAction(
+                      icon: 'cam_upload',
+                      label: 'Upload',
+                      onTap: _upload,
+                    ),
                     Semantics(
                       button: true,
                       label: 'Take photo',
                       child: LwPressable(
                         onTap: _shoot,
-                        child: const LwSvg('cam_shutter', width: 76, height: 76),
+                        child: const LwSvg(
+                          'cam_shutter',
+                          width: 76,
+                          height: 76,
+                        ),
                       ),
                     ),
                     _CamAction(
-                        icon: 'cam_flash',
-                        label: 'Flash',
-                        onTap: _toggleFlash,
-                        on: _flash),
+                      icon: 'cam_flash',
+                      label: 'Flash',
+                      onTap: _toggleFlash,
+                      on: _flash,
+                    ),
                   ],
                 ),
               ),
@@ -518,53 +600,65 @@ class _CardPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: 300,
-        height: 186,
-        decoration: BoxDecoration(
-          color: const Color(0xFFF0E6F5),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Stack(
-          children: [
-            Positioned(
-              left: 14,
-              top: 12,
-              child: Text('REPUBLIC OF UGANDA · NATIONAL ID CARD',
-                  style: lwText(12,
-                      weight: FontWeight.w700,
-                      color: const Color(0xFF7832A1),
-                      height: 1.3)),
+    width: 300,
+    height: 186,
+    decoration: BoxDecoration(
+      color: const Color(0xFFF0E6F5),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Stack(
+      children: [
+        Positioned(
+          left: 14,
+          top: 12,
+          child: Text(
+            'REPUBLIC OF UGANDA · NATIONAL ID CARD',
+            style: lwText(
+              12,
+              weight: FontWeight.w700,
+              color: const Color(0xFF7832A1),
+              height: 1.3,
             ),
-            Positioned(
-              left: 14,
-              top: 40,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: Image.asset('assets/figma/k0_face.jpg',
-                    width: 68, height: 86, fit: BoxFit.cover),
+          ),
+        ),
+        Positioned(
+          left: 14,
+          top: 40,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: Image.asset(
+              'assets/figma/k0_face.jpg',
+              width: 68,
+              height: 86,
+              fit: BoxFit.cover,
+            ),
+          ),
+        ),
+        for (final (i, w) in [170.0, 156.0, 142.0, 128.0, 114.0].indexed)
+          Positioned(
+            left: 96,
+            top: 46 + 18.0 * i,
+            child: Container(
+              width: w,
+              height: 8,
+              decoration: BoxDecoration(
+                color: const Color(0xFF7832A1),
+                borderRadius: BorderRadius.circular(4),
               ),
             ),
-            for (final (i, w) in [170.0, 156.0, 142.0, 128.0, 114.0].indexed)
-              Positioned(
-                left: 96,
-                top: 46 + 18.0 * i,
-                child: Container(
-                  width: w,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF7832A1),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      );
+          ),
+      ],
+    ),
+  );
 }
 
 class _CamAction extends StatelessWidget {
-  const _CamAction(
-      {required this.icon, required this.label, required this.onTap, this.on = false});
+  const _CamAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.on = false,
+  });
 
   final String icon;
   final String label;
@@ -573,22 +667,25 @@ class _CamAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            LwSvg(icon,
-                width: 26,
-                height: 26,
-                color: on ? LwColors.yellow : null),
-            const SizedBox(height: 4),
-            Text(label,
-                style: lwText(12,
-                    weight: FontWeight.w500, color: Colors.white, height: 1.3)),
-          ],
+    behavior: HitTestBehavior.opaque,
+    onTap: onTap,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        LwSvg(icon, width: 26, height: 26, color: on ? LwColors.yellow : null),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: lwText(
+            12,
+            weight: FontWeight.w500,
+            color: Colors.white,
+            height: 1.3,
+          ),
         ),
-      );
+      ],
+    ),
+  );
 }
 
 /// ID2 "Is the photo clear?" with the photo just taken.
@@ -612,39 +709,62 @@ class PhotoReviewScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.lw;
     Widget check(String t) => Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(
-            children: [
-              LwSvg('check_18',
-                  width: 18,
-                  height: 18,
-                  color: context.isDark ? const Color(0xFFDCB0F4) : null),
-              const SizedBox(width: 10),
-              Text(t,
-                  style: lwText(15,
-                      weight: FontWeight.w500, color: c.inkStrong, height: 1.35)),
-            ],
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          LwSvg(
+            'check_18',
+            width: 18,
+            height: 18,
+            color: context.isDark ? const Color(0xFFDCB0F4) : null,
           ),
-        );
+          const SizedBox(width: 10),
+          Text(
+            t,
+            style: lwText(
+              15,
+              weight: FontWeight.w500,
+              color: c.inkStrong,
+              height: 1.35,
+            ),
+          ),
+        ],
+      ),
+    );
     return _ReviewScaffold(
       onBack: onBack,
       onHelp: onHelp,
       buttons: [
-        LwButton(label: 'Use this photo', height: 58, fontSize: 17, onPressed: onUse),
+        LwButton(
+          label: 'Use this photo',
+          height: 58,
+          fontSize: 17,
+          onPressed: onUse,
+        ),
         const SizedBox(height: 12),
         _OutlinedYellow(label: 'Retake', onTap: onRetake),
       ],
       children: [
-        Text('Is the photo clear?',
-            textAlign: TextAlign.center,
-            style: lwText(26,
-                weight: FontWeight.w700, color: c.inkStrong, height: 1.35)),
+        Text(
+          'Is the photo clear?',
+          textAlign: TextAlign.center,
+          style: lwText(
+            26,
+            weight: FontWeight.w700,
+            color: c.inkStrong,
+            height: 1.35,
+          ),
+        ),
         const SizedBox(height: 10),
-        Text('Check that all the text on the card can be read and nothing is cut off.',
-            textAlign: TextAlign.center,
-            style: lwText(16,
-                color: context.isDark ? c.inkSoft : LwColors.offlineGrey,
-                height: 1.35)),
+        Text(
+          'Check that all the text on the card can be read and nothing is cut off.',
+          textAlign: TextAlign.center,
+          style: lwText(
+            16,
+            color: context.isDark ? c.inkSoft : LwColors.offlineGrey,
+            height: 1.35,
+          ),
+        ),
         const SizedBox(height: 22),
         _PhotoBox(photo: photo, width: 330, height: 208),
         const SizedBox(height: 26),
@@ -686,7 +806,12 @@ class PhotoBlurryScreen extends StatelessWidget {
       onBack: onBack,
       onHelp: onHelp,
       buttons: [
-        LwButton(label: 'Take it again', height: 58, fontSize: 17, onPressed: onRetake),
+        LwButton(
+          label: 'Take it again',
+          height: 58,
+          fontSize: 17,
+          onPressed: onRetake,
+        ),
       ],
       children: [
         const SizedBox(height: 44),
@@ -698,29 +823,45 @@ class PhotoBlurryScreen extends StatelessWidget {
         Container(
           width: 44,
           height: 44,
-          decoration:
-              const BoxDecoration(color: Color(0xFFEF4444), shape: BoxShape.circle),
+          decoration: const BoxDecoration(
+            color: Color(0xFFEF4444),
+            shape: BoxShape.circle,
+          ),
           alignment: Alignment.center,
           child: const LwSvg('x_white_22', width: 22, height: 22),
         ),
         const SizedBox(height: 18),
-        Text('Photo is blurry',
-            textAlign: TextAlign.center,
-            style: lwText(26,
-                weight: FontWeight.w700, color: c.inkStrong, height: 1.35)),
+        Text(
+          'Photo is blurry',
+          textAlign: TextAlign.center,
+          style: lwText(
+            26,
+            weight: FontWeight.w700,
+            color: c.inkStrong,
+            height: 1.35,
+          ),
+        ),
         const SizedBox(height: 5),
-        Text('This photo is blurry. Hold the phone steady and take it again.',
-            textAlign: TextAlign.center,
-            style: lwText(16,
-                color: context.isDark ? c.inkSoft : LwColors.offlineGrey,
-                height: 1.35)),
+        Text(
+          'This photo is blurry. Hold the phone steady and take it again.',
+          textAlign: TextAlign.center,
+          style: lwText(
+            16,
+            color: context.isDark ? c.inkSoft : LwColors.offlineGrey,
+            height: 1.35,
+          ),
+        ),
       ],
     );
   }
 }
 
 class _PhotoBox extends StatelessWidget {
-  const _PhotoBox({required this.photo, required this.width, required this.height});
+  const _PhotoBox({
+    required this.photo,
+    required this.width,
+    required this.height,
+  });
 
   final File? photo;
   final double width;
@@ -728,19 +869,19 @@ class _PhotoBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: SizedBox(
-          width: width,
-          height: height,
-          child: photo == null
-              ? Container(
-                  color: const Color(0xFFF0E6F5),
-                  alignment: Alignment.center,
-                  child: IdCardArt(width: width * 0.88),
-                )
-              : Image.file(photo!, fit: BoxFit.cover),
-        ),
-      );
+    borderRadius: BorderRadius.circular(10),
+    child: SizedBox(
+      width: width,
+      height: height,
+      child: photo == null
+          ? Container(
+              color: const Color(0xFFF0E6F5),
+              alignment: Alignment.center,
+              child: IdCardArt(width: width * 0.88),
+            )
+          : Image.file(photo!, fit: BoxFit.cover),
+    ),
+  );
 }
 
 class _OutlinedYellow extends StatelessWidget {
@@ -751,22 +892,26 @@ class _OutlinedYellow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LwPressable(
-        onTap: onTap,
-        child: Container(
-          height: 58,
-          decoration: BoxDecoration(
-            color: LwColors.yellow,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFF7832A1), width: 1.5),
-          ),
-          alignment: Alignment.center,
-          child: Text(label,
-              style: lwText(17,
-                  weight: FontWeight.w700,
-                  color: LwColors.darkInkOnYellow,
-                  height: 1.35)),
+    onTap: onTap,
+    child: Container(
+      height: 58,
+      decoration: BoxDecoration(
+        color: LwColors.yellow,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFF7832A1), width: 1.5),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        label,
+        style: lwText(
+          17,
+          weight: FontWeight.w700,
+          color: LwColors.darkInkOnYellow,
+          height: 1.35,
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// White page with the 26 px back arrow and "Help" in one 52 px header row.
@@ -804,13 +949,17 @@ class _ReviewScaffold extends StatelessWidget {
                       onTap: onHelp,
                       child: Padding(
                         padding: const EdgeInsets.only(right: 11),
-                        child: Text('Help',
-                            style: lwText(17,
-                                weight: FontWeight.w700,
-                                color: context.isDark
-                                    ? const Color(0xFFDCB0F4)
-                                    : const Color(0xFF7832A1),
-                                height: 1.35)),
+                        child: Text(
+                          'Help',
+                          style: lwText(
+                            17,
+                            weight: FontWeight.w700,
+                            color: context.isDark
+                                ? const Color(0xFFDCB0F4)
+                                : const Color(0xFF7832A1),
+                            height: 1.35,
+                          ),
+                        ),
                       ),
                     ),
                   ],

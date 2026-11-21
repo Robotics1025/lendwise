@@ -41,8 +41,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   late final _t = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 2000))
-    ..forward();
+    vsync: this,
+    duration: const Duration(milliseconds: 2000),
+  )..forward();
 
   @override
   void dispose() {
@@ -51,8 +52,14 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   /// 0→1 between [from] and [to] (fractions of the 2 s timeline).
-  Animation<double> _seg(double from, double to, [Curve curve = Curves.easeOut]) =>
-      CurvedAnimation(parent: _t, curve: Interval(from, to, curve: curve));
+  Animation<double> _seg(
+    double from,
+    double to, [
+    Curve curve = Curves.easeOut,
+  ]) => CurvedAnimation(
+    parent: _t,
+    curve: Interval(from, to, curve: curve),
+  );
 
   Widget _rise(Widget child, double from, double to) {
     final a = _seg(from, to);
@@ -60,7 +67,10 @@ class _HomeScreenState extends State<HomeScreen>
       animation: a,
       builder: (_, c) => Opacity(
         opacity: a.value,
-        child: Transform.translate(offset: Offset(0, 20 * (1 - a.value)), child: c),
+        child: Transform.translate(
+          offset: Offset(0, 20 * (1 - a.value)),
+          child: c,
+        ),
       ),
       child: child,
     );
@@ -91,9 +101,21 @@ class _HomeScreenState extends State<HomeScreen>
               padding: const EdgeInsets.fromLTRB(20, 9, 20, 0),
               sliver: SliverList.list(
                 children: [
-                  _rise(_HeroCard(view: widget.view, onCta: widget.onCta, title: _t), 0, 0.2),
+                  _rise(
+                    _HeroCard(
+                      view: widget.view,
+                      onCta: widget.onCta,
+                      title: _t,
+                    ),
+                    0,
+                    0.2,
+                  ),
                   const SizedBox(height: 18),
-                  _rise(_QuickActions(t: _t, actions: widget.view.actions), 0.04, 0.24),
+                  _rise(
+                    _QuickActions(t: _t, actions: widget.view.actions),
+                    0.04,
+                    0.24,
+                  ),
                   const SizedBox(height: 20),
                   _Activity(
                     view: widget.view,
@@ -106,7 +128,9 @@ class _HomeScreenState extends State<HomeScreen>
                     _LevelCard(view: widget.view, onTap: widget.onLevel)
                   else
                     _HowItWorks(firstStepBody: widget.view.firstStepBody),
-                  SizedBox(height: 100 + MediaQuery.paddingOf(context).bottom + 20),
+                  SizedBox(
+                    height: 100 + MediaQuery.paddingOf(context).bottom + 20,
+                  ),
                 ],
               ),
             ),
@@ -131,11 +155,11 @@ class _Header extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrink, bool overlaps) => Container(
-        color: color,
-        padding: EdgeInsets.fromLTRB(20, top, 20, 0),
-        alignment: Alignment.topLeft,
-        child: child,
-      );
+    color: color,
+    padding: EdgeInsets.fromLTRB(20, top, 20, 0),
+    alignment: Alignment.topLeft,
+    child: child,
+  );
 
   @override
   bool shouldRebuild(_Header old) =>
@@ -163,9 +187,14 @@ class _Greeting extends StatelessWidget {
               backgroundColor: c.lavender,
               backgroundImage: avatar,
               child: avatar == null
-                  ? Text(name.isEmpty ? '' : name[0],
-                      style: lwText(16,
-                          weight: FontWeight.w700, color: c.inkPurple))
+                  ? Text(
+                      name.isEmpty ? '' : name[0],
+                      style: lwText(
+                        16,
+                        weight: FontWeight.w700,
+                        color: c.inkPurple,
+                      ),
+                    )
                   : null,
             ),
           ),
@@ -174,13 +203,21 @@ class _Greeting extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: lwText(26,
-                        weight: FontWeight.w700, color: c.ink, height: 1.3)),
-                Text('Welcome back',
-                    style: lwText(13, color: c.inkSoft, height: 1.3)),
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: lwText(
+                    26,
+                    weight: FontWeight.w700,
+                    color: c.ink,
+                    height: 1.3,
+                  ),
+                ),
+                Text(
+                  'Welcome back',
+                  style: lwText(13, color: c.inkSoft, height: 1.3),
+                ),
               ],
             ),
           ),
@@ -194,10 +231,17 @@ class _Greeting extends StatelessWidget {
                 child: Container(
                   width: 38,
                   height: 38,
-                  decoration:
-                      BoxDecoration(color: c.surface, shape: BoxShape.circle),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    shape: BoxShape.circle,
+                  ),
                   alignment: Alignment.center,
-                  child: LwSvg('icon_bell', width: 21, height: 21, color: c.ink),
+                  child: LwSvg(
+                    'icon_bell',
+                    width: 21,
+                    height: 21,
+                    color: c.ink,
+                  ),
                 ),
               ),
             ),
@@ -211,7 +255,11 @@ class _Greeting extends StatelessWidget {
 /// Gold strip with the LendWise symbol, the purple card with the curved
 /// cutout, and the black action pill sitting in the cutout.
 class _HeroCard extends StatelessWidget {
-  const _HeroCard({required this.view, required this.onCta, required this.title});
+  const _HeroCard({
+    required this.view,
+    required this.onCta,
+    required this.title,
+  });
 
   final HomeView view;
   final VoidCallback? onCta;
@@ -250,34 +298,44 @@ class _HeroCard extends StatelessWidget {
                   left: 22,
                   top: 18,
                   right: view.chip == null ? 22 : 110,
-                  child: Text(view.heroLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: lwText(14,
-                          weight: FontWeight.w500,
-                          color: purpleInk,
-                          height: 1.3)),
+                  child: Text(
+                    view.heroLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: lwText(
+                      14,
+                      weight: FontWeight.w500,
+                      color: purpleInk,
+                      height: 1.3,
+                    ),
+                  ),
                 ),
                 if (view.chip != null)
                   Positioned(
                     right: 22,
                     top: 16,
                     child: Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
                       decoration: BoxDecoration(
                         color: view.chipLate
                             ? context.c(0xFFE1E6)
                             : context.c(0xEEDBFA),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(view.chip!,
-                          style: lwText(12,
-                              weight: FontWeight.w700,
-                              color: view.chipLate
-                                  ? context.c(0x861A38)
-                                  : context.c(0x442055),
-                              height: 1.3)),
+                      child: Text(
+                        view.chip!,
+                        style: lwText(
+                          12,
+                          weight: FontWeight.w700,
+                          color: view.chipLate
+                              ? context.c(0x861A38)
+                              : context.c(0x442055),
+                          height: 1.3,
+                        ),
+                      ),
                     ),
                   ),
                 Positioned(
@@ -286,18 +344,22 @@ class _HeroCard extends StatelessWidget {
                   child: _LetterReveal(
                     text: view.heroTitle,
                     t: title,
-                    style: lwText(view.titleIsAmount ? 36 : 30,
-                        weight: FontWeight.w700,
-                        color: Colors.white,
-                        height: 1.3),
+                    style: lwText(
+                      view.titleIsAmount ? 36 : 30,
+                      weight: FontWeight.w700,
+                      color: Colors.white,
+                      height: 1.3,
+                    ),
                   ),
                 ),
                 Positioned(
                   left: 22,
                   top: 94,
                   width: 306,
-                  child: Text(view.heroBody,
-                      style: lwText(13, color: purpleInk, height: 1.3)),
+                  child: Text(
+                    view.heroBody,
+                    style: lwText(13, color: purpleInk, height: 1.3),
+                  ),
                 ),
                 if (view.cta != null)
                   Positioned(
@@ -317,14 +379,21 @@ class _HeroCard extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text(view.cta!,
-                                style: lwText(16,
-                                    weight: FontWeight.w700,
-                                    color: Colors.white,
-                                    height: 1.3)),
+                            Text(
+                              view.cta!,
+                              style: lwText(
+                                16,
+                                weight: FontWeight.w700,
+                                color: Colors.white,
+                                height: 1.3,
+                              ),
+                            ),
                             const SizedBox(width: 8),
-                            const LwSvg('icon_chevron_white',
-                                width: 18, height: 18),
+                            const LwSvg(
+                              'icon_chevron_white',
+                              width: 18,
+                              height: 18,
+                            ),
                           ],
                         ),
                       ),
@@ -342,7 +411,11 @@ class _HeroCard extends StatelessWidget {
 /// Figma text animation: per character, left to right, 18 px rise, fade and
 /// 6 px blur, 102 ms per letter with a 41 ms stagger, ease-out cubic.
 class _LetterReveal extends StatelessWidget {
-  const _LetterReveal({required this.text, required this.t, required this.style});
+  const _LetterReveal({
+    required this.text,
+    required this.t,
+    required this.style,
+  });
 
   final String text;
   final Animation<double> t;
@@ -350,38 +423,46 @@ class _LetterReveal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: t,
-        builder: (context, _) {
-          final ms = t.value * 2000;
-          var index = 0;
-          return Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final ch in text.characters)
-                if (ch == ' ')
-                  Text(' ', style: style)
-                else
-                  Builder(builder: (_) {
-                    final start = 40.74 * index++;
-                    final p = const Cubic(0, 0, 0.58, 1)
-                        .transform(((ms - start) / 101.85).clamp(0.0, 1.0));
-                    if (p >= 1) return Text(ch, style: style);
-                    return Opacity(
-                      opacity: p,
-                      child: Transform.translate(
-                        offset: Offset(0, 18 * (1 - p)),
-                        child: ImageFiltered(
-                          imageFilter: ImageFilter.blur(
-                              sigmaX: 3 * (1 - p), sigmaY: 3 * (1 - p)),
-                          child: Text(ch, style: style),
+    animation: t,
+    builder: (context, _) {
+      final ms = t.value * 2000;
+      var index = 0;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final ch in text.characters)
+            if (ch == ' ')
+              Text(' ', style: style)
+            else
+              Builder(
+                builder: (_) {
+                  final start = 40.74 * index++;
+                  final p = const Cubic(
+                    0,
+                    0,
+                    0.58,
+                    1,
+                  ).transform(((ms - start) / 101.85).clamp(0.0, 1.0));
+                  if (p >= 1) return Text(ch, style: style);
+                  return Opacity(
+                    opacity: p,
+                    child: Transform.translate(
+                      offset: Offset(0, 18 * (1 - p)),
+                      child: ImageFiltered(
+                        imageFilter: ImageFilter.blur(
+                          sigmaX: 3 * (1 - p),
+                          sigmaY: 3 * (1 - p),
                         ),
+                        child: Text(ch, style: style),
                       ),
-                    );
-                  }),
-            ],
-          );
-        },
+                    ),
+                  );
+                },
+              ),
+        ],
       );
+    },
+  );
 }
 
 class _QuickActions extends StatelessWidget {
@@ -401,9 +482,13 @@ class _QuickActions extends StatelessWidget {
       final a = actions[i];
       final start = _starts[i];
       final pop = CurvedAnimation(
-          parent: t, curve: Interval(start, start + 0.25, curve: Curves.elasticOut));
+        parent: t,
+        curve: Interval(start, start + 0.25, curve: Curves.elasticOut),
+      );
       final fade = CurvedAnimation(
-          parent: t, curve: Interval(start, start + 0.075, curve: Curves.easeOut));
+        parent: t,
+        curve: Interval(start, start + 0.075, curve: Curves.easeOut),
+      );
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -411,7 +496,10 @@ class _QuickActions extends StatelessWidget {
             animation: t,
             builder: (_, child) => Opacity(
               opacity: fade.value,
-              child: Transform.scale(scale: 0.5 + 0.5 * pop.value, child: child),
+              child: Transform.scale(
+                scale: 0.5 + 0.5 * pop.value,
+                child: child,
+              ),
             ),
             child: Container(
               width: 46,
@@ -421,23 +509,35 @@ class _QuickActions extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
-              child: LwSvg(_icons[i],
-                  width: 24,
-                  height: 24,
-                  color: a.live ? context.c(0x221B28) : context.c(0x807A83)),
+              child: LwSvg(
+                _icons[i],
+                width: 24,
+                height: 24,
+                color: a.live ? context.c(0x221B28) : context.c(0x807A83),
+              ),
             ),
           ),
           const SizedBox(height: 4),
-          Text(_labels[i],
-              style: lwText(13,
-                  weight: FontWeight.w600,
-                  color: a.live ? context.c(0x221B28) : context.c(0x6B6470),
-                  height: 1.3)),
+          Text(
+            _labels[i],
+            style: lwText(
+              13,
+              weight: FontWeight.w600,
+              color: a.live ? context.c(0x221B28) : context.c(0x6B6470),
+              height: 1.3,
+            ),
+          ),
           const SizedBox(height: 4),
-          Text(a.sub,
-              textAlign: TextAlign.center,
-              style: lwText(12,
-                  weight: FontWeight.w500, color: c.inkSoft, height: 1.3)),
+          Text(
+            a.sub,
+            textAlign: TextAlign.center,
+            style: lwText(
+              12,
+              weight: FontWeight.w500,
+              color: c.inkSoft,
+              height: 1.3,
+            ),
+          ),
         ],
       );
     }
@@ -510,23 +610,35 @@ class _Activity extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(a.title,
-                      style: lwText(15,
-                          weight: FontWeight.w600, color: c.ink, height: 1.3)),
+                  Text(
+                    a.title,
+                    style: lwText(
+                      15,
+                      weight: FontWeight.w600,
+                      color: c.ink,
+                      height: 1.3,
+                    ),
+                  ),
                   const SizedBox(height: 2),
-                  Text(a.detail,
-                      style: lwText(12, color: c.inkSoft, height: 1.3)),
+                  Text(
+                    a.detail,
+                    style: lwText(12, color: c.inkSoft, height: 1.3),
+                  ),
                 ],
               ),
             ),
             if (a.amount != null)
-              Text(a.amount!,
-                  style: lwText(15,
-                      weight: FontWeight.w700,
-                      color: a.amountPurple && !context.isDark
-                          ? const Color(0xFF642586)
-                          : c.ink,
-                      height: 1.3)),
+              Text(
+                a.amount!,
+                style: lwText(
+                  15,
+                  weight: FontWeight.w700,
+                  color: a.amountPurple && !context.isDark
+                      ? const Color(0xFF642586)
+                      : c.ink,
+                  height: 1.3,
+                ),
+              ),
           ],
         ),
       );
@@ -540,56 +652,80 @@ class _Activity extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          title(Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text('Recent activity',
-                      style: lwText(18,
-                          weight: FontWeight.w700, color: c.ink, height: 1.3)),
-                ),
-                if (items.isNotEmpty)
-                  GestureDetector(
-                    onTap: onSeeAll,
-                    child: Text('See all',
-                        style: lwText(14,
-                            weight: FontWeight.w600,
-                            color: context.c(0x65218B),
-                            height: 1.3)),
+          title(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Recent activity',
+                      style: lwText(
+                        18,
+                        weight: FontWeight.w700,
+                        color: c.ink,
+                        height: 1.3,
+                      ),
+                    ),
                   ),
-              ],
+                  if (items.isNotEmpty)
+                    GestureDetector(
+                      onTap: onSeeAll,
+                      child: Text(
+                        'See all',
+                        style: lwText(
+                          14,
+                          weight: FontWeight.w600,
+                          color: context.c(0x65218B),
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          )),
-          body(items.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 22, 16, 22),
-                  child: Column(
-                    children: [
-                      LwSvg('act_empty_clock',
-                          width: 28, height: 28, color: context.c(0xA9B3AE)),
-                      const SizedBox(height: 6),
-                      Text(view.emptyTitle,
-                          style: lwText(15,
-                              weight: FontWeight.w600,
-                              color: c.ink,
-                              height: 1.3)),
-                      const SizedBox(height: 6),
-                      Text(view.emptyBody,
+          ),
+          body(
+            items.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 22, 16, 22),
+                    child: Column(
+                      children: [
+                        LwSvg(
+                          'act_empty_clock',
+                          width: 28,
+                          height: 28,
+                          color: context.c(0xA9B3AE),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          view.emptyTitle,
+                          style: lwText(
+                            15,
+                            weight: FontWeight.w600,
+                            color: c.ink,
+                            height: 1.3,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          view.emptyBody,
                           textAlign: TextAlign.center,
-                          style: lwText(13, color: c.inkSoft, height: 1.3)),
-                    ],
+                          style: lwText(13, color: c.inkSoft, height: 1.3),
+                        ),
+                      ],
+                    ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < items.length; i++)
+                          row(items[i], i == items.length - 1),
+                      ],
+                    ),
                   ),
-                )
-              : Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < items.length; i++)
-                        row(items[i], i == items.length - 1),
-                    ],
-                  ),
-                )),
+          ),
         ],
       ),
     );
@@ -627,29 +763,45 @@ class _LevelCard extends StatelessWidget {
                     shape: BoxShape.circle,
                   ),
                   alignment: Alignment.center,
-                  child: LwSvg('level_star',
-                      width: 18, height: 18, color: context.c(0x7832A1)),
+                  child: LwSvg(
+                    'level_star',
+                    width: 18,
+                    height: 18,
+                    color: context.c(0x7832A1),
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Your level',
-                          style: lwText(12,
-                              weight: FontWeight.w500,
-                              color: c.inkSoft,
-                              height: 1.3)),
-                      Text('Level $level of 6 · ${view.levelLimit}',
-                          style: lwText(15,
-                              weight: FontWeight.w700,
-                              color: c.ink,
-                              height: 1.3)),
+                      Text(
+                        'Your level',
+                        style: lwText(
+                          12,
+                          weight: FontWeight.w500,
+                          color: c.inkSoft,
+                          height: 1.3,
+                        ),
+                      ),
+                      Text(
+                        'Level $level of 6 · ${view.levelLimit}',
+                        style: lwText(
+                          15,
+                          weight: FontWeight.w700,
+                          color: c.ink,
+                          height: 1.3,
+                        ),
+                      ),
                     ],
                   ),
                 ),
-                LwSvg('level_chevron',
-                    width: 18, height: 18, color: context.c(0xA096A4)),
+                LwSvg(
+                  'level_chevron',
+                  width: 18,
+                  height: 18,
+                  color: context.c(0xA096A4),
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -672,8 +824,10 @@ class _LevelCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            Text(view.levelNote ?? '',
-                style: lwText(13, color: c.inkSoft, height: 1.3)),
+            Text(
+              view.levelNote ?? '',
+              style: lwText(13, color: c.inkSoft, height: 1.3),
+            ),
           ],
         ),
       ),
@@ -690,32 +844,38 @@ class _HowItWorks extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.lw;
     Widget step(String icon, String title, String body, bool first) => Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: first ? const Color(0xFF7832A1) : context.c(0xF2E7F7),
-                shape: BoxShape.circle,
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: first ? const Color(0xFF7832A1) : context.c(0xF2E7F7),
+            shape: BoxShape.circle,
+          ),
+          alignment: Alignment.center,
+          child: LwSvg(icon, width: 18, height: 18),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: lwText(
+                  14,
+                  weight: FontWeight.w600,
+                  color: c.ink,
+                  height: 1.3,
+                ),
               ),
-              alignment: Alignment.center,
-              child: LwSvg(icon, width: 18, height: 18),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title,
-                      style: lwText(14,
-                          weight: FontWeight.w600, color: c.ink, height: 1.3)),
-                  const SizedBox(height: 1),
-                  Text(body, style: lwText(12, color: c.inkSoft, height: 1.3)),
-                ],
-              ),
-            ),
-          ],
-        );
+              const SizedBox(height: 1),
+              Text(body, style: lwText(12, color: c.inkSoft, height: 1.3)),
+            ],
+          ),
+        ),
+      ],
+    );
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -725,16 +885,31 @@ class _HowItWorks extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('How LendWise works',
-              style: lwText(16, weight: FontWeight.w700, color: c.ink, height: 1.3)),
+          Text(
+            'How LendWise works',
+            style: lwText(
+              16,
+              weight: FontWeight.w700,
+              color: c.ink,
+              height: 1.3,
+            ),
+          ),
           const SizedBox(height: 12),
           step('how_1', 'Verify your ID once', firstStepBody, true),
           const SizedBox(height: 12),
-          step('how_2', 'Borrow up to your level',
-              'Paid to your MTN or Airtel number', false),
+          step(
+            'how_2',
+            'Borrow up to your level',
+            'Paid to your MTN or Airtel number',
+            false,
+          ),
           const SizedBox(height: 12),
-          step('how_3', 'Repay on time, level up',
-              'Each on-time loan raises your limit', false),
+          step(
+            'how_3',
+            'Repay on time, level up',
+            'Each on-time loan raises your limit',
+            false,
+          ),
         ],
       ),
     );

@@ -11,10 +11,12 @@ import 'router.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    systemNavigationBarColor: Colors.transparent,
-  ));
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+    ),
+  );
   runApp(LendWiseApp(flow: AuthFlow(DevAuthGateway())));
 }
 
@@ -28,17 +30,20 @@ class LendWiseApp extends StatefulWidget {
 }
 
 class _LendWiseAppState extends State<LendWiseApp> {
-  late final _router =
-      createRouter(widget.flow, Session(), VerifyFlow(DevVerifyGateway()),
-          BorrowFlow(DevBorrowGateway()));
+  late final _router = createRouter(
+    widget.flow,
+    Session(),
+    VerifyFlow(DevVerifyGateway()),
+    BorrowFlow(DevBorrowGateway()),
+  );
 
   @override
   Widget build(BuildContext context) => MaterialApp.router(
-        title: 'LendWise',
-        debugShowCheckedModeBanner: false,
-        theme: lwTheme(Brightness.light),
-        darkTheme: lwTheme(Brightness.dark),
-        themeMode: ThemeMode.system,
-        routerConfig: _router,
-      );
+    title: 'LendWise',
+    debugShowCheckedModeBanner: false,
+    theme: lwTheme(Brightness.light),
+    darkTheme: lwTheme(Brightness.dark),
+    themeMode: ThemeMode.system,
+    routerConfig: _router,
+  );
 }

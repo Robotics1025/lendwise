@@ -8,11 +8,17 @@ import 'code_screen.dart';
 
 /// OB4 "Create your PIN" (step 3 of 3) and LI2 "Enter your PIN".
 class PinScreen extends StatefulWidget {
-  const PinScreen.create({super.key, required this.onBack, required this.onSubmit})
-      : creating = true;
+  const PinScreen.create({
+    super.key,
+    required this.onBack,
+    required this.onSubmit,
+  }) : creating = true;
 
-  const PinScreen.enter({super.key, required this.onBack, required this.onSubmit})
-      : creating = false;
+  const PinScreen.enter({
+    super.key,
+    required this.onBack,
+    required this.onSubmit,
+  }) : creating = false;
 
   final bool creating;
   final VoidCallback onBack;
@@ -30,7 +36,9 @@ class _PinScreenState extends State<PinScreen>
   bool _busy = false;
   String? _error;
   late final _shake = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 360));
+    vsync: this,
+    duration: const Duration(milliseconds: 360),
+  );
 
   @override
   void dispose() {
@@ -77,10 +85,16 @@ class _PinScreenState extends State<PinScreen>
       ),
       body: Column(
         children: [
-          Text(widget.creating ? 'Create your PIN' : 'Enter your PIN',
-              textAlign: TextAlign.center,
-              style: lwText(28,
-                  weight: FontWeight.w700, color: c.inkNavy, height: 1.3)),
+          Text(
+            widget.creating ? 'Create your PIN' : 'Enter your PIN',
+            textAlign: TextAlign.center,
+            style: lwText(
+              28,
+              weight: FontWeight.w700,
+              color: c.inkNavy,
+              height: 1.3,
+            ),
+          ),
           const SizedBox(height: 16),
           Text(
             widget.creating
@@ -101,9 +115,11 @@ class _PinScreenState extends State<PinScreen>
           ),
           if (_error != null) ...[
             const SizedBox(height: 18),
-            Text(_error!,
-                textAlign: TextAlign.center,
-                style: lwText(14, color: LwColors.coral)),
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: lwText(14, color: LwColors.coral),
+            ),
           ],
         ],
       ),

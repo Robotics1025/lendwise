@@ -14,7 +14,10 @@ enum PaymentResult { paid, failed }
 abstract class RepayGateway {
   /// Starts a mobile money collection; completes when the borrower approves
   /// or declines the prompt on their phone, or it times out.
-  Future<PaymentResult> collectMobileMoney({required int amount, required String msisdn});
+  Future<PaymentResult> collectMobileMoney({
+    required int amount,
+    required String msisdn,
+  });
 
   /// Opens the card checkout and completes with its result.
   Future<PaymentResult> payByCard({required int amount});
@@ -22,15 +25,27 @@ abstract class RepayGateway {
 
 class DevRepayGateway implements RepayGateway {
   @override
-  Future<PaymentResult> collectMobileMoney({required int amount, required String msisdn}) =>
-      Future.delayed(const Duration(seconds: 4), () => PaymentResult.paid);
+  Future<PaymentResult> collectMobileMoney({
+    required int amount,
+    required String msisdn,
+  }) => Future.delayed(const Duration(seconds: 4), () => PaymentResult.paid);
 
   @override
   Future<PaymentResult> payByCard({required int amount}) =>
       Future.delayed(const Duration(seconds: 2), () => PaymentResult.paid);
 }
 
-enum _Step { choose, enter, method, other, review, approve, received, card, failed }
+enum _Step {
+  choose,
+  enter,
+  method,
+  other,
+  review,
+  approve,
+  received,
+  card,
+  failed,
+}
 
 /// The "Repay" bottom sheet (Figma 10 · Repayments and its overlays).
 /// Returns the amount paid, or null when closed without paying.
@@ -42,20 +57,21 @@ Future<int?> showRepaySheet(
 }) {
   final c = context.lw;
   return showModalBottomSheet<int>(
-    context: context,
+    context: lwNavigatorKey.currentContext ?? context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: c.shade,
-    builder: (ctx) => _RepaySheet(
-      left: leftToRepay,
-      ownNumber: ownNumber,
-      gateway: gateway,
-    ),
+    builder: (ctx) =>
+        _RepaySheet(left: leftToRepay, ownNumber: ownNumber, gateway: gateway),
   );
 }
 
 class _RepaySheet extends StatefulWidget {
-  const _RepaySheet({required this.left, required this.ownNumber, required this.gateway});
+  const _RepaySheet({
+    required this.left,
+    required this.ownNumber,
+    required this.gateway,
+  });
 
   final int left;
   final String ownNumber;
@@ -86,9 +102,9 @@ class _RepaySheetState extends State<_RepaySheet> {
   }
 
   void _go(_Step s) => setState(() {
-        _history.add(_step);
-        _step = s;
-      });
+    _history.add(_step);
+    _step = s;
+  });
 
   void _back() {
     if (_history.isEmpty) return Navigator.of(context).pop();
@@ -97,24 +113,30 @@ class _RepaySheetState extends State<_RepaySheet> {
 
   Future<void> _collect() async {
     _go(_Step.approve);
-    final r = await widget.gateway
-        .collectMobileMoney(amount: _amount, msisdn: normaliseMsisdn(_payFrom) ?? _payFrom);
+    final r = await widget.gateway.collectMobileMoney(
+      amount: _amount,
+      msisdn: normaliseMsisdn(_payFrom) ?? _payFrom,
+    );
     if (!mounted) return;
     HapticFeedback.mediumImpact();
-    setState(() => _step = r == PaymentResult.paid ? _Step.received : _Step.failed);
+    setState(
+      () => _step = r == PaymentResult.paid ? _Step.received : _Step.failed,
+    );
   }
 
   Future<void> _card() async {
     final r = await widget.gateway.payByCard(amount: _amount);
     if (!mounted) return;
-    setState(() => _step = r == PaymentResult.paid ? _Step.received : _Step.failed);
+    setState(
+      () => _step = r == PaymentResult.paid ? _Step.received : _Step.failed,
+    );
   }
 
   String _network(String msisdn) => switch (networkOf(msisdn)) {
-        MobileNetwork.mtn => 'MTN',
-        MobileNetwork.airtel => 'Airtel',
-        null => 'Mobile money',
-      };
+    MobileNetwork.mtn => 'MTN',
+    MobileNetwork.airtel => 'Airtel',
+    null => 'Mobile money',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -135,7 +157,8 @@ class _RepaySheetState extends State<_RepaySheet> {
             alignment: Alignment.bottomCenter,
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
-              transitionBuilder: (child, a) => FadeTransition(opacity: a, child: child),
+              transitionBuilder: (child, a) =>
+                  FadeTransition(opacity: a, child: child),
               child: KeyedSubtree(
                 key: ValueKey(_step),
                 child: Padding(
@@ -169,8 +192,11 @@ class _RepaySheetState extends State<_RepaySheet> {
   List<Widget> _content(LwColors c) {
     final ink = context.c(0x25192A);
     final soft = context.c(0x66596F);
-    final purple = context.isDark ? const Color(0xFFE4B7FF) : const Color(0xFF65218B);
-    Widget squareButton(String icon, VoidCallback onTap, String label) => Semantics(
+    final purple = context.isDark
+        ? const Color(0xFFE4B7FF)
+        : const Color(0xFF65218B);
+    Widget squareButton(String icon, VoidCallback onTap, String label) =>
+        Semantics(
           button: true,
           label: label,
           child: LwPressable(
@@ -188,117 +214,145 @@ class _RepaySheetState extends State<_RepaySheet> {
           ),
         );
     Widget header(String title, {bool close = false}) => Padding(
-          padding: const EdgeInsets.only(top: 17),
+      padding: const EdgeInsets.only(top: 17),
+      child: Row(
+        children: [
+          if (!close) ...[
+            squareButton('repay_back', _back, 'Back'),
+            const SizedBox(width: 10),
+          ],
+          Expanded(
+            child: Text(
+              title,
+              style: lwText(23, weight: FontWeight.w700, color: ink),
+            ),
+          ),
+          if (close)
+            squareButton(
+              'repay_close',
+              () => Navigator.of(context).pop(),
+              'Close',
+            )
+          else
+            const LwSvg('sheet_mark', width: 20, height: 20),
+        ],
+      ),
+    );
+    Widget sub(String t) => Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Text(t, style: lwText(14, color: soft)),
+    );
+    Widget option(
+      String icon,
+      String title,
+      String detail,
+      VoidCallback onTap,
+    ) => Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: LwPressable(
+        onTap: onTap,
+        child: Container(
+          height: 60,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: context.c(0xF4F0F5),
+            borderRadius: BorderRadius.circular(16),
+          ),
           child: Row(
             children: [
-              if (!close) ...[
-                squareButton('repay_back', _back, 'Back'),
-                const SizedBox(width: 10),
-              ],
-              Expanded(
-                child: Text(title,
-                    style: lwText(23, weight: FontWeight.w700, color: ink)),
-              ),
-              if (close)
-                squareButton('repay_close', () => Navigator.of(context).pop(), 'Close')
-              else
-                const LwSvg('sheet_mark', width: 20, height: 20),
-            ],
-          ),
-        );
-    Widget sub(String t) => Padding(
-          padding: const EdgeInsets.only(top: 14),
-          child: Text(t, style: lwText(14, color: soft)),
-        );
-    Widget option(String icon, String title, String detail, VoidCallback onTap) => Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: LwPressable(
-            onTap: onTap,
-            child: Container(
-              height: 60,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: context.c(0xF4F0F5),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: context.c(0xF2E7F7),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    alignment: Alignment.center,
-                    child: LwSvg(icon, width: 20, height: 20, color: purple),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: lwText(15, weight: FontWeight.w700, color: ink)),
-                        const SizedBox(height: 4),
-                        Text(detail, style: lwText(12, color: soft)),
-                      ],
-                    ),
-                  ),
-                  LwSvg('repay_open', width: 20, height: 20, color: purple),
-                ],
-              ),
-            ),
-          ),
-        );
-    Widget yellow(String label, VoidCallback? onTap) => Padding(
-          padding: const EdgeInsets.only(top: 24),
-          child: LwPressable(
-            onTap: onTap,
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 160),
-              opacity: onTap == null ? 0.45 : 1,
-              child: Container(
-                height: 52,
+              Container(
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
-                  color: LwColors.yellow,
-                  borderRadius: BorderRadius.circular(16),
+                  color: context.c(0xF2E7F7),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 alignment: Alignment.center,
-                child: Text(label,
-                    style: lwText(16,
-                        weight: FontWeight.w700, color: const Color(0xFF291A2B))),
+                child: LwSvg(icon, width: 20, height: 20, color: purple),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: lwText(15, weight: FontWeight.w700, color: ink),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(detail, style: lwText(12, color: soft)),
+                  ],
+                ),
+              ),
+              LwSvg('repay_open', width: 20, height: 20, color: purple),
+            ],
+          ),
+        ),
+      ),
+    );
+    Widget yellow(String label, VoidCallback? onTap) => Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: LwPressable(
+        onTap: onTap,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 160),
+          opacity: onTap == null ? 0.45 : 1,
+          child: Container(
+            height: 52,
+            decoration: BoxDecoration(
+              color: LwColors.yellow,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: lwText(
+                16,
+                weight: FontWeight.w700,
+                color: const Color(0xFF291A2B),
               ),
             ),
           ),
-        );
+        ),
+      ),
+    );
     Widget status(Color bg, String icon, String title, String body) => Column(
-          children: [
-            const SizedBox(height: 36),
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0.6, end: 1),
-              duration: const Duration(milliseconds: 380),
-              curve: Curves.easeOutBack,
-              builder: (_, s, child) => Transform.scale(scale: s, child: child),
-              child: Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(24)),
-                alignment: Alignment.center,
-                child: LwSvg(icon, width: 48, height: 48),
-              ),
+      children: [
+        const SizedBox(height: 36),
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0.6, end: 1),
+          duration: const Duration(milliseconds: 380),
+          curve: Curves.easeOutBack,
+          builder: (_, s, child) => Transform.scale(scale: s, child: child),
+          child: Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(24),
             ),
-            const SizedBox(height: 13),
-            Text(title,
-                textAlign: TextAlign.center,
-                style: lwText(25, weight: FontWeight.w700, color: ink)),
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(body, textAlign: TextAlign.center, style: lwText(14, color: soft)),
-            ),
-          ],
-        );
+            alignment: Alignment.center,
+            child: LwSvg(icon, width: 48, height: 48),
+          ),
+        ),
+        const SizedBox(height: 13),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: lwText(25, weight: FontWeight.w700, color: ink),
+        ),
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            body,
+            textAlign: TextAlign.center,
+            style: lwText(14, color: soft),
+          ),
+        ),
+      ],
+    );
 
     final left = widget.left;
     final ownLabel = '${displayMsisdn(widget.ownNumber)} · Your number';
@@ -312,7 +366,12 @@ class _RepaySheetState extends State<_RepaySheet> {
             _amount = left;
             _go(_Step.method);
           }),
-          option('repay_card', 'Pay part', 'Enter a different amount', () => _go(_Step.enter)),
+          option(
+            'repay_card',
+            'Pay part',
+            'Enter a different amount',
+            () => _go(_Step.enter),
+          ),
           const SizedBox(height: 20),
         ];
       case _Step.enter:
@@ -333,8 +392,10 @@ class _RepaySheetState extends State<_RepaySheet> {
               children: [
                 SizedBox(
                   width: 54,
-                  child: Text('UGX',
-                      style: lwText(15, weight: FontWeight.w700, color: purple)),
+                  child: Text(
+                    'UGX',
+                    style: lwText(15, weight: FontWeight.w700, color: purple),
+                  ),
                 ),
                 Expanded(
                   child: TextField(
@@ -348,7 +409,10 @@ class _RepaySheetState extends State<_RepaySheet> {
                     style: lwText(27, weight: FontWeight.w700, color: ink),
                     cursorColor: ink,
                     decoration: const InputDecoration(
-                        isCollapsed: true, border: InputBorder.none, hintText: '0'),
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                      hintText: '0',
+                    ),
                   ),
                 ),
               ],
@@ -357,30 +421,48 @@ class _RepaySheetState extends State<_RepaySheet> {
           Padding(
             padding: const EdgeInsets.only(top: 17),
             child: Text(
-                v > left
-                    ? 'That is more than you owe.'
-                    : 'UGX ${ugx((left - v).clamp(0, left))} will remain after this payment.',
-                style: lwText(13, color: v > left ? LwColors.coral : soft)),
+              v > left
+                  ? 'That is more than you owe.'
+                  : 'UGX ${ugx((left - v).clamp(0, left))} will remain after this payment.',
+              style: lwText(13, color: v > left ? LwColors.coral : soft),
+            ),
           ),
-          yellow('Continue', ok
-              ? () {
-                  _amount = v;
-                  _go(_Step.method);
-                }
-              : null),
+          yellow(
+            'Continue',
+            ok
+                ? () {
+                    _amount = v;
+                    _go(_Step.method);
+                  }
+                : null,
+          ),
         ];
       case _Step.method:
         return [
           header('Choose how to pay'),
           sub('UGX ${ugx(_amount)} to pay'),
           const SizedBox(height: 2),
-          option('repay_phone', '${_network(widget.ownNumber)} Mobile Money', ownLabel, () {
-            _payFrom = widget.ownNumber;
-            _go(_Step.review);
-          }),
-          option('repay_phone', 'Use another number', 'Mobile money', () => _go(_Step.other)),
-          option('repay_card', 'Pay by card', 'Secure checkout with Flutterwave',
-              () => _go(_Step.card)),
+          option(
+            'repay_phone',
+            '${_network(widget.ownNumber)} Mobile Money',
+            ownLabel,
+            () {
+              _payFrom = widget.ownNumber;
+              _go(_Step.review);
+            },
+          ),
+          option(
+            'repay_phone',
+            'Use another number',
+            'Mobile money',
+            () => _go(_Step.other),
+          ),
+          option(
+            'repay_card',
+            'Pay by card',
+            'Secure checkout with Flutterwave',
+            () => _go(_Step.card),
+          ),
           const SizedBox(height: 20),
         ];
       case _Step.other:
@@ -414,21 +496,30 @@ class _RepaySheetState extends State<_RepaySheet> {
                   style: lwText(19, weight: FontWeight.w700, color: ink),
                   cursorColor: ink,
                   decoration: const InputDecoration(
-                      isCollapsed: true, border: InputBorder.none, hintText: '07XX XXX XXX'),
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    hintText: '07XX XXX XXX',
+                  ),
                 ),
               ],
             ),
           ),
           Padding(
             padding: const EdgeInsets.only(top: 16),
-            child: Text(net == null ? ' ' : net.label, style: lwText(13, color: soft)),
+            child: Text(
+              net == null ? ' ' : net.label,
+              style: lwText(13, color: soft),
+            ),
           ),
-          yellow('Review payment', n == null
-              ? null
-              : () {
-                  _payFrom = n;
-                  _go(_Step.review);
-                }),
+          yellow(
+            'Review payment',
+            n == null
+                ? null
+                : () {
+                    _payFrom = n;
+                    _go(_Step.review);
+                  },
+          ),
         ];
       case _Step.review:
         final net = networkOf(_payFrom);
@@ -451,40 +542,53 @@ class _RepaySheetState extends State<_RepaySheet> {
               children: [
                 Text('Amount to pay', style: lwText(13, color: soft)),
                 const SizedBox(height: 4),
-                Text('UGX ${ugx(_amount)}',
-                    style: lwText(16, weight: FontWeight.w700, color: ink)),
+                Text(
+                  'UGX ${ugx(_amount)}',
+                  style: lwText(16, weight: FontWeight.w700, color: ink),
+                ),
                 const SizedBox(height: 14),
                 Text('Pay from', style: lwText(13, color: soft)),
                 const SizedBox(height: 4),
-                Text('$short · ${displayMsisdn(_payFrom)}',
-                    style: lwText(16, weight: FontWeight.w700, color: ink)),
+                Text(
+                  '$short · ${displayMsisdn(_payFrom)}',
+                  style: lwText(16, weight: FontWeight.w700, color: ink),
+                ),
               ],
             ),
           ),
           Padding(
             padding: const EdgeInsets.only(top: 14, left: 1),
             child: Text(
-                _amount >= left
-                    ? 'This payment clears your loan.'
-                    : 'UGX ${ugx(left - _amount)} will remain after this payment.',
-                style: lwText(13, color: soft)),
+              _amount >= left
+                  ? 'This payment clears your loan.'
+                  : 'UGX ${ugx(left - _amount)} will remain after this payment.',
+              style: lwText(13, color: soft),
+            ),
           ),
           yellow('Pay UGX ${ugx(_amount)}', _collect),
         ];
       case _Step.approve:
         return [
-          status(context.c(0xF1E5F8), 'repay_phone_colored', 'Approve on your phone',
-              'Open the mobile money prompt and approve UGX ${ugx(_amount)} with your PIN.'),
+          status(
+            context.c(0xF1E5F8),
+            'repay_phone_colored',
+            'Approve on your phone',
+            'Open the mobile money prompt and approve UGX ${ugx(_amount)} with your PIN.',
+          ),
           const SizedBox(height: 40),
           const _Waiting(),
           const SizedBox(height: 30),
         ];
       case _Step.received:
         return [
-          status(const Color(0xFF8433B8), 'repay_done_check', 'Payment received',
-              _amount >= left
-                  ? 'UGX ${ugx(_amount)} paid. Your loan is fully repaid.'
-                  : 'UGX ${ugx(_amount)} paid. UGX ${ugx(left - _amount)} left to repay.'),
+          status(
+            const Color(0xFF8433B8),
+            'repay_done_check',
+            'Payment received',
+            _amount >= left
+                ? 'UGX ${ugx(_amount)} paid. Your loan is fully repaid.'
+                : 'UGX ${ugx(_amount)} paid. UGX ${ugx(left - _amount)} left to repay.',
+          ),
           yellow('Done', () => Navigator.of(context).pop(_amount)),
         ];
       case _Step.card:
@@ -503,8 +607,10 @@ class _RepaySheetState extends State<_RepaySheet> {
               children: [
                 Text('Amount to pay', style: lwText(13, color: soft)),
                 const SizedBox(height: 4),
-                Text('UGX ${ugx(_amount)}',
-                    style: lwText(16, weight: FontWeight.w700, color: ink)),
+                Text(
+                  'UGX ${ugx(_amount)}',
+                  style: lwText(16, weight: FontWeight.w700, color: ink),
+                ),
               ],
             ),
           ),
@@ -512,13 +618,20 @@ class _RepaySheetState extends State<_RepaySheet> {
         ];
       case _Step.failed:
         return [
-          status(const Color(0xFFC83C54), 'repay_warn', 'Payment not completed',
-              'No money was taken. Try again or choose another way to pay.'),
-          yellow('Choose payment method', () => setState(() {
-                _history.clear();
-                _history.add(_Step.choose);
-                _step = _Step.method;
-              })),
+          status(
+            const Color(0xFFC83C54),
+            'repay_warn',
+            'Payment not completed',
+            'No money was taken. Try again or choose another way to pay.',
+          ),
+          yellow(
+            'Choose payment method',
+            () => setState(() {
+              _history.clear();
+              _history.add(_Step.choose);
+              _step = _Step.method;
+            }),
+          ),
         ];
     }
   }
@@ -531,10 +644,12 @@ class _Waiting extends StatefulWidget {
   State<_Waiting> createState() => _WaitingState();
 }
 
-class _WaitingState extends State<_Waiting> with SingleTickerProviderStateMixin {
-  late final _c =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))
-        ..repeat(reverse: true);
+class _WaitingState extends State<_Waiting>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  )..repeat(reverse: true);
 
   @override
   void dispose() {
@@ -544,12 +659,17 @@ class _WaitingState extends State<_Waiting> with SingleTickerProviderStateMixin 
 
   @override
   Widget build(BuildContext context) => FadeTransition(
-        opacity: Tween(begin: 0.45, end: 1.0).animate(_c),
-        child: Text('Waiting for approval…',
-            textAlign: TextAlign.center,
-            style: lwText(14,
-                weight: FontWeight.w700,
-                color: context.isDark ? const Color(0xFFE4B7FF) : const Color(0xFF65218B))),
-      );
+    opacity: Tween(begin: 0.45, end: 1.0).animate(_c),
+    child: Text(
+      'Waiting for approval…',
+      textAlign: TextAlign.center,
+      style: lwText(
+        14,
+        weight: FontWeight.w700,
+        color: context.isDark
+            ? const Color(0xFFE4B7FF)
+            : const Color(0xFF65218B),
+      ),
+    ),
+  );
 }
-

@@ -42,7 +42,8 @@ abstract class BorrowGateway {
 /// Product terms used until the API provides quotes (CLAUDE.md: test-only
 /// product data, not approved lending policy).
 class DevBorrowGateway implements BorrowGateway {
-  DevBorrowGateway({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+  DevBorrowGateway({DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
 
   final DateTime Function() _clock;
 

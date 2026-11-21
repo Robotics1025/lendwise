@@ -40,28 +40,33 @@ class CheckStatusScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.lw;
     final ink2 = context.c(0x62566C);
-    final iconColor =
-        context.isDark ? const Color(0xFFE0B3F7) : const Color(0xFF65258A);
+    final iconColor = context.isDark
+        ? const Color(0xFFE0B3F7)
+        : const Color(0xFF65258A);
     Widget button(String label, VoidCallback? onTap, bool yellow) => Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: LwPressable(
-            onTap: onTap,
-            child: Container(
-              height: 49,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: yellow ? LwColors.yellow : c.surface,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              alignment: Alignment.centerLeft,
-              child: Text(label,
-                  style: lwText(16,
-                      weight: FontWeight.w600,
-                      color: yellow ? LwColors.darkInkOnYellow : c.ink,
-                      height: 1.35)),
+      padding: const EdgeInsets.only(top: 8),
+      child: LwPressable(
+        onTap: onTap,
+        child: Container(
+          height: 49,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            color: yellow ? LwColors.yellow : c.surface,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          alignment: Alignment.centerLeft,
+          child: Text(
+            label,
+            style: lwText(
+              16,
+              weight: FontWeight.w600,
+              color: yellow ? LwColors.darkInkOnYellow : c.ink,
+              height: 1.35,
             ),
           ),
-        );
+        ),
+      ),
+    );
     return Scaffold(
       backgroundColor: c.page,
       body: SafeArea(
@@ -70,8 +75,15 @@ class CheckStatusScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(section,
-                  style: lwText(17, weight: FontWeight.w600, color: c.ink, height: 1.35)),
+              Text(
+                section,
+                style: lwText(
+                  17,
+                  weight: FontWeight.w600,
+                  color: c.ink,
+                  height: 1.35,
+                ),
+              ),
               const SizedBox(height: 19),
               Container(height: 1, color: context.c(0xEBE2ED)),
               const SizedBox(height: 43),
@@ -96,8 +108,15 @@ class CheckStatusScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 23),
-              Text(title,
-                  style: lwText(30, weight: FontWeight.w700, color: c.ink, height: 1.35)),
+              Text(
+                title,
+                style: lwText(
+                  30,
+                  weight: FontWeight.w700,
+                  color: c.ink,
+                  height: 1.35,
+                ),
+              ),
               const SizedBox(height: 12),
               Text(body, style: lwText(16, color: ink2, height: 1.35)),
               if (note != null) ...[
@@ -108,7 +127,10 @@ class CheckStatusScreen extends StatelessWidget {
                     color: c.surface,
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Text(note!, style: lwText(15, color: ink2, height: 1.35)),
+                  child: Text(
+                    note!,
+                    style: lwText(15, color: ink2, height: 1.35),
+                  ),
                 ),
               ],
               const Spacer(),
@@ -129,10 +151,12 @@ class _Spinner extends StatefulWidget {
   State<_Spinner> createState() => _SpinnerState();
 }
 
-class _SpinnerState extends State<_Spinner> with SingleTickerProviderStateMixin {
-  late final _c =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))
-        ..repeat();
+class _SpinnerState extends State<_Spinner>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  )..repeat();
 
   @override
   void dispose() {
@@ -142,15 +166,15 @@ class _SpinnerState extends State<_Spinner> with SingleTickerProviderStateMixin 
 
   @override
   Widget build(BuildContext context) => RotationTransition(
-        turns: _c,
-        child: const SizedBox(
-          width: 44,
-          height: 44,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            value: 0.25,
-            color: Color(0xFF8839B7),
-          ),
-        ),
-      );
+    turns: _c,
+    child: const SizedBox(
+      width: 44,
+      height: 44,
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        value: 0.25,
+        color: Color(0xFF8839B7),
+      ),
+    ),
+  );
 }

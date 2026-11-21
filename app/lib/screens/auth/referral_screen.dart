@@ -54,15 +54,17 @@ class _ReferralScreenState extends State<ReferralScreen> {
                       borderRadius: BorderRadius.circular(18),
                     ),
                     alignment: Alignment.center,
-                    child: Text('Back',
-                        style: lwText(15,
-                            weight: FontWeight.w700, color: c.ink)),
+                    child: Text(
+                      'Back',
+                      style: lwText(15, weight: FontWeight.w700, color: c.ink),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 27),
-                Text('Referral code',
-                    style:
-                        lwText(27, weight: FontWeight.w700, color: c.ink)),
+                Text(
+                  'Referral code',
+                  style: lwText(27, weight: FontWeight.w700, color: c.ink),
+                ),
                 const SizedBox(height: 10),
                 Text(
                   'Enter the invite code shared by a friend. This step is optional.',
@@ -75,9 +77,10 @@ class _ReferralScreenState extends State<ReferralScreen> {
                     color: c.surface,
                     borderRadius: BorderRadius.circular(17),
                     border: Border.all(
-                        color: context.isDark
-                            ? const Color(0xFF494050)
-                            : const Color(0xFFDACFE0)),
+                      color: context.isDark
+                          ? const Color(0xFF494050)
+                          : const Color(0xFFDACFE0),
+                    ),
                   ),
                   padding: const EdgeInsets.symmetric(horizontal: 15),
                   alignment: Alignment.centerLeft,
@@ -96,8 +99,11 @@ class _ReferralScreenState extends State<ReferralScreen> {
                       isCollapsed: true,
                       border: InputBorder.none,
                       hintText: 'Enter code',
-                      hintStyle: lwText(17,
-                          weight: FontWeight.w500, color: c.inkSoft),
+                      hintStyle: lwText(
+                        17,
+                        weight: FontWeight.w500,
+                        color: c.inkSoft,
+                      ),
                     ),
                   ),
                 ),

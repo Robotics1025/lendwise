@@ -55,17 +55,27 @@ class OfferReviewScreen extends StatelessWidget {
     final mm = offer.expiresAt.minute.toString().padLeft(2, '0');
     final day = shortDate(offer.expiresAt).replaceAll(RegExp(r' \d{4}$'), '');
     Widget term(String k, String v, {bool strong = false}) => Row(
-          children: [
-            Expanded(
-              child: Text(k,
-                  style: lwText(14,
-                      weight: strong ? FontWeight.w700 : FontWeight.w400,
-                      color: strong ? c.ink : c.inkSoft)),
+      children: [
+        Expanded(
+          child: Text(
+            k,
+            style: lwText(
+              14,
+              weight: strong ? FontWeight.w700 : FontWeight.w400,
+              color: strong ? c.ink : c.inkSoft,
             ),
-            Text(v,
-                style: lwText(strong ? 17 : 14, weight: FontWeight.w700, color: c.ink)),
-          ],
-        );
+          ),
+        ),
+        Text(
+          v,
+          style: lwText(
+            strong ? 17 : 14,
+            weight: FontWeight.w700,
+            color: c.ink,
+          ),
+        ),
+      ],
+    );
     return Scaffold(
       backgroundColor: c.page,
       body: SafeArea(
@@ -81,14 +91,29 @@ class OfferReviewScreen extends StatelessWidget {
                     child: Container(
                       width: 44,
                       height: 44,
-                      decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        shape: BoxShape.circle,
+                      ),
                       alignment: Alignment.center,
-                      child: LwSvg('chev_left_22', width: 22, height: 22, color: c.ink),
+                      child: LwSvg(
+                        'chev_left_22',
+                        width: 22,
+                        height: 22,
+                        color: c.ink,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Text('Review your offer',
-                      style: lwText(18, weight: FontWeight.w700, color: c.ink, height: 1.3)),
+                  Text(
+                    'Review your offer',
+                    style: lwText(
+                      18,
+                      weight: FontWeight.w700,
+                      color: c.ink,
+                      height: 1.3,
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 23),
@@ -102,23 +127,40 @@ class OfferReviewScreen extends StatelessWidget {
                 child: Stack(
                   children: [
                     const Positioned(
-                        right: 6, top: 0, child: LwSvg('card_mark_22', width: 22, height: 22)),
+                      right: 6,
+                      top: 0,
+                      child: LwSvg('card_mark_22', width: 22, height: 22),
+                    ),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Amount you’ll receive',
-                            style: lwText(14, weight: FontWeight.w500, color: c.inkSoft)),
+                        Text(
+                          'Amount you’ll receive',
+                          style: lwText(
+                            14,
+                            weight: FontWeight.w500,
+                            color: c.inkSoft,
+                          ),
+                        ),
                         const SizedBox(height: 7),
                         TweenAnimationBuilder<double>(
                           tween: Tween(begin: 0, end: offer.amount.toDouble()),
                           duration: const Duration(milliseconds: 700),
                           curve: Curves.easeOutCubic,
-                          builder: (_, v, _) => Text('UGX ${ugx(v.round())}',
-                              style: lwText(35, weight: FontWeight.w700, color: c.ink)),
+                          builder: (_, v, _) => Text(
+                            'UGX ${ugx(v.round())}',
+                            style: lwText(
+                              35,
+                              weight: FontWeight.w700,
+                              color: c.ink,
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 11),
-                        Text('Sent to ${offer.payoutLabel}',
-                            style: lwText(14, color: c.inkSoft)),
+                        Text(
+                          'Sent to ${offer.payoutLabel}',
+                          style: lwText(14, color: c.inkSoft),
+                        ),
                       ],
                     ),
                   ],
@@ -139,7 +181,11 @@ class OfferReviewScreen extends StatelessWidget {
                     const SizedBox(height: 14),
                     Container(height: 1, color: context.c(0xECE7EF)),
                     const SizedBox(height: 13),
-                    term('Total to repay', 'UGX ${ugx(offer.total)}', strong: true),
+                    term(
+                      'Total to repay',
+                      'UGX ${ugx(offer.total)}',
+                      strong: true,
+                    ),
                   ],
                 ),
               ),
@@ -153,25 +199,32 @@ class OfferReviewScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(18),
                   ),
                   alignment: Alignment.center,
-                  child: Text('Read loan agreement',
-                      style: lwText(15,
-                          weight: FontWeight.w700,
-                          color: context.isDark
-                              ? const Color(0xFFDCB0F4)
-                              : const Color(0xFF612785))),
+                  child: Text(
+                    'Read loan agreement',
+                    style: lwText(
+                      15,
+                      weight: FontWeight.w700,
+                      color: context.isDark
+                          ? const Color(0xFFDCB0F4)
+                          : const Color(0xFF612785),
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 17),
-              Text('Offer expires $day at $hh:$mm.',
-                  style: lwText(13, color: c.inkSoft)),
+              Text(
+                'Offer expires $day at $hh:$mm.',
+                style: lwText(13, color: c.inkSoft),
+              ),
               const Spacer(),
               LwButton(label: 'Accept offer', height: 54, onPressed: onAccept),
               const SizedBox(height: 11),
               LwButton(
-                  label: 'Decline offer',
-                  kind: LwButtonKind.secondary,
-                  height: 46,
-                  onPressed: onDecline),
+                label: 'Decline offer',
+                kind: LwButtonKind.secondary,
+                height: 46,
+                onPressed: onDecline,
+              ),
             ],
           ),
         ),
@@ -189,38 +242,42 @@ Future<bool> showOfferSheet(
   required String cancel,
   double height = 357,
 }) async {
-  final ok = await showLwSheet<bool>(
-    context,
-    (ctx) {
-      final c = ctx.lw;
-      return SizedBox(
-        height: height - 16 - MediaQuery.paddingOf(ctx).bottom.clamp(0, 34),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 21, 22, 19),
-          child: Column(
-            children: [
-              Text(title,
-                  textAlign: TextAlign.center,
-                  style: lwText(22, weight: FontWeight.w700, color: c.ink)),
-              const SizedBox(height: 14),
-              Text(body, textAlign: TextAlign.center, style: lwText(14, color: c.inkSoft)),
-              const Spacer(),
-              LwButton(
-                  label: confirm,
-                  height: 48,
-                  onPressed: () => Navigator.of(ctx).pop(true)),
-              const SizedBox(height: 8),
-              LwButton(
-                  label: cancel,
-                  kind: LwButtonKind.sheetSecondary,
-                  height: 38,
-                  onPressed: () => Navigator.of(ctx).pop(false)),
-            ],
-          ),
+  final ok = await showLwSheet<bool>(context, (ctx) {
+    final c = ctx.lw;
+    return SizedBox(
+      height: height - 16 - MediaQuery.paddingOf(ctx).bottom.clamp(0, 34),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 21, 22, 19),
+        child: Column(
+          children: [
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: lwText(22, weight: FontWeight.w700, color: c.ink),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              body,
+              textAlign: TextAlign.center,
+              style: lwText(14, color: c.inkSoft),
+            ),
+            const Spacer(),
+            LwButton(
+              label: confirm,
+              height: 48,
+              onPressed: () => Navigator.of(ctx).pop(true),
+            ),
+            const SizedBox(height: 8),
+            LwButton(
+              label: cancel,
+              kind: LwButtonKind.sheetSecondary,
+              height: 38,
+              onPressed: () => Navigator.of(ctx).pop(false),
+            ),
+          ],
         ),
-      );
-    },
-  );
+      ),
+    );
+  });
   return ok ?? false;
 }
-

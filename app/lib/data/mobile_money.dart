@@ -1,4 +1,3 @@
-
 /// Uganda mobile money networks LendWise can collect from and pay to.
 enum MobileNetwork { mtn, airtel }
 

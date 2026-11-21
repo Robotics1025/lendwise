@@ -8,8 +8,12 @@ import '../../design/lw_widgets.dart';
 
 /// K0 "Verify ID · what you need".
 class VerifyWhatYouNeedScreen extends StatelessWidget {
-  const VerifyWhatYouNeedScreen(
-      {super.key, required this.onBack, required this.onHelp, required this.onStart});
+  const VerifyWhatYouNeedScreen({
+    super.key,
+    required this.onBack,
+    required this.onHelp,
+    required this.onStart,
+  });
 
   final VoidCallback onBack;
   final VoidCallback onHelp;
@@ -19,49 +23,74 @@ class VerifyWhatYouNeedScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink = context.c(0x101814);
     Widget need(String icon, String text) => Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                    color: context.c(0xF0E6F5), shape: BoxShape.circle),
-                alignment: Alignment.center,
-                child: LwSvg(icon,
-                    width: 20,
-                    height: 20,
-                    color: context.isDark ? const Color(0xFFDCB0F4) : null),
-              ),
-              const SizedBox(width: 14),
-              Text(text,
-                  style: lwText(16,
-                      weight: FontWeight.w600, color: ink, height: 1.35)),
-            ],
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: context.c(0xF0E6F5),
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: LwSvg(
+              icon,
+              width: 20,
+              height: 20,
+              color: context.isDark ? const Color(0xFFDCB0F4) : null,
+            ),
           ),
-        );
+          const SizedBox(width: 14),
+          Text(
+            text,
+            style: lwText(
+              16,
+              weight: FontWeight.w600,
+              color: ink,
+              height: 1.35,
+            ),
+          ),
+        ],
+      ),
+    );
     return LwFlowScaffold(
       onBack: onBack,
       onHelp: onHelp,
       helpColor: context.isDark ? const Color(0xFFDCB0F4) : null,
       bottom: LwButton(
-          label: "Let's start", height: 58, fontSize: 17, onPressed: onStart),
+        label: "Let's start",
+        height: 58,
+        fontSize: 17,
+        onPressed: onStart,
+      ),
       body: Column(
         children: [
           const SizedBox(height: 4),
           const _IdIllustration(),
           const SizedBox(height: 30),
-          Text('Verify your ID',
-              textAlign: TextAlign.center,
-              style: lwText(28, weight: FontWeight.w700, color: ink, height: 1.35)),
+          Text(
+            'Verify your ID',
+            textAlign: TextAlign.center,
+            style: lwText(
+              28,
+              weight: FontWeight.w700,
+              color: ink,
+              height: 1.35,
+            ),
+          ),
           const SizedBox(height: 6),
-          Text('It takes about 5 minutes. Have these ready:',
-              textAlign: TextAlign.center,
-              style: lwText(16,
-                  color: context.isDark
-                      ? const Color(0xFFDCB0F4)
-                      : const Color(0xFF7832A1),
-                  height: 1.35)),
+          Text(
+            'It takes about 5 minutes. Have these ready:',
+            textAlign: TextAlign.center,
+            style: lwText(
+              16,
+              color: context.isDark
+                  ? const Color(0xFFDCB0F4)
+                  : const Color(0xFF7832A1),
+              height: 1.35,
+            ),
+          ),
           const SizedBox(height: 26),
           Padding(
             padding: const EdgeInsets.only(left: 18),
@@ -87,39 +116,43 @@ class _IdIllustration extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget card(double w, double h, double scale) => Container(
-          width: w,
-          height: h,
-          decoration: BoxDecoration(
-            color: const Color(0xFFF0E6F5),
-            borderRadius: BorderRadius.circular(12),
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0E6F5),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            left: 9.1 * scale,
+            top: 20.5 * scale,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(5),
+              child: Image.asset(
+                'assets/figma/k0_face.jpg',
+                width: 31.2 * scale,
+                height: 41 * scale,
+                fit: BoxFit.cover,
+              ),
+            ),
           ),
-          child: Stack(
-            children: [
-              Positioned(
-                left: 9.1 * scale,
-                top: 20.5 * scale,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(5),
-                  child: Image.asset('assets/figma/k0_face.jpg',
-                      width: 31.2 * scale, height: 41 * scale, fit: BoxFit.cover),
+          for (final (i, w2) in [62.4, 53.3, 44.2, 35.1].indexed)
+            Positioned(
+              left: 48.1 * scale,
+              top: (23.78 + 11.48 * i) * scale,
+              child: Container(
+                width: w2 * scale,
+                height: 4.92 * scale,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF7832A1),
+                  borderRadius: BorderRadius.circular(3),
                 ),
               ),
-              for (final (i, w2) in [62.4, 53.3, 44.2, 35.1].indexed)
-                Positioned(
-                  left: 48.1 * scale,
-                  top: (23.78 + 11.48 * i) * scale,
-                  child: Container(
-                    width: w2 * scale,
-                    height: 4.92 * scale,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF7832A1),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
+            ),
+        ],
+      ),
+    );
     return SizedBox(
       width: 300,
       height: 250,
@@ -129,10 +162,12 @@ class _IdIllustration extends StatelessWidget {
           Positioned(
             left: 30,
             top: 5,
-            child: LwSvg('k0_circle',
-                width: 240,
-                height: 240,
-                color: context.isDark ? const Color(0xFF2B2531) : null),
+            child: LwSvg(
+              'k0_circle',
+              width: 240,
+              height: 240,
+              color: context.isDark ? const Color(0xFF2B2531) : null,
+            ),
           ),
           Positioned(
             left: 90,
@@ -166,9 +201,10 @@ class _IdIllustration extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: const [
                     BoxShadow(
-                        color: Color(0x2E000000),
-                        blurRadius: 16,
-                        offset: Offset(0, 8)),
+                      color: Color(0x2E000000),
+                      blurRadius: 16,
+                      offset: Offset(0, 8),
+                    ),
                   ],
                 ),
                 child: card(130, 82, 1),
@@ -217,47 +253,53 @@ class _VerifyConsentScreenState extends State<VerifyConsentScreen> {
     final green = context.c(0x1FA84A);
     final ink = context.c(0x101814);
     Widget item(String text, bool on, VoidCallback toggle) => Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Semantics(
-            checked: on,
-            child: LwPressable(
-              onTap: toggle,
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: context.c(0xF6F7F6),
-                  borderRadius: BorderRadius.circular(16),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Semantics(
+        checked: on,
+        child: LwPressable(
+          onTap: toggle,
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: context.c(0xF6F7F6),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: on ? green : Colors.transparent,
+                    borderRadius: BorderRadius.circular(7),
+                    border: on
+                        ? null
+                        : Border.all(color: c.inkHint, width: 1.5),
+                  ),
+                  alignment: Alignment.center,
+                  child: on
+                      ? const LwSvg('tick_white', width: 15, height: 15)
+                      : null,
                 ),
-                child: Row(
-                  children: [
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: on ? green : Colors.transparent,
-                        borderRadius: BorderRadius.circular(7),
-                        border: on
-                            ? null
-                            : Border.all(color: c.inkHint, width: 1.5),
-                      ),
-                      alignment: Alignment.center,
-                      child: on
-                          ? const LwSvg('tick_white', width: 15, height: 15)
-                          : null,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    text,
+                    style: lwText(
+                      15,
+                      weight: FontWeight.w500,
+                      color: ink,
+                      height: 1.35,
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(text,
-                          style: lwText(15,
-                              weight: FontWeight.w500, color: ink, height: 1.35)),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
-        );
+        ),
+      ),
+    );
     return LwFlowScaffold(
       onBack: widget.onBack,
       onHelp: widget.onHelp,
@@ -274,41 +316,69 @@ class _VerifyConsentScreenState extends State<VerifyConsentScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Consent to check your ID',
-              textAlign: TextAlign.center,
-              style: lwText(26, weight: FontWeight.w700, color: ink, height: 1.35)),
+          Text(
+            'Consent to check your ID',
+            textAlign: TextAlign.center,
+            style: lwText(
+              26,
+              weight: FontWeight.w700,
+              color: ink,
+              height: 1.35,
+            ),
+          ),
           const SizedBox(height: 5),
-          Text('We’ll ask gnuGrid to check your ID details.',
-              textAlign: TextAlign.center,
-              style: lwText(15, color: context.c(0x6B7570), height: 1.35)),
+          Text(
+            'We’ll ask gnuGrid to check your ID details.',
+            textAlign: TextAlign.center,
+            style: lwText(15, color: context.c(0x6B7570), height: 1.35),
+          ),
           const SizedBox(height: 24),
           Center(
             child: Container(
               width: 84,
               height: 84,
-              decoration:
-                  BoxDecoration(color: context.c(0xEAF7EE), shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: context.c(0xEAF7EE),
+                shape: BoxShape.circle,
+              ),
               alignment: Alignment.center,
-              child: LwSvg('consent_shield', width: 40, height: 40, color: green),
+              child: LwSvg(
+                'consent_shield',
+                width: 40,
+                height: 40,
+                color: green,
+              ),
             ),
           ),
           const SizedBox(height: 24),
-          item('I allow LendWise to validate my National ID details.', _validate,
-              () => setState(() => _validate = !_validate)),
-          item('I have read the privacy notice.', _readNotice,
-              () => setState(() => _readNotice = !_readNotice)),
+          item(
+            'I allow LendWise to validate my National ID details.',
+            _validate,
+            () => setState(() => _validate = !_validate),
+          ),
+          item(
+            'I have read the privacy notice.',
+            _readNotice,
+            () => setState(() => _readNotice = !_readNotice),
+          ),
           const SizedBox(height: 11),
           Align(
             alignment: Alignment.centerLeft,
-            child: Text.rich(TextSpan(
-              text: 'Read the privacy notice',
-              recognizer: _link,
-              style: lwText(15, weight: FontWeight.w700, color: green, height: 1.35),
-            )),
+            child: Text.rich(
+              TextSpan(
+                text: 'Read the privacy notice',
+                recognizer: _link,
+                style: lwText(
+                  15,
+                  weight: FontWeight.w700,
+                  color: green,
+                  height: 1.35,
+                ),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 }
-

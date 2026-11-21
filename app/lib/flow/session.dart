@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../screens/borrow/offer_screens.dart';
 import '../screens/home/home_model.dart';
+import '../screens/loans/loans_screens.dart';
 
 /// The signed-in borrower as the app knows them.
 class Session extends ChangeNotifier {
@@ -14,6 +15,16 @@ class Session extends ChangeNotifier {
 
   /// The approved offer, when there is one.
   LoanOffer? offer;
+
+  /// Every loan, newest first.
+  List<Loan> loans = const [];
+
+  Loan? get activeLoan {
+    for (final l in loans) {
+      if (!l.paid) return l;
+    }
+    return null;
+  }
 
   String get firstName => fullName.split(' ').first;
 

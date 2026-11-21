@@ -18,6 +18,8 @@ import 'flow/verify_flow.dart';
 import 'screens/about/about_you_screens.dart';
 import 'screens/about/family_contact_screen.dart';
 import 'screens/home/home_model.dart';
+import 'screens/loans/loans_screens.dart';
+import 'screens/repay/repay_sheet.dart';
 import 'screens/verify/id_details_screen.dart';
 import 'screens/verify/id_photo_screens.dart';
 import 'screens/verify/payout_address_screens.dart';
@@ -290,6 +292,9 @@ GoRouter createRouter(AuthFlow flow, Session session, VerifyFlow verify,
                     if (context.mounted) context.push('/borrow');
                   } else if (identical(home, HomeStates.offerReady)) {
                     context.push('/offer');
+                  } else if (identical(home, HomeStates.loanActive) ||
+                      identical(home, HomeStates.paymentLate)) {
+                    await _repay(context, session);
                   }
                 },
               ),
@@ -300,6 +305,7 @@ GoRouter createRouter(AuthFlow flow, Session session, VerifyFlow verify,
         ..._aboutRoutes(session),
         ..._borrowRoutes(session, borrow),
         ..._offerRoutes(session),
+        ..._loanRoutes(session),
       ],
     );
 
@@ -853,6 +859,30 @@ List<RouteBase> _offerRoutes(Session session) => [
                   'We’re sending UGX ${ugx(o?.amount ?? 0)} to your ${o?.network ?? 'mobile money'} number.',
               button: 'Track payout',
               onButton: () {
+                if (o != null) {
+                  final now = DateTime.now();
+                  session.loans = [
+                    Loan(
+                      reference: 'LN-${now.year}-${(session.loans.length + 1).toString().padLeft(4, '0')}',
+                      amount: o.amount,
+                      interest: o.interest,
+                      repaid: 0,
+                      dueDate: o.dueDate,
+                      startDate: now,
+                      payoutLabel: o.payoutLabel,
+                      purpose: 'Business',
+                      payments: [
+                        LoanMove(
+                            incoming: true,
+                            amount: o.amount,
+                            date: now,
+                            detail: o.payoutLabel),
+                      ],
+                    ),
+                    ...session.loans,
+                  ];
+                  session.offer = null;
+                }
                 session.update(home: HomeStates.moneyOnWay);
                 context.go('/home');
               },
@@ -861,3 +891,89 @@ List<RouteBase> _offerRoutes(Session session) => [
         },
       ),
     ];
+
+/// L0–L5 → L2 → L3.
+List<RouteBase> _loanRoutes(Session session) => [
+      GoRoute(
+        path: '/loans',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 200,
+          ListenableBuilder(
+            listenable: session,
+            builder: (context, _) => MyLoansScreen(
+              loans: session.loans,
+              onPay: (l) => _repay(context, session),
+              onDetails: (l) => context.push('/loans/detail', extra: l),
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/loans/detail',
+        pageBuilder: (context, state) {
+          final loan = state.extra as Loan? ?? session.activeLoan;
+          if (loan == null) return _dissolve(state, const SizedBox());
+          return _dissolve(
+            state,
+            ms: 220,
+            LoanDetailScreen(
+              loan: loan,
+              onBack: () => context.pop(),
+              onAgreement: () {},
+              onStatement: () => context.push('/loans/activity'),
+              onRepay: () => _repay(context, session),
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/loans/activity',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          MoneyInOutScreen(
+            moves: [for (final l in session.loans) ...l.payments],
+            onBack: () => context.pop(),
+          ),
+        ),
+      ),
+    ];
+
+final _repayGateway = DevRepayGateway();
+
+/// Opens the repayment sheet for the active loan and records the payment.
+Future<void> _repay(BuildContext context, Session session) async {
+  final loan = session.activeLoan;
+  if (loan == null) return;
+  final paid = await showRepaySheet(
+    context,
+    leftToRepay: loan.left,
+    ownNumber: session.phone,
+    gateway: _repayGateway,
+  );
+  if (paid == null) return;
+  final updated = Loan(
+    reference: loan.reference,
+    amount: loan.amount,
+    interest: loan.interest,
+    repaid: loan.repaid + paid,
+    dueDate: loan.dueDate,
+    startDate: loan.startDate,
+    payoutLabel: loan.payoutLabel,
+    purpose: loan.purpose,
+    overdue: loan.overdue,
+    closedOnTime: loan.repaid + paid >= loan.total ? !loan.overdue : null,
+    payments: [
+      LoanMove(
+        incoming: false,
+        amount: paid,
+        date: DateTime.now(),
+        detail: _payoutLabel(session.phone),
+      ),
+      ...loan.payments,
+    ],
+  );
+  session.loans = [for (final l in session.loans) identical(l, loan) ? updated : l];
+  session.update(home: updated.paid ? HomeStates.ready : session.home);
+}

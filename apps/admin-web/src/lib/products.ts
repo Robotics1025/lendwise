@@ -112,14 +112,17 @@ export interface TermsDraft {
 export type TermsErrors = Partial<Record<keyof TermsDraft | `fee-${number}`, string>>;
 
 /** Longest allowed term per unit (a sanity bound; the backend validates authoritatively). */
-export const MAX_TERM: Record<TermUnit, number> = { day: 366, month: 600 };
+/** ADR 0027: nobody borrows for longer than a month (7-30 days, or 1 month). */
+export const MIN_TERM: Record<TermUnit, number> = { day: 7, month: 1 };
+export const MAX_TERM: Record<TermUnit, number> = { day: 30, month: 1 };
 
-/** Parses one typed term for the chips editor: a whole number in 1..MAX_TERM[unit], else an error. */
+/** Parses one typed term for the chips editor: a whole number in MIN_TERM..MAX_TERM[unit], else an error. */
 export function parseTerm(raw: string, unit: TermUnit): { term: number } | { error: string } {
   const value = raw.trim();
+  const min = MIN_TERM[unit];
   const max = MAX_TERM[unit];
-  if (!/^\d{1,3}$/.test(value) || Number(value) < 1 || Number(value) > max) {
-    return { error: `Enter a whole number of ${unit === "day" ? "days" : "months"} from 1 to ${max}.` };
+  if (!/^\d{1,3}$/.test(value) || Number(value) < min || Number(value) > max) {
+    return { error: `Enter a whole number of ${unit === "day" ? "days" : "months"} from ${min} to ${max}.` };
   }
   return { term: Number(value) };
 }
@@ -143,12 +146,12 @@ export function validateTerms(draft: TermsDraft): { errors: TermsErrors; terms: 
   const maxTerm = MAX_TERM[draft.term_unit];
   const terms = [...new Set(draft.allowed_terms)].sort((x, y) => x - y);
   if (terms.length === 0) errors.allowed_terms = "Add at least one allowed term.";
-  else if (terms.some((t) => !Number.isInteger(t) || t < 1 || t > maxTerm)) {
-    errors.allowed_terms = `Each term must be a whole number from 1 to ${maxTerm}.`;
+  else if (terms.some((t) => !Number.isInteger(t) || t < MIN_TERM[draft.term_unit] || t > maxTerm)) {
+    errors.allowed_terms = `Each term must be a whole number from ${MIN_TERM[draft.term_unit]} to ${maxTerm}.`;
   }
-  // The backend accepts only these pairs (422 otherwise): day → single + flat; month → monthly_instalments.
-  if (draft.term_unit === "day" && draft.repayment_style !== "single") {
-    errors.repayment_style = "Day products are repaid in a single payment.";
+  // The backend accepts only these pairs (422 otherwise): day → single or weekly + flat; month → monthly_instalments.
+  if (draft.term_unit === "day" && draft.repayment_style !== "single" && draft.repayment_style !== "weekly_instalments") {
+    errors.repayment_style = "Day products are repaid in one payment or weekly.";
   }
   if (draft.term_unit === "month" && draft.repayment_style !== "monthly_instalments") {
     errors.repayment_style = "Month products are repaid in monthly instalments.";
@@ -206,11 +209,11 @@ export function draftFromTerms(terms: TermsView | null): TermsDraft {
 }
 
 /** The repayment style and interest basis the backend requires for a term unit. */
-export function rulesFor(unit: "day" | "month"): { repayment_style: "single" | "monthly_instalments"; interest_bases: ("reducing" | "flat")[] } {
-  return unit === "day" ? { repayment_style: "single", interest_bases: ["flat"] } : { repayment_style: "monthly_instalments", interest_bases: ["reducing", "flat"] };
+export function rulesFor(unit: "day" | "month"): { repayment_style: RepaymentStyle; interest_bases: ("reducing" | "flat")[] } {
+  return unit === "day" ? { repayment_style: "weekly_instalments", interest_bases: ["flat"] } : { repayment_style: "monthly_instalments", interest_bases: ["reducing", "flat"] };
 }
 
 /** "One payment" or "Monthly instalments". */
 export function repaymentLabel(style: RepaymentStyle): string {
-  return style === "single" ? "One payment" : "Monthly instalments";
+  return style === "single" ? "One payment" : style === "weekly_instalments" ? "Weekly payments" : "Monthly instalments";
 }

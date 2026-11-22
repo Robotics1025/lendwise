@@ -121,7 +121,8 @@ export interface SetPasswordRequest { token: string; password: string }
 // Borrowing limits and short-term products (docs/api/mvp-contract.md; ADR 0007).
 // `term_months` was replaced everywhere by `term` + `term_unit` (breaking change, see contract).
 export type TermUnit = "day" | "month";
-export type RepaymentStyle = "single" | "monthly_instalments";
+/** `weekly_instalments`: day products paid every 7 days (ADR 0027). */
+export type RepaymentStyle = "single" | "weekly_instalments" | "monthly_instalments";
 export interface LimitLevel { level: number; limit: Money }
 export interface BorrowingLimit { borrower_id: string; currency: "UGX"; limit: Money; level: number | null;
   status: "active" | "frozen"; source: "policy" | "manual"; levels: LimitLevel[]; next_limit: Money | null;

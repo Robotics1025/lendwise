@@ -176,13 +176,13 @@ describe("ProductList", () => {
     await user.type(screen.getByLabelText("Smallest loan (UGX)"), "200000");
     await user.type(screen.getByLabelText("Largest loan (UGX)"), "3,000,000");
     await choose(user, "Term unit", "Days");
-    expect(screen.getByRole("combobox", { name: "Repayment" })).toHaveTextContent("One payment at the end");
+    expect(screen.getByRole("combobox", { name: "Repayment" })).toHaveTextContent("Weekly payments");
     const add = screen.getByLabelText("Add a term in days");
     await user.type(add, "30{Enter}");
     await user.type(add, "7");
     await user.click(screen.getByRole("button", { name: "Add term" }));
     await user.type(add, "0{Enter}");
-    expect(screen.getByText("Enter a whole number of days from 1 to 366.")).toBeInTheDocument();
+    expect(screen.getByText("Enter a whole number of days from 7 to 30.")).toBeInTheDocument();
     await user.clear(add);
     await user.type(add, "14{Enter}");
     await user.type(add, "21{Enter}");
@@ -199,7 +199,7 @@ describe("ProductList", () => {
       max_amount: "3000000",
       term_unit: "day",
       allowed_terms: [7, 14, 30],
-      repayment_style: "single",
+      repayment_style: "weekly_instalments",
       fees: [{ name: "Processing", kind: "fixed", value: "10000" }],
     });
     expect(JSON.parse(writes()[0][1].body)).not.toHaveProperty("min_term_months");

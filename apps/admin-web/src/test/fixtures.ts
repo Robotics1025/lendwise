@@ -112,7 +112,7 @@ export function version(overrides: Partial<VersionView> = {}): VersionView {
       min_amount: "100000",
       max_amount: "5000000",
       term_unit: "month",
-      allowed_terms: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      allowed_terms: [1],
       repayment_style: "monthly_instalments",
       monthly_interest_rate: "2.5",
       annual_interest_rate: "30",

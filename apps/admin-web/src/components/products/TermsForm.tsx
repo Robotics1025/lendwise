@@ -15,6 +15,7 @@ import { isTransient, newIdempotencyKey, resolveAttempt, type Attempt } from "@/
 import { MONTHLY_CAP, PRODUCT_ID, aboveMonthlyCap, draftFromTerms, rulesFor, validateTerms, type TermsDraft, type TermsErrors, type TermsInput, type TermsView, type VersionView } from "@/lib/products";
 
 import { AllowedTermsEditor } from "./AllowedTermsEditor";
+import type { RepaymentStyle } from "@lendwise/api-types";
 
 export type TermsFormMode = { kind: "new-product" } | { kind: "new-version"; productId: string; from: TermsView | null } | { kind: "revise"; version: VersionView };
 type Payload = { productId: string; terms: TermsInput; version?: number };
@@ -146,12 +147,19 @@ export function TermsForm({ mode, onClose, onSaved }: { mode: TermsFormMode; onC
           hint={draft.term_unit === "day" ? "Day products are always repaid in one payment." : "Month products are repaid every month."}
           error={errors.repayment_style}
         >
-          <Select value={draft.repayment_style} onValueChange={(v) => set("repayment_style", v as "single" | "monthly_instalments")}>
+          <Select value={draft.repayment_style} onValueChange={(v) => set("repayment_style", v as RepaymentStyle)}>
             <SelectTrigger id={`${id}-style`} className="w-full" aria-describedby={describedBy(`${id}-style`, true, errors.repayment_style)}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {draft.term_unit === "day" ? <SelectItem value="single">One payment at the end</SelectItem> : <SelectItem value="monthly_instalments">Monthly payments</SelectItem>}
+              {draft.term_unit === "day" ? (
+                <>
+                  <SelectItem value="weekly_instalments">Weekly payments</SelectItem>
+                  <SelectItem value="single">One payment at the end</SelectItem>
+                </>
+              ) : (
+                <SelectItem value="monthly_instalments">Monthly payments</SelectItem>
+              )}
             </SelectContent>
           </Select>
         </Field>

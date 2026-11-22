@@ -6,7 +6,7 @@ const good: TermsDraft = {
   min_amount: "100,000",
   max_amount: "5000000",
   term_unit: "month",
-  allowed_terms: [12, 1, 6],
+  allowed_terms: [1],
   repayment_style: "monthly_instalments",
   monthly_interest_rate: "2.5",
   interest_basis: "reducing",
@@ -31,7 +31,7 @@ describe("product terms", () => {
       min_amount: "100000",
       max_amount: "5000000",
       term_unit: "month",
-      allowed_terms: [1, 6, 12],
+      allowed_terms: [1],
       repayment_style: "monthly_instalments",
       monthly_interest_rate: "2.5",
       interest_basis: "reducing",
@@ -48,17 +48,19 @@ describe("product terms", () => {
   it("day products: terms in days, one payment only", () => {
     const day: TermsDraft = { ...good, term_unit: "day", allowed_terms: [30, 7, 14], repayment_style: "single", interest_basis: "flat" };
     expect(validateTerms(day).terms).toMatchObject({ term_unit: "day", allowed_terms: [7, 14, 30], repayment_style: "single" });
-    expect(validateTerms({ ...day, repayment_style: "monthly_instalments" }).errors.repayment_style).toBe("Day products are repaid in a single payment.");
-    expect(validateTerms({ ...day, allowed_terms: [400] }).errors.allowed_terms).toBe("Each term must be a whole number from 1 to 366.");
+    expect(validateTerms({ ...day, repayment_style: "weekly_instalments" }).terms).toMatchObject({ repayment_style: "weekly_instalments" });
+    expect(validateTerms({ ...day, repayment_style: "monthly_instalments" }).errors.repayment_style).toBe("Day products are repaid in one payment or weekly.");
+    expect(validateTerms({ ...day, allowed_terms: [61] }).errors.allowed_terms).toBe("Each term must be a whole number from 7 to 30.");
     expect(validateTerms({ ...day, interest_basis: "reducing" }).errors.interest_basis).toBe("Day products use flat interest.");
     expect(validateTerms({ ...good, repayment_style: "single" }).errors.repayment_style).toBe("Month products are repaid in monthly instalments.");
   });
   it("chips editor helpers parse and keep terms unique and ascending", () => {
     expect(parseTerm(" 14 ", "day")).toEqual({ term: 14 });
-    expect(parseTerm("0", "day")).toEqual({ error: "Enter a whole number of days from 1 to 366." });
-    expect(parseTerm("1.5", "month")).toEqual({ error: "Enter a whole number of months from 1 to 600." });
+    expect(parseTerm("0", "day")).toEqual({ error: "Enter a whole number of days from 7 to 30." });
+    expect(parseTerm("1.5", "month")).toEqual({ error: "Enter a whole number of months from 1 to 1." });
     expect(addTerm([30, 7], 14)).toEqual([7, 14, 30]);
     expect(addTerm([7, 14], 7)).toEqual([7, 14]);
     expect(repaymentLabel("single")).toBe("One payment");
+    expect(repaymentLabel("weekly_instalments")).toBe("Weekly payments");
   });
 });

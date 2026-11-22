@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/admin_units.dart';
 import '../../data/mobile_money.dart';
@@ -228,6 +229,13 @@ class HomeAddress {
   String? subCounty;
   String village = '';
 
+  /// The map pin from "Use my current location", with its accuracy in metres.
+  double? latitude;
+  double? longitude;
+  double? accuracy;
+
+  bool get pinned => latitude != null && longitude != null;
+
   bool get complete =>
       district != null && subCounty != null && village.trim().isNotEmpty;
 }
@@ -299,31 +307,58 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
       }
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 20),
         ),
       );
+      // The pin is saved even when the address lookup finds nothing.
+      setState(() {
+        a.latitude = pos.latitude;
+        a.longitude = pos.longitude;
+        a.accuracy = pos.accuracy;
+      });
       final marks = await Geocoding().placemarkFromCoordinates(
         pos.latitude,
         pos.longitude,
       );
-      final m = marks.first;
-      final guess = _units!.matchPlace(
-        PlaceHint(
-          administrativeArea: m.administrativeArea,
-          subAdministrativeArea: m.subAdministrativeArea,
-          locality: m.locality,
-          subLocality: m.subLocality,
-        ),
-      );
+      // Every result the phone returns is a clue; keep the most complete match.
+      var best = const AddressGuess();
+      int score(AddressGuess g) =>
+          [g.district, g.county, g.subCounty, g.parish].whereType<String>().length;
+      for (final m in marks) {
+        for (final small in {m.subLocality, m.thoroughfare, m.name}) {
+          final g = _units!.matchPlace(
+            PlaceHint(
+              administrativeArea: m.administrativeArea,
+              subAdministrativeArea: m.subAdministrativeArea,
+              locality: m.locality,
+              subLocality: small,
+            ),
+          );
+          if (score(g) > score(best)) best = g;
+        }
+      }
+      // The village is the smallest place name the phone gives, else the parish.
+      final village = [
+        for (final m in marks) ...[m.subLocality, m.thoroughfare, m.name],
+        best.parish,
+      ].whereType<String>().map((s) => s.trim()).firstWhere(
+            (s) => s.isNotEmpty && !RegExp(r'^[0-9A-Z]{4}\+[0-9A-Z]{2,}').hasMatch(s),
+            orElse: () => '',
+          );
       setState(() {
-        a.district = guess.district ?? a.district;
-        a.county = guess.county ?? a.county;
-        a.subCounty = guess.subCounty ?? a.subCounty;
-        if (a.village.isEmpty && (m.subLocality ?? '').isNotEmpty) {
-          a.village = m.subLocality!;
+        a.district = best.district ?? a.district;
+        a.county = best.county ?? a.county;
+        a.subCounty = best.subCounty ?? a.subCounty;
+        if (a.village.isEmpty && village.isNotEmpty) {
+          a.village = village;
           _village.text = a.village;
         }
       });
+      if (best.district == null && mounted) {
+        setState(() => _locationError =
+            'Your pin is saved, but we could not match the district. Choose it below.');
+      }
     } catch (_) {
       setState(
         () => _locationError =
@@ -479,9 +514,16 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
                       ),
                     ),
                   ),
+                  if (a.pinned) ...[
+                    const SizedBox(height: 10),
+                    _PinCard(address: a),
+                  ],
                   const SizedBox(height: 12),
                   Text(
-                    _locationError ?? 'We only use it to fill in this form.',
+                    _locationError ??
+                        (a.pinned
+                            ? 'Your home pin is saved with your address.'
+                            : 'We save your pin and use it to fill in this form.'),
                     style: lwText(
                       13,
                       color: _locationError == null ? purple : LwColors.coral,
@@ -565,6 +607,62 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The saved home pin: coordinates, accuracy and a link to see it on a map.
+class _PinCard extends StatelessWidget {
+  const _PinCard({required this.address});
+
+  final HomeAddress address;
+
+  @override
+  Widget build(BuildContext context) {
+    final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF7832A1);
+    final lat = address.latitude!, lng = address.longitude!;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+      decoration: BoxDecoration(
+        color: context.lw.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: context.c(0xE4DCE8)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: context.c(0xF0E6F5), shape: BoxShape.circle),
+            alignment: Alignment.center,
+            child: LwSvg('icon_pin', width: 20, height: 20, color: purple),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Home pin saved',
+                    style: lwText(15, weight: FontWeight.w700, color: context.lw.ink)),
+                const SizedBox(height: 2),
+                Text(
+                  '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}'
+                  '${address.accuracy == null ? '' : ' · within ${address.accuracy!.round()} m'}',
+                  style: lwText(12, color: context.lw.inkSoft),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () => launchUrl(
+              Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lng'),
+              mode: LaunchMode.externalApplication,
+            ),
+            child: Text('View map',
+                style: lwText(13, weight: FontWeight.w700, color: purple)),
+          ),
+        ],
       ),
     );
   }

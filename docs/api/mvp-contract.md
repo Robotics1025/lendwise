@@ -56,6 +56,7 @@ before length checks; length and income rule failures are `422 {error: "domain_r
 | `employer` | string ≤ 150 chars, or `null`; blank → `null`; may be omitted (→ `null`) |
 | `income_source` | `"salary"` \| `"business"` \| `"farming"` \| `"remittances"` \| `"pension"` \| `"other"` |
 | `monthly_income` | decimal **string** of whole UGX (`^[0-9]{1,10}$`, e.g. `"1200000"`), 0 ≤ value ≤ 1,000,000,000; no fraction digits, sign or exponent. Stored as Decimal + `UGX`; returned the same way (`"1200000"`) |
+| `home_latitude`, `home_longitude` | optional numbers (WGS 84), sent together or not at all, inside Uganda (lat −1.8…4.5, lng 29.3…35.3); the pin from the app's "Use my current location" (added 2026-11-23) |
 
 `Me.profile` is `null` before onboarding, and also for accounts onboarded before 2026-10-31 (no profile was
 collected then; `onboarding_completed` stays `true`). Portals should send a borrower with `profile: null` back

@@ -393,6 +393,8 @@ def _profile_json(profile: BorrowerProfile | None) -> dict[str, Any] | None:
             }
         ),
         "gender": None if profile.gender is None else profile.gender.value,
+        "home_latitude": profile.home_latitude,
+        "home_longitude": profile.home_longitude,
     }
 
 
@@ -418,6 +420,8 @@ def _profile_from(data: Mapping[str, Any] | None) -> BorrowerProfile | None:
         if income is None
         else Money(Decimal(income["amount"]), income["currency"]),
         gender=None if data.get("gender") is None else Gender(data["gender"]),
+        home_latitude=data.get("home_latitude"),
+        home_longitude=data.get("home_longitude"),
     )
 
 

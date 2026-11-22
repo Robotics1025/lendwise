@@ -452,7 +452,12 @@ def test_onboarding(client: TestClient, mailbox: InMemoryEmailSender) -> None:
     assert done.json()["mobile_money_number"] == "256772123456"
     assert again.json() == done.json()
     assert client.get("/v1/me", headers=headers).json() == done.json()
-    assert done.json()["profile"] == {**ONBOARDING_PROFILE, "gender": None}
+    assert done.json()["profile"] == {
+        **ONBOARDING_PROFILE,
+        "gender": None,
+        "home_latitude": None,
+        "home_longitude": None,
+    }
 
 
 def test_me_has_no_profile_until_onboarded(

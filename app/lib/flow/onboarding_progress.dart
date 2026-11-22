@@ -74,6 +74,9 @@ class OnboardingProgress {
         'county': v.address.county,
         'subCounty': v.address.subCounty,
         'village': v.address.village,
+        'latitude': v.address.latitude,
+        'longitude': v.address.longitude,
+        'accuracy': v.address.accuracy,
       },
       'answers': answers,
       'contact': {'label': contact.label, 'phone': contact.phone, 'fullName': contact.fullName},
@@ -121,7 +124,10 @@ class OnboardingProgress {
       ..district = a['district'] as String?
       ..county = a['county'] as String?
       ..subCounty = a['subCounty'] as String?
-      ..village = '${a['village'] ?? ''}';
+      ..village = '${a['village'] ?? ''}'
+      ..latitude = (a['latitude'] as num?)?.toDouble()
+      ..longitude = (a['longitude'] as num?)?.toDouble()
+      ..accuracy = (a['accuracy'] as num?)?.toDouble();
     answers
       ..clear()
       ..addAll({for (final e in ((data['answers'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'});

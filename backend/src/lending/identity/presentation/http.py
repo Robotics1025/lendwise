@@ -142,6 +142,9 @@ class ProfileRequest(_Strict):
     # decimal string of whole UGX, e.g. "1200000"
     monthly_income: str | None = Field(default=None, max_length=32)
     gender: Literal["male", "female"] | None = None
+    # The home map pin from the phone's location (optional; both or neither).
+    home_latitude: float | None = None
+    home_longitude: float | None = None
 
 
 class OnboardingRequest(_Strict):

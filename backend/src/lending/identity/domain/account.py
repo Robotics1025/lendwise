@@ -424,8 +424,12 @@ class BorrowerProfile:
     income_source: IncomeSource | None
     monthly_income: Money | None  # UGX, whole shillings
     gender: Gender | None = None
+    # Where the borrower stood when they tapped "Use my current location" (WGS 84).
+    home_latitude: float | None = None
+    home_longitude: float | None = None
 
     def __post_init__(self) -> None:
+        _check_pin(self.home_latitude, self.home_longitude)
         object.__setattr__(self, "nationality", _text(self.nationality, "nationality", 2, 60))
         object.__setattr__(self, "district", _text(self.district, "district", 2, 60))
         object.__setattr__(self, "address", _text(self.address, "address", 2, 200))
@@ -502,7 +506,33 @@ class BorrowerProfile:
                 if fields.get("gender") is None
                 else _choice(Gender, fields.get("gender"), "gender")
             ),
+            home_latitude=_coordinate(fields.get("home_latitude"), "home_latitude"),
+            home_longitude=_coordinate(fields.get("home_longitude"), "home_longitude"),
         )
+
+
+# Uganda with a small margin; a pin outside it is a mistake, not a home.
+_UGANDA_LAT = (-1.8, 4.5)
+_UGANDA_LNG = (29.3, 35.3)
+
+
+def _coordinate(raw: object, name: str) -> float | None:
+    if raw is None:
+        return None
+    if isinstance(raw, bool) or not isinstance(raw, int | float):
+        raise InvalidAccount(f"{name} must be a number", field=f"profile.{name}")
+    return round(float(raw), 6)
+
+
+def _check_pin(lat: float | None, lng: float | None) -> None:
+    if (lat is None) != (lng is None):
+        raise InvalidAccount(
+            "home_latitude and home_longitude go together", field="profile.home_latitude"
+        )
+    if lat is None or lng is None:
+        return
+    if not (_UGANDA_LAT[0] <= lat <= _UGANDA_LAT[1] and _UGANDA_LNG[0] <= lng <= _UGANDA_LNG[1]):
+        raise InvalidAccount("the home pin must be in Uganda", field="profile.home_latitude")
 
 
 @dataclass(frozen=True, slots=True)

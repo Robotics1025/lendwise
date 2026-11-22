@@ -179,3 +179,23 @@ def test_credit_profile_accepts_the_current_app_questions_only() -> None:
     parsed = parse_credit_profile(answers, own_numbers=["+256772123456"])
     assert parsed["dependants"] == "1_2"
     assert "in_school" not in parsed and "job_role" not in parsed
+
+
+def test_profile_keeps_a_home_pin_inside_uganda() -> None:
+    fields = {**PROFILE, "home_latitude": 0.3476, "home_longitude": 32.5825}
+    profile = BorrowerProfile.parse(fields)
+    assert (profile.home_latitude, profile.home_longitude) == (0.3476, 32.5825)
+    assert BorrowerProfile.parse(dict(PROFILE)).home_latitude is None
+
+
+@pytest.mark.parametrize(
+    "pin",
+    [
+        {"home_latitude": 51.5, "home_longitude": -0.12},
+        {"home_latitude": 0.34},
+        {"home_latitude": "0.34", "home_longitude": "32.5"},
+    ],
+)
+def test_profile_refuses_a_bad_home_pin(pin: dict[str, object]) -> None:
+    with pytest.raises(InvalidAccount):
+        BorrowerProfile.parse({**PROFILE, **pin})

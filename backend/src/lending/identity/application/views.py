@@ -34,6 +34,8 @@ class ProfileView:
     income_source: str | None
     monthly_income: str | None
     gender: str | None
+    home_latitude: float | None = None
+    home_longitude: float | None = None
 
     @classmethod
     def of(cls, profile: BorrowerProfile) -> ProfileView:
@@ -51,6 +53,8 @@ class ProfileView:
                 None if profile.monthly_income is None else str(profile.monthly_income.amount)
             ),
             gender=None if profile.gender is None else profile.gender.value,
+            home_latitude=profile.home_latitude,
+            home_longitude=profile.home_longitude,
         )
 
 

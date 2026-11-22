@@ -48,7 +48,8 @@ export interface BorrowerProfile { nationality: string; district: string;
   /** Blank is stored as null. */
   employer: string | null; income_source: IncomeSource | null;
   /** Decimal string of whole UGX, e.g. "1200000"; 0 to 1,000,000,000. */
-  monthly_income: string }
+  monthly_income: string   /** Home map pin from the phone (WGS 84), inside Uganda; both or neither. */
+  home_latitude?: number | null; home_longitude?: number | null }
 export type Role = "borrower" | "loan_officer" | "credit_manager" | "product_manager" | "product_approver" | "operations" | "auditor" | "admin";
 export interface OriginationMetrics { open_applications: number; sla_breaches: number;
   approval_rate_30d: string | null; median_hours_to_decision_30d: string | null;

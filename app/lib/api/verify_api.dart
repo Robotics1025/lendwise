@@ -98,6 +98,10 @@ class ApiVerifyGateway implements VerifyGateway {
           'income_source': _incomeSource(employment),
           'monthly_income': _incomeFloor(answers['income']),
           if (details.gender != null) 'gender': details.gender!.name,
+          if (a != null && a.pinned) ...{
+            'home_latitude': a.latitude,
+            'home_longitude': a.longitude,
+          },
         },
       },
     );

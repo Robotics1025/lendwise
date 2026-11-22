@@ -1,5 +1,7 @@
 import 'package:flutter/painting.dart';
 
+import 'package:intl/intl.dart';
+
 import '../data/mobile_money.dart';
 import '../flow/session.dart';
 import '../screens/borrow/borrow_status_screens.dart';
@@ -37,6 +39,18 @@ Future<void> syncSession(Session session, Backend backend) async {
   session.fullName = (me['display_name'] as String?) ?? session.fullName;
   session.idConfirmed = identity == 'verified';
   session.identityStatus = identity;
+  session.email = (me['email'] as String?) ?? '';
+  if (identity != 'not_started') {
+    try {
+      final id = await backend.api.request('GET', '/v1/me/identity') as Map<String, dynamic>;
+      session.nin = (id['nin_masked'] as String?) ?? '';
+      session.identitySubmittedAt = _date(id['submitted_at']);
+      session.identityDecidedAt = _date(id['decided_at']);
+      session.identityRejection = id['rejection_reason'] as String?;
+      final dob = DateTime.tryParse('${id['date_of_birth']}');
+      session.dateOfBirth = dob == null ? '' : DateFormat('d MMMM y').format(dob);
+    } catch (_) {}
+  }
   final avatarVersion = me['avatar_version'];
   session.avatar = avatarVersion == null
       ? null

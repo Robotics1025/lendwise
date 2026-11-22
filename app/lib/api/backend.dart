@@ -5,6 +5,9 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../flow/auth_flow.dart';
+import 'package:http/http.dart' as http;
+
+import 'api_errors.dart';
 import 'biometric.dart';
 import 'credit_api.dart';
 import 'phone_auth.dart';
@@ -99,6 +102,24 @@ class Backend {
       await api.request('POST', '/v1/me/devices', body: {'token': value, 'platform': 'android'});
       _pushToken = value;
     } catch (_) {}
+  }
+
+  /// Uploads a new profile photo (PUT /v1/me/avatar) and refreshes the account.
+  Future<void> uploadAvatar(String path) async {
+    final req = http.MultipartRequest('PUT', api.uri('/v1/me/avatar'))
+      ..headers['Authorization'] = 'Bearer ${api.token}'
+      ..headers['Accept'] = 'application/json'
+      ..files.add(await http.MultipartFile.fromPath('file', path));
+    final res = await http.Response.fromStream(
+      await api.client.send(req).timeout(const Duration(seconds: 60)),
+    );
+    if (res.statusCode >= 400) {
+      dynamic data;
+      try {
+        data = jsonDecode(res.body);
+      } catch (_) {}
+      throw ApiException(apiErrorMessage(res.statusCode, data), res.statusCode);
+    }
   }
 
   Future<bool> unlockWithFingerprint() => confirmBiometric('Unlock LendWise');

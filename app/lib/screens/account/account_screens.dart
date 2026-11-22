@@ -364,11 +364,7 @@ class AccountScreen extends StatelessWidget {
             const SizedBox(height: 17),
             LwPressable(
               // Profile details exist only once onboarding is done.
-              onTap: () => onOpen(
-                idState == IdState.notStarted || idState == IdState.rejected
-                    ? 'verify'
-                    : 'details',
-              ),
+              onTap: () => onOpen(idState == IdState.confirmed ? 'details' : 'verify'),
               child: Container(
                 height: 76,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1049,6 +1045,8 @@ class PersonalDetailsScreen extends StatelessWidget {
     required this.email,
     required this.onBack,
     required this.onChangePhoto,
+    this.onCorrect,
+    this.onEmail,
     this.avatar,
   });
 
@@ -1058,56 +1056,88 @@ class PersonalDetailsScreen extends StatelessWidget {
   final String phone;
   final String email;
   final VoidCallback onBack;
+
+  /// May return a Future; the link shows progress while the photo uploads.
   final VoidCallback onChangePhoto;
+
+  /// "Correct my details": ID details can only be changed by the team.
+  final VoidCallback? onCorrect;
+  final VoidCallback? onEmail;
   final ImageProvider? avatar;
 
   @override
   Widget build(BuildContext context) {
     final c = context.lw;
-    final purple = context.isDark
-        ? const Color(0xFFDCB0F4)
-        : const Color(0xFF612785);
+    final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF7832A1);
+    final hint = context.c(0x655B6D);
     Widget heading(String t) => Padding(
-      padding: const EdgeInsets.only(top: 22, bottom: 12, left: 4),
-      child: Text(
-        t,
-        style: lwText(13, weight: FontWeight.w700, color: purple),
-      ),
-    );
-    Widget value(String v, String k) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            v,
-            style: lwText(16, weight: FontWeight.w600, color: _rowInk(context)),
+          padding: const EdgeInsets.only(top: 14, bottom: 14),
+          child: Text(t, style: lwText(13, weight: FontWeight.w700, color: hint, height: 1.3)),
+        );
+    Widget row(String v, String k, {VoidCallback? onTap}) {
+      final empty = v.trim().isEmpty;
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 13),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      empty ? 'Not added yet' : v,
+                      style: lwText(16,
+                          weight: FontWeight.w600,
+                          color: empty ? hint : _rowInk(context),
+                          height: 1.3),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(k, style: lwText(13, color: hint, height: 1.3)),
+                  ],
+                ),
+              ),
+              if (onTap != null) LwSvg('pd_chev', width: 20, height: 20, color: purple),
+            ],
           ),
-          const SizedBox(height: 2),
-          Text(k, style: lwText(13, color: c.inkSoft)),
-        ],
-      ),
-    );
+        ),
+      );
+    }
+
     return _TitledPage(
       title: 'Personal details',
       onBack: onBack,
       children: [
+        const SizedBox(height: 14),
         Center(
           child: Column(
             children: [
               CircleAvatar(
-                radius: 44,
+                radius: 48,
                 backgroundColor: c.lavender,
                 backgroundImage: avatar,
                 child: avatar == null
-                          ? LwSvg('nav_account', width: 40, height: 40, color: c.inkPurple)
-                          : null,
+                    ? LwSvg('nav_account', width: 42, height: 42, color: c.inkPurple)
+                    : null,
               ),
-              TextButton(
-                onPressed: onChangePhoto,
-                child: Text(
-                  'Change profile photo',
-                  style: lwText(15, weight: FontWeight.w700, color: purple),
+              const SizedBox(height: 8),
+              LwPressable(
+                onTap: onChangePhoto,
+                child: Builder(
+                  builder: (context) => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (LwBusy.of(context))
+                        LwDots(color: purple, size: 5)
+                      else
+                        LwSvg('pd_camera', width: 16, height: 16, color: purple),
+                      const SizedBox(width: 6),
+                      Text('Change profile photo',
+                          style: lwText(14, weight: FontWeight.w600, color: purple, height: 1.3)),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -1116,22 +1146,39 @@ class PersonalDetailsScreen extends StatelessWidget {
         heading('FROM YOUR NATIONAL ID'),
         SettingsCard(
           children: [
-            value(fullName, 'Full name'),
-            value(dateOfBirth, 'Date of birth'),
-            value(nin, 'National ID number'),
+            row(fullName, 'Full name', onTap: onCorrect),
+            row(dateOfBirth, 'Date of birth'),
+            row(nin, 'National ID number'),
           ],
         ),
         heading('CONTACT'),
         SettingsCard(
           children: [
-            value(phone, 'Phone · sign-in and payouts'),
-            value(email, 'Email · receipts only'),
+            row(phone, 'Phone · sign-in and payouts'),
+            row(email, 'Email · receipts only', onTap: onEmail),
           ],
         ),
-        const SizedBox(height: 16),
-        Text(
-          'Details from your ID can only be changed by our team. Use “Correct my details” in Settings.',
-          style: lwText(13, color: c.inkSoft, height: 1.35),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: context.c(0xF1E8F6),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              LwSvg('pd_info', width: 18, height: 18, color: purple),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Details from your ID can only be changed by our team. Use “Correct my details” in Settings.',
+                  style: lwText(13,
+                      weight: FontWeight.w500, color: context.c(0x261633), height: 1.3),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );

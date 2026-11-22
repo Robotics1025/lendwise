@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -32,6 +33,7 @@ import 'api/support_api.dart';
 import 'screens/help/live_chat_screen.dart';
 import 'api/sync.dart';
 import 'screens/ai/ask_screens.dart';
+import 'screens/verify/verify_status_screen.dart';
 import 'screens/help/help_screens.dart';
 import 'screens/home/home_model.dart';
 import 'screens/legal/legal_screens.dart';
@@ -354,7 +356,9 @@ GoRouter createRouter(
             },
             onCta: () async {
               final home = session.home;
-              if (identical(home, HomeStates.verifyId)) {
+              if (identical(home, HomeStates.idChecking)) {
+                context.push('/verify/status');
+              } else if (identical(home, HomeStates.verifyId)) {
                 await _resumeOnboarding(context, session, verify);
               } else if (identical(home, HomeStates.ready)) {
                 await _startBorrow(context, session, borrow);
@@ -400,6 +404,40 @@ List<RouteBase> _verifyRoutes(Session session, VerifyFlow v) => [
         onBack: () => context.pop(),
         onHelp: () => _help(context),
         onStart: () => _resumeOnboarding(context, session, v, fromStart: true),
+      ),
+    ),
+  ),
+  GoRoute(
+    path: '/verify/status',
+    pageBuilder: (context, state) => _dissolve(
+      state,
+      ms: 220,
+      ListenableBuilder(
+        listenable: session,
+        builder: (context, _) {
+          final stage = switch (_idState(session)) {
+            IdState.notStarted => VerifyStage.notStarted,
+            IdState.pending => VerifyStage.checking,
+            IdState.confirmed => VerifyStage.verified,
+            IdState.rejected => VerifyStage.rejected,
+          };
+          return VerifyStatusScreen(
+            stage: stage,
+            submittedAt: session.identitySubmittedAt,
+            decidedAt: session.identityDecidedAt,
+            reason: session.identityRejection,
+            onBack: () => context.canPop() ? context.pop() : context.go('/home'),
+            onPrimary: () => switch (stage) {
+              VerifyStage.notStarted || VerifyStage.rejected => _resumeOnboarding(context, session, v),
+              _ => context.go('/home'),
+            },
+            onSecondary: () => switch (stage) {
+              VerifyStage.notStarted => context.go('/home'),
+              VerifyStage.verified => context.push('/account/details'),
+              _ => _help(context),
+            },
+          );
+        },
       ),
     ),
   ),
@@ -1170,7 +1208,7 @@ List<RouteBase> _accountRoutes(
           onOpen: (key) => switch (key) {
             'help' => _help(context),
             'legal' => context.push('/settings'),
-            'verify' => context.push('/verify'),
+            'verify' => context.push('/verify/status'),
             _ => context.push('/account/$key'),
           },
         ),
@@ -1300,14 +1338,20 @@ List<RouteBase> _accountRoutes(
     pageBuilder: (context, state) => _dissolve(
       state,
       ms: 220,
-      PersonalDetailsScreen(
-        fullName: session.fullName,
-        dateOfBirth: session.dateOfBirth,
-        nin: session.nin,
-        phone: displayMsisdn(session.phone),
-        email: session.email,
-        onBack: () => context.pop(),
-        onChangePhoto: () {},
+      ListenableBuilder(
+        listenable: session,
+        builder: (context, _) => PersonalDetailsScreen(
+          fullName: session.fullName,
+          dateOfBirth: session.dateOfBirth,
+          nin: session.nin,
+          phone: displayMsisdn(session.phone),
+          email: session.email,
+          avatar: session.avatar,
+          onBack: () => context.pop(),
+          onChangePhoto: () => _changePhoto(context, session),
+          onCorrect: () => _help(context),
+          onEmail: () => _help(context),
+        ),
       ),
     ),
   ),
@@ -1901,5 +1945,52 @@ Future<void> _resumeOnboarding(
     context.push(step);
   } else {
     context.push(fromStart ? '/verify/consent' : '/verify');
+  }
+}
+
+/// Picks a new profile photo (camera or gallery) and uploads it.
+Future<void> _changePhoto(BuildContext context, Session session) async {
+  final source = await showLwSheet<ImageSource>(
+    context,
+    (ctx) => Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.photo_camera_outlined),
+            title: const Text('Take a photo'),
+            onTap: () => Navigator.pop(ctx, ImageSource.camera),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('Choose from gallery'),
+            onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (source == null) return;
+  final file = await ImagePicker().pickImage(
+    source: source,
+    preferredCameraDevice: CameraDevice.front,
+    maxWidth: 1024,
+    imageQuality: 88,
+  );
+  if (file == null) return;
+  final b = activeBackend;
+  if (b == null) {
+    session.avatar = FileImage(File(file.path));
+    session.update();
+    return;
+  }
+  try {
+    await b.uploadAvatar(file.path);
+    await syncSession(session, b);
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 }

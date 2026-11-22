@@ -11,6 +11,8 @@ import 'package:lendwise_mobile/screens/verify/id_photo_screens.dart';
 import 'package:lendwise_mobile/screens/verify/payout_address_screens.dart';
 import 'package:lendwise_mobile/screens/verify/verify_intro_screens.dart';
 import 'package:lendwise_mobile/screens/verify/verify_result_screens.dart';
+import 'package:lendwise_mobile/screens/verify/verify_status_screen.dart';
+import 'package:lendwise_mobile/screens/account/account_screens.dart';
 
 /// Onboarding screens rendered at the Figma frame size, light mode, for a
 /// side-by-side check against the K, Q and FC frames. Run with --update-goldens.
@@ -64,4 +66,14 @@ void main() {
       page: AboutPages.borrowing, step: 3, answers: answers, onBack: n, onNext: n)));
   testWidgets('FC1', (t) => shoot(t, 'fc1', FamilyContactScreen(
       contact: FamilyContact(), onBack: n, onHelp: n, onNext: n)));
+  for (final st in VerifyStage.values) {
+    testWidgets('status ${st.name}', (t) => shoot(t, 'status_${st.name}', VerifyStatusScreen(
+        stage: st,
+        submittedAt: st == VerifyStage.notStarted ? null : DateTime(2026, 11, 22, 21, 14),
+        decidedAt: st == VerifyStage.verified || st == VerifyStage.rejected ? DateTime(2026, 11, 23, 9, 2) : null,
+        onBack: n, onPrimary: n, onSecondary: n)));
+  }
+  testWidgets('A6', (t) => shoot(t, 'a6', PersonalDetailsScreen(
+      fullName: 'Ruth Atim', dateOfBirth: '14 March 1996', nin: 'CF96014 •••• 2KA',
+      phone: '0772 123 456', email: '', onBack: n, onChangePhoto: n, onCorrect: n, onEmail: n)));
 }

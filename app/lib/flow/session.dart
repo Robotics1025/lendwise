@@ -20,6 +20,11 @@ class Session extends ChangeNotifier {
 
   /// The API's identity status: not_started, in_progress, pending, verified, rejected.
   String identityStatus = 'not_started';
+  DateTime? identitySubmittedAt;
+  DateTime? identityDecidedAt;
+
+  /// Why the ID check failed, in the borrower's words.
+  String? identityRejection;
 
   bool fingerprint = false;
 

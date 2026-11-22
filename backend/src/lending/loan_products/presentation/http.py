@@ -61,7 +61,7 @@ class TermsRequest(_Strict):
     max_amount: str = Field(pattern=AMOUNT)
     term_unit: Literal["day", "month"]
     allowed_terms: list[Annotated[int, Field(ge=1, le=600)]] = Field(min_length=1, max_length=60)
-    repayment_style: Literal["single", "monthly_instalments"]
+    repayment_style: Literal["single", "weekly_instalments", "monthly_instalments"]
     monthly_interest_rate: str = Field(pattern=PERCENT)
     interest_basis: Literal["reducing", "flat"]
     fees: list[FeeRequest] = Field(default_factory=list, max_length=20)

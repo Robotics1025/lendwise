@@ -31,7 +31,7 @@ import calendar
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, localcontext
+from decimal import ROUND_CEILING, ROUND_DOWN, ROUND_HALF_UP, Decimal, localcontext
 
 from lending.origination.domain.product_terms import (
     InvalidApplication,
@@ -125,6 +125,8 @@ def compute_quote(
         ctx.prec = 50
         if terms.repayment_style == "single":
             rows = [_single_payment(principal, rate, n, as_of, currency)]
+        elif terms.repayment_style == "weekly_instalments":
+            rows = _weekly_payments(principal, rate, n, as_of, currency)
         else:
             rows = _instalments(terms, principal, n, rate, as_of, currency, ceil, step)
         charges = tuple(_charge(fee, principal, currency) for fee in terms.fees)
@@ -168,6 +170,34 @@ def _single_payment(
         interest=Money(interest, currency),
         amount=Money(principal + interest, currency),
     )
+
+
+def _weekly_payments(
+    principal: Decimal, rate: Decimal, days: int, as_of: date, currency: str
+) -> list[Instalment]:
+    """Day product repaid weekly (ADR 0027): flat interest for `days` on a 30-day month, as for
+    one payment, split evenly over a payment every 7 days and a last one on the final day."""
+    step = Decimal(1).scaleb(-MINOR_UNITS[currency])
+    interest = (principal * rate * days / DAYS_PER_MONTH).quantize(step, rounding=ROUND_HALF_UP)
+    due_days = [*range(7, days, 7), days]
+    count = len(due_days)
+    part_principal = (principal / count).quantize(step, rounding=ROUND_DOWN)
+    part_interest = (interest / count).quantize(step, rounding=ROUND_DOWN)
+    rows: list[Instalment] = []
+    for k, day in enumerate(due_days, start=1):
+        last = k == count
+        p = principal - part_principal * (count - 1) if last else part_principal
+        i = interest - part_interest * (count - 1) if last else part_interest
+        rows.append(
+            Instalment(
+                number=k,
+                due_date=as_of + timedelta(days=day),
+                principal=Money(p, currency),
+                interest=Money(i, currency),
+                amount=Money(p + i, currency),
+            )
+        )
+    return rows
 
 
 def _instalments(

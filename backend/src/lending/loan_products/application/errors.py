@@ -31,7 +31,7 @@ class FeeAboveLimit(CodedError):
 
 
 class TermTooShort(CodedError):
-    """A term gives less than 61 days to repay in full (ADR 0026, `MIN_TERM_BY_UNIT`)."""
+    """A term is below the product minimum (ADR 0027, `TERM_BOUNDS`)."""
 
     status_code = 422
     error_code = "term_too_short"
@@ -43,3 +43,18 @@ class TermTooShort(CodedError):
 
     def extra(self) -> dict[str, object]:
         return {"minimum": self.minimum, "term_unit": self.term_unit}
+
+
+class TermTooLong(CodedError):
+    """A term is longer than a month (ADR 0027, `TERM_BOUNDS`)."""
+
+    status_code = 422
+    error_code = "term_too_long"
+
+    def __init__(self, detail: str, *, maximum: int, term_unit: str) -> None:
+        super().__init__(detail)
+        self.maximum = maximum
+        self.term_unit = term_unit
+
+    def extra(self) -> dict[str, object]:
+        return {"maximum": self.maximum, "term_unit": self.term_unit}

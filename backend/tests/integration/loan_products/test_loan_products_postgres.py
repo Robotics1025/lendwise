@@ -263,7 +263,11 @@ def test_seed_placeholder_products_is_idempotent(
         ("quick-loan", "system-seed", "system-seed-approver"),
     ]
     (quick,) = rows
-    assert (quick.unit, quick.allowed, quick.style) == ("day", [61, 75, 90], "single")
+    assert (quick.unit, quick.allowed, quick.style) == (
+        "day",
+        [7, 14, 21, 30],
+        "weekly_instalments",
+    )
     assert tuple(policy) == ("system-seed", "system-seed-approver")
 
 

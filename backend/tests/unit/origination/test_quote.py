@@ -299,3 +299,33 @@ def test_schedule_invariants(amount: int, term: int, rate: Decimal, basis: str) 
     assert quote.total_repayable.amount == sum(amounts(quote))
     assert quote.total_interest.amount == sum(i.interest.amount for i in quote.instalments)
     assert [i.number for i in quote.instalments] == list(range(1, term + 1))
+
+
+# --- Day products repaid weekly (ADR 0027) ---------------------------------------------------
+
+
+def test_day_100k_30d_weekly_is_five_payments_on_days_7_14_21_28_30() -> None:
+    weekly = replace(day_terms(), repayment_style="weekly_instalments")
+    quote = compute_quote(weekly, ugx(100_000), 30, AS_OF, term_unit="day")
+
+    days = [(i.due_date - AS_OF).days for i in quote.instalments]
+    assert days == [7, 14, 21, 28, 30]
+    # Interest as for one payment: 100,000 x 0.025 x 30 / 30 = 2,500.
+    assert quote.total_interest == ugx(2_500)
+    assert quote.total_repayable == ugx(102_500)
+    assert sum(i.amount.amount for i in quote.instalments) == Decimal(102_500)
+    assert [i.amount for i in quote.instalments[:4]] == [ugx(20_500)] * 4
+    assert quote.first_due_date == AS_OF + (quote.instalments[0].due_date - AS_OF)
+
+
+@given(
+    amount=st.integers(min_value=50_000, max_value=2_000_000),
+    days=st.sampled_from([7, 14, 30]),
+)
+def test_weekly_payments_always_add_up(amount: int, days: int) -> None:
+    weekly = replace(day_terms(), repayment_style="weekly_instalments")
+    quote = compute_quote(weekly, ugx(amount), days, AS_OF, term_unit="day")
+    assert sum(i.principal.amount for i in quote.instalments) == Decimal(amount)
+    assert sum(i.amount.amount for i in quote.instalments) == quote.total_repayable.amount
+    assert all(i.amount.amount > 0 for i in quote.instalments)
+    assert (quote.instalments[-1].due_date - AS_OF).days == days

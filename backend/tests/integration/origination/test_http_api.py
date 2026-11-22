@@ -318,8 +318,8 @@ def test_dev_app_refuses_to_start_outside_development(monkeypatch: pytest.Monkey
         create_dev_app()
 
 
-# The dev app seeds one product: quick-loan, 61 to 90 days, one payment.
-DEV_PRODUCT: dict[str, Any] = {"product_id": "quick-loan", "term": 61, "term_unit": "day"}
+# The dev app seeds one product: quick-loan, 7 to 30 days, weekly payments (ADR 0027).
+DEV_PRODUCT: dict[str, Any] = {"product_id": "quick-loan", "term": 30, "term_unit": "day"}
 
 
 def test_dev_app_starts_in_development(

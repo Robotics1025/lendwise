@@ -22,7 +22,11 @@ class Loan {
     this.payments = const [],
     this.overdue = false,
     this.closedOnTime,
+    this.nextDueAmount,
   });
+
+  /// What is due by [dueDate] (this week's payment on a weekly loan), from the API.
+  final int? nextDueAmount;
 
   final String reference;
   final int amount;

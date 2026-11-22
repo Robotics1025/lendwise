@@ -104,6 +104,9 @@ Future<void> syncSession(Session session, Backend backend) async {
         payoutLabel: _label('${l['pay_to'] ?? phone}'),
         purpose: '',
         overdue: ((l['days_overdue'] as num?) ?? 0) > 0,
+        nextDueAmount: l['next_due_amount'] == null
+            ? null
+            : _money(l['next_due_amount']) + _money(l['amount_overdue']),
         payments: [
           for (final p in (l['payments'] as List).cast<Map<String, dynamic>>())
             if (p['status'] == 'succeeded')

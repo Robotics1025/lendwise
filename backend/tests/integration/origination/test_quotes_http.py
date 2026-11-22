@@ -158,8 +158,8 @@ def test_published_products_list_the_one_seeded_dev_product(dev_client: TestClie
         "min_amount": "50000",
         "max_amount": "2000000",
         "term_unit": "day",
-        "allowed_terms": [61, 75, 90],
-        "repayment_style": "single",
+        "allowed_terms": [7, 14, 21, 30],
+        "repayment_style": "weekly_instalments",
         "monthly_interest_rate": "2.5000",
         "annual_interest_rate": "30.0000",
         "interest_basis": "flat",
@@ -167,20 +167,19 @@ def test_published_products_list_the_one_seeded_dev_product(dev_client: TestClie
     }
 
 
-def test_dev_app_quotes_the_seeded_day_product_as_one_payment(dev_client: TestClient) -> None:
-    # 100,000 x 2.5% x 61 / 30 = 5,083.33 -> 5,083 (half up); due 61 days after today.
+def test_dev_app_quotes_the_seeded_day_product_as_weekly_payments(dev_client: TestClient) -> None:
+    # 100,000 x 2.5% x 30 / 30 = 2,500, paid on days 7, 14, 21, 28 and 30 (ADR 0027).
     response = dev_client.post(
-        QUOTES, json=quote_body(product_id="quick-loan", amount="100000", term=61, term_unit="day")
+        QUOTES, json=quote_body(product_id="quick-loan", amount="100000", term=30, term_unit="day")
     )
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert (body["term"], body["term_unit"], body["interest_basis"]) == (61, "day", "flat")
-    assert body["total_interest"] == "5083"
-    assert body["total_repayable"] == "105083"
-    [instalment] = body["instalments"]
-    assert instalment["amount"] == "105083" and instalment["principal"] == "100000"
-    assert instalment["due_date"] == body["first_due_date"]
+    assert (body["term"], body["term_unit"], body["interest_basis"]) == (30, "day", "flat")
+    assert body["total_interest"] == "2500"
+    assert body["total_repayable"] == "102500"
+    assert [i["amount"] for i in body["instalments"]] == ["20500"] * 5
+    assert body["instalments"][0]["due_date"] == body["first_due_date"]
 
 
 def test_dev_app_refuses_a_day_term_the_quick_loan_does_not_offer(dev_client: TestClient) -> None:

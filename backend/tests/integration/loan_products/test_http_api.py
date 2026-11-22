@@ -41,7 +41,7 @@ def terms_body(**overrides: Any) -> dict[str, Any]:
         "min_amount": "100000",
         "max_amount": "5000000",
         "term_unit": "month",
-        "allowed_terms": list(range(3, 13)),
+        "allowed_terms": [1],
         "repayment_style": "monthly_instalments",
         "monthly_interest_rate": "2.5",
         "interest_basis": "reducing",
@@ -232,23 +232,40 @@ def test_publishing_above_the_interest_cap_is_rate_above_cap(client: TestClient)
     assert response.json()["cap"] == "2.8"
 
 
-def test_a_term_shorter_than_61_days_is_term_too_short(client: TestClient) -> None:
+def test_a_term_longer_than_a_month_is_term_too_long(client: TestClient) -> None:
     response = client.post(
         f"{BASE}/personal-loan/drafts",
         json=terms_body(allowed_terms=[1, 2, 3]),
+        headers=key(MAKER, "draft-key-long"),
+    )
+
+    assert response.status_code == 422
+    body = response.json()
+    assert (body["error"], body["maximum"], body["term_unit"]) == ("term_too_long", 1, "month")
+    assert "longer than a month" in body["detail"]
+
+
+def test_a_term_shorter_than_7_days_is_term_too_short(client: TestClient) -> None:
+    response = client.post(
+        f"{BASE}/quick-loan/drafts",
+        json=terms_body(
+            term_unit="day",
+            allowed_terms=[3, 14],
+            interest_basis="flat",
+            repayment_style="weekly_instalments",
+        ),
         headers=key(MAKER, "draft-key-short"),
     )
 
     assert response.status_code == 422
     body = response.json()
-    assert (body["error"], body["minimum"], body["term_unit"]) == ("term_too_short", 3, "month")
-    assert "61 days" in body["detail"]
+    assert (body["error"], body["minimum"], body["term_unit"]) == ("term_too_short", 7, "day")
 
 
-def test_day_product_must_be_single_payment_over_http(client: TestClient) -> None:
+def test_day_product_cannot_use_monthly_instalments_over_http(client: TestClient) -> None:
     response = client.post(
         f"{BASE}/quick-loan/drafts",
-        json=terms_body(term_unit="day", allowed_terms=[61, 90], interest_basis="flat"),
+        json=terms_body(term_unit="day", allowed_terms=[7, 30], interest_basis="flat"),
         headers=key(MAKER, "draft-key-day"),
     )
     assert (response.status_code, response.json()["error"]) == (422, "domain_rule_violation")

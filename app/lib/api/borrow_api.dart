@@ -26,10 +26,11 @@ class ApiBorrowGateway implements BorrowGateway {
   Future<void> _loadProduct() async {
     final products = (await backend.api.request('GET', '/v1/loan-products/published') as List)
         .cast<Map<String, dynamic>>();
-    _product = products.firstWhere(
-      (p) => p['term_unit'] == 'day' && p['repayment_style'] == 'single',
-      orElse: () => products.first,
-    );
+    // The short-term product: day terms, weekly payments preferred (ADR 0027).
+    final day = products.where((p) => p['term_unit'] == 'day').toList()
+      ..sort((a, b) => (a['repayment_style'] == 'weekly_instalments' ? 0 : 1)
+          .compareTo(b['repayment_style'] == 'weekly_instalments' ? 0 : 1));
+    _product = day.isNotEmpty ? day.first : products.first;
   }
 
   @override
@@ -44,6 +45,11 @@ class ApiBorrowGateway implements BorrowGateway {
   @override
   (int, int) get dayRange => (_terms.first, _terms.last);
 
+  @override
+  List<int> get allowedDays => _terms;
+
+  bool get _weekly => _product?['repayment_style'] == 'weekly_instalments';
+
   int _term(int days) => _terms.reduce((a, b) => (a - days).abs() <= (b - days).abs() ? a : b);
 
   @override
@@ -52,13 +58,15 @@ class ApiBorrowGateway implements BorrowGateway {
     final interest = (amount * _rate / 100 * term / 30).round();
     final fees = _fees(amount);
     final now = DateTime.now();
+    final start = DateTime(now.year, now.month, now.day);
     return LoanQuote(
       amount: amount,
       days: term,
       interest: interest,
       fees: fees,
       monthlyRatePercent: _rate,
-      dueDate: DateTime(now.year, now.month, now.day).add(Duration(days: term)),
+      dueDate: start.add(Duration(days: term)),
+      payments: _weekly ? weeklyPayments(start, amount + interest, term) : const [],
     );
   }
 

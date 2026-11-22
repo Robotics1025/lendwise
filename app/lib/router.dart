@@ -1125,6 +1125,8 @@ Future<void> _repay(BuildContext context, Session session) async {
   final paid = await showRepaySheet(
     context,
     leftToRepay: loan.left,
+    dueNow: loan.nextDueAmount,
+    dueDate: loan.dueDate,
     ownNumber: session.phone,
     gateway: repayGateway,
   );

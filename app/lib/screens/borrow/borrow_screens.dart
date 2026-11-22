@@ -560,7 +560,13 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
     }
 
     Widget stepper({required bool plus}) => LwPressable(
-      onTap: () => _set(f.days + (plus ? 1 : -1)),
+      onTap: () {
+        // Step to the next allowed period (7, 14, 21, 30 days).
+        final days = f.gateway.allowedDays;
+        final i = days.indexOf(f.days);
+        final next = i < 0 ? f.days : days[(i + (plus ? 1 : -1)).clamp(0, days.length - 1)];
+        _set(next);
+      },
       child: Container(
         width: 56,
         height: 56,
@@ -645,14 +651,15 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
                     ],
                   ),
                   const SizedBox(height: 18),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 10,
+                    runSpacing: 10,
                     children: [
-                      chip(lo),
-                      const SizedBox(width: 10),
-                      chip(((lo + hi) / 2).round()),
-                      const SizedBox(width: 10),
-                      chip(hi),
+                      for (final d in f.gateway.allowedDays.length <= 4
+                          ? f.gateway.allowedDays
+                          : [lo, ((lo + hi) / 2).round(), hi])
+                        chip(d),
                     ],
                   ),
                   const SizedBox(height: 23),
@@ -706,10 +713,23 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
                           q.fees == 0 ? 'None' : 'UGX ${ugx(q.fees)}',
                         ),
                         const SizedBox(height: 14),
-                        Text(
-                          'Pay any amount, any time before this date.',
-                          style: lwText(13, color: purple),
-                        ),
+                        if (q.weekly) ...[
+                          row(
+                            'Weekly payment',
+                            'UGX ${ugx(q.payments.first.$2)}',
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            '${q.payments.length} payments, one every week. '
+                            'First due ${shortDate(q.payments.first.$1)}. '
+                            'You can also pay early.',
+                            style: lwText(13, color: purple, height: 1.35),
+                          ),
+                        ] else
+                          Text(
+                            'Pay any amount, any time before this date.',
+                            style: lwText(13, color: purple),
+                          ),
                       ],
                     ),
                   ),
@@ -1024,6 +1044,11 @@ class _BorrowReviewScreenState extends State<BorrowReviewScreen> {
                           'Fees',
                           q.fees == 0 ? 'None' : 'UGX ${ugx(q.fees)}',
                         ),
+                        if (q.weekly)
+                          detail(
+                            'Weekly payments',
+                            '${q.payments.length} × UGX ${ugx(q.payments.first.$2)}',
+                          ),
                         detail('Purpose', f.purpose ?? ''),
                         detail('Lender', 'LendWise Ltd', last: true),
                       ],

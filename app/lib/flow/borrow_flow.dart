@@ -9,7 +9,13 @@ class LoanQuote {
     required this.fees,
     required this.monthlyRatePercent,
     required this.dueDate,
+    this.payments = const [],
   });
+
+  /// Weekly payments (ADR 0027): due date and amount of each; empty for one payment.
+  final List<(DateTime, int)> payments;
+
+  bool get weekly => payments.length > 1;
 
   final int amount;
   final int days;
@@ -39,6 +45,9 @@ abstract class BorrowGateway {
 
   /// Shortest and longest repayment period, in days.
   (int, int) get dayRange;
+
+  /// The periods a borrower can choose, in days, ascending.
+  List<int> get allowedDays;
 
   LoanQuote quote(int amount, int days);
 
@@ -71,20 +80,25 @@ class DevBorrowGateway implements BorrowGateway {
   Future<(int, int)> limits() async => (50000, 400000);
 
   @override
-  (int, int) get dayRange => (61, 90);
+  (int, int) get dayRange => (7, 30);
+
+  @override
+  List<int> get allowedDays => const [7, 14, 21, 30];
 
   @override
   LoanQuote quote(int amount, int days) {
     const rate = 2.5;
     final interest = (amount * rate / 100 * days / 30).round();
     final now = _clock();
+    final start = DateTime(now.year, now.month, now.day);
     return LoanQuote(
       amount: amount,
       days: days,
       interest: interest,
       fees: 0,
       monthlyRatePercent: rate,
-      dueDate: DateTime(now.year, now.month, now.day).add(Duration(days: days)),
+      dueDate: start.add(Duration(days: days)),
+      payments: weeklyPayments(start, amount + interest, days),
     );
   }
 
@@ -141,3 +155,14 @@ String ugx(int value) => _ugx.format(value);
 
 /// "17 Jan 2027"
 String shortDate(DateTime d) => DateFormat('d MMM y').format(d);
+
+/// A payment every 7 days and the last on the final day, split evenly; the last absorbs the
+/// rounding (ADR 0027, as the API's quote does).
+List<(DateTime, int)> weeklyPayments(DateTime start, int total, int days) {
+  final dueDays = [for (var d = 7; d < days; d += 7) d, days];
+  final part = total ~/ dueDays.length;
+  return [
+    for (final (i, d) in dueDays.indexed)
+      (start.add(Duration(days: d)), i == dueDays.length - 1 ? total - part * (dueDays.length - 1) : part),
+  ];
+}

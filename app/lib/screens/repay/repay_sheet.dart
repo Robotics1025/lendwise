@@ -54,6 +54,8 @@ Future<int?> showRepaySheet(
   required int leftToRepay,
   required String ownNumber,
   required RepayGateway gateway,
+  int? dueNow,
+  DateTime? dueDate,
 }) {
   final c = context.lw;
   return showModalBottomSheet<int>(
@@ -62,7 +64,13 @@ Future<int?> showRepaySheet(
     backgroundColor: Colors.transparent,
     barrierColor: c.shade,
     builder: (ctx) =>
-        _RepaySheet(left: leftToRepay, ownNumber: ownNumber, gateway: gateway),
+        _RepaySheet(
+          left: leftToRepay,
+          ownNumber: ownNumber,
+          gateway: gateway,
+          dueNow: dueNow,
+          dueDate: dueDate,
+        ),
   );
 }
 
@@ -71,7 +79,13 @@ class _RepaySheet extends StatefulWidget {
     required this.left,
     required this.ownNumber,
     required this.gateway,
+    this.dueNow,
+    this.dueDate,
   });
+
+  /// This week's payment and when it is due (ADR 0027), when the loan is repaid weekly.
+  final int? dueNow;
+  final DateTime? dueDate;
 
   final int left;
   final String ownNumber;
@@ -362,6 +376,17 @@ class _RepaySheetState extends State<_RepaySheet> {
           header('How much will you pay?', close: true),
           sub('UGX ${ugx(left)} left to repay'),
           const SizedBox(height: 2),
+          if (widget.dueNow != null && widget.dueNow! > 0 && widget.dueNow! < left)
+            option(
+              'repay_tick',
+              'Pay this week\'s payment',
+              'UGX ${ugx(widget.dueNow!)}'
+                  '${widget.dueDate == null ? '' : ' · due ${shortDate(widget.dueDate!)}'}',
+              () {
+                _amount = widget.dueNow!;
+                _go(_Step.method);
+              },
+            ),
           option('repay_tick', 'Pay in full', 'UGX ${ugx(left)}', () {
             _amount = left;
             _go(_Step.method);

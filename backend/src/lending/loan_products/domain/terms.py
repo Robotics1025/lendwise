@@ -38,9 +38,10 @@ class TermUnit(StrEnum):
 
 
 class RepaymentStyle(StrEnum):
-    """One payment at the end of the term, or equal monthly instalments (ADR 0007)."""
+    """One payment at the end, weekly payments (ADR 0027) or monthly instalments (ADR 0007)."""
 
     SINGLE = "single"
+    WEEKLY_INSTALMENTS = "weekly_instalments"
     MONTHLY_INSTALMENTS = "monthly_instalments"
 
 
@@ -50,19 +51,24 @@ class RepaymentStyle(StrEnum):
 # questions (ADR 0025). Changing this needs owner and compliance sign-off.
 MAX_PERCENTAGE_FEE = Decimal(30)
 
-# Owner decision 2026-11-15 (ADR 0026, Google Play Personal Loan policy): the full-repayment
-# period of every product is at least 61 days. Shortest allowed term per unit value; "week" is
-# listed so a future week unit is covered (9 weeks = 63 days). Checked on draft, revision and
+# Owner decision 2026-11-23 (ADR 0027, supersedes ADR 0026): nobody borrows for longer than a
+# month. Shortest and longest allowed term per unit value. Checked on draft, revision and
 # publication, not when loading stored versions.
-MIN_REPAYMENT_DAYS = 61
-MIN_TERM_BY_UNIT: dict[str, int] = {"day": MIN_REPAYMENT_DAYS, "week": 9, "month": 3}
+TERM_BOUNDS: dict[str, tuple[int, int]] = {"day": (7, 30), "week": (1, 4), "month": (1, 1)}
+MIN_TERM_BY_UNIT: dict[str, int] = {unit: low for unit, (low, _) in TERM_BOUNDS.items()}
+MAX_TERM_BY_UNIT: dict[str, int] = {unit: high for unit, (_, high) in TERM_BOUNDS.items()}
 
 # Upper bound on a term, per unit; a sanity limit, not lending policy.
 MAX_TERM = {TermUnit.DAY: 366, TermUnit.MONTH: 600}
-# Day products are repaid in one payment; month products in monthly instalments (ADR 0007).
+# Day products are repaid in one payment or weekly (ADR 0027); month products in monthly
+# instalments (ADR 0007). STYLE_FOR_UNIT is the default when none is given.
 STYLE_FOR_UNIT = {
     TermUnit.DAY: RepaymentStyle.SINGLE,
     TermUnit.MONTH: RepaymentStyle.MONTHLY_INSTALMENTS,
+}
+STYLES_FOR_UNIT = {
+    TermUnit.DAY: frozenset({RepaymentStyle.SINGLE, RepaymentStyle.WEEKLY_INSTALMENTS}),
+    TermUnit.MONTH: frozenset({RepaymentStyle.MONTHLY_INSTALMENTS}),
 }
 
 
@@ -195,10 +201,10 @@ class VersionTerms:
                 f"repayment style must be one of {[r.value for r in RepaymentStyle]}, "
                 f"got {self.repayment_style!r}"
             ) from None
-        if style is not STYLE_FOR_UNIT[unit]:
+        if style not in STYLES_FOR_UNIT[unit]:
+            allowed = sorted(s.value for s in STYLES_FOR_UNIT[unit])
             raise InvalidProduct(
-                f"{unit.value} products are repaid as {STYLE_FOR_UNIT[unit].value}, "
-                f"not {style.value}"
+                f"{unit.value} products are repaid as one of {allowed}, not {style.value}"
             )
         object.__setattr__(self, "repayment_style", style)
         terms = tuple(self.allowed_terms) if isinstance(self.allowed_terms, list | tuple) else ()
@@ -230,19 +236,20 @@ class VersionTerms:
 
 
 def term_problem(terms: VersionTerms) -> str | None:
-    """Why a term is shorter than the 61-day full-repayment rule, or None (ADR 0026).
+    """Why a term is outside the allowed range, or None (ADR 0027: 7-30 days, at most a month).
 
-    Every allowed term must meet the minimum, so checking the shortest one is enough.
+    Allowed terms are ascending, so checking the shortest and the longest is enough.
     """
     unit = terms.term_unit.value
-    minimum = MIN_TERM_BY_UNIT[unit]
-    if terms.min_term >= minimum:
-        return None
-    return (
-        f"the shortest term of {terms.min_term} {unit}(s) is too short: every loan must give "
-        f"at least {MIN_REPAYMENT_DAYS} days to repay in full, so {unit} terms must be at "
-        f"least {minimum} {unit}s"
-    )
+    low, high = TERM_BOUNDS[unit]
+    if terms.min_term < low:
+        return f"the shortest term of {terms.min_term} {unit}(s) is too short: at least {low}"
+    if terms.max_term > high:
+        return (
+            f"the longest term of {terms.max_term} {unit}(s) is too long: nobody borrows for "
+            f"longer than a month, so {unit} terms are at most {high}"
+        )
+    return None
 
 
 def fee_problem(terms: VersionTerms) -> str | None:

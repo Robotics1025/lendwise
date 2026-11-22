@@ -14,6 +14,7 @@ from hypothesis import strategies as st
 from lending.loan_products.application.contracts import PublishedTerms
 from lending.loan_products.domain.loan_product import LoanProduct
 from lending.loan_products.domain.terms import (
+    MAX_TERM_BY_UNIT,
     MIN_TERM_BY_UNIT,
     Fee,
     FeeKind,
@@ -75,7 +76,11 @@ def test_fee_list_is_stored_as_an_immutable_tuple() -> None:
 
 def test_term_units_and_repayment_styles_match_the_contract() -> None:
     assert [u.value for u in TermUnit] == ["day", "month"]
-    assert [r.value for r in RepaymentStyle] == ["single", "monthly_instalments"]
+    assert [r.value for r in RepaymentStyle] == [
+        "single",
+        "weekly_instalments",
+        "monthly_instalments",
+    ]
 
 
 def day_terms(**overrides: object) -> VersionTerms:
@@ -379,45 +384,57 @@ def test_fixed_and_percentage_fees_together_must_leave_something_to_pay_out() ->
 # --- Minimum full-repayment period (ADR 0026, checked on draft, revise and publish) ---------
 
 
-def test_the_shortest_terms_follow_the_sixty_one_day_rule() -> None:
-    assert MIN_TERM_BY_UNIT == {"day": 61, "week": 9, "month": 3}
+def test_terms_run_seven_to_thirty_days_or_one_month() -> None:
+    # ADR 0027 (supersedes ADR 0026): nobody borrows for longer than a month.
+    assert MIN_TERM_BY_UNIT == {"day": 7, "week": 1, "month": 1}
+    assert MAX_TERM_BY_UNIT == {"day": 30, "week": 4, "month": 1}
 
 
 @pytest.mark.parametrize(
-    ("unit", "style", "basis", "terms"),
+    ("unit", "style", "basis", "terms", "words"),
     [
-        ("day", "single", InterestBasis.FLAT, (7, 61, 90)),
-        ("day", "single", InterestBasis.FLAT, (60,)),
-        ("month", "monthly_instalments", InterestBasis.REDUCING, (1, 3, 6)),
-        ("month", "monthly_instalments", InterestBasis.REDUCING, (2,)),
+        ("day", "single", InterestBasis.FLAT, (3, 14), "too short"),
+        ("day", "weekly_instalments", InterestBasis.FLAT, (7, 31), "too long"),
+        ("day", "single", InterestBasis.FLAT, (61, 90), "too long"),
+        ("month", "monthly_instalments", InterestBasis.REDUCING, (1, 3), "too long"),
     ],
 )
-def test_a_term_below_the_minimum_is_a_problem(
-    unit: str, style: str, basis: InterestBasis, terms: tuple[int, ...]
+def test_a_term_outside_seven_to_thirty_days_is_a_problem(
+    unit: str, style: str, basis: InterestBasis, terms: tuple[int, ...], words: str
 ) -> None:
     problem = term_problem(
         fixture_terms(
             term_unit=unit, repayment_style=style, interest_basis=basis, allowed_terms=terms
         )
     )
-    assert problem is not None
-    assert f"{terms[0]} {unit}" in problem and "61 days" in problem
+    assert problem is not None and words in problem
 
 
 @pytest.mark.parametrize(
     ("unit", "style", "basis", "terms"),
     [
-        ("day", "single", InterestBasis.FLAT, (61, 90)),
-        ("month", "monthly_instalments", InterestBasis.REDUCING, (3, 6, 12)),
+        ("day", "single", InterestBasis.FLAT, (7, 14, 30)),
+        ("day", "weekly_instalments", InterestBasis.FLAT, (7, 14, 21, 30)),
+        ("month", "monthly_instalments", InterestBasis.REDUCING, (1,)),
     ],
 )
-def test_terms_at_or_above_the_minimum_pass(
+def test_terms_within_a_month_pass(
     unit: str, style: str, basis: InterestBasis, terms: tuple[int, ...]
 ) -> None:
     terms_ = fixture_terms(
         term_unit=unit, repayment_style=style, interest_basis=basis, allowed_terms=terms
     )
     assert term_problem(terms_) is None
+
+
+def test_weekly_payments_are_for_day_products_only() -> None:
+    with pytest.raises(InvalidProduct):
+        fixture_terms(
+            term_unit="month",
+            repayment_style="weekly_instalments",
+            interest_basis=InterestBasis.REDUCING,
+            allowed_terms=(1,),
+        )
 
 
 def test_short_terms_still_load_from_storage() -> None:

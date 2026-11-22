@@ -413,8 +413,9 @@ def mobile_money_from_env(fake_allowed: bool) -> tuple[MobileMoney, bool]:
     `IOTEC_*` keys are set, then the fake provider in development.
 
     Test credentials (a Flutterwave `_TEST` key, `IOTEC_MODE=sandbox`) move only test money and
-    are enabled in development only. Live credentials keep payouts held until a human sets
-    `LENDING_PAYOUTS_APPROVED=1` (AGENTS.md, ADR 0004). Production without a provider holds
+    are enabled in development; ioTec sandbox also runs online with `LENDING_PAYOUTS_APPROVED=1`.
+    Live credentials keep payouts held until a human sets `LENDING_PAYOUTS_APPROVED=1`
+    (AGENTS.md, ADR 0004). Production without a provider holds
     every payout.
     """
     env = os.environ
@@ -440,7 +441,9 @@ def mobile_money_from_env(fake_allowed: bool) -> tuple[MobileMoney, bool]:
     if choice == "iotec" and all(iotec):
         sandbox = env.get("IOTEC_MODE", "sandbox").strip() != "live"
         money = IotecMobileMoney(IotecSettings(iotec[0], iotec[1], iotec[2], sandbox=sandbox))
-        return money, (fake_allowed if sandbox else approved)
+        # Sandbox moves only test money: on in development, and online once a human approves
+        # it with LENDING_PAYOUTS_APPROVED=1 (owner, 2026-11-23); live always needs that flag.
+        return money, (fake_allowed or approved) if sandbox else approved
     if choice == "fake" and fake_allowed and env.get("LENDING_FAKE_MOBILE_MONEY", "1") == "1":
         return FakeMobileMoney(), True
     return UnconfiguredMobileMoney(), False
@@ -1528,7 +1531,7 @@ def seed_demo_applications(
             product_version=1,
             amount=amount,
             currency="UGX",
-            term=61,
+            term=30,
             term_unit="day",
             applicant=_DEMO_PROFILE,
         )

@@ -18,6 +18,7 @@ from lending.loan_products.application.errors import (
     DEFAULT_INTEREST_CAP_MONTHLY,
     FeeAboveLimit,
     RateAboveCap,
+    TermTooLong,
     TermTooShort,
 )
 from lending.loan_products.application.ports import UnitOfWork
@@ -28,6 +29,7 @@ from lending.loan_products.application.views import (
 )
 from lending.loan_products.domain.loan_product import LoanProduct, ProductVersion, VersionStatus
 from lending.loan_products.domain.terms import (
+    MAX_TERM_BY_UNIT,
     MIN_TERM_BY_UNIT,
     Fee,
     FeeKind,
@@ -278,7 +280,9 @@ def _check_limits(terms: VersionTerms) -> None:
     problem = term_problem(terms)
     if problem is not None:
         unit = terms.term_unit.value
-        raise TermTooShort(problem, minimum=MIN_TERM_BY_UNIT[unit], term_unit=unit)
+        if terms.min_term < MIN_TERM_BY_UNIT[unit]:
+            raise TermTooShort(problem, minimum=MIN_TERM_BY_UNIT[unit], term_unit=unit)
+        raise TermTooLong(problem, maximum=MAX_TERM_BY_UNIT[unit], term_unit=unit)
     problem = fee_problem(terms)
     if problem is not None:
         raise FeeAboveLimit(problem)

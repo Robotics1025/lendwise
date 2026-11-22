@@ -76,3 +76,19 @@ def test_the_fake_can_be_chosen_while_keys_are_present(monkeypatch: pytest.Monke
     monkeypatch.setenv("FLUTTERWAVE_SECRET_KEY", "FLWSECK_TEST-x")
     monkeypatch.setenv("LENDING_MOBILE_MONEY", "fake")
     assert isinstance(mobile_money_from_env(fake_allowed=True)[0], FakeMobileMoney)
+
+
+def test_iotec_sandbox_runs_online_only_once_payouts_are_approved(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("FLUTTERWAVE_SECRET_KEY", "LENDING_MOBILE_MONEY", "LENDING_PAYOUTS_APPROVED"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("IOTEC_CLIENT_ID", "id")
+    monkeypatch.setenv("IOTEC_CLIENT_SECRET", "secret")
+    monkeypatch.setenv("IOTEC_WALLET_ID", "wallet")
+    monkeypatch.setenv("IOTEC_MODE", "sandbox")
+    _, enabled = mobile_money_from_env(fake_allowed=False)
+    assert enabled is False
+    monkeypatch.setenv("LENDING_PAYOUTS_APPROVED", "1")
+    _, enabled = mobile_money_from_env(fake_allowed=False)
+    assert enabled is True

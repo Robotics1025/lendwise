@@ -103,6 +103,17 @@ class Backend {
 
   Future<bool> unlockWithFingerprint() => confirmBiometric('Unlock LendWise');
 
+  static const _fingerKey = 'lw.finger';
+
+  /// Whether the borrower turned on fingerprint unlock on this phone.
+  Future<bool> fingerprintOn() async => await _read(_fingerKey) == '1';
+
+  Future<void> setFingerprintOn(bool on) async {
+    try {
+      await _store.write(key: _fingerKey, value: on ? '1' : '0');
+    } catch (_) {}
+  }
+
   Future<void> signOut() async {
     try {
       final t = _pushToken;
@@ -122,7 +133,7 @@ class Backend {
     api.account = null;
     me = null;
     api.forgetPendingKeys();
-    for (final k in [_tokenKey, _pinKey, _phoneKey]) {
+    for (final k in [_tokenKey, _pinKey, _phoneKey, _fingerKey]) {
       try {
         await _store.delete(key: k);
       } catch (_) {}

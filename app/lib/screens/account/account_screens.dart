@@ -313,7 +313,8 @@ class AccountScreen extends StatelessWidget {
   final String referralCode;
   final String paymentSummary;
   final bool fingerprint;
-  final ValueChanged<bool> onFingerprint;
+  /// Asks to turn fingerprint unlock on or off; completes with the new setting.
+  final Future<bool> Function(bool) onFingerprint;
   final VoidCallback onBack;
 
   /// Opens a sub page by its key: details, level, payments, security,
@@ -577,7 +578,8 @@ class SettingsScreen extends StatefulWidget {
   final String addressSummary;
   final String paymentSummary;
   final bool fingerprint;
-  final ValueChanged<bool> onFingerprint;
+  /// Asks to turn fingerprint unlock on or off; completes with the new setting.
+  final Future<bool> Function(bool) onFingerprint;
   final VoidCallback onBack;
 
   /// details, address, payments, pin, ai, data, correct, delete,
@@ -653,9 +655,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'Unlock with fingerprint',
               d: 'Instead of typing your PIN',
               toggle: _finger,
-              on: (v) {
-                setState(() => _finger = v);
-                widget.onFingerprint(v);
+              on: (v) async {
+                final on = await widget.onFingerprint(v);
+                if (mounted) setState(() => _finger = on);
               },
             ),
           ],
@@ -880,7 +882,8 @@ class SecurityScreen extends StatefulWidget {
   });
 
   final bool fingerprint;
-  final ValueChanged<bool> onFingerprint;
+  /// Asks to turn fingerprint unlock on or off; completes with the new setting.
+  final Future<bool> Function(bool) onFingerprint;
   final VoidCallback onChangePin;
   final VoidCallback onScamTips;
   final VoidCallback onBack;
@@ -904,9 +907,9 @@ class _SecurityScreenState extends State<SecurityScreen> {
             title: 'Unlock with fingerprint',
             detail: 'Use your fingerprint instead of your PIN',
             toggle: _finger,
-            onToggle: (v) {
-              setState(() => _finger = v);
-              widget.onFingerprint(v);
+            onToggle: (v) async {
+              final on = await widget.onFingerprint(v);
+              if (mounted) setState(() => _finger = on);
             },
           ),
           SettingsRow(

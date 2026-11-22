@@ -284,7 +284,7 @@ Future<bool?> showPermissionsSheet(BuildContext context) =>
     });
 
 /// AC3 "App locked · unlock".
-class AppLockedScreen extends StatelessWidget {
+class AppLockedScreen extends StatefulWidget {
   const AppLockedScreen({
     super.key,
     required this.firstName,
@@ -299,9 +299,26 @@ class AppLockedScreen extends StatelessWidget {
   final VoidCallback onUsePin;
 
   @override
+  State<AppLockedScreen> createState() => _AppLockedScreenState();
+}
+
+class _AppLockedScreenState extends State<AppLockedScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // The phone's fingerprint prompt opens by itself, as banking apps do.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onFingerprint();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.lw;
-    final dark = context.isDark;
+    final firstName = widget.firstName;
+    final avatar = widget.avatar;
+    final onFingerprint = widget.onFingerprint;
+    final onUsePin = widget.onUsePin;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
@@ -322,7 +339,7 @@ class AppLockedScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 22),
                 Text(
-                  'Welcome back, $firstName',
+                  firstName.isEmpty ? 'Welcome back' : 'Welcome back, $firstName',
                   style: lwText(
                     24,
                     weight: FontWeight.w700,
@@ -354,9 +371,7 @@ class AppLockedScreen extends StatelessWidget {
                         'icon_fingerprint',
                         width: 46,
                         height: 46,
-                        color: dark
-                            ? const Color(0xFF494050)
-                            : const Color(0xFF86EFAC),
+                        color: const Color(0xFFDCB0F4),
                       ),
                     ),
                   ),

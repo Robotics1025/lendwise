@@ -1,5 +1,6 @@
 package com.lendwise.lendwise_mobile
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// The fingerprint prompt (local_auth) needs a FragmentActivity.
+class MainActivity : FlutterFragmentActivity()

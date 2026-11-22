@@ -23,6 +23,7 @@ import 'screens/account/account_screens.dart';
 import 'screens/account/level_screen.dart';
 import 'screens/about/family_contact_screen.dart';
 import 'api/backend.dart';
+import 'api/biometric.dart';
 import 'api/sync.dart';
 import 'screens/ai/ask_screens.dart';
 import 'screens/help/help_screens.dart';
@@ -76,6 +77,8 @@ GoRouter createRouter(
             onDone: () async {
               final signedIn = await (restored ?? Future.value(false));
               if (signedIn && backend != null) {
+                session.fingerprint =
+                    await backend.fingerprintOn() && await biometricAvailable();
                 try {
                   await syncSession(session, backend);
                 } catch (_) {}
@@ -224,6 +227,8 @@ GoRouter createRouter(
     ),
     GoRoute(
       path: '/locked',
+      // Without fingerprint unlock turned on, the PIN is the way in.
+      redirect: (context, state) => session.fingerprint ? null : '/login/pin',
       pageBuilder: (context, state) => _dissolve(
         state,
         ms: 220,
@@ -231,8 +236,8 @@ GoRouter createRouter(
           firstName: session.firstName,
           avatar: session.avatar,
           onFingerprint: () async {
-            if (backend == null || await backend.unlockWithFingerprint()) {
-              if (context.mounted) context.go('/home');
+            if (await confirmBiometric('Unlock LendWise') && context.mounted) {
+              context.go('/home');
             }
           },
           onUsePin: () => context.go('/login/pin'),
@@ -1153,10 +1158,7 @@ List<RouteBase> _accountRoutes(
           referralCode: session.referralCode,
           paymentSummary: _paymentSummary(session),
           fingerprint: session.fingerprint,
-          onFingerprint: (v) {
-            session.fingerprint = v;
-            session.update();
-          },
+          onFingerprint: (v) => _setFingerprint(context, session, v),
           onBack: () => context.go('/home'),
           onLogOut: () => _logOut(context, session),
           onOpen: (key) => switch (key) {
@@ -1199,7 +1201,7 @@ List<RouteBase> _accountRoutes(
         addressSummary: session.addressSummary,
         paymentSummary: _paymentSummary(session),
         fingerprint: session.fingerprint,
-        onFingerprint: (v) => session.fingerprint = v,
+        onFingerprint: (v) => _setFingerprint(context, session, v),
         version: '1.0.0',
         onBack: () => context.pop(),
         onLogOut: () => _logOut(context, session),
@@ -1267,7 +1269,7 @@ List<RouteBase> _accountRoutes(
       ms: 220,
       SecurityScreen(
         fingerprint: session.fingerprint,
-        onFingerprint: (v) => session.fingerprint = v,
+        onFingerprint: (v) => _setFingerprint(context, session, v),
         onChangePin: () => context.push('/account/pin'),
         onScamTips: () => showScamSafetySheet(context),
         onBack: () => context.pop(),
@@ -1736,4 +1738,24 @@ IdState _idState(Session session) {
     return IdState.confirmed;
   }
   return IdState.notStarted;
+}
+
+/// Turns fingerprint unlock on (after the phone confirms the finger) or off.
+/// Completes with the setting now in force.
+Future<bool> _setFingerprint(BuildContext context, Session session, bool on) async {
+  if (on) {
+    if (!await biometricAvailable()) {
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
+          content: Text('Add a fingerprint in your phone settings first, then try again.'),
+        ));
+      }
+      return false;
+    }
+    if (!await confirmBiometric('Confirm your fingerprint to turn on unlock')) return false;
+  }
+  session.fingerprint = on;
+  await activeBackend?.setFingerprintOn(on);
+  session.update();
+  return on;
 }

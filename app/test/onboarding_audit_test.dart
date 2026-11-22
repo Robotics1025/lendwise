@@ -13,6 +13,9 @@ import 'package:lendwise_mobile/screens/verify/verify_intro_screens.dart';
 import 'package:lendwise_mobile/screens/verify/verify_result_screens.dart';
 import 'package:lendwise_mobile/screens/verify/verify_status_screen.dart';
 import 'package:lendwise_mobile/screens/account/account_screens.dart';
+import 'package:lendwise_mobile/screens/account/level_screen.dart';
+import 'package:lendwise_mobile/screens/help/help_screens.dart';
+import 'package:lendwise_mobile/screens/help/live_chat_screen.dart';
 
 /// Onboarding screens rendered at the Figma frame size, light mode, for a
 /// side-by-side check against the K, Q and FC frames. Run with --update-goldens.
@@ -76,4 +79,25 @@ void main() {
   testWidgets('A6', (t) => shoot(t, 'a6', PersonalDetailsScreen(
       fullName: 'Ruth Atim', dateOfBirth: '14 March 1996', nin: 'CF96014 •••• 2KA',
       phone: '0772 123 456', email: '', onBack: n, onChangePhoto: n, onCorrect: n, onEmail: n)));
+  testWidgets('CL1 level 1', (t) => shoot(t, 'cl1_level1', MyLevelScreen(
+      level: 1, progressToNext: 0, dueLabel: null, onBack: n, onRepay: n, onBorrow: n)));
+  testWidgets('CL1 level 3', (t) => shoot(t, 'cl1_level3', MyLevelScreen(
+      level: 3, progressToNext: 0.31, dueLabel: '31 Jan', onBack: n, onRepay: n)));
+  testWidgets('S2 support chat', (t) => shoot(t, 's2_chat', SupportAssistantScreen(
+      facts: const SupportFacts(limit: 100000, level: 1),
+      userName: 'Joel Mugole',
+      onBack: n, onTopics: n, onSeeLevel: n, onRepay: n, onAsk: (_) {}, onPerson: n, startTopic: 'borrowing')));
+  testWidgets('Live chat', (t) => shoot(t, 'live_chat', LiveChatScreen(
+      userName: 'Joel Mugole', onBack: n, chat: _FakeChat())));
+}
+
+class _FakeChat implements LiveChat {
+  @override
+  Future<(String?, List<ChatLine>)> load() async => ('LW-7Q2K9A', [
+        ChatLine(mine: true, text: 'Hi, my loan has not arrived yet.', at: DateTime(2026, 11, 23, 9, 2)),
+        ChatLine(mine: false, from: 'LendWise', text: 'Thanks, we have your request. Our team usually replies within a few hours.', at: DateTime(2026, 11, 23, 9, 2)),
+        ChatLine(mine: false, staff: true, from: 'Sarah Nakato', text: 'Hello Joel, I am checking your payout now.', at: DateTime(2026, 11, 23, 9, 14)),
+      ]);
+  @override
+  Future<void> send(String text) async {}
 }

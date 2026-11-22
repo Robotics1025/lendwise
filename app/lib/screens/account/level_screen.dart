@@ -23,7 +23,11 @@ class MyLevelScreen extends StatelessWidget {
     this.avatar,
     this.initial = '',
     this.limits = levelLimits,
+    this.onBorrow,
   });
+
+  /// Opens borrowing when there is no loan to repay.
+  final VoidCallback? onBorrow;
 
   /// The limit of each level from the API (index 0 is Level 1).
   final List<int> limits;
@@ -129,7 +133,7 @@ class MyLevelScreen extends StatelessWidget {
                     'You are here',
                     style: lwText(10, weight: FontWeight.w500, color: purple),
                   ),
-                ] else if (n == level + 1) ...[
+                ] else if (n == level + 1 && (dueLabel != null || pct > 0)) ...[
                   const SizedBox(height: 4),
                   Text(
                     '$pct% to unlock',
@@ -171,7 +175,7 @@ class MyLevelScreen extends StatelessWidget {
                 20,
                 7,
                 20,
-                120 + MediaQuery.paddingOf(context).bottom,
+                190 + MediaQuery.paddingOf(context).bottom,
               ),
               children: [
                 SizedBox(
@@ -300,13 +304,25 @@ class MyLevelScreen extends StatelessWidget {
                       ),
                     ),
                     Column(
-                      children: [for (var n = 1; n <= 6; n++) milestone(n)],
+                      children: [for (var n = 1; n <= limits.length; n++) milestone(n)],
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                if (level < 6)
-                  Container(
+              ],
+            ),
+          ),
+          // Pinned above the navigation bar, as in Figma CL1.
+          if (level < limits.length)
+            Positioned(
+              left: 20,
+              right: 20,
+              bottom: MediaQuery.paddingOf(context).bottom + 84,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(17),
+                  boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 4))],
+                ),
+                child: Container(
                     height: 49,
                     padding: const EdgeInsets.only(left: 13, right: 7),
                     decoration: BoxDecoration(
@@ -331,16 +347,16 @@ class MyLevelScreen extends StatelessWidget {
                               const SizedBox(height: 4),
                               Text(
                                 dueLabel == null
-                                    ? 'Repay your next loan on time'
+                                    ? 'Borrow and repay on time to unlock'
                                     : 'Repay your loan by $dueLabel',
                                 style: lwText(11, color: c.inkSoft),
                               ),
                             ],
                           ),
                         ),
-                        if (dueLabel != null)
+                        if (dueLabel != null || onBorrow != null)
                           LwPressable(
-                            onTap: onRepay,
+                            onTap: dueLabel != null ? onRepay : onBorrow,
                             child: Container(
                               width: 104,
                               height: 35,
@@ -352,7 +368,7 @@ class MyLevelScreen extends StatelessWidget {
                               ),
                               alignment: Alignment.center,
                               child: Text(
-                                'Repay now',
+                                dueLabel != null ? 'Repay now' : 'Get money',
                                 style: lwText(
                                   12,
                                   weight: FontWeight.w700,
@@ -364,9 +380,8 @@ class MyLevelScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-              ],
+              ),
             ),
-          ),
         ],
       ),
     );

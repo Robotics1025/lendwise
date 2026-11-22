@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'lw_colors.dart';
+import 'lw_dark.dart';
 import 'lw_text.dart';
 
 /// The app's root navigator, so sheets can open from routing callbacks.
@@ -737,6 +738,54 @@ class LwFlowScaffold extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+
+/// The LendWise mark in a lavender circle: who automatic messages come from.
+class LwBrandAvatar extends StatelessWidget {
+  const LwBrandAvatar({super.key, this.size = 32});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: context.c(0xF0E6F5), shape: BoxShape.circle),
+        alignment: Alignment.center,
+        child: LwSvg('card_symbol', width: size * 0.55, height: size * 0.55),
+      );
+}
+
+/// A person's photo, else their initials, else a person icon.
+class LwPersonAvatar extends StatelessWidget {
+  const LwPersonAvatar({super.key, this.image, this.name, this.size = 32});
+
+  final ImageProvider? image;
+  final String? name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final initials = (name ?? '')
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .take(2)
+        .map((w) => w[0].toUpperCase())
+        .join();
+    return CircleAvatar(
+      radius: size / 2,
+      backgroundColor: context.lw.lavender,
+      backgroundImage: image,
+      child: image != null
+          ? null
+          : initials.isNotEmpty
+              ? Text(initials,
+                  style: lwText(size * 0.38, weight: FontWeight.w700, color: context.lw.inkPurple))
+              : LwSvg('nav_account', width: size * 0.5, height: size * 0.5, color: context.lw.inkPurple),
     );
   }
 }

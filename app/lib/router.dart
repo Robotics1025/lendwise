@@ -1237,6 +1237,9 @@ List<RouteBase> _accountRoutes(
           limits: session.levelLimits,
           onBack: () => context.pop(),
           onRepay: () => _repay(context, session),
+          onBorrow: identical(session.home, HomeStates.ready)
+              ? () => context.go('/home')
+              : null,
         ),
       );
     },
@@ -1473,6 +1476,8 @@ List<RouteBase> _supportRoutes(Session session, BorrowFlow borrow) => [
               onSeeLevel: () => context.push('/account/level'),
               onRepay: () => _repay(context, session),
               onAsk: (q) => context.push('/ask?q=${Uri.encodeQueryComponent(q)}'),
+              userAvatar: session.avatar,
+              userName: session.fullName,
               ask: activeBackend == null ? null : _askAssistant,
               onPerson: () => context.push('/help/chat'),
               onRoute: (r) {
@@ -1491,6 +1496,8 @@ List<RouteBase> _supportRoutes(Session session, BorrowFlow borrow) => [
           LiveChatScreen(
             chat: activeBackend == null ? _LocalChat() : _TicketChat(SupportApi(activeBackend!.api)),
             onBack: () => context.pop(),
+            userAvatar: session.avatar,
+            userName: session.fullName,
           ),
         ),
       ),
@@ -1868,6 +1875,7 @@ class _TicketChat implements LiveChat {
             text: m.body,
             at: m.at,
             from: m.mine ? null : (m.author == 'system' ? 'LendWise' : m.authorName ?? 'LendWise support'),
+            staff: m.author == 'staff',
           ),
       ],
     );

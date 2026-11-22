@@ -10,7 +10,10 @@ import '../../design/lw_widgets.dart';
 
 /// One line in the live chat.
 class ChatLine {
-  const ChatLine({required this.mine, required this.text, required this.at, this.from});
+  const ChatLine({required this.mine, required this.text, required this.at, this.from, this.staff = false});
+
+  /// Written by a person on the LendWise team (not an automatic message).
+  final bool staff;
 
   final bool mine;
   final String text;
@@ -29,9 +32,17 @@ abstract interface class LiveChat {
 
 /// "Talk to a person": a chat with the LendWise team, kept as a support ticket.
 class LiveChatScreen extends StatefulWidget {
-  const LiveChatScreen({super.key, required this.chat, required this.onBack});
+  const LiveChatScreen({
+    super.key,
+    required this.chat,
+    required this.onBack,
+    this.userAvatar,
+    this.userName = '',
+  });
 
   final LiveChat chat;
+  final ImageProvider? userAvatar;
+  final String userName;
   final VoidCallback onBack;
 
   @override
@@ -121,11 +132,18 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
     final ink = context.c(0x201923);
     final soft = context.c(0x615967);
     final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF7832A1);
-    Widget bubble(ChatLine l) => Align(
-          alignment: l.mine ? Alignment.centerRight : Alignment.centerLeft,
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 290),
-            margin: const EdgeInsets.only(top: 12),
+    Widget bubble(ChatLine l) => Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Row(
+            mainAxisAlignment: l.mine ? MainAxisAlignment.end : MainAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (!l.mine) ...[
+                l.staff ? LwPersonAvatar(name: l.from, size: 28) : const LwBrandAvatar(size: 28),
+                const SizedBox(width: 8),
+              ],
+              Flexible(child: Container(
+            constraints: const BoxConstraints(maxWidth: 270),
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
             decoration: BoxDecoration(
               color: l.mine ? context.c(0xF0E6F5) : c.surface,
@@ -148,6 +166,12 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                 Text(DateFormat('HH:mm').format(l.at), style: lwText(11, color: soft)),
               ],
             ),
+          )),
+              if (l.mine) ...[
+                const SizedBox(width: 8),
+                LwPersonAvatar(image: widget.userAvatar, name: widget.userName, size: 28),
+              ],
+            ],
           ),
         );
     return Scaffold(

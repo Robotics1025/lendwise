@@ -317,15 +317,8 @@ class AppLockedScreen extends StatelessWidget {
                   backgroundColor: c.lockSubtitle.withValues(alpha: 0.25),
                   backgroundImage: avatar,
                   child: avatar == null
-                      ? Text(
-                          firstName.isEmpty ? '' : firstName[0],
-                          style: lwText(
-                            32,
-                            weight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        )
-                      : null,
+                      ? LwSvg('nav_account', width: 36, height: 36, color: c.lockSubtitle)
+              : null,
                 ),
                 const SizedBox(height: 22),
                 Text(

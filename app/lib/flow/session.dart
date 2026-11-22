@@ -18,6 +18,9 @@ class Session extends ChangeNotifier {
   ImageProvider? avatar;
   HomeView home = HomeStates.verifyId;
 
+  /// The API's identity status: not_started, in_progress, pending, verified, rejected.
+  String identityStatus = 'not_started';
+
   bool fingerprint = false;
 
   /// In-app notifications, newest first.

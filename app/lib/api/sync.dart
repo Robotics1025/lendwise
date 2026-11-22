@@ -36,6 +36,7 @@ Future<void> syncSession(Session session, Backend backend) async {
   session.phone = phone.startsWith('+') ? phone : (phone.isEmpty ? '' : '+$phone');
   session.fullName = (me['display_name'] as String?) ?? session.fullName;
   session.idConfirmed = identity == 'verified';
+  session.identityStatus = identity;
   final avatarVersion = me['avatar_version'];
   session.avatar = avatarVersion == null
       ? null

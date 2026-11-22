@@ -1148,7 +1148,7 @@ List<RouteBase> _accountRoutes(
         builder: (context, _) => AccountScreen(
           name: session.fullName,
           phone: displayMsisdn(session.phone),
-          idConfirmed: session.idConfirmed,
+          idState: _idState(session),
           level: session.level,
           referralCode: session.referralCode,
           paymentSummary: _paymentSummary(session),
@@ -1162,6 +1162,7 @@ List<RouteBase> _accountRoutes(
           onOpen: (key) => switch (key) {
             'help' => _help(context),
             'legal' => context.push('/settings'),
+            'verify' => context.push('/verify'),
             _ => context.push('/account/$key'),
           },
         ),
@@ -1283,6 +1284,11 @@ List<RouteBase> _accountRoutes(
   ),
   GoRoute(
     path: '/account/details',
+    // Personal details come from onboarding; finish the ID check first.
+    redirect: (context, state) {
+      final s = _idState(session);
+      return s == IdState.notStarted || s == IdState.rejected ? '/verify' : null;
+    },
     pageBuilder: (context, state) => _dissolve(
       state,
       ms: 220,
@@ -1714,4 +1720,20 @@ Future<void> _askLocation() async {
   } catch (_) {
     // No location service on this phone; the app works without it.
   }
+}
+
+/// The ID check state shown on the account header.
+IdState _idState(Session session) {
+  if (session.idConfirmed) return IdState.confirmed;
+  if (session.identityStatus == 'rejected') return IdState.rejected;
+  if (session.identityStatus == 'pending' || identical(session.home, HomeStates.idChecking)) {
+    return IdState.pending;
+  }
+  if (!identical(session.home, HomeStates.verifyId) &&
+      session.identityStatus == 'not_started' &&
+      activeBackend == null) {
+    // Test-data builds move past the ID check without an API status.
+    return IdState.confirmed;
+  }
+  return IdState.notStarted;
 }

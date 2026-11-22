@@ -286,12 +286,15 @@ class _TitledPage extends StatelessWidget {
 }
 
 /// A1 "Profile".
+/// Where the borrower is with the ID check, for the account header badge.
+enum IdState { notStarted, pending, confirmed, rejected }
+
 class AccountScreen extends StatelessWidget {
   const AccountScreen({
     super.key,
     required this.name,
     required this.phone,
-    required this.idConfirmed,
+    required this.idState,
     required this.level,
     required this.referralCode,
     required this.paymentSummary,
@@ -305,7 +308,7 @@ class AccountScreen extends StatelessWidget {
 
   final String name;
   final String phone;
-  final bool idConfirmed;
+  final IdState idState;
   final int level;
   final String referralCode;
   final String paymentSummary;
@@ -359,7 +362,12 @@ class AccountScreen extends StatelessWidget {
             ),
             const SizedBox(height: 17),
             LwPressable(
-              onTap: () => onOpen('details'),
+              // Profile details exist only once onboarding is done.
+              onTap: () => onOpen(
+                idState == IdState.notStarted || idState == IdState.rejected
+                    ? 'verify'
+                    : 'details',
+              ),
               child: Container(
                 height: 76,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -374,14 +382,7 @@ class AccountScreen extends StatelessWidget {
                       backgroundColor: c.lavender,
                       backgroundImage: avatar,
                       child: avatar == null
-                          ? Text(
-                              name.isEmpty ? '' : name[0],
-                              style: lwText(
-                                17,
-                                weight: FontWeight.w700,
-                                color: c.inkPurple,
-                              ),
-                            )
+                          ? LwSvg('nav_account', width: 22, height: 22, color: c.inkPurple)
                           : null,
                     ),
                     const SizedBox(width: 12),
@@ -391,7 +392,7 @@ class AccountScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            name,
+                            name.isEmpty ? 'Your account' : name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: lwText(
@@ -408,28 +409,7 @@ class AccountScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (idConfirmed)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: context.c(0xF1E8F6),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          'ID confirmed',
-                          style: lwText(
-                            12,
-                            weight: FontWeight.w600,
-                            color: context.isDark
-                                ? const Color(0xFFE4B7FF)
-                                : const Color(0xFF65218B),
-                            height: 1.3,
-                          ),
-                        ),
-                      ),
+                    _IdBadge(state: idState),
                     const SizedBox(width: 8),
                     LwSvg(
                       'acc_chev',
@@ -1117,15 +1097,8 @@ class PersonalDetailsScreen extends StatelessWidget {
                 backgroundColor: c.lavender,
                 backgroundImage: avatar,
                 child: avatar == null
-                    ? Text(
-                        fullName.isEmpty ? '' : fullName[0],
-                        style: lwText(
-                          30,
-                          weight: FontWeight.w700,
-                          color: c.inkPurple,
-                        ),
-                      )
-                    : null,
+                          ? LwSvg('nav_account', width: 40, height: 40, color: c.inkPurple)
+                          : null,
               ),
               TextButton(
                 onPressed: onChangePhoto,
@@ -1254,4 +1227,43 @@ Future<bool> showConfirmSheet(
     ),
   );
   return ok ?? false;
+}
+
+/// "Verify ID", "ID pending", "ID confirmed" or "Fix your ID" on the account header.
+class _IdBadge extends StatelessWidget {
+  const _IdBadge({required this.state});
+
+  final IdState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = context.isDark;
+    final (String label, Color fill, Color ink) = switch (state) {
+      IdState.confirmed => (
+          'ID confirmed',
+          context.c(0xF1E8F6),
+          dark ? const Color(0xFFE4B7FF) : const Color(0xFF65218B),
+        ),
+      IdState.pending => (
+          'ID pending',
+          context.c(0xFFF0C9),
+          dark ? const Color(0xFFFFDA72) : const Color(0xFF795004),
+        ),
+      IdState.rejected => (
+          'Fix your ID',
+          context.c(0xFFE1E6),
+          dark ? const Color(0xFFFFB3C0) : const Color(0xFF861A38),
+        ),
+      IdState.notStarted => (
+          'Verify ID',
+          LwColors.yellow,
+          const Color(0xFF281B2D),
+        ),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(20)),
+      child: Text(label, style: lwText(12, weight: FontWeight.w600, color: ink, height: 1.3)),
+    );
+  }
 }

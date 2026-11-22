@@ -58,15 +58,8 @@ class MyLevelScreen extends StatelessWidget {
       backgroundColor: c.lavender,
       backgroundImage: avatar,
       child: avatar == null
-          ? Text(
-              initial,
-              style: lwText(
-                size * 0.4,
-                weight: FontWeight.w700,
-                color: c.inkPurple,
-              ),
-            )
-          : null,
+              ? LwSvg('nav_account', width: size * 0.45, height: size * 0.45, color: c.inkPurple)
+              : null,
     );
     Widget milestone(int n) {
       final unlocked = n < level;

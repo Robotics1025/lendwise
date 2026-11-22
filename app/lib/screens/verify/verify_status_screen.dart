@@ -100,47 +100,67 @@ class VerifyStatusScreen extends StatelessWidget {
       final (label, detail, done) = steps[i];
       final active = i == current;
       final failed = stage == VerifyStage.rejected && i == 2;
-      final dot = failed
-          ? LwColors.coral
-          : done
-              ? purple
-              : active
-                  ? LwColors.yellow
-                  : context.c(0xD9D2DD);
       final last = i == steps.length - 1;
+      // 22 px dots centred on the 20 px first line of each label; the line
+      // runs unbroken from one dot to the next.
+      const dotSize = 22.0;
+      final Widget marker = failed
+          ? Container(
+              width: dotSize,
+              height: dotSize,
+              decoration: const BoxDecoration(color: LwColors.coral, shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: Text('!', style: lwText(13, weight: FontWeight.w700, color: Colors.white, height: 1)),
+            )
+          : done
+              ? Container(
+                  width: dotSize,
+                  height: dotSize,
+                  decoration: BoxDecoration(color: purple, shape: BoxShape.circle),
+                  alignment: Alignment.center,
+                  child: const LwSvg('check_white_26', width: 12, height: 12),
+                )
+              : active
+                  ? Container(
+                      width: dotSize,
+                      height: dotSize,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: c.surface,
+                        border: Border.all(color: purple, width: 2),
+                      ),
+                      alignment: Alignment.center,
+                      child: SizedBox(width: 8, height: 8, child: _Pulse(color: purple)),
+                    )
+                  : Container(
+                      width: dotSize,
+                      height: dotSize,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: c.surface,
+                        border: Border.all(color: context.c(0xD9D2DD), width: 2),
+                      ),
+                    );
       return IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Column(
-              children: [
-                Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-                  alignment: Alignment.center,
-                  child: failed
-                      ? Text('!', style: lwText(14, weight: FontWeight.w700, color: Colors.white, height: 1))
-                      : done
-                          ? const LwSvg('check_white_26', width: 13, height: 13)
-                          : active
-                              ? const SizedBox(width: 8, height: 8, child: _Pulse())
-                              : null,
-                ),
-                if (!last)
-                  Expanded(
-                    child: Container(
-                      width: 2,
-                      margin: const EdgeInsets.symmetric(vertical: 3),
-                      color: done ? purple : context.c(0xE4DCE8),
+            SizedBox(
+              width: dotSize,
+              child: Column(
+                children: [
+                  marker,
+                  if (!last)
+                    Expanded(
+                      child: Container(width: 2, color: done ? purple : context.c(0xE4DCE8)),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
             Expanded(
               child: Padding(
-                padding: EdgeInsets.only(bottom: last ? 0 : 16),
+                padding: EdgeInsets.only(top: 1, bottom: last ? 0 : 18),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -230,11 +250,11 @@ class VerifyStatusScreen extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-              child: Column(
+              child: Row(
                 children: [
-                  _Wide(primary, yellow: true, onTap: onPrimary),
-                  const SizedBox(height: 8),
-                  _Wide(secondary, onTap: onSecondary),
+                  Expanded(child: _Wide(secondary, onTap: onSecondary)),
+                  const SizedBox(width: 10),
+                  Expanded(child: _Wide(primary, yellow: true, onTap: onPrimary)),
                 ],
               ),
             ),
@@ -256,14 +276,18 @@ class _Wide extends StatelessWidget {
   Widget build(BuildContext context) => LwPressable(
         onTap: onTap,
         child: Container(
-          height: 49,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          alignment: Alignment.centerLeft,
+          height: 52,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.center,
           decoration: BoxDecoration(
             color: yellow ? LwColors.yellow : context.lw.surface,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(14),
+            border: yellow ? null : Border.all(color: context.c(0xE4DCE8)),
           ),
           child: Text(label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: lwText(16,
                   weight: FontWeight.w600,
                   color: yellow ? const Color(0xFF211825) : context.c(0x211825),
@@ -274,7 +298,9 @@ class _Wide extends StatelessWidget {
 
 /// A soft breathing dot for the step that is happening now.
 class _Pulse extends StatefulWidget {
-  const _Pulse();
+  const _Pulse({required this.color});
+
+  final Color color;
 
   @override
   State<_Pulse> createState() => _PulseState();
@@ -293,8 +319,8 @@ class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) => FadeTransition(
         opacity: Tween(begin: 0.35, end: 1.0).animate(_c),
-        child: const DecoratedBox(
-          decoration: BoxDecoration(color: Color(0xFF281B2D), shape: BoxShape.circle),
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
         ),
       );
 }

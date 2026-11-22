@@ -176,7 +176,12 @@ class ApiAuthGateway implements AuthGateway {
         if (!done.isCompleted) done.completeError(e);
       },
     );
-    return done.future;
+    return done.future.timeout(
+      const Duration(seconds: 40),
+      onTimeout: () => throw const PhoneSendError(
+        'We could not reach the network to send your code. Check your internet connection and try again.',
+      ),
+    );
   }
 
   @override

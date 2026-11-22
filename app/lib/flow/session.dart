@@ -50,6 +50,19 @@ class Session extends ChangeNotifier {
   List<AiChat> aiChats = [];
   String referralCode = '';
   int level = 1;
+
+  /// The borrowing limit now, and the limit of each level (index 0 is Level 1).
+  int limit = 0;
+  List<int> levelLimits = const [100000, 200000, 400000, 700000, 1000000, 2000000];
+
+  /// The API's sentence on how to reach the next level.
+  String? howToIncrease;
+
+  /// What happened on the account, newest first (Home "Recent activity").
+  List<ActivityItem> activity = const [];
+
+  /// Whether the session has been filled from the API (false: test data).
+  bool live = false;
   bool idConfirmed = false;
   String email = '';
   String dateOfBirth = '';

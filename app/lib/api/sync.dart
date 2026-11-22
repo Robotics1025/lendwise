@@ -10,6 +10,9 @@ import '../screens/home/home_model.dart';
 import '../screens/loans/loans_screens.dart';
 import 'backend.dart';
 
+/// 300000 as "300,000".
+String ugxPlain(int v) => NumberFormat('#,##0', 'en_US').format(v);
+
 int _money(Object? v) => double.tryParse('${v ?? 0}')?.round() ?? 0;
 DateTime? _date(Object? v) => v is String ? DateTime.tryParse(v)?.toLocal() : null;
 
@@ -133,6 +136,59 @@ Future<void> syncSession(Session session, Backend backend) async {
       expiresAt: _date(offer['expires_at']) ?? DateTime.now(),
     );
   }
+
+  // Borrowing limit and level (the API owns the level policy).
+  if (identity == 'verified') {
+    try {
+      final lim = await backend.api.request('GET', '/v1/me/borrowing-limit') as Map<String, dynamic>;
+      session.limit = _money(lim['limit']);
+      session.level = (lim['level'] as num?)?.toInt() ?? 1;
+      final levels = (lim['levels'] as List? ?? const []).cast<Map<String, dynamic>>();
+      if (levels.isNotEmpty) {
+        levels.sort((a, b) => ((a['level'] as num?) ?? 0).compareTo((b['level'] as num?) ?? 0));
+        session.levelLimits = [for (final l in levels) _money(l['limit'])];
+      }
+      session.howToIncrease = lim['how_to_increase'] as String?;
+    } catch (_) {}
+  } else {
+    session.level = 1;
+    session.limit = 0;
+  }
+
+  // Recent activity, newest first, from what really happened.
+  final events = <(DateTime, ActivityItem)>[];
+  final day = DateFormat('d MMM');
+  if (identity == 'verified' && session.identityDecidedAt != null) {
+    events.add((session.identityDecidedAt!, ActivityItem(ActivityKind.id, 'ID confirmed', day.format(session.identityDecidedAt!))));
+  }
+  for (final a in apps) {
+    final at = _date(a['submitted_at']);
+    if (at == null) continue;
+    events.add((at, ActivityItem(ActivityKind.request, 'Loan request sent', day.format(at), amount: 'UGX ${ugxPlain(_money(a['amount']))}')));
+  }
+  for (final l in loans) {
+    for (final p in (l['payments'] as List).cast<Map<String, dynamic>>()) {
+      if (p['status'] != 'succeeded') continue;
+      final at = _date(p['updated_at']) ?? DateTime.now();
+      final payout = p['kind'] == 'payout';
+      events.add((
+        at,
+        ActivityItem(
+          payout ? ActivityKind.received : ActivityKind.paid,
+          payout ? 'Money received' : 'Payment made',
+          '${day.format(at)} · ${_label('${payout ? l['pay_to'] : (p['pay_from'] ?? l['pay_to'])}').split(' ').first}',
+          amount: '${payout ? '+' : '−'} UGX ${ugxPlain(_money(p['amount']))}',
+        ),
+      ));
+    }
+    final closed = _date(l['closed_at']);
+    if (l['status'] == 'repaid' && closed != null) {
+      events.add((closed, ActivityItem(ActivityKind.repaid, 'Loan repaid', day.format(closed), amount: 'UGX ${ugxPlain(_money(l['total_repayable']))}')));
+    }
+  }
+  events.sort((a, b) => b.$1.compareTo(a.$1));
+  session.activity = [for (final e in events.take(5)) e.$2];
+  session.live = true;
 
   final live = loans.where((l) => l['status'] != 'repaid').firstOrNull;
   final HomeView home;

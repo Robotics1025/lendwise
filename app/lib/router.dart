@@ -27,6 +27,7 @@ import 'api/backend.dart';
 import 'api/assistant_api.dart';
 import 'api/deep_links.dart';
 import 'api/biometric.dart';
+import 'flow/home_live.dart';
 import 'flow/id_reader.dart';
 import 'flow/onboarding_progress.dart';
 import 'api/support_api.dart';
@@ -336,7 +337,7 @@ GoRouter createRouter(
         ListenableBuilder(
           listenable: session,
           builder: (context, _) => HomeScreen(
-            view: session.home,
+            view: liveHome(session),
             name: session.fullName,
             avatar: session.avatar,
             onBell: () => context.push('/notifications'),
@@ -1196,6 +1197,7 @@ List<RouteBase> _accountRoutes(
         listenable: session,
         builder: (context, _) => AccountScreen(
           name: session.fullName,
+          avatar: session.avatar,
           phone: displayMsisdn(session.phone),
           idState: _idState(session),
           level: session.level,
@@ -1223,12 +1225,14 @@ List<RouteBase> _accountRoutes(
         state,
         ms: 220,
         MyLevelScreen(
-          level: session.level.clamp(1, 6),
+          level: session.level.clamp(1, session.levelLimits.length),
           progressToNext: loan == null ? 0 : loan.repaid / loan.total,
           dueLabel: loan == null
               ? null
               : shortDate(loan.dueDate).replaceAll(RegExp(r' \d{4}$'), ''),
           initial: session.fullName.isEmpty ? '' : session.fullName[0],
+          avatar: session.avatar,
+          limits: session.levelLimits,
           onBack: () => context.pop(),
           onRepay: () => _repay(context, session),
         ),

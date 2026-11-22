@@ -9,14 +9,7 @@ import '../home/floating_nav.dart';
 
 /// The six borrowing levels.
 const levelLimits = [100000, 200000, 400000, 700000, 1000000, 2000000];
-const _levelRules = [
-  'ID verified',
-  'First loan repaid on time',
-  'Current borrowing limit',
-  'Repay by {due} to unlock',
-  'One more on-time loan after Level 4',
-  'Two more on-time loans after Level 4',
-];
+
 
 /// CL1 "My level".
 class MyLevelScreen extends StatelessWidget {
@@ -29,7 +22,11 @@ class MyLevelScreen extends StatelessWidget {
     required this.onRepay,
     this.avatar,
     this.initial = '',
+    this.limits = levelLimits,
   });
+
+  /// The limit of each level from the API (index 0 is Level 1).
+  final List<int> limits;
 
   /// 1–6.
   final int level;
@@ -44,11 +41,12 @@ class MyLevelScreen extends StatelessWidget {
   final ImageProvider? avatar;
   final String initial;
 
+  int _limit(int n) => limits[(n - 1).clamp(0, limits.length - 1)];
+
   @override
   Widget build(BuildContext context) {
     final c = context.lw;
     final ink = context.c(0x211825);
-    final soft = context.c(0x554B5E);
     final purple = context.isDark
         ? const Color(0xFFDCB0F4)
         : const Color(0xFF612785);
@@ -64,10 +62,6 @@ class MyLevelScreen extends StatelessWidget {
     Widget milestone(int n) {
       final unlocked = n < level;
       final current = n == level;
-      final rule = _levelRules[n - 1].replaceAll(
-        '{due}',
-        dueLabel ?? 'your due date',
-      );
       return SizedBox(
         height: current ? 58 : 53,
         child: Row(
@@ -118,8 +112,6 @@ class MyLevelScreen extends StatelessWidget {
                     'Level $n',
                     style: lwText(14, weight: FontWeight.w700, color: ink),
                   ),
-                  const SizedBox(height: 6),
-                  Text(rule, style: lwText(12, color: soft)),
                 ],
               ),
             ),
@@ -128,7 +120,7 @@ class MyLevelScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  'UGX ${ugx(levelLimits[n - 1])}',
+                  'UGX ${ugx(_limit(n))}',
                   style: lwText(13, weight: FontWeight.w700, color: ink),
                 ),
                 if (current) ...[
@@ -227,7 +219,7 @@ class MyLevelScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Level $level of 6 · Borrow up to UGX ${ugx(levelLimits[level - 1])}',
+                  'Level $level of ${limits.length} · Borrow up to UGX ${ugx(_limit(level))}',
                   textAlign: TextAlign.center,
                   style: lwText(
                     14,
@@ -329,7 +321,7 @@ class MyLevelScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Next level: UGX ${ugx(levelLimits[level])}',
+                                'Next level: UGX ${ugx(_limit(level + 1))}',
                                 style: lwText(
                                   13,
                                   weight: FontWeight.w700,

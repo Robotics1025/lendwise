@@ -35,6 +35,34 @@ class HomeView {
   final String? levelLimit;
   final String? levelNote;
   final String firstStepBody;
+
+  HomeView copyWith({
+    String? heroTitle,
+    String? heroBody,
+    String? chip,
+    List<QuickAction>? actions,
+    List<ActivityItem>? activity,
+    int? level,
+    String? levelLimit,
+    String? levelNote,
+  }) =>
+      HomeView(
+        heroLabel: heroLabel,
+        heroTitle: heroTitle ?? this.heroTitle,
+        heroBody: heroBody ?? this.heroBody,
+        chip: chip ?? this.chip,
+        chipLate: chipLate,
+        cta: cta,
+        titleIsAmount: titleIsAmount,
+        actions: actions ?? this.actions,
+        activity: activity ?? this.activity,
+        emptyTitle: emptyTitle,
+        emptyBody: emptyBody,
+        level: level ?? this.level,
+        levelLimit: levelLimit ?? this.levelLimit,
+        levelNote: levelNote ?? this.levelNote,
+        firstStepBody: firstStepBody,
+      );
 }
 
 class QuickAction {

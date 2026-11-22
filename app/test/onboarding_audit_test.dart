@@ -86,7 +86,7 @@ void main() {
   testWidgets('S2 support chat', (t) => shoot(t, 's2_chat', SupportAssistantScreen(
       facts: const SupportFacts(limit: 100000, level: 1),
       userName: 'Joel Mugole',
-      onBack: n, onTopics: n, onSeeLevel: n, onRepay: n, onAsk: (_) {}, onPerson: n, startTopic: 'borrowing')));
+      onBack: n, onTopics: n, onSeeLevel: n, onRepay: n, onAsk: (_) {}, startTopic: 'borrowing')));
   testWidgets('Live chat', (t) => shoot(t, 'live_chat', LiveChatScreen(
       userName: 'Joel Mugole', onBack: n, chat: _FakeChat())));
 }

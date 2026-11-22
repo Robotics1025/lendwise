@@ -23,7 +23,11 @@ import 'screens/account/account_screens.dart';
 import 'screens/account/level_screen.dart';
 import 'screens/about/family_contact_screen.dart';
 import 'api/backend.dart';
+import 'api/assistant_api.dart';
+import 'api/deep_links.dart';
 import 'api/biometric.dart';
+import 'api/support_api.dart';
+import 'screens/help/live_chat_screen.dart';
 import 'api/sync.dart';
 import 'screens/ai/ask_screens.dart';
 import 'screens/help/help_screens.dart';
@@ -1417,9 +1421,26 @@ List<RouteBase> _supportRoutes(Session session, BorrowFlow borrow) => [
               onSeeLevel: () => context.push('/account/level'),
               onRepay: () => _repay(context, session),
               onAsk: (q) => context.push('/ask?q=${Uri.encodeQueryComponent(q)}'),
+              ask: activeBackend == null ? null : _askAssistant,
+              onPerson: () => context.push('/help/chat'),
+              onRoute: (r) {
+                final safe = safeAppRoute(r);
+                if (safe != null) context.push(safe);
+              },
             ),
           );
         },
+      ),
+      GoRoute(
+        path: '/help/chat',
+        pageBuilder: (context, state) => _dissolve(
+          state,
+          ms: 220,
+          LiveChatScreen(
+            chat: activeBackend == null ? _LocalChat() : _TicketChat(SupportApi(activeBackend!.api)),
+            onBack: () => context.pop(),
+          ),
+        ),
       ),
       GoRoute(
         path: '/help/topics',
@@ -1758,4 +1779,76 @@ Future<bool> _setFingerprint(BuildContext context, Session session, bool on) asy
   await activeBackend?.setFingerprintOn(on);
   session.update();
   return on;
+}
+
+String? _assistantConversation;
+
+/// Sends a typed question to the backend support assistant.
+Future<AssistantAnswer> _askAssistant(String text) async {
+  final reply = await AssistantApi(activeBackend!.api).send(
+    conversationId: _assistantConversation,
+    text: text,
+  );
+  _assistantConversation = reply.conversationId;
+  return AssistantAnswer(reply.message.text, [
+    for (final a in reply.message.actions) (kind: a.kind, label: a.label, value: a.value),
+  ]);
+}
+
+/// The live chat kept as a support ticket on the API.
+class _TicketChat implements LiveChat {
+  _TicketChat(this.api);
+
+  final SupportApi api;
+  String? _id;
+
+  @override
+  Future<(String?, List<ChatLine>)> load() async {
+    final t = _id == null ? await api.openTicket() : await api.ticket(_id!);
+    if (t == null) return (null, <ChatLine>[]);
+    _id = t.id;
+    return (
+      t.reference,
+      [
+        for (final m in t.messages)
+          ChatLine(
+            mine: m.mine,
+            text: m.body,
+            at: m.at,
+            from: m.mine ? null : (m.author == 'system' ? 'LendWise' : m.authorName ?? 'LendWise support'),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<void> send(String text) async {
+    if (_id == null) {
+      _id = (await api.start(text)).id;
+    } else {
+      await api.send(_id!, text);
+    }
+  }
+}
+
+/// Test-data builds: keeps the chat on the phone only.
+class _LocalChat implements LiveChat {
+  static final _lines = <ChatLine>[];
+
+  @override
+  Future<(String?, List<ChatLine>)> load() async => (null, List.of(_lines));
+
+  @override
+  Future<void> send(String text) async {
+    final first = _lines.isEmpty;
+    _lines.add(ChatLine(mine: true, text: text, at: DateTime.now()));
+    if (first) {
+      _lines.add(ChatLine(
+        mine: false,
+        from: 'LendWise',
+        text: 'Thanks, we have your request. Our team usually replies within a few hours.',
+        at: DateTime.now(),
+      ));
+    }
+  }
 }

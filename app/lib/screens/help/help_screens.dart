@@ -38,7 +38,10 @@ Color _soft(BuildContext c) => c.c(0x615967);
 Color _chip(BuildContext c) => c.c(0xF6F3F7);
 
 class _Header extends StatelessWidget {
-  const _Header({required this.title, required this.onBack, this.subtitle, this.onSearch});
+  const _Header({required this.title, required this.onBack, this.subtitle, this.onSearch, this.onPerson});
+
+  /// "Talk to a person": opens the live chat with the team.
+  final VoidCallback? onPerson;
 
   final String title;
   final String? subtitle;
@@ -75,7 +78,11 @@ class _Header extends StatelessWidget {
                     child: circle('help_back', onBack, 'Back')),
                 Text(title,
                     style: lwText(20, weight: FontWeight.w700, color: _ink(context))),
-                if (onSearch != null)
+                if (onPerson != null)
+                  Align(
+                      alignment: Alignment.centerRight,
+                      child: circle('nt_chat', onPerson!, 'Talk to a person'))
+                else if (onSearch != null)
                   Align(
                       alignment: Alignment.centerRight,
                       child: circle('help_search', onSearch!, 'Support topics')),
@@ -101,7 +108,19 @@ class SupportAssistantScreen extends StatefulWidget {
     required this.onRepay,
     required this.onAsk,
     this.startTopic,
+    this.ask,
+    this.onPerson,
+    this.onRoute,
   });
+
+  /// Sends a typed question to the backend assistant; null keeps the guided answers only.
+  final Future<AssistantAnswer> Function(String text)? ask;
+
+  /// Opens the live chat with a person.
+  final VoidCallback? onPerson;
+
+  /// Opens an in-app screen the assistant suggests.
+  final ValueChanged<String>? onRoute;
 
   final SupportFacts facts;
   final VoidCallback onBack;
@@ -409,6 +428,7 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
               subtitle: 'LendWise automated support',
               onBack: widget.onBack,
               onSearch: widget.onTopics,
+              onPerson: widget.onPerson,
             ),
             Expanded(
               child: ListView(
@@ -551,12 +571,70 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
     );
   }
 
-  void _send(String text) {
+  bool _thinking = false;
+
+  Future<void> _send(String text) async {
     final t = text.trim();
-    if (t.isEmpty) return;
+    if (t.isEmpty || _thinking) return;
     _input.clear();
-    widget.onAsk(t);
+    final ask = widget.ask;
+    if (ask == null) {
+      widget.onAsk(t);
+      return;
+    }
+    setState(() {
+      _thinking = true;
+      _actions = null;
+      _msgs
+        ..add(_Msg.mine(t))
+        ..add(_Msg.assistant(LwDots(color: _soft(context))));
+    });
+    _toEnd();
+    Widget reply;
+    try {
+      final a = await ask(t);
+      reply = Builder(
+        builder: (context) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(a.text, style: lwText(14, color: _ink(context), height: 1.35)),
+            if (a.actions.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _pills([
+                for (final x in a.actions)
+                  (
+                    x.label,
+                    () => switch (x.kind) {
+                          'open_ticket' => widget.onPerson?.call(),
+                          'open_screen' => widget.onRoute?.call(x.value),
+                          _ => _send(x.value.isEmpty ? x.label : x.value),
+                        },
+                  ),
+              ]),
+            ],
+          ],
+        ),
+      );
+    } catch (e) {
+      reply = Builder(
+        builder: (context) => Text('$e', style: lwText(14, color: _ink(context), height: 1.35)),
+      );
+    }
+    if (!mounted) return;
+    setState(() {
+      _thinking = false;
+      _msgs[_msgs.length - 1] = _Msg.assistant(reply);
+      if (widget.onPerson != null) _actions = [('Talk to a person', widget.onPerson!)];
+    });
+    _toEnd();
   }
+
+  void _toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) {
+          _scroll.animateTo(_scroll.position.maxScrollExtent,
+              duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+        }
+      });
 }
 
 /// S3 "Support topics".
@@ -630,4 +708,14 @@ class SupportTopicsScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The assistant's answer: text plus suggested next steps.
+class AssistantAnswer {
+  const AssistantAnswer(this.text, [this.actions = const []]);
+
+  final String text;
+
+  /// (kind, label, value): kind is open_ticket, open_screen or choose_topic.
+  final List<({String kind, String label, String value})> actions;
 }

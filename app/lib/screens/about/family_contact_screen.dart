@@ -150,7 +150,8 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
                 children: [
-                  SizedBox(height: has ? 202 : 357 - 112),
+                  // Figma FC1 sets the empty form low on the screen.
+                  SizedBox(height: has ? 202 : 340),
                   Text(
                     'Family contact',
                     style: lwText(
@@ -170,7 +171,8 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
                     LwPressable(
                       onTap: _pickFromContacts,
                       child: Container(
-                        height: 60,
+                        height: 76,
+                        padding: const EdgeInsets.symmetric(horizontal: 19),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(
@@ -178,15 +180,32 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
                             width: 1.5,
                           ),
                         ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          'Select from contacts',
-                          style: lwText(
-                            18,
-                            weight: FontWeight.w700,
-                            color: purple,
-                            height: 1.35,
-                          ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: context.c(0xF0E6F5),
+                                shape: BoxShape.circle,
+                              ),
+                              alignment: Alignment.center,
+                              child: LwSvg('nav_account', width: 26, height: 26, color: purple),
+                            ),
+                            Expanded(
+                              child: Text(
+                                'Select from contacts',
+                                textAlign: TextAlign.center,
+                                style: lwText(
+                                  18,
+                                  weight: FontWeight.w700,
+                                  color: purple,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 48),
+                          ],
                         ),
                       ),
                     )

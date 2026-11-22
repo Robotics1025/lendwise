@@ -1,0 +1,67 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lendwise_mobile/design/lw_theme.dart';
+import 'package:lendwise_mobile/screens/about/about_you_screens.dart';
+import 'package:lendwise_mobile/screens/about/family_contact_screen.dart';
+import 'package:lendwise_mobile/screens/verify/id_details_screen.dart';
+import 'package:lendwise_mobile/screens/verify/id_photo_screens.dart';
+import 'package:lendwise_mobile/screens/verify/payout_address_screens.dart';
+import 'package:lendwise_mobile/screens/verify/verify_intro_screens.dart';
+import 'package:lendwise_mobile/screens/verify/verify_result_screens.dart';
+
+/// Onboarding screens rendered at the Figma frame size, light mode, for a
+/// side-by-side check against the K, Q and FC frames. Run with --update-goldens.
+void main() {
+  setUpAll(() async {
+    final font = FontLoader('DM Sans')
+      ..addFont(Future.value(
+          ByteData.sublistView(File('assets/fonts/DMSans.ttf').readAsBytesSync())));
+    await font.load();
+  });
+
+  Future<void> shoot(WidgetTester t, String name, Widget screen) async {
+    t.view.physicalSize = const Size(390 * 2, 844 * 2);
+    t.view.devicePixelRatio = 2;
+    t.view.padding = const FakeViewPadding(top: 54 * 2, bottom: 34 * 2);
+    await t.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: lwTheme(Brightness.light),
+      home: screen,
+    ));
+    await t.pump(const Duration(seconds: 2));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('audit/$name.png'));
+    await t.pumpWidget(const SizedBox());
+    t.view.reset();
+  }
+
+  void n() {}
+  final answers = <String, String>{};
+
+  testWidgets('K0', (t) => shoot(t, 'k0', VerifyWhatYouNeedScreen(onBack: n, onHelp: n, onStart: n)));
+  testWidgets('K0b', (t) => shoot(t, 'k0b', VerifyConsentScreen(onBack: n, onHelp: n, onPrivacy: n, onAgree: n)));
+  testWidgets('ID1', (t) => shoot(t, 'id1', PhotoTipsScreen(onBack: n, onHelp: n, onReady: n)));
+  testWidgets('K1', (t) => shoot(t, 'k1', IdCaptureScreen(
+      title: 'Front of National ID', step: 1, prompt: 'Take a clear photo of the whole card.',
+      onBack: n, onCaptured: (_) {}, useCamera: false)));
+  testWidgets('K3', (t) => shoot(t, 'k3', IdDetailsScreen(
+      details: IdDetails(surname: 'ATIM', givenName: 'RUTH', nin: 'CF93102102ABCD', cardNumber: '012345678',
+          dateOfBirth: DateTime(1993, 10, 21), gender: Gender.female),
+      prefilled: true, onBack: n, onContinue: n)));
+  testWidgets('IS2', (t) => shoot(t, 'is2', GenderCheckScreen(
+      details: IdDetails(nin: 'CM93102102ABCD', gender: Gender.female), onBack: n, onHelp: n, onSave: n)));
+  testWidgets('K6', (t) => shoot(t, 'k6', PayoutNumberScreen(
+      phone: '+256772123456', fullName: 'Ruth Atim', onBack: n, onContinue: n)));
+  testWidgets('K7', (t) => shoot(t, 'k7', HomeAddressScreen(address: HomeAddress(), onBack: n, onContinue: n)));
+  testWidgets('K8', (t) => shoot(t, 'k8', IdVerifiedScreen(onContinue: n)));
+  testWidgets('Q1', (t) => shoot(t, 'q1', AboutYouScreen(
+      page: AboutPages.homeAndFamily, step: 1, answers: answers, onBack: n, onNext: n)));
+  testWidgets('Q2', (t) => shoot(t, 'q2', AboutYouScreen(
+      page: AboutPages.workAndIncome, step: 2, answers: answers, onBack: n, onNext: n)));
+  testWidgets('Q3', (t) => shoot(t, 'q3', AboutYouScreen(
+      page: AboutPages.borrowing, step: 3, answers: answers, onBack: n, onNext: n)));
+  testWidgets('FC1', (t) => shoot(t, 'fc1', FamilyContactScreen(
+      contact: FamilyContact(), onBack: n, onHelp: n, onNext: n)));
+}

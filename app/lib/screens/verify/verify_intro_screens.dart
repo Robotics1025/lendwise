@@ -250,7 +250,8 @@ class _VerifyConsentScreenState extends State<VerifyConsentScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.lw;
-    final green = context.c(0x1FA84A);
+    // Brand purple, matching the rest of onboarding (Figma K0b used green).
+    final green = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF7832A1);
     final ink = context.c(0x101814);
     Widget item(String text, bool on, VoidCallback toggle) => Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -275,7 +276,7 @@ class _VerifyConsentScreenState extends State<VerifyConsentScreen> {
                     borderRadius: BorderRadius.circular(7),
                     border: on
                         ? null
-                        : Border.all(color: c.inkHint, width: 1.5),
+                        : Border.all(color: c.inkSoft, width: 2),
                   ),
                   alignment: Alignment.center,
                   child: on
@@ -307,7 +308,7 @@ class _VerifyConsentScreenState extends State<VerifyConsentScreen> {
       background: context.isDark ? c.page : Colors.white,
       bottom: LwButton(
         label: 'Agree and continue',
-        kind: LwButtonKind.green,
+        kind: LwButtonKind.yellow,
         height: 58,
         radius: 29,
         fontSize: 17,
@@ -338,7 +339,7 @@ class _VerifyConsentScreenState extends State<VerifyConsentScreen> {
               width: 84,
               height: 84,
               decoration: BoxDecoration(
-                color: context.c(0xEAF7EE),
+                color: context.c(0xF2E7F7),
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,

@@ -430,169 +430,206 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
       child: const LwSvg('cam_corner', width: 26, height: 26),
     );
     final cam = _camera;
+    final live = cam != null && cam.value.isInitialized;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         backgroundColor: bg,
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        LwPressable(
-                          onTap: widget.onBack,
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.14),
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: const LwSvg(
-                              'cam_back',
-                              width: 22,
-                              height: 22,
-                            ),
+        body: LayoutBuilder(
+          builder: (context, box) {
+            final pad = MediaQuery.paddingOf(context);
+            // An ID card is 85.6 x 54 mm; the frame keeps that shape.
+            final frameW = box.maxWidth - 40;
+            final frameH = frameW / 1.586;
+            final frame = Rect.fromLTWH(
+              20,
+              pad.top + (box.maxHeight - pad.top - pad.bottom) * 0.42 - frameH / 2,
+              frameW,
+              frameH,
+            );
+            return Stack(
+              children: [
+                // The whole screen is the camera.
+                Positioned.fill(
+                  child: live
+                      ? FittedBox(
+                          fit: BoxFit.cover,
+                          child: SizedBox(
+                            width: cam.value.previewSize!.height,
+                            height: cam.value.previewSize!.width,
+                            child: CameraPreview(cam),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            widget.title,
-                            style: lwText(
-                              16,
-                              weight: FontWeight.w600,
-                              color: Colors.white,
-                              height: 1.3,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '${widget.step} of 5',
-                          style: lwText(
-                            14,
-                            weight: FontWeight.w500,
-                            color: const Color(0xFFF0E6F5),
-                            height: 1.3,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        for (var i = 0; i < 6; i++) ...[
-                          if (i > 0) const SizedBox(width: 5),
-                          Expanded(
+                        )
+                      : ColoredBox(color: bg),
+                ),
+                // Dim everything except the card frame.
+                Positioned.fill(
+                  child: CustomPaint(painter: _FrameShade(frame, live ? 0.62 : 0)),
+                ),
+                if (!live)
+                  Positioned.fromRect(
+                    rect: frame,
+                    child: const Center(child: _CardPlaceholder()),
+                  ),
+                Positioned(left: frame.left, top: frame.top, child: corner(0)),
+                Positioned(right: box.maxWidth - frame.right, top: frame.top, child: corner(1)),
+                Positioned(
+                  right: box.maxWidth - frame.right,
+                  top: frame.bottom - 26,
+                  child: corner(2),
+                ),
+                Positioned(left: frame.left, top: frame.bottom - 26, child: corner(3)),
+                // Header: back, title, step, progress, prompt.
+                Positioned(
+                  left: 24,
+                  right: 24,
+                  top: pad.top + 8,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          LwPressable(
+                            onTap: widget.onBack,
                             child: Container(
-                              height: 5,
+                              width: 44,
+                              height: 44,
                               decoration: BoxDecoration(
-                                color: i < widget.step
-                                    ? const Color(0xFF7832A1)
-                                    : Colors.white.withValues(alpha: 0.25),
-                                borderRadius: BorderRadius.circular(3),
+                                color: Colors.white.withValues(alpha: 0.14),
+                                shape: BoxShape.circle,
                               ),
+                              alignment: Alignment.center,
+                              child: const LwSvg('cam_back', width: 22, height: 22),
                             ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              widget.title,
+                              style: lwText(16,
+                                  weight: FontWeight.w600, color: Colors.white, height: 1.3),
+                            ),
+                          ),
+                          Text(
+                            '${widget.step} of 5',
+                            style: lwText(14,
+                                weight: FontWeight.w500,
+                                color: const Color(0xFFF0E6F5),
+                                height: 1.3),
                           ),
                         ],
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      widget.prompt,
-                      style: lwText(
-                        20,
-                        weight: FontWeight.w700,
-                        color: Colors.white,
-                        height: 1.3,
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: Container(
-                        height: 220,
-                        color: context.c(0x1C2420),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (cam != null && cam.value.isInitialized)
-                              FittedBox(
-                                fit: BoxFit.cover,
-                                child: SizedBox(
-                                  width: cam.value.previewSize!.height,
-                                  height: cam.value.previewSize!.width,
-                                  child: CameraPreview(cam),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          for (var i = 0; i < 6; i++) ...[
+                            if (i > 0) const SizedBox(width: 5),
+                            Expanded(
+                              child: Container(
+                                height: 5,
+                                decoration: BoxDecoration(
+                                  color: i < widget.step
+                                      ? const Color(0xFF7832A1)
+                                      : Colors.white.withValues(alpha: 0.25),
+                                  borderRadius: BorderRadius.circular(3),
                                 ),
-                              )
-                            else
-                              const Center(child: _CardPlaceholder()),
-                            Positioned(left: 6, top: 6, child: corner(0)),
-                            Positioned(right: 6, top: 6, child: corner(1)),
-                            Positioned(right: 6, bottom: 6, child: corner(2)),
-                            Positioned(left: 6, bottom: 6, child: corner(3)),
+                              ),
+                            ),
                           ],
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        widget.prompt,
+                        style: lwText(20,
+                            weight: FontWeight.w700, color: Colors.white, height: 1.3),
+                      ),
+                    ],
+                  ),
+                ),
+                // Tips under the frame.
+                Positioned(
+                  left: 24,
+                  right: 24,
+                  top: frame.bottom + 16,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      chip('Good lighting'),
+                      chip('Clean background'),
+                      chip('No glare'),
+                    ],
+                  ),
+                ),
+                // Upload, shutter, flash.
+                Positioned(
+                  left: 50,
+                  right: 50,
+                  bottom: pad.bottom + 34,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _CamAction(icon: 'cam_upload', label: 'Upload', onTap: _upload),
+                      Semantics(
+                        button: true,
+                        label: 'Take photo',
+                        child: LwPressable(
+                          onTap: _shoot,
+                          child: _busy
+                              ? const SizedBox(
+                                  width: 76,
+                                  height: 76,
+                                  child: Center(child: LwDots(color: Colors.white)),
+                                )
+                              : const LwSvg('cam_shutter', width: 76, height: 76),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        chip('Good lighting'),
-                        chip('Clean background'),
-                        chip('No glare'),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const Spacer(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(50, 0, 50, 46),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _CamAction(
-                      icon: 'cam_upload',
-                      label: 'Upload',
-                      onTap: _upload,
-                    ),
-                    Semantics(
-                      button: true,
-                      label: 'Take photo',
-                      child: LwPressable(
-                        onTap: _shoot,
-                        child: const LwSvg(
-                          'cam_shutter',
-                          width: 76,
-                          height: 76,
-                        ),
+                      _CamAction(
+                        icon: 'cam_flash',
+                        label: 'Flash',
+                        onTap: _toggleFlash,
+                        on: _flash,
                       ),
-                    ),
-                    _CamAction(
-                      icon: 'cam_flash',
-                      label: 'Flash',
-                      onTap: _toggleFlash,
-                      on: _flash,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
+}
+
+/// Darkens the camera view outside the card frame.
+class _FrameShade extends CustomPainter {
+  _FrameShade(this.frame, this.opacity);
+
+  final Rect frame;
+  final double opacity;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (opacity == 0) return;
+    final outside = Path()..addRect(Offset.zero & size);
+    final hole = Path()..addRRect(RRect.fromRectAndRadius(frame, const Radius.circular(16)));
+    canvas.drawPath(
+      Path.combine(PathOperation.difference, outside, hole),
+      Paint()..color = Colors.black.withValues(alpha: opacity),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(frame, const Radius.circular(16)),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FrameShade old) => old.frame != frame || old.opacity != opacity;
 }
 
 class _CardPlaceholder extends StatelessWidget {

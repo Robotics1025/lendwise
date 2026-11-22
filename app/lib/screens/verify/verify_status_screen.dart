@@ -216,21 +216,22 @@ class VerifyStatusScreen extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(24, 36, 24, 24),
                 children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
+                  Center(
                     child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(12)),
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(18)),
                       alignment: Alignment.center,
-                      child: LwSvg(icon, width: 24, height: 24,
+                      child: LwSvg(icon, width: 30, height: 30,
                           color: stage == VerifyStage.rejected ? LwColors.coral : purple),
                     ),
                   ),
-                  const SizedBox(height: 23),
-                  Text(title, style: lwText(30, weight: FontWeight.w700, color: ink, height: 1.35)),
+                  const SizedBox(height: 20),
+                  Text(title,
+                      textAlign: TextAlign.center,
+                      style: lwText(28, weight: FontWeight.w700, color: ink, height: 1.3)),
                   const SizedBox(height: 12),
-                  Text(body, style: lwText(16, color: soft, height: 1.35)),
+                  Text(body, textAlign: TextAlign.center, style: lwText(16, color: soft, height: 1.35)),
                   const SizedBox(height: 28),
                   Container(
                     padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),

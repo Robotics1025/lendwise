@@ -51,6 +51,14 @@ class _LendWiseAppState extends State<LendWiseApp> {
   late final _borrow = BorrowFlow(
     widget.backend == null ? DevBorrowGateway() : ApiBorrowGateway(widget.backend!),
   );
+  AppLifecycleListener? _lifecycle;
+
+  @override
+  void dispose() {
+    _lifecycle?.dispose();
+    super.dispose();
+  }
+
   late final _router = createRouter(
     widget.flow,
     _session,
@@ -74,6 +82,8 @@ class _LendWiseAppState extends State<LendWiseApp> {
       );
     }
     watchDecisions(_session, _verify, _borrow);
+    trackOnboarding(_router, _session, _verify);
+    _lifecycle = AppLifecycleListener(onPause: saveOnboarding, onHide: saveOnboarding);
     final push = LocalPush();
     _session.push = push;
     push.init((route) => _router.push(route));

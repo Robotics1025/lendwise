@@ -27,6 +27,7 @@ import 'api/assistant_api.dart';
 import 'api/deep_links.dart';
 import 'api/biometric.dart';
 import 'flow/id_reader.dart';
+import 'flow/onboarding_progress.dart';
 import 'api/support_api.dart';
 import 'screens/help/live_chat_screen.dart';
 import 'api/sync.dart';
@@ -354,7 +355,7 @@ GoRouter createRouter(
             onCta: () async {
               final home = session.home;
               if (identical(home, HomeStates.verifyId)) {
-                context.push('/verify');
+                await _resumeOnboarding(context, session, verify);
               } else if (identical(home, HomeStates.ready)) {
                 await _startBorrow(context, session, borrow);
               } else if (identical(home, HomeStates.offerReady)) {
@@ -398,7 +399,7 @@ List<RouteBase> _verifyRoutes(Session session, VerifyFlow v) => [
       VerifyWhatYouNeedScreen(
         onBack: () => context.pop(),
         onHelp: () => _help(context),
-        onStart: () => context.push('/verify/consent'),
+        onStart: () => _resumeOnboarding(context, session, v, fromStart: true),
       ),
     ),
   ),
@@ -683,6 +684,7 @@ List<RouteBase> _aboutRoutes(Session session, VerifyFlow v) => [
             }
             return;
           }
+          await onboardingProgress.clear();
           session.update(home: HomeStates.idChecking);
           if (context.mounted) context.go('/home');
         },
@@ -1855,3 +1857,49 @@ class _LocalChat implements LiveChat {
 
 /// Reads ID card photos on the phone.
 final _idReader = IdReader();
+
+/// Remembers how far onboarding got (see [OnboardingProgress]).
+final onboardingProgress = OnboardingProgress();
+Session? _trackedSession;
+VerifyFlow? _trackedVerify;
+
+/// Saves onboarding progress whenever the borrower moves between screens.
+void trackOnboarding(GoRouter router, Session session, VerifyFlow verify) {
+  _trackedSession = session;
+  _trackedVerify = verify;
+  router.routerDelegate.addListener(() {
+    final path = router.routerDelegate.currentConfiguration.uri.path;
+    onboardingProgress.reached(path);
+    saveOnboarding();
+  });
+}
+
+/// Writes the current onboarding answers to the phone (also when the app goes to the background).
+Future<void> saveOnboarding() async {
+  final s = _trackedSession, v = _trackedVerify;
+  if (s == null || v == null || s.phone.isEmpty) return;
+  await onboardingProgress.save(owner: s.phone, v: v, answers: _aboutAnswers, contact: _familyContact);
+}
+
+/// Opens the screen where onboarding stopped, or the start when there is none.
+Future<void> _resumeOnboarding(
+  BuildContext context,
+  Session session,
+  VerifyFlow v, {
+  bool fromStart = false,
+}) async {
+  if (onboardingProgress.owner != session.phone) onboardingProgress.step = null;
+  final step = onboardingProgress.step ??
+      await onboardingProgress.restore(
+        owner: session.phone,
+        v: v,
+        answers: _aboutAnswers,
+        contact: _familyContact,
+      );
+  if (!context.mounted) return;
+  if (step != null && step != '/verify/consent') {
+    context.push(step);
+  } else {
+    context.push(fromStart ? '/verify/consent' : '/verify');
+  }
+}

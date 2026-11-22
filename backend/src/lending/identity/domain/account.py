@@ -127,7 +127,7 @@ CREDIT_PROFILE_CHOICES: dict[str, frozenset[str]] = {
     "residence_years": frozenset({"under_2", "2_4", "4_6", "6_8", "8_10", "over_10"}),
     "home_owner": frozenset({"self", "family", "landlord", "other"}),
     "relationship_status": frozenset({"single", "married", "divorced", "widowed"}),
-    "dependants": frozenset({"0", "1", "2", "3", "4", "5_plus"}),
+    "dependants": frozenset({"0", "1", "2", "3", "4", "1_2", "3_4", "5_plus"}),
     "in_school": frozenset({"full_time", "part_time", "no"}),
     "education": frozenset(
         {"none", "primary", "secondary", "vocational", "tertiary", "postgraduate"}
@@ -153,6 +153,9 @@ CREDIT_PROFILE_CHOICES: dict[str, frozenset[str]] = {
         {"friend_family", "x", "instagram", "tiktok", "youtube", "facebook", "ads", "other"}
     ),
 }
+# Asked by older app versions only; the current app (Figma Q1-Q3) leaves them out.
+_OPTIONAL_CHOICES = frozenset({"in_school", "job_years", "family_relationship"})
+_OPTIONAL_TEXT = frozenset({"job_role"})
 _CREDIT_PROFILE_TEXT = {
     "job_role": (2, 100),
     "industry": (2, 60),
@@ -171,10 +174,14 @@ def parse_credit_profile(
     answers: dict[str, str] = {}
     for name, allowed in CREDIT_PROFILE_CHOICES.items():
         value = fields.get(name)
+        if value is None and name in _OPTIONAL_CHOICES:
+            continue
         if not isinstance(value, str) or value not in allowed:
             raise InvalidAccount(f"{name} is not one of the offered answers", field=name)
         answers[name] = value
     for name, (low, high) in _CREDIT_PROFILE_TEXT.items():
+        if fields.get(name) is None and name in _OPTIONAL_TEXT:
+            continue
         answers[name] = _clean(fields.get(name), name, low, high)
     for name in _CREDIT_PROFILE_NAMES:
         answers[name] = _clean_name(fields.get(name), name)

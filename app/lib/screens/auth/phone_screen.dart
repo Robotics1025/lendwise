@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -35,7 +37,8 @@ class PhoneScreen extends StatefulWidget {
 
   final AuthFlow flow;
   final bool signUp;
-  final VoidCallback onContinue;
+  /// May return a Future; the button shows progress until it completes.
+  final FutureOr<void> Function() onContinue;
   final VoidCallback? onBack;
   final VoidCallback? onReferral;
   final VoidCallback? onTerms;
@@ -69,6 +72,11 @@ class _PhoneScreenState extends State<PhoneScreen> {
         selection: TextSelection.collapsed(offset: spaced.length),
       );
     }
+  }
+
+  Future<void> _continue() async {
+    _focus.unfocus();
+    await widget.onContinue();
   }
 
   @override
@@ -152,10 +160,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
                                     height: 58,
                                     fontSize: 18,
                                     onPressed: widget.flow.phoneComplete
-                                        ? () {
-                                            _focus.unfocus();
-                                            widget.onContinue();
-                                          }
+                                        ? _continue
                                         : null,
                                   ),
                                   if (widget.signUp) ...[

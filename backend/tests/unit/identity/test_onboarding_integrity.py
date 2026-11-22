@@ -165,3 +165,17 @@ def test_questionnaire_text_is_clean(field: str, value: str) -> None:
     with pytest.raises(InvalidAccount) as caught:
         parse_credit_profile({**ANSWERS, field: value}, ())
     assert caught.value.field == field
+
+
+def test_credit_profile_accepts_the_current_app_questions_only() -> None:
+    """The phone app (Figma Q1-Q3 and the family contact) no longer asks about school,
+    job title, years in the job or the contact's relationship; its bands are accepted."""
+    answers = {
+        k: v
+        for k, v in ANSWERS.items()
+        if k not in {"in_school", "job_role", "job_years", "family_relationship"}
+    }
+    answers["dependants"] = "1_2"
+    parsed = parse_credit_profile(answers, own_numbers=["+256772123456"])
+    assert parsed["dependants"] == "1_2"
+    assert "in_school" not in parsed and "job_role" not in parsed

@@ -199,14 +199,7 @@ class _Greeting extends StatelessWidget {
               backgroundColor: c.lavender,
               backgroundImage: avatar,
               child: avatar == null
-                  ? Text(
-                      name.isEmpty ? '' : name[0],
-                      style: lwText(
-                        16,
-                        weight: FontWeight.w700,
-                        color: c.inkPurple,
-                      ),
-                    )
+                  ? LwSvg('nav_account', width: 20, height: 20, color: c.inkPurple)
                   : null,
             ),
           ),
@@ -216,7 +209,7 @@ class _Greeting extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  name,
+                  name.isEmpty ? 'Welcome' : name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: lwText(
@@ -227,7 +220,7 @@ class _Greeting extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'Welcome back',
+                  name.isEmpty ? 'to LendWise' : 'Welcome back',
                   style: lwText(13, color: c.inkSoft, height: 1.3),
                 ),
               ],
@@ -304,7 +297,7 @@ class _HeroCard extends StatelessWidget {
             child: Stack(
               children: [
                 const Positioned.fill(
-                  child: LwSvg('home_hero_card', width: 350, height: 190),
+                  child: CustomPaint(painter: _HeroShape()),
                 ),
                 Positioned(
                   left: 22,
@@ -387,7 +380,10 @@ class _HeroCard extends StatelessWidget {
                           color: const Color(0xFF18151C),
                           borderRadius: BorderRadius.circular(22),
                         ),
-                        child: Row(
+                        child: Builder(
+                          builder: (context) => LwBusy.of(context)
+                              ? const Center(child: LwDots(color: Colors.white))
+                              : Row(
                           mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -407,6 +403,7 @@ class _HeroCard extends StatelessWidget {
                               height: 18,
                             ),
                           ],
+                        ),
                         ),
                       ),
                     ),
@@ -936,4 +933,37 @@ class _HowItWorks extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The purple card with the curved cut-out for the button (Figma
+/// "Purple card with curved action cutout"). Drawn at the card's real width
+/// so it always lines up with the yellow card behind it.
+class _HeroShape extends CustomPainter {
+  const _HeroShape();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final d = w - 350; // Everything right of the cut-out moves with the width.
+    final path = Path()
+      ..moveTo(22, 0)
+      ..lineTo(328 + d, 0)
+      ..cubicTo(342.667 + d, 0, 350 + d, 7.333, 350 + d, 22)
+      ..lineTo(350 + d, 112)
+      ..cubicTo(350 + d, 125.333, 343 + d, 132, 329 + d, 132)
+      ..lineTo(202 + d, 132)
+      ..cubicTo(186.667 + d, 132, 179 + d, 139.667, 179 + d, 155)
+      ..lineTo(179 + d, h - 20)
+      ..cubicTo(179 + d, h - 6.667, 171.667 + d, h, 157 + d, h)
+      ..lineTo(22, h)
+      ..cubicTo(7.333, h, 0, h - 7.333, 0, h - 22)
+      ..lineTo(0, 22)
+      ..cubicTo(0, 7.333, 7.333, 0, 22, 0)
+      ..close();
+    canvas.drawPath(path, Paint()..color = const Color(0xFF9135C7));
+  }
+
+  @override
+  bool shouldRepaint(_HeroShape old) => false;
 }

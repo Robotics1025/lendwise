@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'design/lw_colors.dart';
 import 'design/lw_theme.dart';
@@ -225,7 +226,7 @@ GoRouter createRouter(
         ms: 220,
         AppLockedScreen(
           firstName: session.firstName,
-          avatar: null,
+          avatar: session.avatar,
           onFingerprint: () async {
             if (backend == null || await backend.unlockWithFingerprint()) {
               if (context.mounted) context.go('/home');
@@ -321,6 +322,7 @@ GoRouter createRouter(
           builder: (context, _) => HomeScreen(
             view: session.home,
             name: session.fullName,
+            avatar: session.avatar,
             onBell: () => context.push('/notifications'),
             onSeeAll: () => context.push('/loans/activity'),
             onLevel: () => context.push('/account/level'),
@@ -1224,6 +1226,13 @@ List<RouteBase> _accountRoutes(
               _help(context);
             case 'ai':
               context.push('/ai');
+            case 'address':
+              _help(context);
+            case 'rate':
+              await launchUrl(
+                Uri.parse('market://details?id=com.lendwise.lendwise_mobile'),
+                mode: LaunchMode.externalApplication,
+              ).catchError((_) => false);
           }
         },
       ),

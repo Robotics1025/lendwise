@@ -1,3 +1,5 @@
+import 'package:flutter/painting.dart';
+
 import '../data/mobile_money.dart';
 import '../flow/session.dart';
 import '../screens/borrow/borrow_status_screens.dart';
@@ -34,6 +36,13 @@ Future<void> syncSession(Session session, Backend backend) async {
   session.phone = phone.startsWith('+') ? phone : (phone.isEmpty ? '' : '+$phone');
   session.fullName = (me['display_name'] as String?) ?? session.fullName;
   session.idConfirmed = identity == 'verified';
+  final avatarVersion = me['avatar_version'];
+  session.avatar = avatarVersion == null
+      ? null
+      : NetworkImage(
+          '${backend.api.uri('/v1/me/avatar')}?v=$avatarVersion',
+          headers: {'Authorization': 'Bearer ${backend.api.token}'},
+        );
 
   session.applications = [
     for (final a in apps)

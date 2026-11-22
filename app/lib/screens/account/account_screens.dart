@@ -52,7 +52,11 @@ class SettingsRow extends StatelessWidget {
     this.danger = false,
     this.trailingText,
     this.titleSize = 14,
+    this.tile,
   });
+
+  /// Figma A2: a 38 px square tile tinted with this colour at 12%, icon in it.
+  final Color? tile;
 
   final String? icon;
   final String title;
@@ -66,7 +70,9 @@ class SettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final titleColor = danger ? context.c(0x9B3B53) : _rowInk(context);
+    final titleColor = danger
+        ? (tile != null ? context.c(0xD93F3F) : context.c(0x9B3B53))
+        : _rowInk(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: toggle != null ? () => onToggle?.call(!toggle!) : onTap,
@@ -74,7 +80,26 @@ class SettingsRow extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 54),
         child: Row(
           children: [
-            if (icon != null) ...[
+            if (icon != null && tile != null) ...[
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: tile!.withValues(alpha: context.isDark ? 0.24 : 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                alignment: Alignment.center,
+                child: LwSvg(
+                  icon!,
+                  width: 19,
+                  height: 19,
+                  color: context.isDark && tile!.computeLuminance() < 0.05
+                      ? context.lw.ink
+                      : tile,
+                ),
+              ),
+              const SizedBox(width: 14),
+            ] else if (icon != null) ...[
               Container(
                 width: 34,
                 height: 34,
@@ -129,7 +154,7 @@ class SettingsRow extends StatelessWidget {
               )
             else if (toggle != null)
               LwSwitch(value: toggle!, onChanged: onToggle)
-            else if (!danger && onTap != null)
+            else if ((!danger || tile != null) && onTap != null)
               LwSvg(
                 'acc_chev',
                 width: 20,
@@ -595,30 +620,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     Widget heading(String t) => Padding(
-      padding: const EdgeInsets.only(top: 22, bottom: 12, left: 4),
+      padding: const EdgeInsets.only(top: 12, bottom: 12),
       child: Text(
         t,
-        style: lwText(
-          13,
-          weight: FontWeight.w700,
-          color: context.isDark
-              ? const Color(0xFFDCB0F4)
-              : const Color(0xFF612785),
-          height: 1.3,
-        ),
+        style: lwText(13, weight: FontWeight.w700, color: context.c(0x655B6D), height: 1.3),
       ),
     );
+    const blue = Color(0xFF2563EB);
+    const dark = Color(0xFF261633);
+    const amber = Color(0xFFE89B16);
+    const grey = Color(0xFF655B6D);
+    const red = Color(0xFFD93F3F);
     SettingsRow row(
+      String icon,
+      Color tile,
       String t, {
       String? d,
       String? key,
       bool? toggle,
       ValueChanged<bool>? on,
+      bool danger = false,
     }) => SettingsRow(
-      icon: null,
+      icon: icon,
+      tile: tile,
       title: t,
       detail: d,
       titleSize: 16,
+      danger: danger,
       onTap: key == null ? null : () => widget.onOpen(key),
       toggle: toggle,
       onToggle: on,
@@ -630,20 +658,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
         heading('ACCOUNT'),
         SettingsCard(
           children: [
-            row(
-              'Personal details',
-              d: 'Name, date of birth, email',
-              key: 'details',
-            ),
-            row('Home address', d: widget.addressSummary, key: 'address'),
-            row('Payment methods', d: widget.paymentSummary, key: 'payments'),
+            row('st_person', blue, 'Personal details', d: 'Name, date of birth, email', key: 'details'),
+            row('st_pin', blue, 'Home address', d: widget.addressSummary, key: 'address'),
+            row('st_card', blue, 'Payment methods', d: widget.paymentSummary, key: 'payments'),
           ],
         ),
         heading('SECURITY'),
         SettingsCard(
           children: [
-            row('Change PIN', key: 'pin'),
+            row('st_lock', dark, 'Change PIN', key: 'pin'),
             row(
+              'st_finger',
+              dark,
               'Unlock with fingerprint',
               d: 'Instead of typing your PIN',
               toggle: _finger,
@@ -652,96 +678,113 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 widget.onFingerprint(v);
               },
             ),
-            SettingsRow(
-              icon: null,
-              title: 'AI features',
-              detail: 'Manage assistant access and chat history',
-              titleSize: 15,
-              onTap: () => widget.onOpen('ai'),
-            ),
           ],
         ),
+        const SizedBox(height: 12),
+        LwPressable(
+          onTap: () => widget.onOpen('ai'),
+          child: Container(
+            height: 67,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: context.lw.surface,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 39,
+                  height: 39,
+                  decoration: BoxDecoration(
+                    color: context.c(0xF2E7F7),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  alignment: Alignment.center,
+                  child: LwSvg('st_spark', width: 21, height: 21, color: _rowIcon(context)),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('AI features',
+                          style: lwText(15, weight: FontWeight.w700, color: context.c(0x241A2A))),
+                      const SizedBox(height: 4),
+                      Text('Manage assistant access and chat history',
+                          style: lwText(12, color: context.c(0x655B6D))),
+                    ],
+                  ),
+                ),
+                LwSvg('st_right', width: 18, height: 18, color: _rowIcon(context)),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         heading('NOTIFICATIONS'),
         SettingsCard(
           children: [
-            row(
-              'App notifications',
-              d: 'Decisions, payouts and payment reminders',
-              toggle: _push,
-              on: (v) => setState(() => _push = v),
-            ),
-            row(
-              'SMS',
-              d: 'Payment reminders by text',
-              toggle: _sms,
-              on: (v) => setState(() => _sms = v),
-            ),
-            row(
-              'Email',
-              d: 'Receipts and statements by email',
-              toggle: _email,
-              on: (v) => setState(() => _email = v),
-            ),
-            row(
-              'Offers and news',
-              d: 'Promotions and product news from LendWise',
-              toggle: _offers,
-              on: (v) => setState(() => _offers = v),
-            ),
+            row('st_bell', amber, 'App notifications',
+                d: 'Decisions, payouts and payment reminders',
+                toggle: _push, on: (v) => setState(() => _push = v)),
+            row('st_sms', amber, 'SMS',
+                d: 'Payment reminders by text', toggle: _sms, on: (v) => setState(() => _sms = v)),
+            row('st_mail', amber, 'Email',
+                d: 'Receipts and statements by email',
+                toggle: _email, on: (v) => setState(() => _email = v)),
+            row('st_tag', amber, 'Offers and news',
+                d: 'Promotions and product news from LendWise',
+                toggle: _offers, on: (v) => setState(() => _offers = v)),
           ],
         ),
         heading('PRIVACY AND YOUR DATA'),
         SettingsCard(
           children: [
-            row(
-              'Request my data',
-              d: 'Get a copy of the data we hold about you',
-              key: 'data',
-            ),
-            row(
-              'Correct my details',
-              d: 'Ask us to fix something that is wrong',
-              key: 'correct',
-            ),
-            row(
-              'Delete my account',
-              d: 'Close your account and erase your data',
-              key: 'delete',
-            ),
+            row('st_download', grey, 'Request my data',
+                d: 'Get a copy of the data we hold about you', key: 'data'),
+            row('st_pencil', grey, 'Correct my details',
+                d: 'Ask us to fix something that is wrong', key: 'correct'),
+            row('st_trash', red, 'Delete my account',
+                d: 'Close your account and erase your data', key: 'delete', danger: true),
           ],
         ),
         heading('LEGAL'),
         SettingsCard(
           children: [
-            row('Privacy policy', key: 'privacy'),
-            row('Terms of service', key: 'terms'),
-            row('Loan agreement', key: 'agreement'),
-            row('Data protection notice', key: 'dataNotice'),
+            row('st_shield', grey, 'Privacy policy', key: 'privacy'),
+            row('st_doc', grey, 'Terms of service', key: 'terms'),
+            row('st_doc', grey, 'Loan agreement', key: 'agreement'),
+            row('st_shield', grey, 'Data protection notice', key: 'dataNotice'),
           ],
         ),
         heading('ABOUT'),
         SettingsCard(
           children: [
-            row('Rate LendWise', key: 'rate'),
+            row('st_star', amber, 'Rate LendWise', key: 'rate'),
             SettingsRow(
-              icon: null,
+              icon: 'st_info',
+              tile: grey,
               title: 'App version',
               titleSize: 16,
               trailingText: widget.version,
             ),
           ],
         ),
-        const SizedBox(height: 22),
-        SettingsCard(
-          children: [
-            SettingsRow(
-              icon: null,
-              title: 'Log out',
-              titleSize: 17,
-              danger: true,
-              onTap: widget.onLogOut,
+        const SizedBox(height: 12),
+        LwPressable(
+          onTap: widget.onLogOut,
+          child: Container(
+            height: 56,
+            decoration: BoxDecoration(
+              color: context.lw.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: context.c(0xEBE6ED), width: 1.5),
             ),
-          ],
+            alignment: Alignment.center,
+            child: Text('Log out',
+                style: lwText(17, weight: FontWeight.w600, color: context.c(0xD93F3F), height: 1.3)),
+          ),
         ),
       ],
     );

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -95,10 +97,18 @@ class LwButton extends StatelessWidget {
                 : Border.all(color: border, width: 1.5),
           ),
           alignment: Alignment.center,
-          child: AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 270),
-            style: lwText(fontSize, weight: FontWeight.w700, color: ink),
-            child: Text(label),
+          child: Builder(
+            builder: (context) => AnimatedSwitcher(
+              duration: const Duration(milliseconds: 180),
+              child: LwBusy.of(context)
+                  ? LwDots(key: const ValueKey('busy'), color: ink)
+                  : AnimatedDefaultTextStyle(
+                      key: const ValueKey('label'),
+                      duration: const Duration(milliseconds: 270),
+                      style: lwText(fontSize, weight: FontWeight.w700, color: ink),
+                      child: Text(label),
+                    ),
+            ),
           ),
         ),
       ),
@@ -107,6 +117,10 @@ class LwButton extends StatelessWidget {
 }
 
 /// Gives touch feedback by dipping the child slightly while pressed.
+///
+/// When [onTap] starts slow work (it returns a Future), the child stays dipped
+/// and dimmed and further taps are ignored until the work ends; widgets inside
+/// can show progress through [LwBusy.of].
 class LwPressable extends StatefulWidget {
   const LwPressable({super.key, required this.child, this.onTap});
 
@@ -119,24 +133,126 @@ class LwPressable extends StatefulWidget {
 
 class _LwPressableState extends State<LwPressable> {
   bool _down = false;
+  bool _busy = false;
+  bool _showBusy = false;
 
   void _set(bool v) {
-    if (widget.onTap == null || _down == v) return;
+    if (widget.onTap == null || _busy || _down == v) return;
     setState(() => _down = v);
   }
 
+  Future<void> _tap() async {
+    if (_busy || widget.onTap == null) return;
+    HapticFeedback.selectionClick();
+    final Object? result = (widget.onTap! as dynamic)();
+    if (result is! Future) return;
+    setState(() => _busy = true);
+    // Quick answers never flash a loading state.
+    final timer = Future<void>.delayed(const Duration(milliseconds: 160), () {
+      if (mounted && _busy) setState(() => _showBusy = true);
+    });
+    try {
+      await result;
+    } catch (_) {
+      // The caller shows its own error.
+    } finally {
+      await timer.catchError((_) {});
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _showBusy = false;
+          _down = false;
+        });
+      }
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => GestureDetector(
+  Widget build(BuildContext context) {
+    // A sheet or page opened by the tap takes over; no progress behind it.
+    final busy = _showBusy && (ModalRoute.of(context)?.isCurrent ?? true);
+    return GestureDetector(
     behavior: HitTestBehavior.opaque,
     onTapDown: (_) => _set(true),
     onTapUp: (_) => _set(false),
     onTapCancel: () => _set(false),
-    onTap: widget.onTap,
+    onTap: widget.onTap == null ? null : _tap,
     child: AnimatedScale(
-      scale: _down ? 0.97 : 1,
+      scale: _down || busy ? 0.97 : 1,
       duration: const Duration(milliseconds: 120),
       curve: Curves.easeOut,
-      child: widget.child,
+      child: AnimatedOpacity(
+        opacity: busy ? 0.85 : 1,
+        duration: const Duration(milliseconds: 180),
+        child: LwBusy(busy: busy, child: widget.child),
+      ),
+    ),
+  );
+  }
+}
+
+/// Whether the nearest [LwPressable] is waiting on the work its tap started.
+class LwBusy extends InheritedWidget {
+  const LwBusy({super.key, required this.busy, required super.child});
+
+  final bool busy;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LwBusy>()?.busy ?? false;
+
+  @override
+  bool updateShouldNotify(LwBusy old) => old.busy != busy;
+}
+
+/// Three dots that rise one after another: "working on it".
+class LwDots extends StatefulWidget {
+  const LwDots({super.key, required this.color, this.size = 7});
+
+  final Color color;
+  final double size;
+
+  @override
+  State<LwDots> createState() => _LwDotsState();
+}
+
+class _LwDotsState extends State<LwDots> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
+    ..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Loading',
+    child: AnimatedBuilder(
+      animation: _c,
+      builder: (_, _) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < 3; i++) ...[
+            if (i > 0) SizedBox(width: widget.size * 0.8),
+            Builder(builder: (_) {
+              final t = ((_c.value - i * 0.16) % 1.0);
+              final lift = t < 0.4 ? math.sin(t / 0.4 * math.pi) : 0.0;
+              return Transform.translate(
+                offset: Offset(0, -lift * widget.size * 0.7),
+                child: Opacity(
+                  opacity: 0.45 + 0.55 * lift,
+                  child: Container(
+                    width: widget.size,
+                    height: widget.size,
+                    decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
+                  ),
+                ),
+              );
+            }),
+          ],
+        ],
+      ),
     ),
   );
 }

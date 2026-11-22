@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter/foundation.dart';
 
 import '../screens/borrow/offer_screens.dart';
@@ -12,6 +13,9 @@ import '../screens/notifications/notifications_screen.dart';
 class Session extends ChangeNotifier {
   String phone = '';
   String fullName = '';
+
+  /// The borrower's profile photo, when they have one.
+  ImageProvider? avatar;
   HomeView home = HomeStates.verifyId;
 
   bool fingerprint = false;

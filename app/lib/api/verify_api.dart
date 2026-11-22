@@ -101,6 +101,12 @@ class ApiVerifyGateway implements VerifyGateway {
         },
       },
     );
+    await backend.api.request(
+      'PUT',
+      '/v1/me/credit-profile',
+      idempotent: true,
+      body: creditProfile(answers, contact),
+    );
     await backend.api.request('POST', '/v1/me/identity/submission', idempotent: true);
     await backend.refreshMe();
   }
@@ -166,3 +172,71 @@ String _incomeFloor(String? band) => switch (band) {
       _ => '0',
     };
 
+
+/// The About-you answers (Q1-Q3) and family contact in the API's codes.
+Map<String, dynamic> creditProfile(Map<String, String> a, FamilyContact contact) {
+  String pick(String key, Map<String, String> codes) => codes[a[key]] ?? 'other';
+  return {
+    'residence_years': pick('years_at_home', const {
+      'Less than 2 years': 'under_2',
+      '2 - 4 years': '2_4',
+      '4 - 6 years': '4_6',
+      '6 - 8 years': '6_8',
+      '8 - 10 years': '8_10',
+      'More than 10 years': 'over_10',
+    }),
+    'home_owner': pick('home_owner', const {
+      'Myself': 'self',
+      'Family': 'family',
+      'Landlord': 'landlord',
+    }),
+    'relationship_status': (a['relationship'] ?? '').toLowerCase(),
+    'dependants': pick('dependants', const {'0': '0', '1–2': '1_2', '3–4': '3_4', '5+': '5_plus'}),
+    'education': pick('education', const {
+      'No formal education': 'none',
+      'Primary': 'primary',
+      'Secondary': 'secondary',
+      'Vocational': 'vocational',
+      'University': 'tertiary',
+      'Postgraduate': 'postgraduate',
+    }),
+    'employment': pick('employment', const {
+      'Employed full-time': 'full_time',
+      'Employed part-time': 'part_time',
+      'Self-employed': 'self_employed',
+      'National Service': 'national_service',
+      'Unemployed': 'unemployed',
+      'Civil Servant': 'civil_servant',
+      'Student': 'student',
+      'Retired': 'retired',
+    }),
+    'industry': a['industry'] ?? 'Other',
+    'pay_frequency': pick('pay_frequency', const {
+      'Daily': 'daily',
+      'Weekly': 'weekly',
+      'Twice a month': 'twice_monthly',
+      'Monthly': 'monthly',
+    }),
+    'income_band': pick('income', const {
+      'Under 350,000 UGX': 'under_350k',
+      '350,001 - 700,000 UGX': '350k_700k',
+      '700,001 - 1,000,000 UGX': '700k_1m',
+      '1,000,001 - 2,000,000 UGX': '1m_2m',
+      'Above 2,000,000 UGX': 'over_2m',
+    }),
+    'borrowed_last_year': pick('borrowed', const {
+      'Yes, but I paid it off': 'paid_off',
+      'Yes, and I still owe money': 'still_owe',
+      'No, but I borrowed before': 'no_but_before',
+    }),
+    'family_phone': contact.phone,
+    'family_name': contact.fullName.trim(),
+    'heard_from': pick('heard_from', const {
+      'Facebook': 'facebook',
+      'Instagram': 'instagram',
+      'YouTube': 'youtube',
+      'Family member': 'friend_family',
+      'Other': 'other',
+    }),
+  };
+}

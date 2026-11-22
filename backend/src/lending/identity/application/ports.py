@@ -298,6 +298,7 @@ class SubmittedIdentity:
     nin: str
     card_number: str
     date_of_birth: date
+    login_phone: str | None = None  # +256…, the SMS-proven sign-in number
 
 
 @dataclass(frozen=True, slots=True)

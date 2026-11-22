@@ -40,6 +40,17 @@ Future<void> syncSession(Session session, Backend backend) async {
   session.idConfirmed = identity == 'verified';
   session.identityStatus = identity;
   session.email = (me['email'] as String?) ?? '';
+  if (identity == 'pending') {
+    // A no-op for most borrowers; lets an allowlisted test number be re-checked.
+    try {
+      final view = await backend.api.request('POST', '/v1/me/identity/submission', idempotent: true)
+          as Map<String, dynamic>;
+      if (view['status'] == 'verified') {
+        await syncSession(session, backend);
+        return;
+      }
+    } catch (_) {}
+  }
   if (identity != 'not_started') {
     try {
       final id = await backend.api.request('GET', '/v1/me/identity') as Map<String, dynamic>;

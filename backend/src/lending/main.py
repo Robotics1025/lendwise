@@ -8,6 +8,7 @@ import io
 import json
 import logging
 import os
+import re
 import sys
 import threading
 from collections.abc import Callable, Sequence
@@ -83,7 +84,7 @@ from lending.identity.infrastructure.mail import (
 )
 from lending.identity.infrastructure.passwords import Argon2PasswordHasher
 from lending.identity.infrastructure.postgres import PostgresIdentityStore
-from lending.identity.infrastructure.verifiers import ManualReviewVerifier
+from lending.identity.infrastructure.verifiers import AllowlistVerifier, ManualReviewVerifier
 from lending.identity.presentation.avatar_http import me_router as my_avatar_router
 from lending.identity.presentation.avatar_http import staff_router as customer_avatar_router
 from lending.identity.presentation.customer_http import router as customers_router
@@ -1274,6 +1275,23 @@ def kyc_document_store(
 
 
 def identity_verifier_from_env() -> IdentityVerifier:
+    """The verifier chain: test numbers first (`KYC_TEST_AUTO_APPROVE`), then the
+    registry or staff."""
+    base = _base_identity_verifier()
+    raw = os.environ.get("KYC_TEST_AUTO_APPROVE", "")
+    numbers = frozenset(n.strip() for n in raw.split(",") if n.strip())
+    if not numbers:
+        return base
+    bad = [n for n in numbers if not re.fullmatch(r"\+2567\d{8}", n)]
+    if bad:
+        raise RuntimeError("KYC_TEST_AUTO_APPROVE takes +2567XXXXXXXX numbers only")
+    logger.warning(
+        "KYC_TEST_AUTO_APPROVE is on for %d test number(s); clear it before launch", len(numbers)
+    )
+    return AllowlistVerifier(numbers, base)
+
+
+def _base_identity_verifier() -> IdentityVerifier:
     """Who checks submitted identities first (ADR 0011).
 
     `KYC_AUTO_REVIEW`: `off` (default: staff review everything), `fake` (the fake registry,

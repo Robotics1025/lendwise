@@ -108,6 +108,7 @@ controlled by Firebase Auth authorised domains). If unset, the Google button ren
 | `POST /v1/identity-reviews/{account_id}/decision` | loan_officer, credit_manager + `{outcome: "verify" \| "reject", reason_code, note}` + Idempotency-Key → `IdentityReview`. Only from `pending` (else `409`). Reject reason codes (draft, `config/identity_reason_codes.json`): `ID_UNREADABLE`, `ID_DETAILS_MISMATCH`, `NAME_MISMATCH`, `SELFIE_MISMATCH`, `ID_EXPIRED_OR_INVALID`; verify uses `ID_OK`. A rejected borrower can correct and resubmit |
 
 Status flow: `not_started` → `in_progress` (details or a document saved) → `pending` (submitted) → `verified` | `rejected` (→ `in_progress` on any change).
+Testing aid (2026-11-23): `KYC_TEST_AUTO_APPROVE` (comma-separated `+2567XXXXXXXX` sign-in numbers) verifies those numbers at submission (`decided_by` `verifier:test-numbers`, reason `ID_OK`); `POST /v1/me/identity/submission` while `pending` re-checks only those numbers and is otherwise unchanged. Use Firebase test numbers or the team's phones only; clear it before launch.
 `IdentityView.documents` and `IdentityReview.documents` items are `{kind, uploaded_at, content_type}` with
 `content_type` `"image/jpeg"` or `"application/pdf"`, listed in the order `id_front`, `id_back`, `selfie`,
 `profile_photo`, `income_proof`.

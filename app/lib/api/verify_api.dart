@@ -119,7 +119,13 @@ class ApiVerifyGateway implements VerifyGateway {
   Future<bool> identityDecision() async {
     while (true) {
       try {
-        final view = await backend.api.request('GET', '/v1/me/identity') as Map<String, dynamic>;
+        var view = await backend.api.request('GET', '/v1/me/identity') as Map<String, dynamic>;
+        if (view['status'] == 'pending') {
+          // Only while pending: a no-op for most borrowers, a re-check for an
+          // allowlisted test number. Never sent for a rejected ID (it would resubmit it).
+          view = await backend.api.request('POST', '/v1/me/identity/submission',
+              idempotent: true) as Map<String, dynamic>;
+        }
         final status = view['status'];
         if (status == 'verified') return true;
         if (status == 'rejected') return false;

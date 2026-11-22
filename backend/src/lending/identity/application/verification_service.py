@@ -321,6 +321,15 @@ class IdentityVerificationService:
             except IdentityLocked as error:
                 raise IdentityLockedError(str(error)) from None
             if not changed:
+                # Submitting again while pending re-checks only allowlisted test numbers
+                # (KYC_TEST_AUTO_APPROVE); nobody else's check is resent or charged twice.
+                listed = getattr(self._verifier, "lists", None)
+                if (
+                    verification.status is IdentityStatus.PENDING
+                    and callable(listed)
+                    and listed(account.login_phone)
+                ):
+                    return self._assess(account, verification)
                 return self._view(verification)
             uow.verifications.update(verification)
             uow.audit.append(AuditEntry(now, actor.id, "identity.submitted", account.id))
@@ -530,6 +539,7 @@ class IdentityVerificationService:
                 nin=details.nin,
                 card_number=details.card_number,
                 date_of_birth=details.date_of_birth,
+                login_phone=account.login_phone,
             )
         )
         if assessment is None:

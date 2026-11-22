@@ -17,6 +17,13 @@ void main() {
   });
 
   testWidgets('sign up reaches Home', (t) async {
+    // Android's location permission answers "while in use" (index 2).
+    for (final name in ['flutter.baseflow.com/geolocator', 'flutter.baseflow.com/geolocator_android']) {
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        MethodChannel(name),
+        (call) async => 2,
+      );
+    }
     t.view.physicalSize = const Size(1170, 2532);
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -166,10 +167,12 @@ GoRouter createRouter(
         AccountCreatedScreen(
           onContinue: () async {
             if (await showPermissionsSheet(context) == true) {
+              // Android's own pop-ups: notifications (Android 13+), then location.
               await session.push.requestPermission();
               if (backend != null && await backend.push.requestPermission()) {
                 await backend.registerDevice();
               }
+              await _askLocation();
             }
             if (context.mounted) context.go('/home');
           },
@@ -1699,4 +1702,16 @@ Future<void> _resync(Session session) async {
   try {
     await syncSession(session, b);
   } catch (_) {}
+}
+
+/// Shows Android's location permission pop-up; opens app settings when the
+/// borrower refused it for good earlier.
+Future<void> _askLocation() async {
+  try {
+    var p = await Geolocator.checkPermission();
+    if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
+    if (p == LocationPermission.deniedForever) await Geolocator.openAppSettings();
+  } catch (_) {
+    // No location service on this phone; the app works without it.
+  }
 }

@@ -26,6 +26,7 @@ import 'api/backend.dart';
 import 'api/assistant_api.dart';
 import 'api/deep_links.dart';
 import 'api/biometric.dart';
+import 'flow/id_reader.dart';
 import 'api/support_api.dart';
 import 'screens/help/live_chat_screen.dart';
 import 'api/sync.dart';
@@ -476,11 +477,10 @@ List<RouteBase> _verifyRoutes(Session session, VerifyFlow v) => [
           onRetake: () => context.pop(),
           onUse: () async {
             if (photo == null) return;
-            final read = await v.gateway.uploadIdPhoto(v.reviewing, photo);
-            if (read != null) {
-              v.details = read;
-              v.prefilled = true;
-            }
+            // Read the card on the phone, then upload the photo.
+            final lines = await _idReader.lines(photo.path);
+            if (fillIdDetails(v.details, lines)) v.prefilled = true;
+            await v.gateway.uploadIdPhoto(v.reviewing, photo);
             if (!context.mounted) return;
             context.push(
               v.reviewing == 'front' ? '/verify/back' : '/verify/details',
@@ -1852,3 +1852,6 @@ class _LocalChat implements LiveChat {
     }
   }
 }
+
+/// Reads ID card photos on the phone.
+final _idReader = IdReader();

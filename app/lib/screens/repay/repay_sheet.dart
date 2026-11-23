@@ -260,8 +260,9 @@ class _RepaySheetState extends State<_RepaySheet> {
       String icon,
       String title,
       String detail,
-      VoidCallback onTap,
-    ) => Padding(
+      VoidCallback onTap, {
+      Widget? leading,
+    }) => Padding(
       padding: const EdgeInsets.only(top: 12),
       child: LwPressable(
         onTap: onTap,
@@ -274,16 +275,17 @@ class _RepaySheetState extends State<_RepaySheet> {
           ),
           child: Row(
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: context.c(0xF2E7F7),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                alignment: Alignment.center,
-                child: LwSvg(icon, width: 24, height: 24, color: purple),
-              ),
+              leading ??
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: context.c(0xF2E7F7),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    alignment: Alignment.center,
+                    child: LwSvg(icon, width: 24, height: 24, color: purple),
+                  ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -475,18 +477,23 @@ class _RepaySheetState extends State<_RepaySheet> {
               _payFrom = widget.ownNumber;
               _go(_Step.review);
             },
+            leading: NetworkLogo.assetFor(widget.ownNumber) == null
+                ? null
+                : NetworkLogo(widget.ownNumber, size: 44),
           ),
           option(
             'repay_phone',
             'Use another number',
-            'Mobile money',
+            'MTN or Airtel mobile money',
             () => _go(_Step.other),
+            leading: const _BothNetworks(),
           ),
           option(
             'repay_card',
             'Pay by card',
-            'Secure checkout with Flutterwave',
+            'Visa or Mastercard · secure checkout',
             () => _go(_Step.card),
+            leading: const LwSvg('pay_card_brand', width: 44, height: 44),
           ),
           const SizedBox(height: 20),
         ];
@@ -698,4 +705,32 @@ class _WaitingState extends State<_Waiting>
       ),
     ),
   );
+}
+
+
+/// MTN and Airtel badges overlapping, for "any mobile money number".
+class _BothNetworks extends StatelessWidget {
+  const _BothNetworks();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 44,
+        height: 44,
+        child: Stack(
+          children: [
+            const Positioned(left: 0, top: 0, child: NetworkLogo('MTN', size: 30)),
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: context.lw.surface, width: 2),
+                ),
+                child: const NetworkLogo('Airtel', size: 30),
+              ),
+            ),
+          ],
+        ),
+      );
 }

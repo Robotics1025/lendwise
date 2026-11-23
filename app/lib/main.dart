@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api/sync.dart' show syncNotices;
 import 'api/backend.dart';
 import 'api/borrow_api.dart';
 import 'api/push_messaging.dart';
@@ -77,13 +78,20 @@ class _LendWiseAppState extends State<LendWiseApp> {
       backend.push = defaultPushMessaging();
       backend.push.start(
         open: (route) => _router.push(route),
-        received: () {},
+        received: () => syncNotices(_session, backend),
         tokenChanged: backend.registerDevice,
       );
     }
     watchDecisions(_session, _verify, _borrow);
     trackOnboarding(_router, _session, _verify);
-    _lifecycle = AppLifecycleListener(onPause: saveOnboarding, onHide: saveOnboarding);
+    _lifecycle = AppLifecycleListener(
+      onPause: saveOnboarding,
+      onHide: saveOnboarding,
+      onResume: () {
+        final b = widget.backend;
+        if (b != null && b.signedIn) syncNotices(_session, b);
+      },
+    );
     final push = LocalPush();
     _session.push = push;
     push.init((route) => _router.push(route));

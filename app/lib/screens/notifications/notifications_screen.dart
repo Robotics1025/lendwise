@@ -18,7 +18,11 @@ class Notice {
     required this.at,
     this.unread = false,
     this.route,
+    this.id,
   });
+
+  /// The API's notification id, when it came from the server.
+  final String? id;
 
   final NoticeKind kind;
   final String title;
@@ -45,7 +49,16 @@ class NotificationsScreen extends StatefulWidget {
     required this.onSettings,
     required this.onOpen,
     this.now,
+    this.onMarkAll,
+    this.pushOff = false,
+    this.onTurnOn,
   });
+
+  final VoidCallback? onMarkAll;
+
+  /// Phone notifications are switched off for LendWise.
+  final bool pushOff;
+  final VoidCallback? onTurnOn;
 
   final List<Notice> notices;
   final VoidCallback onBack;
@@ -242,6 +255,58 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 40),
                 children: [
+                  if (widget.pushOff) ...[
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(color: c.lavender, shape: BoxShape.circle),
+                            alignment: Alignment.center,
+                            child: LwSvg('icon_bell', width: 20, height: 20, color: purple),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Phone notifications are off',
+                                    style: lwText(15, weight: FontWeight.w600, color: ink, height: 1.3)),
+                                const SizedBox(height: 2),
+                                Text('Turn them on to hear about decisions and payments.',
+                                    style: lwText(13, color: soft, height: 1.3)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          LwPressable(
+                            onTap: widget.onTurnOn,
+                            child: Container(
+                              height: 36,
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: LwColors.yellow,
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: Text('Turn on',
+                                  style: lwText(14,
+                                      weight: FontWeight.w600,
+                                      color: LwColors.darkInkOnYellow,
+                                      height: 1.2)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   if (widget.notices.isNotEmpty)
                     Row(
                       children: [
@@ -251,11 +316,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   weight: FontWeight.w500, color: purple, height: 1.3)),
                         ),
                         GestureDetector(
-                          onTap: () => setState(() {
-                            for (final n in widget.notices) {
-                              n.unread = false;
-                            }
-                          }),
+                          onTap: () {
+                            setState(() {
+                              for (final n in widget.notices) {
+                                n.unread = false;
+                              }
+                            });
+                            widget.onMarkAll?.call();
+                          },
                           child: Text('Mark all as read',
                               style: lwText(14,
                                   weight: FontWeight.w600, color: purple, height: 1.3)),

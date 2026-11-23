@@ -27,7 +27,11 @@ class HomeScreen extends StatefulWidget {
     this.onLevel,
     this.onBell,
     this.onQuick,
+    this.unread = 0,
   });
+
+  /// Unread notifications, shown as a red count on the bell.
+  final int unread;
 
   final HomeView view;
   final String name;
@@ -103,6 +107,7 @@ class _HomeScreenState extends State<HomeScreen>
                   name: widget.name,
                   avatar: widget.avatar,
                   onBell: widget.onBell,
+                  unread: widget.unread,
                 ),
                 color: c.page,
               ),
@@ -177,7 +182,9 @@ class _Header extends SliverPersistentHeaderDelegate {
 }
 
 class _Greeting extends StatelessWidget {
-  const _Greeting({required this.name, required this.avatar, this.onBell});
+  const _Greeting({required this.name, required this.avatar, this.onBell, this.unread = 0});
+
+  final int unread;
 
   final VoidCallback? onBell;
 
@@ -241,11 +248,37 @@ class _Greeting extends StatelessWidget {
                     shape: BoxShape.circle,
                   ),
                   alignment: Alignment.center,
-                  child: LwSvg(
-                    'icon_bell',
-                    width: 21,
-                    height: 21,
-                    color: c.ink,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      LwSvg(
+                        'icon_bell',
+                        width: 21,
+                        height: 21,
+                        color: c.ink,
+                      ),
+                      if (unread > 0)
+                        Positioned(
+                          top: -9,
+                          right: -11,
+                          child: Container(
+                            constraints: const BoxConstraints(minWidth: 18),
+                            height: 18,
+                            padding: const EdgeInsets.symmetric(horizontal: 5),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE5484D),
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(color: c.surface, width: 2),
+                            ),
+                            child: Text(
+                              unread > 9 ? '9+' : '$unread',
+                              style: lwText(10, weight: FontWeight.w700, color: Colors.white, height: 1),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),

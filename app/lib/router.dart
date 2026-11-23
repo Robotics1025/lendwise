@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
@@ -342,6 +343,7 @@ GoRouter createRouter(
             view: liveHome(session),
             name: session.fullName,
             avatar: session.avatar,
+            unread: session.unreadNotices,
             onBell: () => context.push('/notifications'),
             onSeeAll: () => context.push('/loans/activity'),
             onLevel: () => context.push('/account/level'),
@@ -1493,14 +1495,7 @@ List<RouteBase> _supportRoutes(Session session, BorrowFlow borrow) => [
         pageBuilder: (context, state) => _dissolve(
           state,
           ms: 220,
-          NotificationsScreen(
-            notices: session.notices,
-            onBack: () => context.pop(),
-            onSettings: () => context.push('/settings'),
-            onOpen: (n) {
-              if (n.route != null) context.push(n.route!);
-            },
-          ),
+          _Notifications(session: session),
         ),
       ),
       GoRoute(
@@ -2053,5 +2048,96 @@ Future<void> _changePhoto(BuildContext context, Session session) async {
     if (context.mounted) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('$e')));
     }
+  }
+}
+
+
+/// N1 with the server's read state, and a prompt when phone notifications are off.
+class _Notifications extends StatefulWidget {
+  const _Notifications({required this.session});
+
+  final Session session;
+
+  @override
+  State<_Notifications> createState() => _NotificationsState();
+}
+
+class _NotificationsState extends State<_Notifications> with WidgetsBindingObserver {
+  static const _settings = MethodChannel('lendwise/settings');
+  bool _pushOff = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+    final b = activeBackend;
+    if (b != null) syncNotices(widget.session, b).then((_) => mounted ? setState(() {}) : null);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    final b = activeBackend;
+    if (b == null) return;
+    final on = await b.push.permitted;
+    if (mounted) setState(() => _pushOff = !on);
+    if (on) await b.registerDevice();
+  }
+
+  Future<void> _turnOn() async {
+    final b = activeBackend;
+    if (b == null) return;
+    if (await b.push.requestPermission()) {
+      await b.registerDevice();
+      await _check();
+      return;
+    }
+    // Android stops asking after two refusals; open LendWise's notification settings instead.
+    try {
+      await _settings.invokeMethod<void>('openNotificationSettings');
+    } catch (_) {}
+  }
+
+  Future<void> _read(Notice n) async {
+    final b = activeBackend;
+    if (b == null || n.id == null) return;
+    try {
+      await b.api.request('POST', '/v1/me/notifications/${n.id}/read');
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = widget.session;
+    return NotificationsScreen(
+      notices: session.notices,
+      pushOff: _pushOff,
+      onTurnOn: _turnOn,
+      onBack: () {
+        session.noticesChanged();
+        context.canPop() ? context.pop() : context.go('/home');
+      },
+      onSettings: () => context.push('/settings'),
+      onMarkAll: () {
+        session.noticesChanged();
+        final b = activeBackend;
+        if (b != null) b.api.request('POST', '/v1/me/notifications/read-all').catchError((_) => null);
+      },
+      onOpen: (n) {
+        session.noticesChanged();
+        _read(n);
+        if (n.route != null) context.push(n.route!);
+      },
+    );
   }
 }

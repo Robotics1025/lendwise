@@ -100,6 +100,11 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Tells screens the notification list changed (read state, server sync).
+  void noticesChanged() => notifyListeners();
+
+  int get unreadNotices => notices.where((n) => n.unread).length;
+
   void signOut() {
     notices = [];
     applications = [];

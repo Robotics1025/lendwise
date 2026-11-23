@@ -8,6 +8,7 @@ import '../screens/borrow/borrow_status_screens.dart';
 import '../screens/borrow/offer_screens.dart';
 import '../screens/home/home_model.dart';
 import '../screens/loans/loans_screens.dart';
+import '../screens/notifications/notifications_screen.dart';
 import 'backend.dart';
 
 /// 300000 as "300,000".
@@ -215,5 +216,52 @@ Future<void> syncSession(Session session, Backend backend) async {
     home = HomeStates.ready;
   }
   session.update(home: home);
+  await syncNotices(session, backend);
   await backend.registerDevice();
 }
+
+/// Replaces the in-app notification list with the borrower's notifications from the API.
+Future<void> syncNotices(Session session, Backend backend) async {
+  try {
+    final page = await backend.api.request('GET', '/v1/me/notifications?limit=50') as Map<String, dynamic>;
+    final items = (page['items'] as List).cast<Map<String, dynamic>>();
+    session.notices = [
+      for (final n in items)
+        Notice(
+          id: n['id'] as String?,
+          kind: _noticeKind(n['kind'] as String? ?? ''),
+          title: n['title'] as String? ?? '',
+          body: n['body'] as String? ?? '',
+          at: (DateTime.tryParse(n['created_at'] as String? ?? '') ?? DateTime.now()).toLocal(),
+          unread: n['read_at'] == null,
+          route: _noticeRoute(n['kind'] as String? ?? ''),
+        ),
+    ];
+    session.noticesChanged();
+  } catch (_) {
+    // Keep what is shown; the next sync tries again.
+  }
+}
+
+NoticeKind _noticeKind(String kind) => switch (kind) {
+      'identity_verified' || 'identity_rejected' || 'finish_signup' => NoticeKind.identity,
+      'application_received' || 'application_rejected' => NoticeKind.received,
+      'loan_approved' || 'offer_expiring' => NoticeKind.offer,
+      'money_sent' || 'payout_failed' || 'repayment_received' || 'loan_repaid' => NoticeKind.moneySent,
+      'repayment_due_3d' || 'repayment_due_today' || 'repayment_overdue' => NoticeKind.reminder,
+      'limit_increased' => NoticeKind.limitUp,
+      'referral_joined' => NoticeKind.friend,
+      'support_reply' => NoticeKind.support,
+      _ => NoticeKind.received,
+    };
+
+String? _noticeRoute(String kind) => switch (kind) {
+      'identity_verified' || 'identity_rejected' || 'finish_signup' => '/verify/status',
+      'application_received' || 'application_rejected' => '/applications',
+      'loan_approved' || 'offer_expiring' => '/offer',
+      'money_sent' || 'payout_failed' || 'repayment_received' || 'loan_repaid' => '/loans',
+      'repayment_due_3d' || 'repayment_due_today' || 'repayment_overdue' => '/loans',
+      'limit_increased' => '/account/level',
+      'support_reply' => '/help/chat',
+      _ => null,
+    };

@@ -92,16 +92,15 @@ class MyLevelScreen extends StatelessWidget {
                         width: 28,
                         height: 28,
                         decoration: BoxDecoration(
-                          color: unlocked
-                              ? context.c(0xF2E5F6)
-                              : context.c(0xF1EDF2),
+                          // A level already completed: a filled yellow star, like the top row.
+                          color: unlocked ? LwColors.yellow : context.c(0xF1EDF2),
                           shape: BoxShape.circle,
                         ),
                         alignment: Alignment.center,
                         child: LwSvg(
-                          unlocked ? 'lvl_check' : 'lvl_lock',
-                          width: 16,
-                          height: 16,
+                          unlocked ? 'lvl_star_on' : 'lvl_lock',
+                          width: unlocked ? 15 : 16,
+                          height: unlocked ? 15 : 16,
                         ),
                       ),
               ),
@@ -300,7 +299,8 @@ class MyLevelScreen extends StatelessWidget {
                       child: Container(
                         width: 2,
                         height: 53.0 * (level - 1) + 7,
-                        color: const Color(0xFFB274D3),
+                        // The path already climbed, in the stars' yellow.
+                        color: LwColors.yellow,
                       ),
                     ),
                     Column(

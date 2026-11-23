@@ -734,8 +734,10 @@ class JobRunner:
         offer_expiry: OfferExpiryJob,
         servicing: ServicingService,
         notifications: Notifications,
+        origination: OriginationService | None = None,
     ) -> None:
         self._clock = clock
+        self._origination = origination
         self._offer_expiry = offer_expiry
         self._servicing = servicing
         self._notifications = notifications
@@ -760,6 +762,14 @@ class JobRunner:
             step(
                 "offer_expiry",
                 lambda: {"offers_expired": self._offer_expiry.expire_due_offers(self._now())},
+            )
+            step(
+                "test_auto_approve",
+                lambda: {
+                    "test_auto_approved": self._origination.auto_approve_test_numbers()
+                    if self._origination
+                    else 0
+                },
             )
             step("servicing", servicing)
             step("relay", lambda: {"notified": self._notifications.relay.run()})
@@ -1294,6 +1304,21 @@ def identity_verifier_from_env() -> IdentityVerifier:
     return AllowlistVerifier(numbers, base)
 
 
+def loan_test_numbers_from_env() -> frozenset[str]:
+    """`LOAN_TEST_AUTO_APPROVE`: test numbers whose loan applications are approved
+    automatically. Testing only; clear it before launch."""
+    raw = os.environ.get("LOAN_TEST_AUTO_APPROVE", "")
+    numbers = frozenset(n.strip() for n in raw.split(",") if n.strip())
+    if not numbers:
+        return numbers
+    if any(not re.fullmatch(r"\+2567\d{8}", n) for n in numbers):
+        raise RuntimeError("LOAN_TEST_AUTO_APPROVE takes +2567XXXXXXXX numbers only")
+    logger.warning(
+        "LOAN_TEST_AUTO_APPROVE is on for %d test number(s); clear it before launch", len(numbers)
+    )
+    return numbers
+
+
 def _base_identity_verifier() -> IdentityVerifier:
     """Who checks submitted identities first (ADR 0011).
 
@@ -1664,6 +1689,7 @@ def _compose(
             staff=AccountStaffDirectory(identity_uow, dev_headers=dev_headers or not one_at_a_time),
             open_loans=open_loans,
             one_loan_at_a_time=one_at_a_time,
+            test_auto_approve=loan_test_numbers_from_env(),
         )
 
     if seed_demo:
@@ -1732,6 +1758,7 @@ def _compose(
         offer_expiry=OfferExpiryJob(uow_factory=uow_factory),
         servicing=servicing,
         notifications=notifications,
+        origination=origination,
     )
     app = create_app(
         origination_service=origination,

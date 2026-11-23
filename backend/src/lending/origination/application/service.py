@@ -73,6 +73,7 @@ from lending.origination.domain.quote import compute_quote
 from lending.origination.domain.reason_codes import ReasonCodeCatalog
 from lending.origination.domain.sla import business_deadline
 from lending.shared.application.errors import (
+    ApplicationError,
     Conflict,
     IdempotencyConflict,
     InvalidRequest,
@@ -87,6 +88,10 @@ from lending.shared.domain.money import Money
 # Staff who may read applications; deciding and assigning need one of DECIDER_ROLES.
 STAFF_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.AUDITOR)
 DECIDER_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER)
+
+# The system decider for test numbers (LOAN_TEST_AUTO_APPROVE) and its approve reason code.
+TEST_AUTO_APPROVER = Actor(id="system:test-auto-approve", roles=frozenset({Role.LOAN_OFFICER}))
+TEST_AUTO_APPROVE_CODE = "A01"
 
 
 @contextmanager
@@ -122,7 +127,11 @@ class OriginationService:
         open_loans: OpenLoans | None = None,
         one_loan_at_a_time: bool = True,
         new_id: Callable[[], UUID] = uuid4,
+        test_auto_approve: frozenset[str] = frozenset(),
     ) -> None:
+        # Test numbers whose applications are approved automatically (LOAN_TEST_AUTO_APPROVE).
+        # Testing only; must be empty in production.
+        self._test_numbers = frozenset(n.lstrip("+") for n in test_auto_approve)
         self._uow_factory = uow_factory
         self._staff = staff
         self._open_loans = open_loans
@@ -192,7 +201,10 @@ class OriginationService:
             uow.applications.add(application)
             return application
 
-        return self._run_idempotent(f"origination.submit:{actor.id}", command, attempt, staff=False)
+        view = self._run_idempotent(f"origination.submit:{actor.id}", command, attempt, staff=False)
+        if self._test_numbers:
+            self.auto_approve_test_numbers()
+        return view
 
     def accept_offer(self, actor: Actor, command: AcceptOffer) -> ApplicationView:
         """The applicant accepts the binding offer exactly as shown (spec §11a.2)."""
@@ -248,6 +260,46 @@ class OriginationService:
             for a in found
             if a is not None and a.offer is not None and a.offer.expires_at > now
         ]
+
+    def auto_approve_test_numbers(self) -> int:
+        """Approve open applications from the test numbers in LOAN_TEST_AUTO_APPROVE.
+
+        Runs as a system decider through the normal decision path, so the identity, limit and
+        pricing checks, the offer and the LoanApproved event are the same as for staff. Returns
+        how many were approved. A no-op when no test numbers are configured.
+        """
+        if not self._test_numbers:
+            return 0
+        with self._uow_factory() as uow:
+            items, _ = uow.queries.list(
+                ApplicationFilter(
+                    statuses=(ApplicationStatus.SUBMITTED.value, ApplicationStatus.IN_REVIEW.value)
+                ),
+                None,
+                100,
+            )
+        approved = 0
+        for application in items:
+            identity = self._identities.get(application.borrower_id)
+            number = (identity.mobile_money_number or "") if identity else ""
+            if number.lstrip("+") not in self._test_numbers:
+                continue
+            try:
+                self.decide(
+                    TEST_AUTO_APPROVER,
+                    DecideApplication(
+                        idempotency_key=f"test-auto-approve:{application.id}",
+                        application_id=str(application.id),
+                        outcome=DecisionOutcome.APPROVE.value,
+                        reason_codes=(TEST_AUTO_APPROVE_CODE,),
+                        note="Approved automatically: test number (LOAN_TEST_AUTO_APPROVE).",
+                    ),
+                )
+                approved += 1
+            except (DomainError, ApplicationError):
+                # Not approvable (identity, limit, already decided): it stays with staff.
+                continue
+        return approved
 
     # --- Staff commands ------------------------------------------------------------------
 

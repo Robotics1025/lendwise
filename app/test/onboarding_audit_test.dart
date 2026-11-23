@@ -20,6 +20,7 @@ import 'package:lendwise_mobile/screens/checks/check_status_screen.dart';
 import 'package:lendwise_mobile/screens/borrow/offer_screens.dart';
 import 'package:lendwise_mobile/screens/loans/loans_screens.dart';
 import 'package:lendwise_mobile/screens/repay/repay_sheet.dart';
+import 'package:lendwise_mobile/screens/repay/celebration_screen.dart';
 
 /// Onboarding screens rendered at the Figma frame size, light mode, for a
 /// side-by-side check against the K, Q and FC frames. Run with --update-goldens.
@@ -56,6 +57,10 @@ void main() {
   testWidgets('L0 sending', (t) => shoot(t, 'l0_sending', MyLoansScreen(loans: [sending], onPay: (_) {}, onDetails: (_) {})));
   testWidgets('L2 sending', (t) => shoot(t, 'l2_sending', LoanDetailScreen(loan: sending, onBack: n, onAgreement: n,
       onStatement: n, onRepay: n)));
+  testWidgets('R2 celebrate', (t) => shoot(t, 'r2_celebrate', PaymentCelebrationScreen(paid: 50583, left: 0,
+      loanClosed: true, levelBefore: 1, levelAfter: 2, limitAfter: 200000, onDone: n), before: (t) async {
+    await t.pump(const Duration(milliseconds: 3200)); await t.pump(const Duration(milliseconds: 1500));
+  }));
   testWidgets('R1 repay', (t) => shoot(t, 'r1_repay', Builder(builder: (ctx) => Scaffold(body: Center(child: TextButton(
       onPressed: () => showRepaySheet(ctx, leftToRepay: 50583, dueNow: 12646, dueDate: DateTime(2026, 11, 30),
           ownNumber: '+256700000001', gateway: DevRepayGateway()),

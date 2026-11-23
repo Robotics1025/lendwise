@@ -19,6 +19,7 @@ import 'screens/borrow/borrow_screens.dart';
 import 'screens/borrow/borrow_status_screens.dart';
 import 'screens/borrow/offer_screens.dart';
 import 'screens/checks/check_status_screen.dart';
+import 'screens/repay/celebration_screen.dart';
 import 'flow/session.dart';
 import 'flow/verify_flow.dart';
 import 'screens/about/about_you_screens.dart';
@@ -1201,6 +1202,7 @@ Future<void> _repay(BuildContext context, Session session) async {
     gateway: repayGateway,
   );
   if (paid == null) return;
+  final levelBefore = session.level.clamp(1, 6);
   final updated = Loan(
     reference: loan.reference,
     amount: loan.amount,
@@ -1226,15 +1228,40 @@ Future<void> _repay(BuildContext context, Session session) async {
   session.loans = [
     for (final l in session.loans) identical(l, loan) ? updated : l,
   ];
-  session.notify(
-    NoticeKind.moneySent,
-    updated.paid ? 'Loan repaid' : 'Payment received',
-    updated.paid
-        ? 'You have repaid ${updated.reference} in full. Thank you.'
-        : 'UGX ${ugx(paid)} received. UGX ${ugx(updated.left)} left to repay.',
-    route: '/loans',
+  final b = activeBackend;
+  if (session.live && b != null) {
+    // The server's view: the loan, the new level and limit, and its own notifications.
+    try {
+      await syncSession(session, b);
+    } catch (_) {}
+  } else {
+    session.notify(
+      NoticeKind.moneySent,
+      updated.paid ? 'Loan repaid' : 'Payment received',
+      updated.paid
+          ? 'You have repaid ${updated.shortRef} in full. Thank you.'
+          : 'UGX ${ugx(paid)} received. UGX ${ugx(updated.left)} left to repay.',
+      route: '/loans',
+    );
+    session.update(home: updated.paid ? HomeStates.ready : session.home);
+  }
+  if (!context.mounted) return;
+  final closed = updated.paid;
+  await Navigator.of(context).push(
+    PageRouteBuilder<void>(
+      transitionDuration: const Duration(milliseconds: 260),
+      pageBuilder: (ctx, _, _) => PaymentCelebrationScreen(
+        paid: paid,
+        left: updated.left,
+        loanClosed: closed,
+        levelBefore: levelBefore,
+        levelAfter: session.level.clamp(1, 6),
+        limitAfter: session.limit,
+        onDone: () => Navigator.of(ctx).pop(),
+      ),
+      transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+    ),
   );
-  session.update(home: updated.paid ? HomeStates.ready : session.home);
 }
 
 Future<void> _logOut(BuildContext context, Session session) async {

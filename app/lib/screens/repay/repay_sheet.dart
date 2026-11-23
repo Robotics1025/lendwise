@@ -275,14 +275,14 @@ class _RepaySheetState extends State<_RepaySheet> {
           child: Row(
             children: [
               Container(
-                width: 36,
-                height: 36,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
                   color: context.c(0xF2E7F7),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 alignment: Alignment.center,
-                child: LwSvg(icon, width: 20, height: 20, color: purple),
+                child: LwSvg(icon, width: 24, height: 24, color: purple),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -378,7 +378,7 @@ class _RepaySheetState extends State<_RepaySheet> {
           const SizedBox(height: 2),
           if (widget.dueNow != null && widget.dueNow! > 0 && widget.dueNow! < left)
             option(
-              'repay_tick',
+              'pay_week',
               'Pay this week\'s payment',
               'UGX ${ugx(widget.dueNow!)}'
                   '${widget.dueDate == null ? '' : ' · due ${shortDate(widget.dueDate!)}'}',
@@ -387,12 +387,12 @@ class _RepaySheetState extends State<_RepaySheet> {
                 _go(_Step.method);
               },
             ),
-          option('repay_tick', 'Pay in full', 'UGX ${ugx(left)}', () {
+          option('pay_full', 'Pay in full', 'UGX ${ugx(left)}', () {
             _amount = left;
             _go(_Step.method);
           }),
           option(
-            'repay_card',
+            'pay_part',
             'Pay part',
             'Enter a different amount',
             () => _go(_Step.enter),

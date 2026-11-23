@@ -79,6 +79,11 @@ HomeView liveHome(Session s) {
           : 'UGX ${ugx(loan.left)}',
       heroBody: switch (t) {
         _ when identical(t, HomeStates.moneyOnWay) => 'To ${loan.payoutLabel} · we will tell you when it lands',
+        // Weekly loans: what is due this week, not only the total.
+        _ when identical(t, HomeStates.loanActive) &&
+                loan.nextDueAmount != null &&
+                loan.nextDueAmount! < loan.left =>
+          'This week: pay UGX ${ugx(loan.nextDueAmount!)} by $due',
         _ when identical(t, HomeStates.loanActive) => 'Repaid UGX ${ugx(loan.repaid)} of ${ugx(loan.total)}',
         _ when identical(t, HomeStates.paymentLate) => 'Due $due. Pay what you can to keep your level.',
         _ => t.heroBody,

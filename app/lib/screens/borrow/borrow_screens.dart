@@ -548,7 +548,7 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
             ),
           ),
           child: Text(
-            '$d days',
+            _period(d),
             style: lwText(
               14,
               weight: FontWeight.w600,
@@ -605,7 +605,7 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'UGX ${ugx(f.amount)} loan · $lo to $hi days',
+                    'UGX ${ugx(f.amount)} loan · ${_rangeLabel(lo, hi)}',
                     style: lwText(15, color: ink2, height: 1.35),
                   ),
                   const SizedBox(height: 18),
@@ -628,7 +628,7 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
                               ),
                             ),
                             child: Text(
-                              '${f.days}',
+                              '${f.days % 7 == 0 ? f.days ~/ 7 : f.days}',
                               key: ValueKey(f.days),
                               style: lwText(
                                 72,
@@ -638,7 +638,7 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
                             ),
                           ),
                           Text(
-                            'days',
+                            f.days % 7 == 0 ? (f.days == 7 ? 'week' : 'weeks') : 'days',
                             style: lwText(
                               17,
                               weight: FontWeight.w500,
@@ -1161,3 +1161,12 @@ class _BorrowReviewScreenState extends State<BorrowReviewScreen> {
     );
   }
 }
+
+
+/// "1 week", "3 weeks", or "30 days" when the period is not whole weeks.
+String _period(int days) => days % 7 == 0
+    ? '${days ~/ 7} ${days == 7 ? 'week' : 'weeks'}'
+    : '$days days';
+
+String _rangeLabel(int lo, int hi) =>
+    lo % 7 == 0 && hi % 7 == 0 ? '${lo ~/ 7} to ${hi ~/ 7} weeks' : '$lo to $hi days';

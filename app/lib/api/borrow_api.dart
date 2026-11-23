@@ -90,6 +90,7 @@ class ApiBorrowGateway implements BorrowGateway {
         'product_id': _product!['product_id'],
         'product_version': _product!['version'],
         'amount': '$amount',
+        'currency': _product!['currency'] ?? 'UGX',
         'term': _term(days),
         'term_unit': _product!['term_unit'],
         'applicant': {'purpose': purpose},

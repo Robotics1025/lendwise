@@ -23,6 +23,7 @@ import 'screens/about/about_you_screens.dart';
 import 'screens/account/account_screens.dart';
 import 'screens/account/level_screen.dart';
 import 'screens/about/family_contact_screen.dart';
+import 'api/credit_api.dart' show ApiException;
 import 'api/backend.dart';
 import 'api/assistant_api.dart';
 import 'api/deep_links.dart';
@@ -846,7 +847,10 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
           return session.requestRef!;
         },
         onDone: () => context.pushReplacement('/borrow/under-review'),
-        onError: () => context.pushReplacement('/borrow/delayed'),
+        onError: (e) => context.pushReplacement(
+          '/borrow/delayed',
+          extra: e is ApiException && e.status != null && e.status! < 500 ? e.message : null,
+        ),
       ),
     ),
   ),
@@ -897,8 +901,10 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
       CheckStatusScreen(
         section: 'Loan request',
         icon: 'ac_alert',
-        title: 'The credit check is delayed',
-        body: 'We couldn’t reach the credit bureau. Your request is saved. We’ll let you know when there’s an update.',
+        title: state.extra is String ? 'We couldn’t send your request' : 'The credit check is delayed',
+        body: state.extra is String
+            ? state.extra as String
+            : 'We couldn’t reach the credit bureau. Your request is saved. We’ll let you know when there’s an update.',
         primary: 'Back to Home',
         onPrimary: () => context.go('/home'),
         secondary: 'Get help',
@@ -929,7 +935,7 @@ class _Submitting extends StatefulWidget {
 
   final Future<Object?> Function() submit;
   final VoidCallback onDone;
-  final VoidCallback onError;
+  final void Function(Object error) onError;
 
   @override
   State<_Submitting> createState() => _SubmittingState();
@@ -946,8 +952,8 @@ class _SubmittingState extends State<_Submitting> {
           Future<void>.delayed(const Duration(milliseconds: 1200)),
         ]);
         if (mounted) widget.onDone();
-      } catch (_) {
-        if (mounted) widget.onError();
+      } catch (e) {
+        if (mounted) widget.onError(e);
       }
     }();
   }

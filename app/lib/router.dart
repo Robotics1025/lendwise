@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:go_router/go_router.dart';
@@ -364,6 +365,10 @@ GoRouter createRouter(
                 await _resumeOnboarding(context, session, verify);
               } else if (identical(home, HomeStates.ready)) {
                 await _startBorrow(context, session, borrow);
+              } else if (identical(home, HomeStates.requestChecking)) {
+                context.push('/borrow/status');
+              } else if (identical(home, HomeStates.notSent)) {
+                _help(context);
               } else if (identical(home, HomeStates.offerReady)) {
                 context.push('/offer');
               } else if (identical(home, HomeStates.loanActive) ||
@@ -891,6 +896,33 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
         onBack: home,
       ),
     );
+    },
+  ),
+  GoRoute(
+    path: '/borrow/status',
+    pageBuilder: (context, state) {
+      final open = session.applications
+          .where((a) => a.status == ApplicationStatus.checking)
+          .firstOrNull;
+      final sent = open == null ? '' : ' you sent on ${DateFormat('d MMM').format(open.sent)}';
+      final amount = open == null ? 'loan request' : 'UGX ${ugx(open.amount)} request';
+      void back() => context.canPop() ? context.pop() : context.go('/home');
+      return _dissolve(
+        state,
+        ms: 200,
+        CheckStatusScreen(
+          section: 'Loan request',
+          icon: 'ac_clock',
+          title: 'Your request is under review',
+          body: 'We are checking your $amount$sent. We’ll notify you as soon as there’s a decision.',
+          busy: true,
+          primary: 'Back to Home',
+          onPrimary: back,
+          secondary: 'All requests',
+          onSecondary: () => context.push('/applications'),
+          onBack: back,
+        ),
+      );
     },
   ),
   GoRoute(
@@ -1743,7 +1775,7 @@ List<RouteBase> _applicationRoutes(Session session, BorrowFlow borrow) => [
                 case ApplicationStatus.received:
                   context.push('/loans');
                 case ApplicationStatus.checking:
-                  context.go('/home');
+                  context.push('/borrow/status');
               }
             },
           ),

@@ -16,6 +16,7 @@ import 'package:lendwise_mobile/screens/account/account_screens.dart';
 import 'package:lendwise_mobile/screens/account/level_screen.dart';
 import 'package:lendwise_mobile/screens/help/help_screens.dart';
 import 'package:lendwise_mobile/screens/help/live_chat_screen.dart';
+import 'package:lendwise_mobile/screens/checks/check_status_screen.dart';
 
 /// Onboarding screens rendered at the Figma frame size, light mode, for a
 /// side-by-side check against the K, Q and FC frames. Run with --update-goldens.
@@ -45,6 +46,11 @@ void main() {
   void n() {}
   final answers = <String, String>{};
 
+  testWidgets('B consent', (t) => shoot(t, 'b_consent', CheckStatusScreen(
+      section: 'Loan request', icon: 'ac_doc', title: 'Allow a credit check?',
+      body: 'LendWise will ask gnuGrid, a credit reference bureau, for a credit score to assess this loan request.',
+      note: 'By continuing, you give LendWise permission to request your credit score for this application.',
+      primary: 'Agree and send', onPrimary: n, secondary: 'Go back', onSecondary: n)));
   testWidgets('K0', (t) => shoot(t, 'k0', VerifyWhatYouNeedScreen(onBack: n, onHelp: n, onStart: n)));
   testWidgets('K0b', (t) => shoot(t, 'k0b', VerifyConsentScreen(onBack: n, onHelp: n, onPrivacy: n, onAgree: n)));
   testWidgets('ID1', (t) => shoot(t, 'id1', PhotoTipsScreen(onBack: n, onHelp: n, onReady: n)));

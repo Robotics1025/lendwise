@@ -133,7 +133,11 @@ class ServicingService:
         outcomes: LoanOutcomes,
         payouts_enabled: bool,
         cards: CardCheckout | None = None,
+        test_numbers: frozenset[str] = frozenset(),
     ) -> None:
+        # Test numbers (LOAN_TEST_AUTO_APPROVE) are paid out even while payouts are off;
+        # `money` must then route them to a test provider. Testing only.
+        self._test_numbers = frozenset(n.lstrip("+") for n in test_numbers)
         self._uow_factory = uow_factory
         self._clock = clock
         self._offers = offers
@@ -408,6 +412,7 @@ class ServicingService:
     def run_due_work(self) -> WorkDone:
         """Open loans for new acceptances and settle every payment still waiting."""
         opened = self.open_accepted(None)
+        self.release_test_payouts()
         with self._uow_factory() as uow:
             waiting = uow.loans.with_open_payments()
         updated = sum(self.process(loan_id) for loan_id in waiting)
@@ -433,7 +438,7 @@ class ServicingService:
                         terms=loan_terms(offer),
                         payout_id=uuid4(),
                         msisdn=msisdn,
-                        payouts_enabled=self._payouts_enabled,
+                        payouts_enabled=self._payouts_on(msisdn),
                         at=self._now(),
                     )
                     uow.loans.add(loan)
@@ -444,9 +449,32 @@ class ServicingService:
                 log.exception("accepted offer %s cannot become a loan", loan_id)
                 continue
             opened += 1
-            if self._payouts_enabled:
+            if self._payouts_on(msisdn):
                 self._call_provider(loan_id, loan.payout.id, "payout")
         return opened
+
+    def _payouts_on(self, msisdn: str) -> bool:
+        return self._payouts_enabled or msisdn.lstrip("+") in self._test_numbers
+
+    def release_test_payouts(self) -> int:
+        """Send payouts held for test numbers (LOAN_TEST_AUTO_APPROVE); returns how many."""
+        if not self._test_numbers:
+            return 0
+        with self._uow_factory() as uow:
+            loans = uow.loans.list(LoanStatus.AWAITING_PAYOUT.value, ACTIVE_LOANS_SCANNED)
+        released = 0
+        for loan in loans:
+            payout = loan.payout
+            if payout.status is not AttemptStatus.HELD or not self._payouts_on(payout.msisdn):
+                continue
+            with self._uow_factory() as uow:
+                fresh = self._load(uow, str(loan.id))
+                attempt = fresh.release_payout(uuid4(), self._now())
+                uow.loans.update(fresh)
+                uow.commit()
+            self._call_provider(fresh.id, attempt.id, "payout")
+            released += 1
+        return released
 
     def process(self, loan_id: UUID) -> int:
         """Ask the provider about every open payment on one loan; returns how many changed."""

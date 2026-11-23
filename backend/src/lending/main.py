@@ -198,6 +198,7 @@ from lending.servicing.infrastructure.flutterwave import (
 from lending.servicing.infrastructure.in_memory import InMemoryServicingStore
 from lending.servicing.infrastructure.iotec import IotecMobileMoney, IotecSettings
 from lending.servicing.infrastructure.postgres import PostgresServicingStore
+from lending.servicing.infrastructure.test_number_money import TestNumberMobileMoney
 from lending.servicing.presentation.dev_card_checkout import install_dev_card_checkout
 from lending.servicing.presentation.http import card_return_router
 from lending.servicing.presentation.http import me_router as my_loans_router
@@ -1707,6 +1708,13 @@ def _compose(
     servicing_uow: Callable[[], ServicingUnitOfWork] = servicing_store.unit_of_work
     money, payouts_enabled = mobile_money_from_env(fake_mobile_money)
     cards = card_checkout_from_env(fake_mobile_money)
+    test_numbers = loan_test_numbers_from_env()
+    if test_numbers:
+        # Test accounts are paid out and collected by a provider that always succeeds.
+        money = TestNumberMobileMoney(money, test_numbers)
+        logger.warning(
+            "Payouts to %d test number(s) are simulated; no money moves", len(test_numbers)
+        )
     servicing = ServicingService(
         uow_factory=servicing_uow,
         clock=clock,
@@ -1716,6 +1724,7 @@ def _compose(
         outcomes=CreditLoanOutcomes(credit),
         payouts_enabled=payouts_enabled,
         cards=cards,
+        test_numbers=test_numbers,
     )
     open_loans.servicing = servicing
     if isinstance(money, FakeMobileMoney) and payouts_enabled:

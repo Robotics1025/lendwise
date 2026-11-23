@@ -80,6 +80,7 @@ flutter:
   assets:
     - assets/figma/
     - assets/admin_units/
+    - assets/networks/
 
   fonts:
     - family: DM Sans

@@ -157,8 +157,9 @@ class OfferReviewScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 11),
-                        Text(
-                          'Sent to ${offer.payoutLabel}',
+                        PayoutLine(
+                          offer.payoutLabel,
+                          text: 'Sent to ${offer.payoutLabel}',
                           style: lwText(14, color: c.inkSoft),
                         ),
                       ],
@@ -241,7 +242,9 @@ Future<bool> showOfferSheet(
   required String confirm,
   required String cancel,
   double height = 357,
+  LoanOffer? offer,
 }) async {
+  if (offer != null) height = 490;
   final ok = await showLwSheet<bool>(context, (ctx) {
     final c = ctx.lw;
     return SizedBox(
@@ -256,11 +259,14 @@ Future<bool> showOfferSheet(
               style: lwText(22, weight: FontWeight.w700, color: c.ink),
             ),
             const SizedBox(height: 14),
-            Text(
-              body,
-              textAlign: TextAlign.center,
-              style: lwText(14, color: c.inkSoft),
-            ),
+            if (offer != null)
+              _AcceptSummary(offer: offer)
+            else
+              Text(
+                body,
+                textAlign: TextAlign.center,
+                style: lwText(14, color: c.inkSoft),
+              ),
             const Spacer(),
             LwButton(
               label: confirm,
@@ -280,4 +286,75 @@ Future<bool> showOfferSheet(
     );
   });
   return ok ?? false;
+}
+
+/// The figures a borrower agrees to, large enough to read before tapping Accept.
+class _AcceptSummary extends StatelessWidget {
+  const _AcceptSummary({required this.offer});
+
+  final LoanOffer offer;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.lw;
+    final purple = context.isDark ? const Color(0xFFE0B3F7) : const Color(0xFF65258A);
+    final soft = c.inkSoft;
+    Widget row(String label, String value, {bool strong = false}) => Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: lwText(14, color: soft, height: 1.3))),
+          Text(
+            value,
+            style: lwText(
+              strong ? 17 : 15,
+              weight: strong ? FontWeight.w700 : FontWeight.w600,
+              color: c.ink,
+              height: 1.3,
+            ),
+          ),
+        ],
+      ),
+    );
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          decoration: BoxDecoration(
+            color: c.lavender,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Column(
+            children: [
+              Text('You get', style: lwText(13, weight: FontWeight.w600, color: soft, height: 1.3)),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'UGX ${ugx(offer.amount)}',
+                  style: lwText(34, weight: FontWeight.w800, color: purple, height: 1.15),
+                ),
+              ),
+              const SizedBox(height: 4),
+              PayoutLine(
+                offer.payoutLabel,
+                text: 'to ${offer.payoutLabel}',
+                center: true,
+                style: lwText(13, color: soft, height: 1.3),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        row('Interest', 'UGX ${ugx(offer.interest)}'),
+        row('Repay by', shortDate(offer.dueDate)),
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Container(height: 1, color: context.c(0xEBE2ED)),
+        ),
+        row('Total to repay', 'UGX ${ugx(offer.total)}', strong: true),
+      ],
+    );
+  }
 }

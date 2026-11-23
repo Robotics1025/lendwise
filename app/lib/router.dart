@@ -1024,6 +1024,7 @@ List<RouteBase> _offerRoutes(Session session, BorrowFlow borrow) => [
                   'You’ll receive UGX ${ugx(o.amount)} on ${o.network}.\nRepay UGX ${ugx(o.total)} by ${shortDate(o.dueDate)}.',
               confirm: 'Accept and get money',
               cancel: 'Go back',
+              offer: o,
             );
             if (!ok || !context.mounted) return;
             try {

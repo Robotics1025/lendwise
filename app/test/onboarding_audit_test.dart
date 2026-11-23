@@ -17,6 +17,7 @@ import 'package:lendwise_mobile/screens/account/level_screen.dart';
 import 'package:lendwise_mobile/screens/help/help_screens.dart';
 import 'package:lendwise_mobile/screens/help/live_chat_screen.dart';
 import 'package:lendwise_mobile/screens/checks/check_status_screen.dart';
+import 'package:lendwise_mobile/screens/borrow/offer_screens.dart';
 
 /// Onboarding screens rendered at the Figma frame size, light mode, for a
 /// side-by-side check against the K, Q and FC frames. Run with --update-goldens.
@@ -28,7 +29,7 @@ void main() {
     await font.load();
   });
 
-  Future<void> shoot(WidgetTester t, String name, Widget screen) async {
+  Future<void> shoot(WidgetTester t, String name, Widget screen, {Future<void> Function(WidgetTester)? before}) async {
     t.view.physicalSize = const Size(390 * 2, 844 * 2);
     t.view.devicePixelRatio = 2;
     t.view.padding = const FakeViewPadding(top: 54 * 2, bottom: 34 * 2);
@@ -38,6 +39,7 @@ void main() {
       home: screen,
     ));
     await t.pump(const Duration(seconds: 2));
+    if (before != null) await before(t);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('audit/$name.png'));
     await t.pumpWidget(const SizedBox());
     t.view.reset();
@@ -46,6 +48,19 @@ void main() {
   void n() {}
   final answers = <String, String>{};
 
+  testWidgets('O3 accept', (t) async {
+    final offer = LoanOffer(amount: 50000, interest: 583, dueDate: DateTime(2026, 12, 7),
+        payoutLabel: 'Airtel 0700 000 001', network: 'Airtel', expiresAt: DateTime(2026, 11, 30, 18, 10));
+    await shoot(t, 'o3_accept', Builder(builder: (ctx) => Scaffold(body: Center(child: TextButton(
+        onPressed: () => showOfferSheet(ctx, title: 'Accept this loan?', body: '', confirm: 'Accept and get money',
+            cancel: 'Go back', offer: offer),
+        child: const Text('open'))))), before: (t) async {
+      await t.tap(find.text('open'));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('Accept this loan?'), findsOneWidget);
+    });
+  });
   testWidgets('B consent', (t) => shoot(t, 'b_consent', CheckStatusScreen(
       section: 'Loan request', icon: 'ac_doc', title: 'Allow a credit check?',
       body: 'LendWise will ask gnuGrid, a credit reference bureau, for a credit score to assess this loan request.',

@@ -574,8 +574,9 @@ class _RepaySheetState extends State<_RepaySheet> {
                 const SizedBox(height: 14),
                 Text('Pay from', style: lwText(13, color: soft)),
                 const SizedBox(height: 4),
-                Text(
-                  '$short · ${displayMsisdn(_payFrom)}',
+                PayoutLine(
+                  _payFrom,
+                  text: '$short · ${displayMsisdn(_payFrom)}',
                   style: lwText(16, weight: FontWeight.w700, color: ink),
                 ),
               ],

@@ -789,3 +789,57 @@ class LwPersonAvatar extends StatelessWidget {
     );
   }
 }
+
+
+/// The MTN or Airtel badge for a mobile money number, or nothing for another network.
+/// [label] is a payout label such as "Airtel 0700 000 001" or a phone number.
+class NetworkLogo extends StatelessWidget {
+  const NetworkLogo(this.label, {super.key, this.size = 22});
+
+  final String label;
+  final double size;
+
+  static String? assetFor(String label) {
+    final l = label.toLowerCase();
+    if (l.startsWith('mtn')) return 'assets/networks/mtn.png';
+    if (l.startsWith('airtel')) return 'assets/networks/airtel.png';
+    final digits = label.replaceAll(RegExp(r'\D'), '');
+    final local = digits.startsWith('256') ? digits.substring(3) : digits.replaceFirst(RegExp('^0'), '');
+    if (RegExp(r'^7[678]').hasMatch(local)) return 'assets/networks/mtn.png';
+    if (RegExp(r'^7[05]').hasMatch(local)) return 'assets/networks/airtel.png';
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final asset = assetFor(label);
+    if (asset == null) return const SizedBox.shrink();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.28),
+      child: Image.asset(asset, width: size, height: size, fit: BoxFit.cover),
+    );
+  }
+}
+
+/// "[logo] Sent to Airtel 0700 000 001" on one line.
+class PayoutLine extends StatelessWidget {
+  const PayoutLine(this.label, {super.key, required this.text, required this.style, this.center = false});
+
+  final String label;
+  final String text;
+  final TextStyle style;
+  final bool center;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: center ? MainAxisAlignment.center : MainAxisAlignment.start,
+        children: [
+          if (NetworkLogo.assetFor(label) != null) ...[
+            NetworkLogo(label, size: (style.fontSize ?? 14) + 8),
+            const SizedBox(width: 8),
+          ],
+          Flexible(child: Text(text, style: style)),
+        ],
+      );
+}

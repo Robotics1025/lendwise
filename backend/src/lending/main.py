@@ -1725,6 +1725,8 @@ def _compose(
         payouts_enabled=payouts_enabled,
         cards=cards,
         test_numbers=test_numbers,
+        # ADR 0028: prompt borrowers for missed weekly payments. Off unless set to 1.
+        auto_collect=os.environ.get("LENDING_AUTO_COLLECT", "").strip() == "1",
     )
     open_loans.servicing = servicing
     if isinstance(money, FakeMobileMoney) and payouts_enabled:

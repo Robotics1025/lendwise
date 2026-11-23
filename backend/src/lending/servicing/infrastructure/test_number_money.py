@@ -19,6 +19,7 @@ def _digits(msisdn: str) -> str:
 
 class TestNumberMobileMoney:
     __test__ = False  # not a pytest class
+
     def __init__(self, real: MobileMoney, numbers: frozenset[str]) -> None:
         self._real = real
         self._numbers = frozenset(_digits(n) for n in numbers)

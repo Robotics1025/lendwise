@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from uuid import UUID, uuid4
 
 from lending.servicing.application.contracts import DueLoanFacts
@@ -54,6 +54,7 @@ from lending.servicing.domain.loan import (
     RepaymentBelowMinimum,
 )
 from lending.shared.application.errors import (
+    ApplicationError,
     Conflict,
     IdempotencyConflict,
     InvalidRequest,
@@ -62,8 +63,9 @@ from lending.shared.application.errors import (
 )
 from lending.shared.application.ports import Clock, IdempotencyRecord, fingerprint
 from lending.shared.application.security import Actor, Role, require_role
-from lending.shared.domain.calendar import kampala_date
+from lending.shared.domain.calendar import KAMPALA, kampala_date
 from lending.shared.domain.mobile_money import normalise_mobile_money_number
+from lending.shared.domain.model import DomainError
 from lending.shared.domain.money import InvalidMoney, Money
 
 log = logging.getLogger(__name__)
@@ -79,6 +81,9 @@ PAYMENT_KINDS = frozenset({"payout", "repayment"})
 CARD_CUSTOMER_NAME = "LendWise borrower"
 # Reminders read at most this many active loans per run; more needs a paged query.
 ACTIVE_LOANS_SCANNED = 10_000
+# ADR 0028: automatic prompts for a missed payment, days after it fell due and Kampala hours.
+AUTO_COLLECT_DAYS = (1, 3, 7)
+AUTO_COLLECT_HOURS = (9, 18)
 
 
 def _require_any(actor: Actor, roles: tuple[Role, ...]) -> None:
@@ -134,7 +139,10 @@ class ServicingService:
         payouts_enabled: bool,
         cards: CardCheckout | None = None,
         test_numbers: frozenset[str] = frozenset(),
+        auto_collect: bool = False,
     ) -> None:
+        # ADR 0028: prompt for a missed weekly payment on days 1, 3 and 7 after it fell due.
+        self._auto_collect = auto_collect
         # Test numbers (LOAN_TEST_AUTO_APPROVE) are paid out even while payouts are off;
         # `money` must then route them to a test provider. Testing only.
         self._test_numbers = frozenset(n.lstrip("+") for n in test_numbers)
@@ -413,6 +421,7 @@ class ServicingService:
         """Open loans for new acceptances and settle every payment still waiting."""
         opened = self.open_accepted(None)
         self.release_test_payouts()
+        self.collect_missed_payments()
         with self._uow_factory() as uow:
             waiting = uow.loans.with_open_payments()
         updated = sum(self.process(loan_id) for loan_id in waiting)
@@ -452,6 +461,61 @@ class ServicingService:
             if self._payouts_on(msisdn):
                 self._call_provider(loan_id, loan.payout.id, "payout")
         return opened
+
+    def collect_missed_payments(self) -> int:
+        """Send a mobile money prompt for what is overdue on each active loan (ADR 0028).
+
+        On days AUTO_COLLECT_DAYS after a payment fell due, once a day, between
+        AUTO_COLLECT_HOURS Kampala time, to the number the loan was paid out to, for the
+        amount overdue. Skipped while another repayment is waiting. Returns prompts sent.
+        """
+        if not self._auto_collect:
+            return 0
+        local_hour = self._now().astimezone(KAMPALA).hour
+        if not AUTO_COLLECT_HOURS[0] <= local_hour < AUTO_COLLECT_HOURS[1]:
+            return 0
+        today = self._today()
+        with self._uow_factory() as uow:
+            loans = uow.loans.list(LoanStatus.ACTIVE.value, ACTIVE_LOANS_SCANNED)
+        sent = 0
+        for loan in loans:
+            if loan.days_overdue(today) not in AUTO_COLLECT_DAYS or loan.open_repayment:
+                continue
+            due = loan.amount_due_by(today - timedelta(days=1))
+            if due.amount <= 0:
+                continue
+            attempt_id = uuid4()
+            amount = min(due, loan.balance)
+
+            def start(
+                uow: UnitOfWork,
+                loan_id: UUID = loan.id,
+                attempt_id: UUID = attempt_id,
+                amount: Money = amount,
+            ) -> tuple[Loan, PaymentAttempt]:
+                fresh = self._load(uow, str(loan_id))
+                payment = fresh.start_repayment(
+                    attempt_id, amount, fresh.payout.msisdn, self._now()
+                )
+                uow.loans.update(fresh)
+                return fresh, payment
+
+            key = f"{loan.id}:{today.isoformat()}"
+            try:
+                replay = self._idempotent(
+                    "servicing.auto_collect",
+                    key,
+                    fingerprint({"loan_id": str(loan.id), "day": key}),
+                    start,
+                )
+            except (DomainError, ApplicationError):
+                log.exception("could not prompt for the missed payment on loan %s", loan.id)
+                continue
+            if replay is not None:
+                continue
+            self._call_provider(loan.id, attempt_id, "repayment")
+            sent += 1
+        return sent
 
     def _payouts_on(self, msisdn: str) -> bool:
         return self._payouts_enabled or msisdn.lstrip("+") in self._test_numbers

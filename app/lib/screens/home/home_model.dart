@@ -227,6 +227,7 @@ abstract final class HomeStates {
     heroTitle: 'UGX 300,000',
     titleIsAmount: true,
     heroBody: 'To MTN 0772 123 456 · we will tell you when it lands',
+    cta: 'View loan',
     actions: [
       QuickAction('Loan open'),
       QuickAction('Not yet due', live: true),

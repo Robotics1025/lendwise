@@ -369,6 +369,8 @@ GoRouter createRouter(
                 await _startBorrow(context, session, borrow);
               } else if (identical(home, HomeStates.requestChecking)) {
                 context.push('/borrow/status');
+              } else if (identical(home, HomeStates.moneyOnWay)) {
+                context.push('/loans');
               } else if (identical(home, HomeStates.notSent)) {
                 _help(context);
               } else if (identical(home, HomeStates.offerReady)) {

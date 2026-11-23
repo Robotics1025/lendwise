@@ -21,6 +21,7 @@ class CheckStatusScreen extends StatefulWidget {
     this.secondary,
     this.onSecondary,
     this.busy = false,
+    this.onBack,
   });
 
   final String section;
@@ -32,6 +33,9 @@ class CheckStatusScreen extends StatefulWidget {
   final VoidCallback? onPrimary;
   final String? secondary;
   final VoidCallback? onSecondary;
+
+  /// Back arrow in the header, and what the system back gesture does.
+  final VoidCallback? onBack;
 
   /// Shows a slow turning ring around the icon while a check runs.
   final bool busy;
@@ -140,7 +144,7 @@ class _CheckStatusScreenState extends State<CheckStatusScreen>
         Expanded(child: _Button(w.primary!, onTap: w.onPrimary, yellow: true)),
     ];
 
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: c.page,
       body: SafeArea(
         child: Padding(
@@ -148,11 +152,36 @@ class _CheckStatusScreenState extends State<CheckStatusScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                w.section,
-                style: lwText(17, weight: FontWeight.w600, color: c.ink, height: 1.35),
+              SizedBox(
+                height: 30,
+                child: Row(
+                  children: [
+                    if (w.onBack != null) ...[
+                      Semantics(
+                        button: true,
+                        label: 'Back',
+                        child: LwPressable(
+                          onTap: w.onBack,
+                          child: SizedBox(
+                            width: 30,
+                            height: 30,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: LwSvg('help_back', width: 22, height: 22, color: c.ink),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(
+                      w.section,
+                      style: lwText(17, weight: FontWeight.w600, color: c.ink, height: 1.35),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 19),
+              const SizedBox(height: 15),
               Container(height: 1, color: context.c(0xEBE2ED)),
               Expanded(
                 child: Center(
@@ -209,6 +238,14 @@ class _CheckStatusScreenState extends State<CheckStatusScreen>
           ),
         ),
       ),
+    );
+    if (w.onBack == null) return page;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) w.onBack!();
+      },
+      child: page,
     );
   }
 }

@@ -818,6 +818,7 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
         onPrimary: () => context.push('/borrow/checking'),
         secondary: 'Go back',
         onSecondary: () => context.pop(),
+        onBack: () => context.pop(),
       ),
     ),
   ),
@@ -851,7 +852,28 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
   ),
   GoRoute(
     path: '/borrow/under-review',
-    pageBuilder: (context, state) => _dissolve(
+    pageBuilder: (context, state) {
+      void home() {
+      final q = b.quote;
+      session.offer = LoanOffer(
+        amount: q.amount,
+        interest: q.interest,
+        dueDate: q.dueDate,
+        payoutLabel: _payoutLabel(session.phone),
+        network: _payoutLabel(session.phone).split(' ').first,
+        expiresAt: DateTime.now().add(const Duration(days: 1)),
+      );
+      session.notify(
+        NoticeKind.received,
+        'We received your application',
+        'Your UGX ${ugx(q.amount)} request is being checked.',
+        route: '/applications',
+      );
+      session.update(home: HomeStates.requestChecking);
+      context.go('/home');
+      }
+
+      return _dissolve(
       state,
       ms: 200,
       CheckStatusScreen(
@@ -861,27 +883,11 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
         body:
             'We’ll notify you when there’s a decision on your UGX ${ugx(b.amount)} request. You can come back here to check its status.',
         primary: 'Back to Home',
-        onPrimary: () {
-          final q = b.quote;
-          session.offer = LoanOffer(
-            amount: q.amount,
-            interest: q.interest,
-            dueDate: q.dueDate,
-            payoutLabel: _payoutLabel(session.phone),
-            network: _payoutLabel(session.phone).split(' ').first,
-            expiresAt: DateTime.now().add(const Duration(days: 1)),
-          );
-          session.notify(
-            NoticeKind.received,
-            'We received your application',
-            'Your UGX ${ugx(q.amount)} request is being checked.',
-            route: '/applications',
-          );
-          session.update(home: HomeStates.requestChecking);
-          context.go('/home');
-        },
+        onPrimary: home,
+        onBack: home,
       ),
-    ),
+    );
+    },
   ),
   GoRoute(
     path: '/borrow/delayed',
@@ -893,8 +899,11 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
         icon: 'ac_alert',
         title: 'The credit check is delayed',
         body: 'We couldn’t reach the credit bureau. Your request is saved. We’ll let you know when there’s an update.',
-        primary: 'Get help',
-        onPrimary: () => _help(context),
+        primary: 'Back to Home',
+        onPrimary: () => context.go('/home'),
+        secondary: 'Get help',
+        onSecondary: () => _help(context),
+        onBack: () => context.go('/home'),
       ),
     ),
   ),

@@ -352,7 +352,10 @@ GoRouter createRouter(
                 case 0:
                   await _startBorrow(context, session, borrow);
                 case 1:
-                  await _repay(context, session);
+                  final h = session.home;
+                  if (identical(h, HomeStates.loanActive) || identical(h, HomeStates.paymentLate)) {
+                    await _repay(context, session);
+                  }
                 case 2:
                   context.push('/account/level');
                 case 3:

@@ -94,8 +94,9 @@ HomeView liveHome(Session s) {
             ? '$late ${late == 1 ? 'day' : 'days'} late'
             : identical(t, HomeStates.loanActive)
                 ? 'Due $due'
-                : 'Not yet due',
-        repayLive: !identical(t, HomeStates.notSent),
+                : 'After payout',
+        // Nothing to repay until the money has landed.
+        repayLive: identical(t, HomeStates.loanActive) || identical(t, HomeStates.paymentLate),
       ),
       activity: s.activity,
       level: level,

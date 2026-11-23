@@ -103,7 +103,14 @@ Future<void> syncSession(Session session, Backend backend) async {
             DateTime.now(),
         startDate: _date(l['activated_at']) ?? _date(l['accepted_at']) ?? DateTime.now(),
         payoutLabel: _label('${l['pay_to'] ?? phone}'),
-        purpose: '',
+        // A loan's id is its application's id; the purpose comes from the application.
+        purpose: (((apps.where((a) => a['id'] == l['id']).firstOrNull?['applicant'] as Map?)?['purpose']) ?? '') as String,
+        stage: switch (l['status']) {
+          'awaiting_payout' => LoanStage.sending,
+          'payout_failed' => LoanStage.notSent,
+          'repaid' => LoanStage.closed,
+          _ => LoanStage.active,
+        },
         overdue: ((l['days_overdue'] as num?) ?? 0) > 0,
         nextDueAmount: l['next_due_amount'] == null
             ? null

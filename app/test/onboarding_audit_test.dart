@@ -18,6 +18,7 @@ import 'package:lendwise_mobile/screens/help/help_screens.dart';
 import 'package:lendwise_mobile/screens/help/live_chat_screen.dart';
 import 'package:lendwise_mobile/screens/checks/check_status_screen.dart';
 import 'package:lendwise_mobile/screens/borrow/offer_screens.dart';
+import 'package:lendwise_mobile/screens/loans/loans_screens.dart';
 
 /// Onboarding screens rendered at the Figma frame size, light mode, for a
 /// side-by-side check against the K, Q and FC frames. Run with --update-goldens.
@@ -48,6 +49,12 @@ void main() {
   void n() {}
   final answers = <String, String>{};
 
+  final sending = Loan(reference: '8c1f2a90-1234-4abc-9def-000000000001', amount: 50000, interest: 583, repaid: 0,
+      dueDate: DateTime(2026, 12, 7), startDate: DateTime(2026, 11, 23), payoutLabel: 'Airtel 0700 000 001',
+      purpose: 'School fees', stage: LoanStage.sending);
+  testWidgets('L0 sending', (t) => shoot(t, 'l0_sending', MyLoansScreen(loans: [sending], onPay: (_) {}, onDetails: (_) {})));
+  testWidgets('L2 sending', (t) => shoot(t, 'l2_sending', LoanDetailScreen(loan: sending, onBack: n, onAgreement: n,
+      onStatement: n, onRepay: n)));
   testWidgets('O3 accept', (t) async {
     final offer = LoanOffer(amount: 50000, interest: 583, dueDate: DateTime(2026, 12, 7),
         payoutLabel: 'Airtel 0700 000 001', network: 'Airtel', expiresAt: DateTime(2026, 11, 30, 18, 10));

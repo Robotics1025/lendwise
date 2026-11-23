@@ -9,6 +9,9 @@ import '../../flow/borrow_flow.dart';
 import '../home/floating_nav.dart';
 
 /// One loan as the borrower sees it.
+/// Where a loan is: the payout is being sent, it failed, it is running, or it is closed.
+enum LoanStage { sending, notSent, active, closed }
+
 class Loan {
   const Loan({
     required this.reference,
@@ -23,7 +26,22 @@ class Loan {
     this.overdue = false,
     this.closedOnTime,
     this.nextDueAmount,
+    this.stage = LoanStage.active,
   });
+
+  final LoanStage stage;
+
+  /// Only a loan whose money has landed can be repaid.
+  bool get repayable => stage == LoanStage.active && !paid;
+
+  /// Money not yet received: nothing is owed until it lands.
+  bool get awaitingMoney => stage == LoanStage.sending || stage == LoanStage.notSent;
+
+  /// A short reference for people: the first 8 characters of the id.
+  String get shortRef {
+    final r = reference.replaceAll('-', '');
+    return r.length > 8 ? 'LN-${r.substring(0, 8).toUpperCase()}' : reference;
+  }
 
   /// What is due by [dueDate] (this week's payment on a weekly loan), from the API.
   final int? nextDueAmount;
@@ -90,10 +108,14 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
   Widget build(BuildContext context) {
     final c = context.lw;
     final open = widget.loans.where((l) => !l.paid).toList();
-    final overdue = open.where((l) => l.overdue).toList();
+    final overdue = open.where((l) => l.overdue && l.repayable).toList();
     final done = widget.loans.where((l) => l.paid).toList();
-    final totalToPay = open.fold<int>(0, (s, l) => s + l.left);
+    // Only money already received is owed.
+    final totalToPay = open.where((l) => l.repayable).fold<int>(0, (s, l) => s + l.left);
     final overdueSum = overdue.fold<int>(0, (s, l) => s + l.left);
+    final coming = open.where((l) => l.awaitingMoney).fold<int>(0, (s, l) => s + l.amount);
+    // Nothing owed yet, only money on its way: say so instead of "UGX 0 to pay".
+    final onlyComing = totalToPay == 0 && coming > 0;
     final muted = context.c(0x665A6E);
     final purple = context.isDark
         ? const Color(0xFFDCB0F4)
@@ -152,12 +174,12 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Total to pay',
+                    onlyComing ? 'On the way to you' : 'Total to pay',
                     style: lwText(13, weight: FontWeight.w500, color: muted),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'UGX ${ugx(totalToPay)}',
+                    'UGX ${ugx(onlyComing ? coming : totalToPay)}',
                     style: lwText(31, weight: FontWeight.w700, color: c.ink),
                   ),
                   const Spacer(),
@@ -165,7 +187,9 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
                     children: [
                       SizedBox(
                         width: 132,
-                        child: stat('In progress', 'UGX ${ugx(totalToPay)}'),
+                        child: onlyComing
+                            ? stat('Repay later', 'UGX ${ugx(open.where((l) => l.awaitingMoney).fold<int>(0, (s, l) => s + l.total))}')
+                            : stat('In progress', 'UGX ${ugx(totalToPay)}'),
                       ),
                       SizedBox(
                         width: 124,
@@ -276,9 +300,12 @@ class _ActiveLoanCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.lw;
     final muted = context.c(0x665A6E);
-    final (badgeBg, badgeInk, badge) = loan.overdue
-        ? (context.c(0xFFE1E6), context.c(0x861A38), 'Overdue')
-        : (context.c(0xFFF1BB), context.c(0x594000), 'In progress');
+    final (badgeBg, badgeInk, badge) = switch (loan.stage) {
+      LoanStage.sending => (context.c(0xEFE2F7), context.c(0x612785), 'Sending'),
+      LoanStage.notSent => (context.c(0xFFE1E6), context.c(0x861A38), 'Not sent'),
+      _ when loan.overdue => (context.c(0xFFE1E6), context.c(0x861A38), 'Overdue'),
+      _ => (context.c(0xFFF1BB), context.c(0x594000), 'In progress'),
+    };
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 11),
       decoration: BoxDecoration(
@@ -291,7 +318,9 @@ class _ActiveLoanCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Due ${shortDate(loan.dueDate)}',
+                  loan.awaitingMoney
+                      ? 'Money on the way to you'
+                      : 'Due ${shortDate(loan.dueDate)}',
                   style: lwText(12, weight: FontWeight.w500, color: muted),
                 ),
               ),
@@ -329,19 +358,19 @@ class _ActiveLoanCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Loan ${loan.reference}',
+                      'Loan ${loan.shortRef}',
                       style: lwText(14, weight: FontWeight.w700, color: c.ink),
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      'Left to repay',
+                      loan.awaitingMoney ? 'You’ll receive' : 'Left to repay',
                       style: lwText(12, weight: FontWeight.w500, color: muted),
                     ),
                   ],
                 ),
               ),
               Text(
-                'UGX ${ugx(loan.left)}',
+                'UGX ${ugx(loan.awaitingMoney ? loan.amount : loan.left)}',
                 style: lwText(15, weight: FontWeight.w700, color: c.ink),
               ),
             ],
@@ -349,6 +378,24 @@ class _ActiveLoanCard extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
+              if (loan.awaitingMoney)
+                Expanded(
+                  child: Container(
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: context.c(0xF0EDF1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      loan.stage == LoanStage.sending
+                          ? 'Repay after it lands'
+                          : 'We are fixing the transfer',
+                      style: lwText(13, weight: FontWeight.w500, color: muted),
+                    ),
+                  ),
+                )
+              else
               Expanded(
                 child: LwPressable(
                   onTap: onPay,
@@ -787,7 +834,7 @@ class LoanDetailScreen extends StatelessWidget {
                       ),
                       const SizedBox(width: 12),
                       Text(
-                        loan.reference,
+                        loan.shortRef,
                         style: lwText(
                           18,
                           weight: FontWeight.w700,
@@ -811,7 +858,7 @@ class LoanDetailScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Left to repay',
+                          loan.awaitingMoney ? 'Money on the way' : 'Left to repay',
                           style: lwText(
                             14,
                             weight: FontWeight.w500,
@@ -821,7 +868,7 @@ class LoanDetailScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'UGX ${ugx(loan.left)}',
+                          'UGX ${ugx(loan.awaitingMoney ? loan.amount : loan.left)}',
                           style: lwText(
                             34,
                             weight: FontWeight.w700,
@@ -829,6 +876,7 @@ class LoanDetailScreen extends StatelessWidget {
                             height: 1.3,
                           ),
                         ),
+                        if (!loan.awaitingMoney) ...[
                         const SizedBox(height: 8),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(4),
@@ -855,9 +903,12 @@ class LoanDetailScreen extends StatelessWidget {
                             ),
                           ),
                         ),
+                        ],
                         const SizedBox(height: 8),
                         Text(
-                          'UGX ${ugx(loan.repaid)} of ${ugx(loan.total)} repaid · due $dueDay',
+                          loan.awaitingMoney
+                              ? 'To ${loan.payoutLabel} · repayments start once it lands'
+                              : 'UGX ${ugx(loan.repaid)} of ${ugx(loan.total)} repaid · due $dueDay',
                           style: lwText(
                             13,
                             weight: FontWeight.w500,
@@ -868,7 +919,7 @@ class LoanDetailScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  heading('PAYMENTS SO FAR'),
+                  heading(loan.awaitingMoney ? 'WHAT HAPPENS NEXT' : 'PAYMENTS SO FAR'),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,
@@ -888,7 +939,24 @@ class LoanDetailScreen extends StatelessWidget {
                             'Paid',
                             false,
                           ),
-                        if (!loan.paid)
+                        if (loan.awaitingMoney) ...[
+                          payRow(
+                            'pay_clock',
+                            'UGX ${ugx(loan.amount)} to you',
+                            loan.stage == LoanStage.sending
+                                ? 'Sending to ${loan.payoutLabel}'
+                                : 'The transfer failed. Our team is on it.',
+                            loan.stage == LoanStage.sending ? 'Sending' : 'Not sent',
+                            false,
+                          ),
+                          payRow(
+                            'pay_clock',
+                            'Then repay UGX ${ugx(loan.total)}',
+                            'Due dates start when the money lands',
+                            'Later',
+                            true,
+                          ),
+                        ] else if (!loan.paid)
                           payRow(
                             'pay_clock',
                             'UGX ${ugx(loan.left)} left',
@@ -913,8 +981,8 @@ class LoanDetailScreen extends StatelessWidget {
                       children: [
                         detail('Borrowed', 'UGX ${ugx(loan.amount)}'),
                         detail('Interest', 'UGX ${ugx(loan.interest)}'),
-                        detail('Sent to', loan.payoutLabel),
-                        detail('Purpose', loan.purpose),
+                        detail(loan.awaitingMoney ? 'Sending to' : 'Sent to', loan.payoutLabel),
+                        if (loan.purpose.isNotEmpty) detail('Purpose', loan.purpose),
                       ],
                     ),
                   ),
@@ -935,7 +1003,7 @@ class LoanDetailScreen extends StatelessWidget {
                 ],
               ),
             ),
-            if (!loan.paid)
+            if (loan.repayable)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
                 child: LwPressable(

@@ -1075,7 +1075,16 @@ List<RouteBase> _offerRoutes(Session session, BorrowFlow borrow) => [
           body:
               'We’re sending UGX ${ugx(o?.amount ?? 0)} to your ${o?.network ?? 'mobile money'} number.',
           button: 'Track payout',
-          onButton: () {
+          onButton: () async {
+            final b = activeBackend;
+            if (session.live && b != null) {
+              // The real loan, as the API opened it: its money is still on the way.
+              try {
+                await syncSession(session, b);
+              } catch (_) {}
+              if (context.mounted) context.go('/home');
+              return;
+            }
             if (o != null) {
               final now = DateTime.now();
               session.loans = [
@@ -1177,6 +1186,12 @@ String? _currentPin;
 Future<void> _repay(BuildContext context, Session session) async {
   final loan = session.activeLoan;
   if (loan == null) return;
+  if (!loan.repayable) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(content: Text('Your money is still on the way. You can repay once it lands.')),
+    );
+    return;
+  }
   final paid = await showRepaySheet(
     context,
     leftToRepay: loan.left,
@@ -1196,6 +1211,7 @@ Future<void> _repay(BuildContext context, Session session) async {
     payoutLabel: loan.payoutLabel,
     purpose: loan.purpose,
     overdue: loan.overdue,
+    stage: loan.stage,
     closedOnTime: loan.repaid + paid >= loan.total ? !loan.overdue : null,
     payments: [
       LoanMove(
@@ -1277,7 +1293,7 @@ List<RouteBase> _accountRoutes(
   GoRoute(
     path: '/account/level',
     pageBuilder: (context, state) {
-      final loan = session.activeLoan;
+      final loan = session.repayableLoan;
       return _dissolve(
         state,
         ms: 220,
@@ -1516,8 +1532,8 @@ List<RouteBase> _supportRoutes(Session session, BorrowFlow borrow) => [
               facts: SupportFacts(
                 limit: borrow.max,
                 level: session.level,
-                leftToRepay: loan?.left,
-                dueDate: loan?.dueDate,
+                leftToRepay: loan != null && loan.repayable ? loan.left : null,
+                dueDate: loan != null && loan.repayable ? loan.dueDate : null,
               ),
               onBack: () => context.canPop() ? context.pop() : context.go('/home'),
               onTopics: () => context.push('/help/topics'),

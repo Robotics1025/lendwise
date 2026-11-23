@@ -85,6 +85,12 @@ class Session extends ChangeNotifier {
     return null;
   }
 
+  /// The open loan, only once its money has landed.
+  Loan? get repayableLoan {
+    final l = activeLoan;
+    return l != null && l.repayable ? l : null;
+  }
+
   String get firstName => fullName.split(' ').first;
 
   /// Sends phone notifications for events.

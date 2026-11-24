@@ -116,7 +116,7 @@ export function StatusBadge(props: Props) {
     <span
       data-slot="status-badge"
       data-tone={tone}
-      className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium ring-1 ring-inset", TONE_CLASS[tone], props.className)}
+      className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-current/20 px-2.5 text-[0.7rem] font-semibold uppercase tracking-wide", TONE_CLASS[tone], props.className)}
     >
       <span aria-hidden="true" className={cn("size-1.5 rounded-full", DOT_CLASS[tone])} />
       {label}

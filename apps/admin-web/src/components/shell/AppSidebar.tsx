@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -130,10 +130,10 @@ function GroupItem({ section, items }: { section: NavSection; items: NavLink[] }
     <Collapsible asChild open={open} onOpenChange={setOpen} className="group/collapsible">
       <SidebarMenuItem>
         <CollapsibleTrigger asChild>
-          <SidebarMenuButton>
+          <SidebarMenuButton isActive={within}>
             <Icon />
             <span>{section.label}</span>
-            <ChevronRight aria-hidden="true" className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+            <ChevronDown aria-hidden="true" className="ml-auto size-4! transition-transform duration-300 group-data-[state=open]/collapsible:rotate-180" />
           </SidebarMenuButton>
         </CollapsibleTrigger>
         <CollapsibleContent>
@@ -175,15 +175,15 @@ export function AppSidebar() {
   const sections = navFor(me.roles);
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader className="px-3 pt-4">
+      <SidebarHeader className="border-b border-sidebar-border px-3 py-3">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild className="hover:bg-transparent active:bg-transparent">
               <Link href="/" onClick={close}>
-                <BrandMark className="size-8" />
+                <BrandMark className="size-9" />
                 <span className="grid flex-1 text-left leading-tight">
                   <span className="truncate text-base font-bold tracking-tight text-foreground">{BRAND.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">Staff console</span>
+                  <span className="truncate text-xs text-muted-foreground">Micro-loans · Staff console</span>
                 </span>
                 <span className="sr-only">, go to Home</span>
               </Link>
@@ -191,7 +191,7 @@ export function AppSidebar() {
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent className="px-1">
+      <SidebarContent className="px-2 pt-2">
         <nav aria-label="Main">
           {GROUPS.map((group) => {
             const inGroup = sections.filter((s) => s.group === group.key);
@@ -199,7 +199,7 @@ export function AppSidebar() {
             return (
               <SidebarGroup key={group.key}>
                 <SidebarGroupLabel className="text-[0.7rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{group.label}</SidebarGroupLabel>
-                <SidebarMenu className="gap-1">
+                <SidebarMenu className="gap-1.5">
                   {inGroup.map((section) =>
                     section.link ? <SingleItem key={section.key} section={section} link={section.link} /> : <GroupItem key={section.key} section={section} items={section.items ?? []} />,
                   )}

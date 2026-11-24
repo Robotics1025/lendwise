@@ -1,5 +1,5 @@
 import type { Role } from "@lendwise/api-types";
-import { Banknote, House, Inbox, MessagesSquare, Settings, UsersRound, type LucideIcon } from "lucide-react";
+import { Banknote, House, MessagesSquare, Settings, UsersRound, type LucideIcon } from "lucide-react";
 
 import { PORTFOLIO_READERS } from "./portfolio";
 import { ACCESS, hasAny } from "./roles";
@@ -28,7 +28,7 @@ export interface NavLink {
 
 /**
  * A top-level menu entry: either one page (`link`) or a group of pages (`items`). The console has
- * exactly six (docs/design/admin-redesign-plan.md, "Navigation").
+ * five: Home, Loans (with new requests), Customers, Chats, Settings.
  */
 export interface NavSection {
   key: string;
@@ -52,30 +52,25 @@ export const NAV: NavSection[] = [
     link: { href: "/", label: "Home", roles: ACCESS.metrics, keywords: "dashboard overview today" },
   },
   {
-    key: "requests",
-    group: "main",
-    label: "Requests",
-    icon: Inbox,
-    link: {
-      href: "/requests",
-      label: "Requests",
-      // One page for both kinds of work; its tabs filter by role.
-      roles: [...new Set([...ACCESS.applications, ...ACCESS.identityReviews])],
-      keywords: "loan applications queue review approve decide id checks identity kyc verify nin national id",
-      badge: "requests",
-      kinds: {
-        applications: { label: "Loan applications", href: "/requests" },
-        "id-checks": { label: "ID checks", href: "/requests?tab=id-checks" },
-      },
-    },
-  },
-  {
     key: "loans",
     group: "main",
     label: "Loans",
     icon: Banknote,
     items: [
       { href: "/loans", label: "All loans", roles: LOAN_READERS, keywords: "loan book balances schedules payout money not sent repaying paid off" },
+      {
+        href: "/requests",
+        label: "New requests",
+        // Loan applications and ID checks. Decisions are meant to become automatic; until the
+        // backend decides on its own, staff still approve here.
+        roles: [...new Set([...ACCESS.applications, ...ACCESS.identityReviews])],
+        keywords: "loan applications requests queue review approve decide id checks identity kyc verify nin national id",
+        badge: "requests",
+        kinds: {
+          applications: { label: "Loan applications", href: "/requests" },
+          "id-checks": { label: "ID checks", href: "/requests?tab=id-checks" },
+        },
+      },
       { href: "/loans?tab=payments", label: "Payments", roles: LOAN_READERS, keywords: "payouts repayments mobile money card" },
       { href: "/loans?tab=late", label: "Late payers", roles: LOAN_READERS, keywords: "overdue arrears late days collections" },
     ],

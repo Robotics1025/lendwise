@@ -1,7 +1,7 @@
 "use client";
 
 import type { ApplicationView, IdentityReview, OriginationMetrics, Portfolio, StaffSupportTicket } from "@lendwise/api-types";
-import { ArrowRight, CircleCheck, Clock, IdCard, Inbox, MessagesSquare, TrendingDown, TrendingUp, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ArrowRight, BellRing, CircleCheck, Eye, Clock, IdCard, Inbox, MessagesSquare, TrendingDown, TrendingUp, TriangleAlert, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
@@ -148,6 +148,7 @@ export function HomeView() {
       <PageHeader title={first ? `Welcome, ${first}` : "Welcome"} description={`${greeting(now)}. ${dayIn.format(now)}: here is what needs you today.`} />
 
       <div className="grid min-w-0 gap-6">
+        <AttentionBanner metrics={metrics} ids={ids} book={book} chats={chats} decidesLoans={decidesLoans} checksIds={checksIds} sendsMoney={sendsMoney} answersChats={answersChats} />
         {readsMoney ? (
           <section aria-labelledby="money-heading" className="grid gap-4">
             <h2 id="money-heading" className="sr-only">
@@ -181,8 +182,8 @@ export function HomeView() {
               Needs you now
             </h2>
             <div className={cn("grid gap-4", TASK_COLUMNS[tasks.length])}>
-              {tasks.map((task) => (
-                <TaskCard key={task.key} task={task} />
+              {tasks.map((task, i) => (
+                <TaskCard key={task.key} task={task} index={i} />
               ))}
             </div>
             {waiting.length ? (
@@ -229,7 +230,9 @@ export function HomeView() {
 function Tile({ icon: Icon, label, value, sub, subTone }: { icon: LucideIcon; label: string; value: ReactNode; sub?: ReactNode; subTone?: "danger" | "success" }) {
   return (
     <div data-slot="money-tile" className="grid content-start gap-1 rounded-xl bg-muted/70 p-3.5 dark:bg-muted/50">
-      <Icon aria-hidden="true" className="mb-1 size-5 text-muted-foreground" />
+      <span aria-hidden="true" className={cn("mb-1 flex size-9 items-center justify-center rounded-lg", subTone === "danger" ? "bg-status-danger-bg text-status-danger" : subTone === "success" ? "bg-status-success-bg text-status-success" : "bg-accent text-primary")}>
+        <Icon className="size-[18px]" />
+      </span>
       <h3 className="text-[13px] text-muted-foreground">{label}</h3>
       <div className="text-sm font-semibold break-words text-foreground tabular-nums sm:text-base">{value ?? <Skeleton className="h-5 w-24" />}</div>
       {sub ? <p className={cn("text-xs font-medium", subTone === "danger" ? "text-status-danger" : subTone === "success" ? "text-status-success" : "text-muted-foreground")}>{sub}</p> : null}
@@ -483,17 +486,21 @@ interface Task {
 }
 
 /** A compact work card: tinted icon, title and count on one row, a hint, then one link. */
-function TaskCard({ task }: { task: Task }) {
+const TASK_TILE: Record<string, string> = { loans: "bg-tile-purple", ids: "bg-tile-sky", chats: "bg-tile-teal", "money-not-sent": "bg-tile-rose" };
+
+function TaskCard({ task, index = 0 }: { task: Task; index?: number }) {
   const { count } = task;
   const busy = count.kind === "loaded" && count.data.value > 0;
   const Icon = task.icon;
   return (
-    <div data-slot="task-card" className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-soft">
-      <div className="flex items-center gap-3">
-        <span aria-hidden="true" className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", busy ? "bg-status-warning-bg text-status-warning" : "bg-muted text-muted-foreground")}>
+    <div data-slot="task-card" style={{ ["--i" as string]: index }} className="lw-rise lw-card-hover flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
+      <div className="flex items-start gap-3">
+        <h3 className="min-w-0 flex-1 pt-0.5 text-sm font-medium text-foreground">{task.title}</h3>
+        <span aria-hidden="true" className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl text-white", busy ? TASK_TILE[task.key] ?? "bg-tile-purple" : "bg-muted text-muted-foreground")}>
           <Icon className="size-5" />
         </span>
-        <h3 className="min-w-0 flex-1 text-sm font-medium text-foreground">{task.title}</h3>
+      </div>
+      <div className="-mt-3 flex items-center gap-3">
         <div className="text-2xl font-bold tabular-nums text-foreground">
           {count.kind === "loading" ? (
             <Skeleton className="h-7 w-8" />
@@ -503,6 +510,7 @@ function TaskCard({ task }: { task: Task }) {
             badgeText(count.data.value, count.data.more)
           )}
         </div>
+        {busy ? <span className="rounded-full border border-current/15 bg-status-warning-bg px-2.5 py-0.5 text-xs font-semibold text-status-warning">Waiting</span> : null}
       </div>
       <p className="text-[13px] text-muted-foreground">
         {count.kind === "loaded" ? task.hint(count.data.value, count.data.extra) : count.kind === "error" ? "We couldn't load this number. The list still works." : " "}
@@ -616,6 +624,63 @@ function NothingHere() {
           </Button>
         ))}
       </div>
+    </section>
+  );
+}
+
+// --- Attention banner -------------------------------------------------------------------------
+
+/**
+ * One line across the top that says what needs attention right now, built only from figures the
+ * console already loaded (requests past their deadline, failed payouts, ID checks, chats). Hidden
+ * when nothing is waiting or while loading.
+ */
+function AttentionBanner(o: {
+  metrics: Load<OriginationMetrics>;
+  ids: Load<Listed<IdentityReview>>;
+  book: Load<Portfolio>;
+  chats: Load<Listed<StaffSupportTicket>>;
+  decidesLoans: boolean;
+  checksIds: boolean;
+  sendsMoney: boolean;
+  answersChats: boolean;
+}) {
+  const parts: { text: string; href: string }[] = [];
+  const late = o.decidesLoans && o.metrics.kind === "loaded" ? o.metrics.data.sla_breaches : 0;
+  if (late > 0) parts.push({ text: `${late} loan request${late === 1 ? " is" : "s are"} past the deadline`, href: "/requests?view=open" });
+  const failed = o.sendsMoney && o.book.kind === "loaded" ? (o.book.data.loans_by_status?.payout_failed ?? 0) : 0;
+  if (failed > 0) parts.push({ text: `${failed} payout${failed === 1 ? "" : "s"} did not reach the customer`, href: "/loans?status=payout_failed" });
+  const idCount = o.checksIds && o.ids.kind === "loaded" ? o.ids.data.items.length : 0;
+  if (idCount > 0) parts.push({ text: `${badgeText(idCount, o.ids.kind === "loaded" ? o.ids.data.more : false)} ID check${idCount === 1 ? "" : "s"} waiting`, href: "/requests?tab=id-checks&status=pending" });
+  const chatCount = o.answersChats && o.chats.kind === "loaded" ? o.chats.data.items.length : 0;
+  if (chatCount > 0) parts.push({ text: `${chatCount} chat${chatCount === 1 ? "" : "s"} to answer`, href: "/chats?status=open" });
+  if (!parts.length) return null;
+  const urgent = late > 0 || failed > 0;
+  return (
+    <section
+      aria-labelledby="attention-heading"
+      className="lw-rise flex flex-col gap-4 rounded-xl border border-primary/15 bg-gradient-to-r from-primary/10 via-fuchsia-500/10 to-status-danger/10 p-4 sm:flex-row sm:items-center md:p-5"
+    >
+      <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-primary-glow">
+        <BellRing className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 id="attention-heading" className="text-lg font-semibold tracking-tight text-foreground">
+            Needs attention
+          </h2>
+          <span className={cn("rounded-full border border-current/20 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide", urgent ? "bg-status-warning-bg text-status-warning" : "bg-status-info-bg text-status-info")}>
+            {urgent ? "High priority" : "Today"}
+          </span>
+        </div>
+        <p className="mt-1 text-sm text-muted-foreground">{parts.map((p) => p.text).join(" · ")}.</p>
+      </div>
+      <Button asChild className="shrink-0">
+        <Link href={parts[0].href}>
+          <Eye aria-hidden="true" />
+          View details
+        </Link>
+      </Button>
     </section>
   );
 }

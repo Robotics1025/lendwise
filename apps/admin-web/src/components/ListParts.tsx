@@ -37,7 +37,7 @@ export function SearchBox({ label, placeholder, onSearch, inputMode }: { label: 
         autoComplete="off"
         className="min-h-11 w-full min-w-0 rounded-l-[6px] border border-r-0 border-text-muted/50 bg-surface px-3 text-text placeholder:text-text-muted"
       />
-      <button type="submit" className="inline-flex min-h-11 w-12 shrink-0 items-center justify-center rounded-r-[6px] bg-brand-mint text-brand-navy hover:bg-brand-mint-hover">
+      <button type="submit" className="inline-flex min-h-11 w-12 shrink-0 items-center justify-center rounded-r-[6px] bg-brand-mint text-white hover:bg-brand-mint-hover">
         <Icon name="search" size={18} />
         <span className="sr-only">Search</span>
       </button>

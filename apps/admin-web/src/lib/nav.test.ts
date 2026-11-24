@@ -8,16 +8,16 @@ const sections = (roles: readonly Role[]) => navFor(roles).map((s) => s.label);
 const pages = (roles: readonly Role[]) => linksFor(roles).map((l) => l.label);
 const itemsOf = (roles: readonly Role[], section: string) => navFor(roles).find((s) => s.label === section)?.items?.map((i) => [i.label, i.href]);
 
-describe("the six-item menu", () => {
-  it("has exactly Home, Requests, Loans, Customers, Chats and Settings in that order", () => {
-    expect(NAV.map((s) => s.label)).toEqual(["Home", "Requests", "Loans", "Customers", "Chats", "Settings"]);
+describe("the five-item menu", () => {
+  it("has exactly Home, Loans, Customers, Chats and Settings in that order", () => {
+    expect(NAV.map((s) => s.label)).toEqual(["Home", "Loans", "Customers", "Chats", "Settings"]);
   });
 
   it("maps every page to today's routes", () => {
     expect(linksFor(["loan_officer", "credit_manager", "operations", "auditor", "admin", "product_manager", "product_approver"]).map((l) => [l.label, l.href])).toEqual([
       ["Home", "/"],
-      ["Requests", "/requests"],
       ["All loans", "/loans"],
+      ["New requests", "/requests"],
       ["Payments", "/loans?tab=payments"],
       ["Late payers", "/loans?tab=late"],
       ["Customers", "/customers"],
@@ -32,7 +32,8 @@ describe("the six-item menu", () => {
   });
 
   it("loan officers get requests, loans, customers and chats, but not Staff or the audit log", () => {
-    expect(sections(["loan_officer"])).toEqual(["Home", "Requests", "Loans", "Customers", "Chats", "Settings"]);
+    expect(sections(["loan_officer"])).toEqual(["Home", "Loans", "Customers", "Chats", "Settings"]);
+    expect(itemsOf(["loan_officer"], "Loans")?.map(([label]) => label)).toContain("New requests");
     expect(itemsOf(["loan_officer"], "Settings")).toEqual([
       ["All settings", "/settings"],
       ["Products", "/settings/products"],
@@ -44,7 +45,7 @@ describe("the six-item menu", () => {
   });
 
   it("auditors read requests and the audit log but cannot act", () => {
-    expect(pages(["auditor"])).toEqual(expect.arrayContaining(["Requests", "Audit log", "Products", "Chats"]));
+    expect(pages(["auditor"])).toEqual(expect.arrayContaining(["New requests", "Audit log", "Products", "Chats"]));
     expect(can(["auditor"], "draftProducts")).toBe(false);
     expect(can(["auditor"], "decideApplications")).toBe(false);
     expect(can(["auditor"], "identityDocuments")).toBe(false);
@@ -119,14 +120,16 @@ describe("where am I", () => {
   it("builds breadcrumbs: group, page, record", () => {
     expect(breadcrumbsFor("/")).toEqual([{ label: "Home" }]);
     expect(breadcrumbsFor("/customers")).toEqual([{ label: "Customers" }]);
-    expect(breadcrumbsFor("/requests")).toEqual([{ label: "Requests" }]);
+    expect(breadcrumbsFor("/requests")).toEqual([{ label: "Loans" }, { label: "New requests" }]);
     expect(breadcrumbsFor("/requests/applications/app%207")).toEqual([
-      { label: "Requests", href: "/requests" },
+      { label: "Loans" },
+      { label: "New requests", href: "/requests" },
       { label: "Loan applications", href: "/requests" },
       { label: "app 7" },
     ]);
     expect(breadcrumbsFor("/requests/id-checks/acc-1")).toEqual([
-      { label: "Requests", href: "/requests" },
+      { label: "Loans" },
+      { label: "New requests", href: "/requests" },
       { label: "ID checks", href: "/requests?tab=id-checks" },
       { label: "acc-1" },
     ]);

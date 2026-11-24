@@ -40,11 +40,14 @@ export default async function ConsoleLayout({ children }: Readonly<{ children: R
         {/* The sidebar's open state comes from its cookie, so the first paint has the right width. */}
         <SidebarProvider defaultOpen={sidebarOpenFrom(cookieStore.get(SIDEBAR_COOKIE)?.value)}>
           <AppSidebar />
-          <SidebarInset>
+          {/* The menu and the header stay put; only the page content scrolls (data-scroll-area). */}
+          <SidebarInset className="h-svh overflow-hidden">
             <AppHeader />
-            <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 pt-6 outline-none md:px-6 lg:px-8 lg:pt-8">
-              <MotionProvider>{children}</MotionProvider>
-            </main>
+            <div data-scroll-area className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-smooth">
+              <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 outline-none md:px-6 lg:px-8 lg:pt-8">
+                <MotionProvider>{children}</MotionProvider>
+              </main>
+            </div>
           </SidebarInset>
         </SidebarProvider>
       </NavCountsProvider>

@@ -29,53 +29,107 @@ const BADGE: Record<StatusTone, string> = {
  *   words say the same.
  * - Never invent a change badge: only show one the data supports.
  */
+const TILE: Record<StatTile, string> = {
+  purple: "bg-tile-purple",
+  green: "bg-tile-green",
+  teal: "bg-tile-teal",
+  amber: "bg-tile-amber",
+  sky: "bg-tile-sky",
+  rose: "bg-tile-rose",
+};
+
+export type StatTile = "purple" | "green" | "teal" | "amber" | "sky" | "rose";
+
 export function StatCard({
   label,
   value,
   hint,
   icon: Icon,
+  tile = "purple",
   badge,
   action,
+  footer,
   tone = "default",
   size = "default",
+  index = 0,
   className,
 }: {
   label: string;
   value: ReactNode | null;
   hint?: ReactNode;
   icon?: LucideIcon;
+  /** Colour of the square behind the icon (white glyph). */
+  tile?: StatTile;
   badge?: { text: string; tone: StatusTone };
   action?: { href: string; label: string };
+  /** Extra row at the bottom: a progress bar, small split tiles, an avatar stack. */
+  footer?: ReactNode;
   tone?: StatTone;
   size?: "default" | "lg";
+  /** Position in a row; staggers the entrance animation. */
+  index?: number;
   className?: string;
 }) {
   return (
     <Card
       data-slot="stat-card"
       data-tone={tone}
-      className={cn("@container relative gap-0 p-5", tone === "attention" && "before:absolute before:inset-y-4 before:left-0 before:w-1 before:rounded-r-full before:bg-primary", className)}
+      style={{ ["--i" as string]: index }}
+      className={cn("lw-rise lw-card-hover @container relative gap-0 p-5", tone === "attention" && "before:absolute before:inset-y-4 before:left-0 before:w-1 before:rounded-r-full before:bg-primary", className)}
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          {Icon ? (
-            <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
-              <Icon className="size-4" />
-            </span>
-          ) : null}
-          <h3 className="truncate text-sm font-medium text-muted-foreground">{label}</h3>
-        </div>
-        {badge ? <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums", BADGE[badge.tone])}>{badge.text}</span> : null}
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="min-w-0 truncate pt-0.5 text-sm font-medium text-foreground">{label}</h3>
+        {Icon ? (
+          <span aria-hidden="true" className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl text-white", TILE[tile])}>
+            <Icon className="size-5" />
+          </span>
+        ) : null}
       </div>
-      <div className={cn("mt-3 font-bold tracking-tight text-foreground tabular-nums", size === "lg" ? "text-4xl" : "text-xl whitespace-nowrap @[13rem]:text-2xl")} data-money>
+      <div className={cn("-mt-2 font-bold tracking-tight text-foreground tabular-nums", size === "lg" ? "text-4xl" : "text-xl whitespace-nowrap @[13rem]:text-2xl", !Icon && "mt-2")} data-money>
         {value === null ? <Skeleton className={cn("rounded-md", size === "lg" ? "h-10 w-16" : "h-8 w-32")} /> : value}
       </div>
-      {hint ? <div className="mt-1 text-sm text-muted-foreground">{hint}</div> : null}
+      {badge || hint ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          {badge ? <span className={cn("shrink-0 rounded-full border border-current/15 px-2.5 py-0.5 text-xs font-semibold tabular-nums", BADGE[badge.tone])}>{badge.text}</span> : null}
+          {hint ? <span className="min-w-0">{hint}</span> : null}
+        </div>
+      ) : null}
+      {footer ? <div className="mt-4">{footer}</div> : null}
       {action ? (
         <Button asChild variant={tone === "attention" ? "default" : "outline"} size="sm" className="mt-4 w-full sm:w-auto sm:self-start">
           <Link href={action.href}>{action.label}</Link>
         </Button>
       ) : null}
     </Card>
+  );
+}
+
+/** A thin progress bar for a StatCard footer: "Target UGX 15M · 85%". */
+export function StatProgress({ label, value, max }: { label: string; value: number; max: number }) {
+  const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
+  return (
+    <div>
+      <div className="mb-1.5 flex justify-between text-xs text-muted-foreground">
+        <span>{label}</span>
+        <span className="font-semibold text-foreground tabular-nums">{pct}%</span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="presentation">
+        <div className="lw-grow-x h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/** Small coloured split tiles for a StatCard footer: On time / Late / Default. */
+export function StatSplit({ parts }: { parts: { label: string; value: string; tone: StatusTone }[] }) {
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      {parts.map((p) => (
+        <div key={p.label} className={cn("rounded-lg px-2 py-1.5 text-center", BADGE[p.tone])}>
+          <div className="text-[0.7rem] font-medium">{p.label}</div>
+          <div className="text-sm font-bold tabular-nums">{p.value}</div>
+        </div>
+      ))}
+    </div>
   );
 }

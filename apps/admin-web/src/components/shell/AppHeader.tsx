@@ -14,6 +14,7 @@ import { useRecordTitleFor } from "@/lib/record-title";
 
 import { ConsoleSearch } from "./ConsoleSearch";
 import { Notifications } from "./Notifications";
+import { ThemeToggle } from "./ThemeToggle";
 
 /**
  * The bar above every page: menu toggle, where you are (breadcrumbs), search and notifications.
@@ -30,8 +31,8 @@ export function AppHeader() {
   const phoneSearch = useRef<{ focus: () => void }>(null);
 
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75">
-      <div className="flex h-14 items-center gap-2 px-3 md:px-4 lg:px-6">
+    <header className="sticky top-0 z-20 border-b border-border bg-card/90 backdrop-blur-md supports-[backdrop-filter]:bg-card/80">
+      <div className="flex h-16 items-center gap-2.5 px-3 md:px-4 lg:px-6">
         <SidebarTrigger className="-ml-1 size-9 pointer-coarse:size-11" />
         <Separator orientation="vertical" className="mx-1 data-vertical:h-5 data-vertical:self-center" />
         <Breadcrumb className="min-w-0 flex-1">
@@ -73,6 +74,7 @@ export function AppHeader() {
         >
           {searching ? <X aria-hidden="true" /> : <Search aria-hidden="true" />}
         </Button>
+        <ThemeToggle />
         <Notifications />
       </div>
       {searching ? (

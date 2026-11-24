@@ -17,123 +17,130 @@
  * both themes; input borders and the focus ring meet 3:1 against the surfaces they sit on.
  */
 :root {
-  --background: #f5f7f6;
-  --foreground: #07213c;
+  /* LendWise app palette (app/lib/design/lw_colors.dart): purple #9135C7 / #612785, yellow
+     #FFDA72, plum ink #211825. Layout language after the LoanProX reference (direction only):
+     a near-white canvas, white cards with a hairline border, a filled purple current page. */
+  --background: #fafafc;
+  --foreground: #1c1622;
   --card: #ffffff;
-  --card-foreground: #07213c;
+  --card-foreground: #1c1622;
   --popover: #ffffff;
-  --popover-foreground: #07213c;
-  --primary: #22d172;
-  --primary-foreground: #07213c;
-  --secondary: #e9eef3;
-  --secondary-foreground: #07213c;
-  --muted: #eff3f1;
-  --muted-foreground: #4b5a6b;
-  --accent: #e6f7ee;
-  --accent-foreground: #07213c;
-  --destructive: #b91c1c;
-  --border: #e3e8e6;
-  --input: #8a98a9;
-  --ring: #0e7a43;
+  --popover-foreground: #1c1622;
+  --primary: #8a32c2;
+  --primary-foreground: #ffffff;
+  --secondary: #f2eef5;
+  --secondary-foreground: #1c1622;
+  --muted: #f5f3f7;
+  --muted-foreground: #5e5768;
+  --accent: #f3eafa;
+  --accent-foreground: #4a1d6a;
+  --destructive: #c8102e;
+  --border: #ebe8ef;
+  --input: #9a92a3;
+  --ring: #8a32c2;
   --radius: 0.75rem;
 
-  /* Deep green from the mint: current page, hero card. White text on it is 8:1. */
-  --brand-deep: #0b5a3c;
-  --brand-deep-2: #073a2a;
+  --brand-deep: #612785;
+  --brand-deep-2: #3b1452;
   --brand-deep-foreground: #ffffff;
-  /* Text links in tables and cards ("Details >"): the accent at AA contrast on white. */
-  --link: #0e7a43;
-  --soft-shadow: 0 1px 2px rgb(16 40 32 / 0.04), 0 6px 20px -8px rgb(16 40 32 / 0.1);
+  --brand-yellow: #ffda72;
+  --link: #7a2bb0;
+  --soft-shadow: 0 1px 2px rgb(40 16 56 / 0.04), 0 8px 24px -10px rgb(40 16 56 / 0.12);
+  --primary-glow: 0 4px 12px rgb(138 50 194 / 0.3);
 
-  /* Status colours (StatusBadge, StatCard, alerts): text colour + wash behind it. */
-  --status-success: #0e7a43;
-  --status-success-bg: #e3f6eb;
-  --status-warning: #9a4a07;
-  --status-warning-bg: #fdf1e1;
-  --status-danger: #b91c1c;
-  --status-danger-bg: #fdecec;
-  --status-info: #1d4ed8;
-  --status-info-bg: #e8effd;
-  --status-neutral: #4b5a6b;
-  --status-neutral-bg: #edf1f5;
+  --status-success: #047857;
+  --status-success-bg: #e6f7f0;
+  --status-warning: #a15c07;
+  --status-warning-bg: #fef4e2;
+  --status-danger: #c8102e;
+  --status-danger-bg: #fdecee;
+  --status-info: #0369a1;
+  --status-info-bg: #e5f4fb;
+  --status-neutral: #5e5768;
+  --status-neutral-bg: #f1eef4;
 
-  /* Charts. Home's bar chart uses --chart-muted for the bars and --chart-1 for the highlight. */
-  --chart-1: #0e7a43;
-  --chart-2: #07213c;
-  --chart-3: #f59565;
-  --chart-4: #2563eb;
-  --chart-5: #8a98a9;
-  --chart-muted: #d5e6dd;
+  --chart-1: #8a32c2;
+  --chart-2: #10b981;
+  --chart-3: #f59e0b;
+  --chart-4: #06b6d4;
+  --chart-5: #9a92a3;
+  --chart-muted: #ece0f5;
 
-  /* Sidebar: white, grey items, the current page in a filled deep-green pill. */
+  /* Icon tiles on stat cards (white glyph on a solid colour). */
+  --tile-purple: #8a32c2;
+  --tile-green: #10b981;
+  --tile-teal: #14b8a6;
+  --tile-amber: #f59e0b;
+  --tile-sky: #0ea5e9;
+  --tile-rose: #f43f5e;
+
   --sidebar: #ffffff;
-  --sidebar-foreground: #4b5a6b;
-  --sidebar-primary: var(--brand-deep);
+  --sidebar-foreground: #2b2433;
+  --sidebar-primary: #8a32c2;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #eff3f1;
-  --sidebar-accent-foreground: #07213c;
-  --sidebar-border: #e3e8e6;
-  --sidebar-ring: #0e7a43;
+  --sidebar-accent: #f6f1fa;
+  --sidebar-accent-foreground: #1c1622;
+  --sidebar-border: #ebe8ef;
+  --sidebar-ring: #8a32c2;
 }
 
 .dark {
-  --background: #0a1520;
-  --foreground: #e8edf2;
-  --card: #102033;
-  --card-foreground: #e8edf2;
-  --popover: #132639;
-  --popover-foreground: #e8edf2;
-  --primary: #22d172;
-  --primary-foreground: #07213c;
-  --secondary: #1a2e44;
-  --secondary-foreground: #e8edf2;
-  --muted: #15273b;
-  --muted-foreground: #a3b1c2;
-  --accent: #133a29;
-  --accent-foreground: #e8edf2;
-  --destructive: #ff8a80;
-  --border: #22364c;
-  --input: #5b6f86;
-  --ring: #22d172;
+  --background: #131017;
+  --foreground: #ede9f1;
+  --card: #1b1621;
+  --card-foreground: #ede9f1;
+  --popover: #211b28;
+  --popover-foreground: #ede9f1;
+  --primary: #b273e0;
+  --primary-foreground: #160d1c;
+  --secondary: #261f2e;
+  --secondary-foreground: #ede9f1;
+  --muted: #221c29;
+  --muted-foreground: #b2a9bc;
+  --accent: #2c1f38;
+  --accent-foreground: #ede9f1;
+  --destructive: #ff8a95;
+  --border: #2d2535;
+  --input: #6e6578;
+  --ring: #b273e0;
 
-  --status-success: #3ddc84;
-  --status-success-bg: #10301f;
-  --status-warning: #f5a524;
+  --status-success: #34d399;
+  --status-success-bg: #0f2c22;
+  --status-warning: #fbbf24;
   --status-warning-bg: #33260f;
-  --status-danger: #ff8a80;
-  --status-danger-bg: #3a1717;
-  --status-info: #8ab4ff;
-  --status-info-bg: #15243d;
-  --status-neutral: #a3b1c2;
-  --status-neutral-bg: #1a2b3e;
+  --status-danger: #ff8a95;
+  --status-danger-bg: #3a1720;
+  --status-info: #7dd3fc;
+  --status-info-bg: #12283a;
+  --status-neutral: #b2a9bc;
+  --status-neutral-bg: #261f2e;
 
-  --chart-1: #3ddc84;
-  --chart-2: #8ab4ff;
-  --chart-3: #f8b48f;
-  --chart-4: #c7d0da;
-  --chart-5: #5b6f86;
-
-  --chart-muted: #1d3a30;
-  --brand-deep: #0d6b47;
-  --brand-deep-2: #08402f;
-  --link: #3ddc84;
+  --chart-1: #c48bee;
+  --chart-2: #34d399;
+  --chart-3: #fbbf24;
+  --chart-4: #22d3ee;
+  --chart-5: #6e6578;
+  --chart-muted: #33243f;
+  --brand-deep: #4a1d6a;
+  --brand-deep-2: #2a0f3c;
+  --link: #cf9cf5;
   --soft-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+  --primary-glow: 0 4px 14px rgb(178 115 224 / 0.25);
 
-  /* Dark sidebar: a card-coloured panel; the current page in mint with navy text. */
-  --sidebar: #0f1e2c;
-  --sidebar-foreground: #b4c1cf;
-  --sidebar-primary: #22d172;
-  --sidebar-primary-foreground: #07213c;
-  --sidebar-accent: rgb(255 255 255 / 0.06);
+  --sidebar: #17121c;
+  --sidebar-foreground: #d4cbdc;
+  --sidebar-primary: #b273e0;
+  --sidebar-primary-foreground: #160d1c;
+  --sidebar-accent: rgb(255 255 255 / 0.05);
   --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #1f3246;
-  --sidebar-ring: #22d172;
+  --sidebar-border: #2a2231;
+  --sidebar-ring: #b273e0;
 }
 
 @theme inline {
   /* Fonts come from next/font (self-hosted at build) via a CSS variable set on <html>. */
-  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -174,6 +181,14 @@
   --color-brand-deep-foreground: var(--brand-deep-foreground);
   --shadow-soft: var(--soft-shadow);
   --color-link: var(--link);
+  --color-brand-yellow: var(--brand-yellow);
+  --color-tile-purple: var(--tile-purple);
+  --color-tile-green: var(--tile-green);
+  --color-tile-teal: var(--tile-teal);
+  --color-tile-amber: var(--tile-amber);
+  --color-tile-sky: var(--tile-sky);
+  --color-tile-rose: var(--tile-rose);
+  --shadow-primary-glow: var(--primary-glow);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -244,8 +259,14 @@
  * (components/app). Delete each piece once no page uses it. New code uses the variables above.
  * --------------------------------------------------------------------------------------------- */
 :root {
-  --line: #dde3ea;
-  --mint-wash: #e8f8ef;
+  /* The shared design tokens are mint/navy; the console now wears the app's purple. */
+  --color-brand-mint: #8a32c2;
+  --color-brand-mint-hover: #7a2bb0;
+  --color-brand-navy: #1c1622;
+  --color-brand-navy-2: #2b2433;
+  --color-brand-green-text: #7a2bb0;
+  --line: #ebe8ef;
+  --mint-wash: #f3eafa;
   --info-wash: #eaf1fe;
   --warning-wash: #fdf3e4;
   --danger-wash: #fdecec;
@@ -259,7 +280,7 @@
   --table-head: var(--muted);
   --table-head-text: var(--muted-foreground);
   --block-navy: var(--color-brand-navy);
-  --block-green: #0e7a43;
+  --block-green: #7a2bb0;
   --block-coral: #a6461a;
   --block-blue: #1d4ed8;
   --canvas: var(--background);
@@ -272,14 +293,17 @@
   --tone-problem-wash: #fdecec;
   --tone-info: var(--color-info);
   --tone-info-wash: #eaf1fe;
-  --chart-bar: #0e7a43;
+  --chart-bar: #8a32c2;
   --shell-gradient: linear-gradient(180deg, #07213c 0%, #0b2a4a 55%, #1a2e44 100%);
   --card-glow: 0 1px 2px rgb(7 33 60 / 0.04), 0 8px 24px -12px rgb(7 33 60 / 0.14);
 }
 .dark {
   --table-head: var(--muted);
-  --line: #2a3b50;
-  --mint-wash: #10301f;
+  --color-brand-mint: #b273e0;
+  --color-brand-mint-hover: #c48bee;
+  --color-brand-green-text: #cf9cf5;
+  --line: #2d2535;
+  --mint-wash: #2c1f38;
   --info-wash: #15243d;
   --warning-wash: #33260f;
   --danger-wash: #3a1717;
@@ -291,7 +315,7 @@
   --tone-pending-icon: #f8b48f;
   --tone-problem-wash: #3a1717;
   --tone-info-wash: #15243d;
-  --chart-bar: #1aa85c;
+  --chart-bar: #b273e0;
   --shell-gradient: linear-gradient(180deg, #050e18 0%, #081828 60%, #0b1f33 100%);
   --card-glow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px -14px rgb(0 0 0 / 0.6);
 }
@@ -511,4 +535,38 @@
   .lw-celebrate-badge, .lw-celebrate-ring, .lw-confetti { animation: none; }
   .lw-confetti, .lw-celebrate-ring { display: none; }
   .lw-celebrate-tick { animation: none; stroke-dashoffset: 0; }
+}
+
+/* Motion after the reference: cards rise in one after another, the bell rings softly, AI-style
+   sparkles twinkle. All of it stops for people who ask for reduced motion. */
+@keyframes lw-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes lw-ping { 0% { transform: scale(1); opacity: 0.75; } 80%, 100% { transform: scale(2.4); opacity: 0; } }
+@keyframes lw-sparkle { 0%, 100% { transform: scale(1) rotate(0); opacity: 1; } 50% { transform: scale(1.15) rotate(12deg); opacity: 0.85; } }
+@keyframes lw-grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.lw-rise { animation: lw-rise 520ms cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.lw-ping { animation: lw-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite; }
+.lw-sparkle { animation: lw-sparkle 2.4s ease-in-out infinite; }
+.lw-grow-x { transform-origin: left; animation: lw-grow-x 900ms 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.lw-card-hover { transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease; }
+.lw-card-hover:hover { transform: translateY(-2px); box-shadow: var(--soft-shadow); border-color: color-mix(in oklab, var(--primary) 25%, var(--border)); }
+@media (prefers-reduced-motion: reduce) {
+  .lw-rise, .lw-ping, .lw-sparkle, .lw-grow-x { animation: none; }
+  .lw-card-hover, .lw-card-hover:hover { transition: none; transform: none; }
+}
+
+/* Theme switch: the new theme grows as a circle from the moon/sun button (ThemeToggle). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: lw-theme-reveal 750ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes lw-theme-reveal {
+  from { clip-path: circle(0% at var(--reveal-x, 100%) var(--reveal-y, 0%)); }
+  to { clip-path: circle(150% at var(--reveal-x, 100%) var(--reveal-y, 0%)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(root) { animation: none; }
 }

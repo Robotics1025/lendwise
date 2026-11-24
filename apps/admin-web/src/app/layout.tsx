@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans } from "next/font/google";
+import { Inter } from "next/font/google";
 
 import { Toaster } from "@/components/ui/sonner";
 import { SuccessOverlayHost } from "@/components/app/SuccessOverlay";
@@ -9,10 +9,10 @@ import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 import "./globals.css";
 
-const plex = IBM_Plex_Sans({
+const inter = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-plex",
+  variable: "--font-inter",
   display: "swap",
 });
 
@@ -23,12 +23,12 @@ export const metadata: Metadata = {
 };
 
 // No maximum-scale: zoom is never disabled (WCAG 1.4.4).
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#07213C" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#612785" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // suppressHydrationWarning: the theme script adds `dark` to <html> before React hydrates.
-    <html lang="en-UG" className={`${plex.variable} font-sans`} suppressHydrationWarning>
+    <html lang="en-UG" className={`${inter.variable} font-sans`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>

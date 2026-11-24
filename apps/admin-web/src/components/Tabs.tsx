@@ -26,7 +26,7 @@ export function Tabs({ tabs, active, onChange, label, children }: { tabs: TabDef
 
   return (
     <div>
-      <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-line">
+      <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto">
         {tabs.map((tab, i) => {
           const selected = tab.id === active;
           return (
@@ -43,8 +43,8 @@ export function Tabs({ tabs, active, onChange, label, children }: { tabs: TabDef
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(tab.id)}
               onKeyDown={(e) => onKeyDown(e, i)}
-              className={`-mb-px inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-sm font-semibold ${
-                selected ? "border-brand-green-text text-text" : "border-transparent text-text-muted hover:text-text"
+              className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors ${
+                selected ? "bg-primary text-primary-foreground shadow-primary-glow" : "text-muted-foreground hover:bg-muted hover:text-foreground"
               }`}
             >
               {tab.label}

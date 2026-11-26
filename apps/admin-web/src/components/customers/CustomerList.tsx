@@ -6,6 +6,7 @@ import { Download, UsersRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { DataTable, DateCell, PersonCell } from "@/components/app/DataTable";
+import { DetailDrawer } from "@/components/app/DetailDrawer";
 import { StatusBadge, statusStyle } from "@/components/app/StatusBadge";
 import { Button } from "@/components/ui/button";
 import type { ApiFailure } from "@/lib/client-api";
@@ -14,6 +15,7 @@ import { formatDay } from "@/lib/format";
 import { shortId } from "@/lib/servicing";
 import { listCustomers } from "@/lib/servicing-api";
 
+import { CustomerProfile } from "./CustomerProfile";
 import { countCustomers, type IdentityCounts } from "./CustomerSummary";
 
 const PAGE = 10;
@@ -41,7 +43,7 @@ const COLUMNS: ColumnDef<CustomerSummary, unknown>[] = [
     id: "customer",
     header: "Name",
     accessorFn: (c) => c.full_name ?? "",
-    cell: ({ row: { original: c } }) => <PersonCell name={c.full_name ?? "Name not given yet"} href={customerHref(c.id)} />,
+    cell: ({ row: { original: c } }) => <PersonCell name={c.full_name ?? "Name not given yet"} />,
   },
   {
     id: "phone",
@@ -86,6 +88,7 @@ export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [pageIndex, setPageIndex] = useState(0);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
+  const [open, setOpen] = useState<CustomerSummary | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -140,62 +143,67 @@ export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
   }, [load]);
 
   return (
-    <DataTable
-      split
-      title="Customers"
-      titleAs="h1"
-      count={counts !== "loading" && counts !== "error" ? (counts.capped ? `${counts.total.toLocaleString("en-US")}+` : counts.total) : undefined}
-      description="Find, check and follow up on every borrower account, newest first."
-      actions={
-        <Button
-          variant="outline"
-          className="h-10 rounded-xl bg-card shadow-none"
-          disabled={load.kind !== "loaded" || load.items.length === 0}
-          onClick={() => load.kind === "loaded" && exportCustomers(load.items)}
-        >
-          <Download aria-hidden="true" />
-          Export CSV
-        </Button>
-      }
-      caption="Customers"
-      columns={COLUMNS}
-      data={load.kind === "loaded" ? load.items : []}
-      getRowId={(c) => c.id}
-      loading={load.kind === "loading"}
-      error={error}
-      onRetry={() => void fetchPage()}
-      rowHref={(c) => customerHref(c.id)}
-      rowLabel={(c) => c.full_name ?? c.id}
-      search={{
-        placeholder: "Name, email, phone or last 4 of NIN",
-        label: "Find a customer",
-        value: typed,
-        onChange: (v) => setTyped(v.slice(0, QUERY_MAX)),
-      }}
-      paging={{
-        mode: "server",
-        pageIndex,
-        pageSize: PAGE,
-        hasNextPage: next !== null,
-        knownPages: cursors.length,
-        onPageChange: (index) => {
-          if (index > pageIndex && next) setCursors((c) => [...c.slice(0, index), next]);
-          setPageIndex(index);
-        },
-      }}
-      empty={
-        query
-          ? {
-              icon: UsersRound,
-              title: "No customer matches",
-              description: "Phone searches need at least 3 digits; NIN searches need the last 4 characters, including a digit.",
-            }
-          : {
-              icon: UsersRound,
-              title: "No customers yet",
-              description: "Borrowers appear here when they create an account.",
-            }
-      }
-    />
+    <>
+      <DataTable
+        split
+        title="Customers"
+        titleAs="h1"
+        count={counts !== "loading" && counts !== "error" ? (counts.capped ? `${counts.total.toLocaleString("en-US")}+` : counts.total) : undefined}
+        description="Find, check and follow up on every borrower account, newest first."
+        actions={
+          <Button
+            variant="outline"
+            className="h-10 rounded-xl bg-card shadow-none"
+            disabled={load.kind !== "loaded" || load.items.length === 0}
+            onClick={() => load.kind === "loaded" && exportCustomers(load.items)}
+          >
+            <Download aria-hidden="true" />
+            Export CSV
+          </Button>
+        }
+        caption="Customers"
+        columns={COLUMNS}
+        data={load.kind === "loaded" ? load.items : []}
+        getRowId={(c) => c.id}
+        loading={load.kind === "loading"}
+        error={error}
+        onRetry={() => void fetchPage()}
+        onOpen={(c) => setOpen(c)}
+        rowLabel={(c) => c.full_name ?? c.id}
+        search={{
+          placeholder: "Name, email, phone or last 4 of NIN",
+          label: "Find a customer",
+          value: typed,
+          onChange: (v) => setTyped(v.slice(0, QUERY_MAX)),
+        }}
+        paging={{
+          mode: "server",
+          pageIndex,
+          pageSize: PAGE,
+          hasNextPage: next !== null,
+          knownPages: cursors.length,
+          onPageChange: (index) => {
+            if (index > pageIndex && next) setCursors((c) => [...c.slice(0, index), next]);
+            setPageIndex(index);
+          },
+        }}
+        empty={
+          query
+            ? {
+                icon: UsersRound,
+                title: "No customer matches",
+                description: "Phone searches need at least 3 digits; NIN searches need the last 4 characters, including a digit.",
+              }
+            : {
+                icon: UsersRound,
+                title: "No customers yet",
+                description: "Borrowers appear here when they create an account.",
+              }
+        }
+      />
+      <DetailDrawer open={open !== null} title={open?.full_name ?? "Customer"} onClose={() => setOpen(null)}>
+        {open ? <CustomerProfile customerId={open.id} embedded /> : null}
+      </DetailDrawer>
+    </>
   );
 }

@@ -57,7 +57,7 @@ export const NAV: NavSection[] = [
     label: "Loans",
     icon: Banknote,
     items: [
-      { href: "/loans", label: "All loans", roles: LOAN_READERS, keywords: "loan book balances schedules payout money not sent repaying paid off" },
+      { href: "/loans", label: "All loans", roles: LOAN_READERS, keywords: "loan book balances schedules payout money not sent repaying paid off payments repayments mobile money card overdue arrears late collections" },
       {
         href: "/requests",
         label: "New requests",
@@ -71,8 +71,6 @@ export const NAV: NavSection[] = [
           "id-checks": { label: "ID checks", href: "/requests?tab=id-checks" },
         },
       },
-      { href: "/loans?tab=payments", label: "Payments", roles: LOAN_READERS, keywords: "payouts repayments mobile money card" },
-      { href: "/loans?tab=late", label: "Late payers", roles: LOAN_READERS, keywords: "overdue arrears late days collections" },
     ],
   },
   {

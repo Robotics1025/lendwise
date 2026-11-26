@@ -108,7 +108,7 @@ const isZero = (amount: string) => /^0+(\.0+)?$/.test(amount);
  * schedule, the payments timeline (method and number used) and the journal. Operations can send
  * held or failed money and ask the provider again about open payments; everyone else reads.
  */
-export function LoanDetail({ loanId }: { loanId: string }) {
+export function LoanDetail({ loanId, embedded = false }: { loanId: string; embedded?: boolean }) {
   const me = useMe();
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [command, setCommand] = useState<OpsCommand | null>(null);
@@ -135,7 +135,7 @@ export function LoanDetail({ loanId }: { loanId: string }) {
     else void fetchLoan(true);
   }
 
-  const back = { href: "/loans", label: "All loans" };
+  const back = embedded ? undefined : { href: "/loans", label: "All loans" };
 
   if (load.kind === "loading") {
     return (

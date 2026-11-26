@@ -157,7 +157,7 @@ function dataRequestBadge(r: StaffDataRequest): { tone: StatusTone; label: strin
 }
 
 /** Customer 360 for staff: who they are, their loans and applications, how they pay, their limit, data requests and a timeline. */
-export function CustomerProfile({ customerId }: { customerId: string }) {
+export function CustomerProfile({ customerId, embedded = false }: { customerId: string; embedded?: boolean }) {
   const me = useMe();
   const showLimit = can(me.roles, "borrowerLimits");
   const showRequests = canReadDataRequests(me.roles);
@@ -218,7 +218,7 @@ export function CustomerProfile({ customerId }: { customerId: string }) {
   if (load.kind === "loading" || load.kind === "hidden") return <DetailSkeleton />;
   if (load.kind === "error") {
     return (
-      <DetailLayout back={{ href: "/customers", label: "Back to customers" }} title="Customer">
+      <DetailLayout back={embedded ? undefined : { href: "/customers", label: "Back to customers" }} title="Customer">
         <ErrorState error={load.error} onRetry={() => void fetchCustomer()} title={load.error.status === 404 ? "No borrower with that id" : "Couldn't load this customer"} />
       </DetailLayout>
     );
@@ -271,7 +271,7 @@ export function CustomerProfile({ customerId }: { customerId: string }) {
 
   return (
     <DetailLayout
-      back={{ href: "/customers", label: "Back to customers" }}
+      back={embedded ? undefined : { href: "/customers", label: "Back to customers" }}
       title={
         <span className="flex items-center gap-3">
           <RecordTitle title={c.full_name} />

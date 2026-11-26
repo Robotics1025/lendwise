@@ -18,8 +18,6 @@ describe("the five-item menu", () => {
       ["Home", "/"],
       ["All loans", "/loans"],
       ["New requests", "/requests"],
-      ["Payments", "/loans?tab=payments"],
-      ["Late payers", "/loans?tab=late"],
       ["Customers", "/customers"],
       ["Chats", "/chats"],
       ["All settings", "/settings"],
@@ -80,8 +78,6 @@ describe("the five-item menu", () => {
   it("operations get every loan page, labelled in plain words", () => {
     expect(itemsOf(["operations"], "Loans")).toEqual([
       ["All loans", "/loans"],
-      ["Payments", "/loans?tab=payments"],
-      ["Late payers", "/loans?tab=late"],
     ]);
   });
 
@@ -98,11 +94,8 @@ describe("where am I", () => {
     expect(isLinkActive("/loans", "/loans-report")).toBe(false);
   });
 
-  it("tells the Loans tabs apart by the address, and the Settings overview from its pages", () => {
+  it("tells the Settings overview from its pages", () => {
     expect(isLinkActive("/loans", "/loans")).toBe(true);
-    expect(isLinkActive("/loans?tab=late", "/loans")).toBe(false);
-    expect(isLinkActive("/loans?tab=late", "/loans", "tab=late")).toBe(true);
-    expect(isLinkActive("/loans", "/loans", "tab=late")).toBe(false);
     expect(isLinkActive("/loans", "/loans/loan-1")).toBe(true);
     expect(isLinkActive("/settings", "/settings")).toBe(true);
     expect(isLinkActive("/settings", "/settings/staff")).toBe(false);
@@ -112,7 +105,7 @@ describe("where am I", () => {
   it("names the page", () => {
     expect(pageTitle("/")).toBe("Home");
     expect(pageTitle("/chats/t-1")).toBe("Chats");
-    expect(pageTitle("/loans", "tab=late")).toBe("Late payers");
+    expect(pageTitle("/loans", "status=overdue")).toBe("All loans");
     expect(pageTitle("/settings")).toBe("Settings");
     expect(pageTitle("/nowhere")).toBe("Console");
   });
@@ -135,7 +128,6 @@ describe("where am I", () => {
     ]);
     expect(breadcrumbsFor("/chats/t-1")).toEqual([{ label: "Chats", href: "/chats" }, { label: "t-1" }]);
     expect(breadcrumbsFor("/loans/l%207")).toEqual([{ label: "Loans" }, { label: "All loans", href: "/loans" }, { label: "l 7" }]);
-    expect(breadcrumbsFor("/loans", "tab=payments")).toEqual([{ label: "Loans" }, { label: "Payments" }]);
     expect(breadcrumbsFor("/settings/reports")).toEqual([{ label: "Settings", href: "/settings" }, { label: "Reports" }]);
     expect(breadcrumbsFor("/settings")).toEqual([{ label: "Settings" }]);
     expect(breadcrumbsFor("/settings/products/salary-advance")).toEqual([{ label: "Settings", href: "/settings" }, { label: "Products", href: "/settings/products" }, { label: "salary-advance" }]);

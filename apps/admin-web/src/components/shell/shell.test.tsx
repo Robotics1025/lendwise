@@ -74,7 +74,6 @@ describe("AppSidebar", () => {
     shell(<AppSidebar />, staffMe(["operations"]));
     await user.click(within(menu()).getByRole("button", { name: "Loans" }));
     expect(within(menu()).getByRole("link", { name: "All loans" })).toHaveAttribute("href", "/loans");
-    expect(within(menu()).getByRole("link", { name: "Late payers" })).toHaveAttribute("href", "/loans?tab=late");
     expect(within(menu()).queryByRole("link", { name: /^New requests/ })).not.toBeInTheDocument();
   });
 
@@ -120,7 +119,7 @@ describe("AppSidebar", () => {
     shell(<AppSidebar />, staffMe(["operations"]), false);
     await user.click(within(menu()).getByRole("button", { name: "Loans" }));
     const flyout = await screen.findByRole("menu");
-    expect(within(flyout).getByRole("menuitem", { name: "Payments" })).toHaveAttribute("href", "/loans?tab=payments");
+    expect(within(flyout).getByRole("menuitem", { name: "All loans" })).toHaveAttribute("href", "/loans");
   });
 
   it("is axe clean", async () => {

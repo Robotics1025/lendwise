@@ -110,6 +110,8 @@ export interface DataTableProps<T> {
    * row's keyboard and screen-reader way in.
    */
   rowHref?: (row: T) => string;
+  /** Opens the row in place (a side drawer) instead of going to `rowHref`: row click and the eye button call it. */
+  onOpen?: (row: T) => void;
   /** Who or what the "Details" link opens, for screen readers ("Sarah Namutebi"); defaults to the row id. */
   rowLabel?: (row: T) => string;
   /** `false` keeps rowHref's click-to-open but leaves out the "Details >" column. */
@@ -180,6 +182,7 @@ export function DataTable<T>({
   filterStyle = "auto",
   paging = { mode: "client" },
   rowHref,
+  onOpen,
   rowLabel,
   details = true,
   empty,
@@ -206,7 +209,7 @@ export function DataTable<T>({
   });
 
   const withDetails: ColumnDef<T, unknown>[] =
-    rowHref && details
+    (rowHref || onOpen) && details
       ? [
           ...columns,
           {
@@ -216,16 +219,31 @@ export function DataTable<T>({
             header: () => (split ? "Actions" : <span className="sr-only">Open</span>),
             meta: { className: "w-px text-right" },
             cell: ({ row }) =>
-              split ? (
+              onOpen ? (
+                <button
+                  type="button"
+                  onClick={() => onOpen(row.original)}
+                  className={cn(
+                    split
+                      ? "inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      : "inline-flex min-h-6 items-center gap-0.5 whitespace-nowrap rounded-md text-sm font-medium text-link underline-offset-4 hover:underline",
+                    "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring",
+                  )}
+                >
+                  {split ? <Eye aria-hidden="true" className="size-[18px]" /> : "Details "}
+                  <span className="sr-only">Details for {rowLabel ? rowLabel(row.original) : row.id}</span>
+                  {split ? null : <ChevronRight aria-hidden="true" className="size-4" />}
+                </button>
+              ) : split ? (
                 <Link
-                  href={rowHref(row.original)}
+                  href={rowHref!(row.original)}
                   className="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
                 >
                   <Eye aria-hidden="true" className="size-[18px]" />
                   <span className="sr-only">Details for {rowLabel ? rowLabel(row.original) : row.id}</span>
                 </Link>
               ) : (
-                <Link href={rowHref(row.original)} className="inline-flex min-h-6 items-center gap-0.5 whitespace-nowrap rounded-md text-sm font-medium text-link underline-offset-4 hover:underline">
+                <Link href={rowHref!(row.original)} className="inline-flex min-h-6 items-center gap-0.5 whitespace-nowrap rounded-md text-sm font-medium text-link underline-offset-4 hover:underline">
                   Details <span className="sr-only">for {rowLabel ? rowLabel(row.original) : row.id}</span>
                   <ChevronRight aria-hidden="true" className="size-4" />
                 </Link>
@@ -272,10 +290,11 @@ export function DataTable<T>({
   const inline = filterStyle === "inline" || (filterStyle === "auto" && filters.length <= 2);
 
   function openRow(event: React.MouseEvent, row: Row<T>) {
-    if (!rowHref) return;
+    if (!rowHref && !onOpen) return;
     // Let links, buttons and inputs inside the row do their own thing.
     if ((event.target as HTMLElement).closest("a, button, input, select, textarea, [role=menuitem], [role=checkbox]")) return;
-    router.push(rowHref(row.original));
+    if (onOpen) onOpen(row.original);
+    else if (rowHref) router.push(rowHref(row.original));
   }
 
   const hasHeader = title !== undefined || actions !== undefined;
@@ -367,7 +386,7 @@ export function DataTable<T>({
           </TableRow>
         ) : (
           rows.map((row) => (
-            <TableRow key={row.id} onClick={rowHref ? (e) => openRow(e, row) : undefined} className={cn("border-border hover:bg-muted/50", rowHref && "cursor-pointer")}>
+            <TableRow key={row.id} onClick={rowHref || onOpen ? (e) => openRow(e, row) : undefined} className={cn("border-border hover:bg-muted/50", (rowHref || onOpen) && "cursor-pointer")}>
               {row.getVisibleCells().map((cell) => (
                 <TableCell key={cell.id} className={cn(split ? "h-20 px-4 py-4 sm:first:pl-6 sm:last:pr-6" : "h-16 px-4 py-3 sm:first:pl-6 sm:last:pr-6", cell.column.columnDef.meta?.className)}>
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}

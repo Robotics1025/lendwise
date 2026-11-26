@@ -64,7 +64,7 @@ describe("old addresses redirect to the new ones", () => {
   it("sends Payments and Collections to the Loans tabs, and the settings pages under /settings", async () => {
     expect(await target(() => OldPayments({ searchParams: Promise.resolve({ kind: "repayment" }) }))).toBe("/loans?tab=payments&kind=repayment");
     expect(await target(() => OldPayments({ searchParams: Promise.resolve({ kind: "nope" }) }))).toBe("/loans?tab=payments");
-    expect(await target(() => OldCollections())).toBe("/loans?tab=late");
+    expect(await target(() => OldCollections())).toBe("/loans?status=overdue");
     expect(await target(() => OldProducts())).toBe("/settings/products");
     expect(await target(() => OldProduct(id))).toBe("/settings/products/salary-advance");
     expect(await target(() => OldLimits())).toBe("/settings/limits");

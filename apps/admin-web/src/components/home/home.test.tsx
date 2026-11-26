@@ -152,7 +152,7 @@ describe("HomeView", () => {
     expect(stat("Still owed")).toHaveTextContent("UGX 61,500,000");
     expect(stat("Paid late")).toHaveTextContent("UGX 4,200,000");
     expect(within(stat("Paid late")).getByText("5 people")).toBeInTheDocument();
-    expect(within(stat("Paid late")).getByRole("link")).toHaveAttribute("href", "/loans?tab=late");
+    expect(within(stat("Paid late")).getByRole("link")).toHaveAttribute("href", "/loans?status=overdue");
 
     const states = screen.getByRole("region", { name: "Loans by state" });
     expect(within(states).getByRole("img", { name: "Loans by state: Repaying 25, Paid off 7, Late 5, Money being sent 2, Money not sent 1." })).toBeInTheDocument();

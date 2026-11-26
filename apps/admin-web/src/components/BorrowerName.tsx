@@ -100,9 +100,9 @@ export function useBorrowerName(id: string, enabled = true): string | null | und
  * A borrower in a table row: initials, the name (or the short id until it is known) and a grey
  * line under it. Links to the customer page for roles that may open it.
  */
-export function BorrowerCell({ id, detail, canOpen }: { id: string; detail?: ReactNode; canOpen: boolean }) {
+export function BorrowerCell({ id, detail, canOpen, link = true }: { id: string; detail?: ReactNode; canOpen: boolean; link?: boolean }) {
   const name = useBorrowerName(id, canOpen);
-  return <PersonCell name={name || shortId(id)} detail={detail} href={canOpen ? `/customers/${encodeURIComponent(id)}` : undefined} />;
+  return <PersonCell name={name || shortId(id)} detail={detail} href={canOpen && link ? `/customers/${encodeURIComponent(id)}` : undefined} />;
 }
 
 /** The borrower's name for a sentence or title, or the short id. */

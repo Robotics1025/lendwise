@@ -5,6 +5,7 @@ import { Download, Wallet } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AmountCell, DataTable, DateCell } from "@/components/app/DataTable";
+import { DetailDrawer } from "@/components/app/DetailDrawer";
 import { ErrorState } from "@/components/app/ErrorState";
 import { StatusBadge } from "@/components/app/StatusBadge";
 import { BorrowerCell, rememberBorrowerName } from "@/components/BorrowerName";
@@ -15,6 +16,8 @@ import { formatDay, money } from "@/lib/format";
 import { LOAN_FILTER_OPTIONS, LOAN_FILTER_WORDS, loanStatus, productName } from "@/lib/loans";
 import { loanStatusQuery, matchesLoanFilter, matchesReference, shortId, type LoanFilter, type LoanView } from "@/lib/servicing";
 import { listCustomers, listLoans } from "@/lib/servicing-api";
+
+import { LoanDetail } from "./LoanDetail";
 
 export const FETCH_LIMIT = 200;
 /** Customers matched by a name, phone or NIN search whose loans are fetched. */
@@ -55,7 +58,7 @@ function columns(canOpenCustomers: boolean): ColumnDef<LoanView, unknown>[] {
       header: "Customer",
       accessorFn: (l) => l.id,
       enableSorting: false,
-      cell: ({ row }) => <BorrowerCell id={row.original.borrower_id} detail={<LoanRef id={row.original.id} extra={productName(row.original.product_id)} />} canOpen={canOpenCustomers} />,
+      cell: ({ row }) => <BorrowerCell id={row.original.borrower_id} detail={<LoanRef id={row.original.id} extra={productName(row.original.product_id)} />} canOpen={canOpenCustomers} link={false} />,
     },
     {
       id: "status",
@@ -106,7 +109,23 @@ function exportLoans(rows: LoanView[]) {
  * asks the backend (`?status=`; "Late" is active with days overdue). The search matches loan
  * references here and customers' names, phones and NINs through the customer search.
  */
-export function LoanTable({ all, onRetryAll, status, onStatus, canOpenCustomers }: { all: Load<LoanView[]>; onRetryAll: () => void; status: LoanFilter; onStatus: (s: LoanFilter) => void; canOpenCustomers: boolean }) {
+export function LoanTable({
+  all,
+  onRetryAll,
+  status,
+  onStatus,
+  canOpenCustomers,
+  subheader,
+}: {
+  all: Load<LoanView[]>;
+  onRetryAll: () => void;
+  status: LoanFilter;
+  onStatus: (s: LoanFilter) => void;
+  canOpenCustomers: boolean;
+  /** Between the page title and the search card: the loan book counts. */
+  subheader?: React.ReactNode;
+}) {
+  const [open, setOpen] = useState<LoanView | null>(null);
   const [filtered, setFiltered] = useState<Load<LoanView[]>>({ kind: "loading" });
   const [search, setSearch] = useState<Search>({ text: "", state: "idle", loans: [], borrowers: 0, error: null });
 
@@ -123,21 +142,18 @@ export function LoanTable({ all, onRetryAll, status, onStatus, canOpenCustomers 
 
   // Names, phones and NINs go through the customer search, a moment after typing stops.
   const text = search.text.trim();
-  const runSearch = useCallback(
-    async (q: string) => {
-      const found = await listCustomers({ query: q, limit: MAX_SEARCH_BORROWERS });
-      if (!found.ok) {
-        setSearch((s) => (s.text.trim() === q ? { ...s, state: "done", loans: [], borrowers: 0, error: found } : s));
-        return;
-      }
-      found.data.items.forEach((c) => rememberBorrowerName(c.id, c.full_name));
-      const pages = await Promise.all(found.data.items.map((c) => listLoans({ borrowerId: c.id, limit: 50 })));
-      const failed = pages.find((p) => !p.ok);
-      const loans = pages.flatMap((p) => (p.ok ? p.data : []));
-      setSearch((s) => (s.text.trim() === q ? { ...s, state: "done", loans, borrowers: found.data.items.length, error: failed && !failed.ok ? failed : null } : s));
-    },
-    [],
-  );
+  const runSearch = useCallback(async (q: string) => {
+    const found = await listCustomers({ query: q, limit: MAX_SEARCH_BORROWERS });
+    if (!found.ok) {
+      setSearch((s) => (s.text.trim() === q ? { ...s, state: "done", loans: [], borrowers: 0, error: found } : s));
+      return;
+    }
+    found.data.items.forEach((c) => rememberBorrowerName(c.id, c.full_name));
+    const pages = await Promise.all(found.data.items.map((c) => listLoans({ borrowerId: c.id, limit: 50 })));
+    const failed = pages.find((p) => !p.ok);
+    const loans = pages.flatMap((p) => (p.ok ? p.data : []));
+    setSearch((s) => (s.text.trim() === q ? { ...s, state: "done", loans, borrowers: found.data.items.length, error: failed && !failed.ok ? failed : null } : s));
+  }, []);
   useEffect(() => {
     if (!canOpenCustomers || text.length < 2) return;
     const timer = setTimeout(() => void runSearch(text), SEARCH_DELAY_MS);
@@ -162,7 +178,10 @@ export function LoanTable({ all, onRetryAll, status, onStatus, canOpenCustomers 
     <div className="grid gap-3">
       <DataTable
         split
-        title={status === "all" ? "All loans" : LOAN_FILTER_WORDS[status]}
+        title="Loans"
+        titleAs="h1"
+        description="Every loan after the customer accepts the offer: the money sent, what comes back, and who is late."
+        subheader={subheader}
         count={load.kind === "loaded" && !searching ? (capped ? `${rows.length}+` : rows.length) : undefined}
         caption={status === "all" ? "All loans" : `Loans: ${LOAN_FILTER_WORDS[status]}`}
         columns={cols}
@@ -185,7 +204,7 @@ export function LoanTable({ all, onRetryAll, status, onStatus, canOpenCustomers 
             Export CSV
           </Button>
         }
-        rowHref={(l) => `/loans/${encodeURIComponent(l.id)}`}
+        onOpen={(l) => setOpen(l)}
         rowLabel={(l) => `loan ${shortId(l.id)}`}
         footer={capped ? <p className="text-sm text-muted-foreground">These are the newest {FETCH_LIMIT} loans. Search to find older ones.</p> : undefined}
         empty={{ icon: Wallet, title: status === "all" ? "No loans yet" : `${LOAN_FILTER_WORDS[status]}: nobody`, description: EMPTY[status] }}
@@ -194,7 +213,9 @@ export function LoanTable({ all, onRetryAll, status, onStatus, canOpenCustomers 
         {text ? (searching ? `Searching customers for ${text}` : `${rows.length} ${rows.length === 1 ? "loan matches" : "loans match"} ${text}`) : ""}
       </p>
       {search.error ? <ErrorState error={search.error} title="Couldn't search customers" onRetry={() => void runSearch(text)} /> : null}
-
+      <DetailDrawer open={open !== null} title={open ? `Loan ${shortId(open.id)}` : "Loan"} onClose={() => setOpen(null)}>
+        {open ? <LoanDetail loanId={open.id} embedded /> : null}
+      </DetailDrawer>
     </div>
   );
 }

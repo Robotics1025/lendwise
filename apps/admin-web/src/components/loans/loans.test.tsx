@@ -110,7 +110,7 @@ describe("Loans: All loans", () => {
     expect(await within(table).findByText("Sarah Namutebi")).toBeInTheDocument();
     const glance = screen.getByRole("region", { name: "Loan book at a glance" });
     expect(within(glance).getByText("Money not sent").closest("[data-slot=stat-card]")).toHaveTextContent("1");
-    expect(within(glance).getByRole("link", { name: "See late payers" })).toHaveAttribute("href", "/loans?tab=late");
+    expect(within(glance).queryByRole("link")).not.toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 
@@ -157,6 +157,21 @@ describe("Loans: All loans", () => {
     // Types three searches; slow under a full parallel run.
   }, 15_000);
 
+  it("opens a loan in a side drawer over the list, not a new page", async () => {
+    const user = userEvent.setup();
+    stub(backend((url) => (url.pathname === "/api/loans/loan-d" ? jsonResponse(200, loanDetail(loan({ id: "loan-d", borrower_id: "acc-sarah" }), [])) : jsonResponse(404, { error: "not_found" }))));
+    renderAs(<LoansView initial={view()} />, staffMe(["loan_officer"]));
+    await screen.findByRole("table", { name: "All loans" });
+    await screen.findByText("Sarah Namutebi");
+    await user.click(await screen.findByRole("button", { name: "Details for loan loan-d" }));
+    const drawer = await screen.findByRole("dialog");
+    expect(await within(drawer).findByRole("heading", { level: 1, name: /loan-d/ })).toBeInTheDocument();
+    expect(within(drawer).queryByRole("link", { name: "All loans" })).not.toBeInTheDocument();
+    expect(router.push).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
   it("pages 10 loans at a time", async () => {
     const user = userEvent.setup();
     const many = Array.from({ length: 30 }, (_, i) => loan({ id: `loan-${String(i).padStart(3, "0")}`, accepted_at: `2026-10-${String(30 - i).padStart(2, "0")}T08:00:00Z` }));
@@ -164,7 +179,7 @@ describe("Loans: All loans", () => {
     renderAs(<LoansView initial={view()} />, staffMe(["loan_officer"]));
     const table = await screen.findByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(11);
-    expect(screen.getByRole("heading", { level: 2, name: "All loans (30)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Loans (30)" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Page 3" }));
     expect(screen.getByText("Showing 21–30 of 30")).toBeInTheDocument();
   });
@@ -178,90 +193,6 @@ describe("Loans: All loans", () => {
     fail = false;
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("table", { name: "All loans" })).toBeInTheDocument();
-  });
-});
-
-describe("Loans: Payments", () => {
-  it("lists payouts and repayments with method, number, status and reason; read-only roles get no actions", async () => {
-    stub(backend());
-    const { container } = renderAs(<LoansView initial={view({ tab: "payments" })} />, staffMe(["auditor"]));
-    const table = await screen.findByRole("table", { name: "Payments" });
-    expect(within(table).getAllByRole("row")).toHaveLength(4);
-    expect(table).toHaveTextContent("Provider reported a different amount or currency; nothing was credited");
-    expect(table).toHaveTextContent("Mobile money to **********456");
-    expect(table).toHaveTextContent("Needs checking");
-    expect(screen.queryByRole("button", { name: /Check now/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Load more" })).toBeInTheDocument();
-    await expectNoAxeViolations(container);
-  });
-
-  it("filters what and status through the API and the method in the browser, and loads more", async () => {
-    const user = userEvent.setup();
-    stub(backend());
-    renderAs(<LoansView initial={view({ tab: "payments", kind: "payout" })} />, staffMe(["loan_officer"]));
-    await waitFor(() => expect(calls("/api/payments").some((u) => u.includes("kind=payout"))).toBe(true));
-    expect(within(await screen.findByRole("table", { name: "Payments" })).getAllByRole("row")).toHaveLength(2);
-    // Filters sit as outlined dropdowns in the search card.
-    await user.click(screen.getByRole("combobox", { name: "What" }));
-    await user.click(await screen.findByRole("option", { name: "Payouts and repayments" }));
-    expect(router.replace).toHaveBeenLastCalledWith("/loans?tab=payments", { scroll: false });
-    await waitFor(() => expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(4));
-    await user.click(screen.getByRole("combobox", { name: "Paid with" }));
-    await user.click(await screen.findByRole("option", { name: "Card" }));
-    await waitFor(() => expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2));
-    await user.click(screen.getByRole("button", { name: "Load more" }));
-    await waitFor(() => expect(calls("/api/payments").some((u) => u.includes("offset=50"))).toBe(true));
-    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
-  });
-
-  it("lets operations ask the provider again, with an Idempotency-Key and a toast", async () => {
-    const user = userEvent.setup();
-    const toast = vi.spyOn(notify, "success");
-    stub(
-      backend((url, init) => {
-        if (init?.method === "POST") return jsonResponse(200, loanDetail(loan({ id: "loan-1" }), [{ ...PAYMENTS[0], status: "succeeded" }]));
-        throw new Error(`Unexpected fetch ${url}`);
-      }),
-    );
-    renderAs(<LoansView initial={view({ tab: "payments" })} />, staffMe(["operations"]));
-    const check = await screen.findByRole("button", { name: /Check now.*repayment p-unknown/ });
-    expect(screen.getAllByRole("button", { name: /Check now/ })).toHaveLength(1);
-    await user.click(check);
-    const dialog = screen.getByRole("alertdialog", { name: "Check this payment with the provider?" });
-    await user.click(within(dialog).getByRole("button", { name: "Check now" }));
-    await waitFor(() => expect(writes()).toHaveLength(1));
-    expect(writes()[0][0]).toBe("/api/loans/loan-1/payments/p-unknown/reconcile");
-    expect(writes()[0][1].headers["Idempotency-Key"]).toMatch(/^reconcile-/);
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Checked with the provider", "Repayment is now: Done"));
-    expect(await within(screen.getByRole("table")).findAllByText("Done")).not.toHaveLength(0);
-  });
-});
-
-describe("Loans: Late payers", () => {
-  it("lists who is late, how late and by how much, filters by how late, axe clean", async () => {
-    const user = userEvent.setup();
-    stub(backend());
-    const { container } = renderAs(<LoansView initial={view({ tab: "late" })} />, staffMe(["auditor"]));
-    const table = await screen.findByRole("table", { name: "Late payers" });
-    expect(within(table).getAllByRole("row")).toHaveLength(4);
-    expect(table).toHaveTextContent("40 days late");
-    expect(await within(table).findByText("Sarah Namutebi")).toBeInTheDocument();
-    expect(screen.getByRole("note")).toHaveTextContent("Reminders go out by themselves");
-    await expectNoAxeViolations(container);
-    await user.click(screen.getByRole("combobox", { name: "How late" }));
-    await user.click(await screen.findByRole("option", { name: "8 to 30 days" }));
-    await waitFor(() => expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2));
-    expect(screen.getByRole("table")).toHaveTextContent("12 days late");
-  });
-
-  it("switching tabs updates the address", async () => {
-    const user = userEvent.setup();
-    stub(backend());
-    renderAs(<LoansView initial={view()} />, staffMe(["loan_officer"]));
-    await screen.findByRole("table", { name: "All loans" });
-    await user.click(screen.getByRole("tab", { name: /Late payers/ }));
-    expect(router.replace).toHaveBeenLastCalledWith("/loans?tab=late", { scroll: false });
-    expect(await screen.findByRole("table", { name: "Late payers" })).toBeInTheDocument();
   });
 });
 

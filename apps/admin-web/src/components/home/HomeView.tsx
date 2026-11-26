@@ -339,7 +339,7 @@ function statCards(o: {
       value: f ? short(f.overdue_amount, f.currency) : o.book.kind === "loaded" ? "0" : valueOf(o.book, () => ""),
       spoken: f ? moneyIn(f.overdue_amount, f.currency) : undefined,
       chip: f ? (f.overdue_count > 0 ? { text: f.overdue_count === 1 ? "1 person" : `${f.overdue_count} people`, tone: "danger" } : { text: "Nobody", tone: "success" }) : undefined,
-      href: "/loans?tab=late",
+      href: "/loans?status=overdue",
     });
   }
 
@@ -528,7 +528,7 @@ function quickActions(o: { decidesLoans: boolean; checksIds: boolean; answersCha
   if (o.checksIds) out.push({ href: "/requests?tab=id-checks&status=pending", label: "Check new IDs", icon: IdCard });
   if (o.sendsMoney && o.book.kind === "loaded" && (o.book.data.loans_by_status?.payout_failed ?? 0) > 0) out.push({ href: "/loans?status=payout_failed", label: "Resend failed payouts", icon: TriangleAlert });
   if (o.answersChats) out.push({ href: "/chats?status=open", label: "Answer chats", icon: MessagesSquare });
-  if (o.readsLoans) out.push({ href: "/loans?tab=late", label: "Call late payers", icon: UserRoundSearch });
+  if (o.readsLoans) out.push({ href: "/loans?status=overdue", label: "Call late payers", icon: UserRoundSearch });
   if (o.readsMoney) out.push({ href: "/settings/reports", label: "Open reports", icon: ChartColumn });
   return out.slice(0, 4);
 }

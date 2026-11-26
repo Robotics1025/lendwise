@@ -201,7 +201,7 @@ describe("Loans: Payments", () => {
     renderAs(<LoansView initial={view({ tab: "payments", kind: "payout" })} />, staffMe(["loan_officer"]));
     await waitFor(() => expect(calls("/api/payments").some((u) => u.includes("kind=payout"))).toBe(true));
     expect(within(await screen.findByRole("table", { name: "Payments" })).getAllByRole("row")).toHaveLength(2);
-    await user.click(screen.getByRole("button", { name: /Filter/ }));
+    // Filters sit as outlined dropdowns in the search card.
     await user.click(screen.getByRole("combobox", { name: "What" }));
     await user.click(await screen.findByRole("option", { name: "Payouts and repayments" }));
     expect(router.replace).toHaveBeenLastCalledWith("/loans?tab=payments", { scroll: false });
@@ -209,7 +209,6 @@ describe("Loans: Payments", () => {
     await user.click(screen.getByRole("combobox", { name: "Paid with" }));
     await user.click(await screen.findByRole("option", { name: "Card" }));
     await waitFor(() => expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2));
-    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Load more" }));
     await waitFor(() => expect(calls("/api/payments").some((u) => u.includes("offset=50"))).toBe(true));
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();

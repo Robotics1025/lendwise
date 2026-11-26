@@ -1,14 +1,16 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { Wallet } from "lucide-react";
+import { Download, Wallet } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AmountCell, DataTable, DateCell } from "@/components/app/DataTable";
 import { ErrorState } from "@/components/app/ErrorState";
 import { StatusBadge } from "@/components/app/StatusBadge";
 import { BorrowerCell, rememberBorrowerName } from "@/components/BorrowerName";
+import { Button } from "@/components/ui/button";
 import type { ApiFailure } from "@/lib/client-api";
+import { downloadCsv, toCsv } from "@/lib/csv";
 import { formatDay, money } from "@/lib/format";
 import { LOAN_FILTER_OPTIONS, LOAN_FILTER_WORDS, loanStatus, productName } from "@/lib/loans";
 import { loanStatusQuery, matchesLoanFilter, matchesReference, shortId, type LoanFilter, type LoanView } from "@/lib/servicing";
@@ -91,6 +93,14 @@ function columns(canOpenCustomers: boolean): ColumnDef<LoanView, unknown>[] {
   ];
 }
 
+function exportLoans(rows: LoanView[]) {
+  const csv = toCsv(
+    ["Loan ID", "Customer ID", "Status", "Amount", "Left to pay", "Next payment", "Next amount", "Accepted"],
+    rows.map((l) => [l.id, l.borrower_id, loanStatus(l).label, l.principal, l.balance, l.next_due_date ?? "", l.next_due_amount ?? "", l.accepted_at.slice(0, 10)]),
+  );
+  downloadCsv(`lendwise-loans-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+}
+
 /**
  * All loans: the newest 200 (the API has no paging, only `limit`), 25 a page. The status filter
  * asks the backend (`?status=`; "Late" is active with days overdue). The search matches loan
@@ -151,6 +161,7 @@ export function LoanTable({ all, onRetryAll, status, onStatus, canOpenCustomers 
   return (
     <div className="grid gap-3">
       <DataTable
+        split
         title={status === "all" ? "All loans" : LOAN_FILTER_WORDS[status]}
         count={load.kind === "loaded" && !searching ? (capped ? `${rows.length}+` : rows.length) : undefined}
         caption={status === "all" ? "All loans" : `Loans: ${LOAN_FILTER_WORDS[status]}`}
@@ -168,6 +179,12 @@ export function LoanTable({ all, onRetryAll, status, onStatus, canOpenCustomers 
         }}
         filters={[{ id: "status", label: "Status", allLabel: "All loans", options: LOAN_FILTER_OPTIONS, value: status === "all" ? "" : status, onChange: (v) => onStatus((v || "all") as LoanFilter) }]}
         paging={{ mode: "client", pageSize: 10 }}
+        toolbar={
+          <Button variant="outline" className="h-10 rounded-xl bg-card shadow-none" disabled={rows.length === 0} onClick={() => exportLoans(rows)}>
+            <Download aria-hidden="true" />
+            Export CSV
+          </Button>
+        }
         rowHref={(l) => `/loans/${encodeURIComponent(l.id)}`}
         rowLabel={(l) => `loan ${shortId(l.id)}`}
         footer={capped ? <p className="text-sm text-muted-foreground">These are the newest {FETCH_LIMIT} loans. Search to find older ones.</p> : undefined}

@@ -13,7 +13,7 @@ import {
   type RowData,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, ListFilter, Search, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Eye, ListFilter, Search, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, type ReactNode } from "react";
@@ -65,7 +65,15 @@ export type DataTablePaging =
    * page (`hasNextPage`); give `total` when the API returns one, and `knownPages` when you can
    * jump back to pages you have seen (their cursors are kept).
    */
-  | { mode: "server"; pageIndex: number; pageSize: number; hasNextPage: boolean; total?: number; knownPages?: number; onPageChange: (pageIndex: number) => void };
+  | {
+      mode: "server";
+      pageIndex: number;
+      pageSize: number;
+      hasNextPage: boolean;
+      total?: number;
+      knownPages?: number;
+      onPageChange: (pageIndex: number) => void;
+    };
 
 export interface DataTableSearch {
   placeholder: string;
@@ -106,7 +114,12 @@ export interface DataTableProps<T> {
   rowLabel?: (row: T) => string;
   /** `false` keeps rowHref's click-to-open but leaves out the "Details >" column. */
   details?: boolean;
-  empty?: { title: string; description?: ReactNode; icon?: LucideIcon; action?: ReactNode };
+  empty?: {
+    title: string;
+    description?: ReactNode;
+    icon?: LucideIcon;
+    action?: ReactNode;
+  };
   /** Extra controls at the right of the toolbar (export, a bulk action). */
   toolbar?: ReactNode;
   /** The card's title ("Customers"). Without one the card starts at the toolbar. */
@@ -124,6 +137,13 @@ export interface DataTableProps<T> {
   /** Inside the card under the pager: "Load more", a note on what is loaded. */
   footer?: ReactNode;
   className?: string;
+  /**
+   * The reference admin list layout (skill: admin-console-patterns, "List page"): the title block
+   * sits on the page, the search and filters get their own card (wide search, outlined dropdowns),
+   * then the table card with UPPERCASE headers, an ACTIONS column with an eye icon per row, and a
+   * pager with Previous / Next and the current page filled in the brand colour.
+   */
+  split?: boolean;
 }
 
 const ALL = "__all__";
@@ -172,6 +192,7 @@ export function DataTable<T>({
   subheader,
   footer,
   className,
+  split = false,
 }: DataTableProps<T>) {
   const router = useRouter();
   const searchId = useId();
@@ -179,7 +200,10 @@ export function DataTable<T>({
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: paging.mode === "client" ? (paging.pageSize ?? 10) : paging.pageSize });
+  const [pagination, setPagination] = useState({
+    pageIndex: 0,
+    pageSize: paging.mode === "client" ? (paging.pageSize ?? 10) : paging.pageSize,
+  });
 
   const withDetails: ColumnDef<T, unknown>[] =
     rowHref && details
@@ -189,15 +213,23 @@ export function DataTable<T>({
             id: DETAILS,
             enableSorting: false,
             enableGlobalFilter: false,
-            header: () => <span className="sr-only">Open</span>,
+            header: () => (split ? "Actions" : <span className="sr-only">Open</span>),
             meta: { className: "w-px text-right" },
-            cell: ({ row }) => (
-              <Link href={rowHref(row.original)} className="inline-flex min-h-6 items-center gap-0.5 whitespace-nowrap rounded-md text-sm font-medium text-link underline-offset-4 hover:underline">
-                Details{" "}
-                <span className="sr-only">for {rowLabel ? rowLabel(row.original) : row.id}</span>
-                <ChevronRight aria-hidden="true" className="size-4" />
-              </Link>
-            ),
+            cell: ({ row }) =>
+              split ? (
+                <Link
+                  href={rowHref(row.original)}
+                  className="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
+                >
+                  <Eye aria-hidden="true" className="size-[18px]" />
+                  <span className="sr-only">Details for {rowLabel ? rowLabel(row.original) : row.id}</span>
+                </Link>
+              ) : (
+                <Link href={rowHref(row.original)} className="inline-flex min-h-6 items-center gap-0.5 whitespace-nowrap rounded-md text-sm font-medium text-link underline-offset-4 hover:underline">
+                  Details <span className="sr-only">for {rowLabel ? rowLabel(row.original) : row.id}</span>
+                  <ChevronRight aria-hidden="true" className="size-4" />
+                </Link>
+              ),
           },
         ]
       : columns;
@@ -214,7 +246,12 @@ export function DataTable<T>({
     globalFilterFn: "includesString",
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    ...(server ? { manualPagination: true, manualFiltering: true } : { getFilteredRowModel: getFilteredRowModel(), getPaginationRowModel: getPaginationRowModel() }),
+    ...(server
+      ? { manualPagination: true, manualFiltering: true }
+      : {
+          getFilteredRowModel: getFilteredRowModel(),
+          getPaginationRowModel: getPaginationRowModel(),
+        }),
   });
 
   const rows = table.getRowModel().rows;
@@ -222,8 +259,7 @@ export function DataTable<T>({
   // In client mode a search or filter with its own onChange is the caller's to apply.
   const outsideSearch = server || search?.onChange !== undefined;
   const outside = (f: DataTableFilter) => server || f.onChange !== undefined;
-  const filtered =
-    !server && (globalFilter !== "" || columnFilters.length > 0 || (outsideSearch && !!search?.value) || filters.some((f) => outside(f) && !!f.value));
+  const filtered = !server && (globalFilter !== "" || columnFilters.length > 0 || (outsideSearch && !!search?.value) || filters.some((f) => outside(f) && !!f.value));
   function filterValue(f: DataTableFilter): string {
     if (outside(f)) return f.value ?? "";
     return (table.getColumn(f.id)?.getFilterValue() as string | undefined) ?? "";
@@ -245,6 +281,187 @@ export function DataTable<T>({
   const hasHeader = title !== undefined || actions !== undefined;
   const hasToolbar = !!search || filters.length > 0 || !!toolbar;
   const pad = "px-4 sm:px-6";
+
+  const tableEl = (
+    <Table aria-busy={loading || undefined}>
+      <TableCaption className="sr-only">{caption}</TableCaption>
+      <TableHeader className="[&_tr]:border-y [&_tr]:border-border">
+        {table.getHeaderGroups().map((group) => (
+          <TableRow key={group.id} className="hover:bg-transparent">
+            {group.headers.map((header) => {
+              const sortable = header.column.getCanSort() && !header.isPlaceholder;
+              const sorted = header.column.getIsSorted();
+              return (
+                <TableHead
+                  key={header.id}
+                  aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : sortable ? "none" : undefined}
+                  className={cn(
+                    split
+                      ? "h-14 px-4 text-[11px] font-bold tracking-wider text-muted-foreground uppercase sm:first:pl-6 sm:last:pr-6"
+                      : "h-10 px-4 text-xs font-medium text-muted-foreground sm:first:pl-6 sm:last:pr-6",
+                    header.column.columnDef.meta?.className,
+                  )}
+                >
+                  {header.isPlaceholder ? null : sortable ? (
+                    <button
+                      type="button"
+                      onClick={header.column.getToggleSortingHandler()}
+                      className="-mx-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
+                    >
+                      {flexRender(header.column.columnDef.header, header.getContext())}
+                      {sorted === "asc" ? (
+                        <ArrowUp aria-hidden="true" className="size-3.5 text-foreground" />
+                      ) : sorted === "desc" ? (
+                        <ArrowDown aria-hidden="true" className="size-3.5 text-foreground" />
+                      ) : (
+                        <ChevronsUpDown aria-hidden="true" className="size-3.5 opacity-60" />
+                      )}
+                    </button>
+                  ) : (
+                    flexRender(header.column.columnDef.header, header.getContext())
+                  )}
+                </TableHead>
+              );
+            })}
+          </TableRow>
+        ))}
+      </TableHeader>
+      <TableBody>
+        {loading ? (
+          Array.from({ length: 5 }, (_, i) => (
+            <TableRow key={`skeleton-${i}`} className="border-border hover:bg-transparent">
+              {table.getVisibleLeafColumns().map((column) => (
+                <TableCell key={column.id} className={cn("h-16 px-4 sm:first:pl-6 sm:last:pr-6", column.columnDef.meta?.className)}>
+                  <Skeleton className="h-4 w-full max-w-32" />
+                </TableCell>
+              ))}
+            </TableRow>
+          ))
+        ) : rows.length === 0 ? (
+          <TableRow className="hover:bg-transparent">
+            <TableCell colSpan={columnCount} className="whitespace-normal p-6">
+              <EmptyState
+                className="border-0 bg-transparent"
+                icon={empty?.icon}
+                title={filtered ? "Nothing matches" : (empty?.title ?? "Nothing here yet")}
+                description={filtered ? "Try another search or clear the filters." : empty?.description}
+                action={
+                  filtered ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        table.setGlobalFilter("");
+                        table.resetColumnFilters();
+                        if (outsideSearch && search?.value) search.onChange?.("");
+                        filters.forEach((f) => outside(f) && f.value && f.onChange?.(""));
+                      }}
+                    >
+                      Clear search and filters
+                    </Button>
+                  ) : (
+                    empty?.action
+                  )
+                }
+              />
+            </TableCell>
+          </TableRow>
+        ) : (
+          rows.map((row) => (
+            <TableRow key={row.id} onClick={rowHref ? (e) => openRow(e, row) : undefined} className={cn("border-border hover:bg-muted/50", rowHref && "cursor-pointer")}>
+              {row.getVisibleCells().map((cell) => (
+                <TableCell key={cell.id} className={cn(split ? "h-20 px-4 py-4 sm:first:pl-6 sm:last:pr-6" : "h-16 px-4 py-3 sm:first:pl-6 sm:last:pr-6", cell.column.columnDef.meta?.className)}>
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))
+        )}
+      </TableBody>
+    </Table>
+  );
+
+  const searchBox = search ? (
+    <div className={cn("relative min-w-0", split ? "sm:flex-1" : "sm:max-w-md sm:flex-1")}>
+      <label htmlFor={searchId} className="sr-only">
+        {search.label ?? search.placeholder}
+      </label>
+      <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        id={searchId}
+        type="search"
+        placeholder={search.placeholder}
+        value={outsideSearch ? (search.value ?? "") : globalFilter}
+        onChange={(e) => (outsideSearch ? search.onChange?.(e.target.value) : table.setGlobalFilter(e.target.value))}
+        className={cn("h-10 pl-9 shadow-none", split ? "rounded-xl border-border bg-card dark:bg-card" : "border-transparent bg-muted focus-visible:bg-card dark:bg-muted dark:focus-visible:bg-card")}
+      />
+    </div>
+  ) : null;
+
+  if (split) {
+    const TitleBig = TitleTag;
+    return (
+      <div data-slot="data-table" className={cn("grid min-w-0 gap-5", className)}>
+        {hasHeader ? (
+          <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0">
+              {title !== undefined ? (
+                <TitleBig className={cn("font-bold tracking-tight text-foreground", TitleTag === "h1" ? "text-[1.875rem] leading-tight" : "text-xl")}>
+                  {title}
+                  {count !== undefined && count !== null ? (
+                    <>
+                      {" "}
+                      <span className="font-normal text-muted-foreground tabular-nums">({formatCount(count)})</span>
+                    </>
+                  ) : null}
+                </TitleBig>
+              ) : null}
+              {description ? <p className="mt-1.5 max-w-prose text-[0.9375rem] text-muted-foreground">{description}</p> : null}
+            </div>
+            {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+          </header>
+        ) : null}
+        {subheader}
+        {hasToolbar ? (
+          <div
+            role="search"
+            aria-label={`Search and filter ${caption.toLowerCase()}`}
+            className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-soft sm:flex-row sm:flex-wrap sm:items-center"
+          >
+            {searchBox}
+            {filters.map((f) => (
+              <Select key={f.id} value={filterValue(f) || ALL} onValueChange={(v) => setFilter(f, v === ALL ? "" : v)}>
+                <SelectTrigger aria-label={f.label} className="h-10 min-w-36 rounded-xl bg-card px-3.5 font-medium text-foreground shadow-none dark:bg-card">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper" align="end">
+                  <SelectItem value={ALL}>{f.allLabel ?? `All ${f.label.toLowerCase()}`}</SelectItem>
+                  {f.options.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ))}
+            {toolbar ? <div className="flex flex-wrap items-center gap-2">{toolbar}</div> : null}
+          </div>
+        ) : null}
+        <section aria-label={caption} className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-soft">
+          {error ? (
+            <div className="p-5">
+              <ErrorState error={error} onRetry={onRetry} title={`Couldn't load ${caption.toLowerCase()}`} />
+            </div>
+          ) : (
+            <>
+              {tableEl}
+              {!loading && rows.length > 0 ? <Pager table={table} paging={paging} shown={rows.length} split /> : null}
+            </>
+          )}
+          {footer ? <div className="border-t border-border px-6 py-3">{footer}</div> : null}
+        </section>
+      </div>
+    );
+  }
 
   return (
     <section data-slot="data-table" aria-label={hasHeader ? undefined : caption} className={cn("min-w-0 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground", className)}>
@@ -272,22 +489,7 @@ export function DataTable<T>({
 
       {hasToolbar ? (
         <div className={cn("flex flex-col gap-2 pb-4 sm:flex-row sm:flex-wrap sm:items-center", pad, hasHeader || subheader ? "pt-4" : "pt-5")}>
-          {search ? (
-            <div className="relative min-w-0 sm:max-w-md sm:flex-1">
-              <label htmlFor={searchId} className="sr-only">
-                {search.label ?? search.placeholder}
-              </label>
-              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                id={searchId}
-                type="search"
-                placeholder={search.placeholder}
-                value={outsideSearch ? (search.value ?? "") : globalFilter}
-                onChange={(e) => (outsideSearch ? search.onChange?.(e.target.value) : table.setGlobalFilter(e.target.value))}
-                className="h-10 border-transparent bg-muted pl-9 shadow-none focus-visible:bg-card dark:bg-muted dark:focus-visible:bg-card"
-              />
-            </div>
-          ) : null}
+          {searchBox}
           {filters.length || toolbar ? (
             <div className="flex flex-wrap items-center gap-1 sm:ml-auto">
               {inline
@@ -318,8 +520,7 @@ export function DataTable<T>({
                       Filter{" "}
                       {activeFilters > 0 ? (
                         <span className="grid min-w-5 place-items-center rounded-full bg-foreground px-1 text-xs font-semibold text-background tabular-nums">
-                          {activeFilters}{" "}
-                          <span className="sr-only">active</span>
+                          {activeFilters} <span className="sr-only">active</span>
                         </span>
                       ) : null}
                     </Button>
@@ -365,96 +566,7 @@ export function DataTable<T>({
         </div>
       ) : (
         <>
-          <Table aria-busy={loading || undefined}>
-            <TableCaption className="sr-only">{caption}</TableCaption>
-            <TableHeader className="[&_tr]:border-y [&_tr]:border-border">
-              {table.getHeaderGroups().map((group) => (
-                <TableRow key={group.id} className="hover:bg-transparent">
-                  {group.headers.map((header) => {
-                    const sortable = header.column.getCanSort() && !header.isPlaceholder;
-                    const sorted = header.column.getIsSorted();
-                    return (
-                      <TableHead
-                        key={header.id}
-                        aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : sortable ? "none" : undefined}
-                        className={cn("h-10 px-4 text-xs font-medium text-muted-foreground sm:first:pl-6 sm:last:pr-6", header.column.columnDef.meta?.className)}
-                      >
-                        {header.isPlaceholder ? null : sortable ? (
-                          <button
-                            type="button"
-                            onClick={header.column.getToggleSortingHandler()}
-                            className="-mx-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
-                          >
-                            {flexRender(header.column.columnDef.header, header.getContext())}
-                            {sorted === "asc" ? (
-                              <ArrowUp aria-hidden="true" className="size-3.5 text-foreground" />
-                            ) : sorted === "desc" ? (
-                              <ArrowDown aria-hidden="true" className="size-3.5 text-foreground" />
-                            ) : (
-                              <ChevronsUpDown aria-hidden="true" className="size-3.5 opacity-60" />
-                            )}
-                          </button>
-                        ) : (
-                          flexRender(header.column.columnDef.header, header.getContext())
-                        )}
-                      </TableHead>
-                    );
-                  })}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {loading ? (
-                Array.from({ length: 5 }, (_, i) => (
-                  <TableRow key={`skeleton-${i}`} className="border-border hover:bg-transparent">
-                    {table.getVisibleLeafColumns().map((column) => (
-                      <TableCell key={column.id} className={cn("h-16 px-4 sm:first:pl-6 sm:last:pr-6", column.columnDef.meta?.className)}>
-                        <Skeleton className="h-4 w-full max-w-32" />
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))
-              ) : rows.length === 0 ? (
-                <TableRow className="hover:bg-transparent">
-                  <TableCell colSpan={columnCount} className="whitespace-normal p-6">
-                    <EmptyState
-                      className="border-0 bg-transparent"
-                      icon={empty?.icon}
-                      title={filtered ? "Nothing matches" : (empty?.title ?? "Nothing here yet")}
-                      description={filtered ? "Try another search or clear the filters." : empty?.description}
-                      action={
-                        filtered ? (
-                          <Button
-                            variant="outline"
-                            onClick={() => {
-                              table.setGlobalFilter("");
-                              table.resetColumnFilters();
-                              if (outsideSearch && search?.value) search.onChange?.("");
-                              filters.forEach((f) => outside(f) && f.value && f.onChange?.(""));
-                            }}
-                          >
-                            Clear search and filters
-                          </Button>
-                        ) : (
-                          empty?.action
-                        )
-                      }
-                    />
-                  </TableCell>
-                </TableRow>
-              ) : (
-                rows.map((row) => (
-                  <TableRow key={row.id} onClick={rowHref ? (e) => openRow(e, row) : undefined} className={cn("border-border hover:bg-muted/50", rowHref && "cursor-pointer")}>
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id} className={cn("h-16 px-4 py-3 sm:first:pl-6 sm:last:pr-6", cell.column.columnDef.meta?.className)}>
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+          {tableEl}
           {!loading && rows.length > 0 ? <Pager table={table} paging={paging} shown={rows.length} /> : null}
         </>
       )}
@@ -478,7 +590,7 @@ export function pageList(current: number, count: number): (number | "gap")[] {
   return out;
 }
 
-function Pager<T>({ table, paging, shown }: { table: ReturnType<typeof useReactTable<T>>; paging: DataTablePaging; shown: number }) {
+function Pager<T>({ table, paging, shown, split = false }: { table: ReturnType<typeof useReactTable<T>>; paging: DataTablePaging; shown: number; split?: boolean }) {
   let summary: string;
   let current: number;
   let pages: number;
@@ -506,6 +618,50 @@ function Pager<T>({ table, paging, shown }: { table: ReturnType<typeof useReactT
     go = (index) => table.setPageIndex(index);
   }
   const single = !canPrev && !canNext;
+  if (split) {
+    return (
+      <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-border px-4 py-4 sm:px-6">
+        <p className="text-sm text-muted-foreground tabular-nums" aria-live="polite">
+          {summary}
+        </p>
+        {single ? null : (
+          <div className="flex items-center gap-1.5">
+            <Button variant="outline" size="sm" className="h-9 rounded-lg bg-card px-3 shadow-none" onClick={() => go(current - 1)} disabled={!canPrev} aria-label="Previous">
+              Previous
+            </Button>
+            <ul className="hidden items-center gap-1 sm:flex">
+              {pageList(current, pages).map((p, i) =>
+                p === "gap" ? (
+                  <li key={`gap-${i}`} aria-hidden="true" className="w-6 text-center text-sm text-muted-foreground">
+                    …
+                  </li>
+                ) : (
+                  <li key={p}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Page ${p + 1}`}
+                      aria-current={p === current ? "page" : undefined}
+                      onClick={() => go(p)}
+                      className={cn(
+                        "size-9 rounded-lg text-sm tabular-nums",
+                        p === current ? "bg-primary font-semibold text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" : "text-foreground",
+                      )}
+                    >
+                      {p + 1}
+                    </Button>
+                  </li>
+                ),
+              )}
+            </ul>
+            <Button variant="outline" size="sm" className="h-9 rounded-lg bg-card px-3 shadow-none" onClick={() => go(current + 1)} disabled={!canNext} aria-label="Next">
+              Next
+            </Button>
+          </div>
+        )}
+      </nav>
+    );
+  }
   return (
     <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-4 py-3 sm:px-6">
       <p className="text-sm text-muted-foreground tabular-nums" aria-live="polite">

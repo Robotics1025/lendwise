@@ -1,19 +1,20 @@
 "use client";
 
-import type { CustomerSummary, Portfolio } from "@lendwise/api-types";
+import type { CustomerSummary } from "@lendwise/api-types";
 import type { ColumnDef } from "@tanstack/react-table";
-import { UsersRound } from "lucide-react";
+import { Download, UsersRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { DataTable, DateCell, PersonCell } from "@/components/app/DataTable";
-import { StatusBadge } from "@/components/app/StatusBadge";
-import { useMe } from "@/components/shell/MeContext";
+import { StatusBadge, statusStyle } from "@/components/app/StatusBadge";
+import { Button } from "@/components/ui/button";
 import type { ApiFailure } from "@/lib/client-api";
+import { downloadCsv, toCsv } from "@/lib/csv";
 import { formatDay } from "@/lib/format";
-import { canReadPortfolio, getPortfolio } from "@/lib/portfolio";
+import { shortId } from "@/lib/servicing";
 import { listCustomers } from "@/lib/servicing-api";
 
-import { countCustomers, IdentitySummary, isPortfolio, LoanStateSummary, type IdentityCounts } from "./CustomerSummary";
+import { countCustomers, type IdentityCounts } from "./CustomerSummary";
 
 const PAGE = 10;
 const QUERY_MAX = 100;
@@ -23,24 +24,38 @@ type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind:
 
 export const customerHref = (id: string) => `/customers/${encodeURIComponent(id)}`;
 
-const ID_SUB: Partial<Record<CustomerSummary["identity_status"], string>> = {
-  pending: "Waiting for staff",
-  in_progress: "Not sent in yet",
-  rejected: "Can send it again",
-};
-
 const COLUMNS: ColumnDef<CustomerSummary, unknown>[] = [
   {
+    id: "ref",
+    header: "Customer ID",
+    accessorFn: (c) => c.id,
+    enableSorting: false,
+    meta: { className: "hidden lg:table-cell" },
+    cell: ({ row: { original: c } }) => (
+      <span className="font-mono text-sm text-muted-foreground" title={c.id}>
+        #{shortId(c.id)}
+      </span>
+    ),
+  },
+  {
     id: "customer",
-    header: "Customer",
+    header: "Name",
     accessorFn: (c) => c.full_name ?? "",
-    cell: ({ row: { original: c } }) => <PersonCell name={c.full_name ?? "Name not given yet"} detail={c.phone ?? "No phone yet"} href={customerHref(c.id)} />,
+    cell: ({ row: { original: c } }) => <PersonCell name={c.full_name ?? "Name not given yet"} href={customerHref(c.id)} />,
+  },
+  {
+    id: "phone",
+    header: "Phone",
+    accessorFn: (c) => c.phone ?? "",
+    enableSorting: false,
+    meta: { className: "hidden md:table-cell" },
+    cell: ({ row: { original: c } }) => <span className="text-sm text-foreground tabular-nums">{c.phone ?? "No phone yet"}</span>,
   },
   {
     id: "identity",
     header: "ID check",
     accessorFn: (c) => c.identity_status,
-    cell: ({ row: { original: c } }) => <StatusBadge variant="dot" kind="identity" status={c.identity_status} sub={ID_SUB[c.identity_status]} />,
+    cell: ({ row: { original: c } }) => <StatusBadge kind="identity" status={c.identity_status} />,
   },
   {
     id: "joined",
@@ -51,13 +66,19 @@ const COLUMNS: ColumnDef<CustomerSummary, unknown>[] = [
   },
 ];
 
+function exportCustomers(rows: CustomerSummary[]) {
+  const csv = toCsv(
+    ["Customer ID", "Name", "Phone", "ID check", "Joined"],
+    rows.map((c) => [c.id, c.full_name ?? "", c.phone ?? "", statusStyle("identity", c.identity_status).label, c.created_at.slice(0, 10)]),
+  );
+  downloadCsv(`lendwise-customers-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+}
+
 /**
  * Borrower accounts, newest first. The backend searches (name, email, phone, or the last
  * characters of the NIN) and pages by cursor; the table shows one page at a time.
  */
 export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
-  const me = useMe();
-  const showLoans = canReadPortfolio(me.roles);
   // The header search opens /customers?query=…; the page keys this list by that query.
   const [typed, setTyped] = useState(initialQuery.slice(0, QUERY_MAX));
   const [query, setQuery] = useState(() => initialQuery.slice(0, QUERY_MAX).trim());
@@ -81,77 +102,100 @@ export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
   const fetchPage = useCallback(async () => {
     setLoad({ kind: "loading" });
     const result = await listCustomers({ query, cursor, limit: PAGE });
-    setLoad(result.ok ? { kind: "loaded", items: result.data.items, next: result.data.next_cursor } : { kind: "error", error: result });
+    setLoad(
+      result.ok
+        ? {
+            kind: "loaded",
+            items: result.data.items,
+            next: result.data.next_cursor,
+          }
+        : { kind: "error", error: result },
+    );
   }, [query, cursor]);
 
   useEffect(() => {
     void fetchPage();
   }, [fetchPage]);
 
-  // The right panel: ID-check counts (read from the list itself) and the loan book by state.
+  // The number after the title, counted from the list itself.
   const [counts, setCounts] = useState<IdentityCounts | "loading" | "error">("loading");
-  const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   useEffect(() => {
     let live = true;
     void countCustomers().then((r) => live && setCounts(r.ok ? r.data : "error"));
-    if (showLoans) void getPortfolio().then((r) => live && setPortfolio(r.ok && isPortfolio(r.data) ? r.data : null));
     return () => {
       live = false;
     };
-  }, [showLoans]);
+  }, []);
 
   const next = load.kind === "loaded" ? load.next : null;
   const error = useMemo<ApiFailure | null>(() => {
     if (load.kind !== "error") return null;
     // A 422 is a search the backend can't run (too short a phone or NIN fragment): say so.
     return load.error.status === 422
-      ? { ...load.error, message: "That search wasn't accepted. Phone searches need at least 3 digits; NIN searches need the last 4 characters, including a digit." }
+      ? {
+          ...load.error,
+          message: "That search wasn't accepted. Phone searches need at least 3 digits; NIN searches need the last 4 characters, including a digit.",
+        }
       : load.error;
   }, [load]);
 
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
-      <DataTable
-        title="Customers"
-        titleAs="h1"
-        count={counts !== "loading" && counts !== "error" ? (counts.capped ? `${counts.total.toLocaleString("en-US")}+` : counts.total) : undefined}
-        description="Borrower accounts, newest first. NINs show only their last four characters."
-        caption="Customers"
-        columns={COLUMNS}
-        data={load.kind === "loaded" ? load.items : []}
-        getRowId={(c) => c.id}
-        loading={load.kind === "loading"}
-        error={error}
-        onRetry={() => void fetchPage()}
-        rowHref={(c) => customerHref(c.id)}
-        rowLabel={(c) => c.full_name ?? c.id}
-        search={{
-          placeholder: "Name, email, phone or last 4 of NIN",
-          label: "Find a customer",
-          value: typed,
-          onChange: (v) => setTyped(v.slice(0, QUERY_MAX)),
-        }}
-        paging={{
-          mode: "server",
-          pageIndex,
-          pageSize: PAGE,
-          hasNextPage: next !== null,
-          knownPages: cursors.length,
-          onPageChange: (index) => {
-            if (index > pageIndex && next) setCursors((c) => [...c.slice(0, index), next]);
-            setPageIndex(index);
-          },
-        }}
-        empty={
-          query
-            ? { icon: UsersRound, title: "No customer matches", description: "Phone searches need at least 3 digits; NIN searches need the last 4 characters, including a digit." }
-            : { icon: UsersRound, title: "No customers yet", description: "Borrowers appear here when they create an account." }
-        }
-      />
-      <aside aria-label="Customer summary" className="grid overflow-hidden rounded-2xl border border-border bg-card">
-        <IdentitySummary counts={counts} />
-        {portfolio ? <LoanStateSummary portfolio={portfolio} /> : null}
-      </aside>
-    </div>
+    <DataTable
+      split
+      title="Customers"
+      titleAs="h1"
+      count={counts !== "loading" && counts !== "error" ? (counts.capped ? `${counts.total.toLocaleString("en-US")}+` : counts.total) : undefined}
+      description="Find, check and follow up on every borrower account, newest first."
+      actions={
+        <Button
+          variant="outline"
+          className="h-10 rounded-xl bg-card shadow-none"
+          disabled={load.kind !== "loaded" || load.items.length === 0}
+          onClick={() => load.kind === "loaded" && exportCustomers(load.items)}
+        >
+          <Download aria-hidden="true" />
+          Export CSV
+        </Button>
+      }
+      caption="Customers"
+      columns={COLUMNS}
+      data={load.kind === "loaded" ? load.items : []}
+      getRowId={(c) => c.id}
+      loading={load.kind === "loading"}
+      error={error}
+      onRetry={() => void fetchPage()}
+      rowHref={(c) => customerHref(c.id)}
+      rowLabel={(c) => c.full_name ?? c.id}
+      search={{
+        placeholder: "Name, email, phone or last 4 of NIN",
+        label: "Find a customer",
+        value: typed,
+        onChange: (v) => setTyped(v.slice(0, QUERY_MAX)),
+      }}
+      paging={{
+        mode: "server",
+        pageIndex,
+        pageSize: PAGE,
+        hasNextPage: next !== null,
+        knownPages: cursors.length,
+        onPageChange: (index) => {
+          if (index > pageIndex && next) setCursors((c) => [...c.slice(0, index), next]);
+          setPageIndex(index);
+        },
+      }}
+      empty={
+        query
+          ? {
+              icon: UsersRound,
+              title: "No customer matches",
+              description: "Phone searches need at least 3 digits; NIN searches need the last 4 characters, including a digit.",
+            }
+          : {
+              icon: UsersRound,
+              title: "No customers yet",
+              description: "Borrowers appear here when they create an account.",
+            }
+      }
+    />
   );
 }

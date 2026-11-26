@@ -103,6 +103,7 @@ export function LatePayerTable({ canOpenCustomers }: { canOpenCustomers: boolean
         <AlertDescription>Reminders go out by themselves before and after each due date. To reach someone now, call or message them on the number shown.</AlertDescription>
       </Alert>
       <DataTable
+        split
         title="Late payers"
         count={load.kind === "loaded" ? (load.next !== null ? `${load.items.length}+` : load.items.length) : undefined}
         caption="Late payers"

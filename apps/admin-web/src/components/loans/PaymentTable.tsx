@@ -130,6 +130,7 @@ export function PaymentTable({ kind, onKind, canOpenCustomers, mayReconcile }: {
   return (
     <>
       <DataTable
+        split
         title="Payments"
         count={load.kind === "loaded" ? (load.next !== null ? `${load.items.length}+` : load.items.length) : undefined}
         caption="Payments"

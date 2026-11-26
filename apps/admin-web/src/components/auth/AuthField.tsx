@@ -29,7 +29,7 @@ export const AuthField = forwardRef<HTMLInputElement, AuthFieldProps>(function A
           type={isPassword && revealed ? "text" : type}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={cn("h-11 bg-card text-base", isPassword && "pr-11", className)}
+          className={cn("h-12 rounded-xl bg-muted/50 px-4 text-base focus-visible:bg-card", isPassword && "pr-12", className)}
           {...input}
         />
         {isPassword ? (
@@ -37,7 +37,7 @@ export const AuthField = forwardRef<HTMLInputElement, AuthFieldProps>(function A
             type="button"
             onClick={() => setRevealed((v) => !v)}
             aria-label={revealed ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
-            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring"
+            className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring"
           >
             {revealed ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
           </button>

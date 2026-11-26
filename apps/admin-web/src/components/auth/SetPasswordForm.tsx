@@ -82,7 +82,7 @@ export function SetPasswordForm({ token }: { token: string }) {
           </AlertDescription>
         </Alert>
       ) : null}
-      <Button type="submit" size="lg" className="mt-2 h-11 w-full" disabled={pending}>
+      <Button type="submit" size="lg" className="mt-3 h-12 w-full rounded-xl text-[0.9375rem] font-semibold" disabled={pending}>
         {pending ? "Saving…" : "Set password and sign in"}
       </Button>
     </form>

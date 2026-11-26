@@ -73,6 +73,7 @@ from lending.identity.infrastructure.firebase import (
     FirebasePhoneTokenVerifier,
     FirebaseTokenVerifier,
 )
+from lending.identity.infrastructure.gnugrid import GnuGridRegistry, GnuGridSettings
 from lending.identity.infrastructure.images import PillowImageSanitizer
 from lending.identity.infrastructure.in_memory import InMemoryIdentityStore
 from lending.identity.infrastructure.iotec_verify import IotecVerifyRegistry, IotecVerifySettings
@@ -1320,12 +1321,27 @@ def loan_test_numbers_from_env() -> frozenset[str]:
     return numbers
 
 
+def gnugrid_settings_from_env() -> GnuGridSettings | None:
+    """GnuGrid CRB keys (`GNUGRID_BASE_URL`, `GNUGRID_CLIENT_ID`, `GNUGRID_CLIENT_SECRET`)
+    or None when any is missing."""
+    env = os.environ
+    base = env.get("GNUGRID_BASE_URL", "").strip()
+    client_id = env.get("GNUGRID_CLIENT_ID", "").strip()
+    secret = env.get("GNUGRID_CLIENT_SECRET", "").strip()
+    if not (base and client_id and secret):
+        return None
+    if not base.startswith("https://"):
+        raise RuntimeError("GNUGRID_BASE_URL must be an https:// address")
+    return GnuGridSettings(base, client_id, secret)
+
+
 def _base_identity_verifier() -> IdentityVerifier:
     """Who checks submitted identities first (ADR 0011).
 
     `KYC_AUTO_REVIEW`: `off` (default: staff review everything), `fake` (the fake registry,
-    development only) or `iotec` (ioTec Verify; needs `IOTEC_VERIFY_CLIENT_ID` and
-    `IOTEC_VERIFY_API_KEY`, and spends real credit on every check).
+    development only), `iotec` (ioTec Verify; needs `IOTEC_VERIFY_CLIENT_ID` and
+    `IOTEC_VERIFY_API_KEY`) or `gnugrid` (GnuGrid CRB, ADR 0029; needs `GNUGRID_BASE_URL`,
+    `GNUGRID_CLIENT_ID` and `GNUGRID_CLIENT_SECRET`). Both providers bill every check.
     `KYC_AUTO_DECISIONS`: `verify_only` (default: problems go to staff) or `verify_and_reject`
     (a human must approve automatic rejections first). Anything unclear always goes to staff.
     """
@@ -1341,6 +1357,11 @@ def _base_identity_verifier() -> IdentityVerifier:
             registry = IotecVerifyRegistry(IotecVerifySettings(client_id, api_key))
             return RegistryVerifier(registry, mode, name="iotec")
         logger.warning("KYC_AUTO_REVIEW=iotec but ioTec Verify keys are missing; staff review all.")
+    if source == "gnugrid":
+        settings = gnugrid_settings_from_env()
+        if settings is not None:
+            return RegistryVerifier(GnuGridRegistry(settings), mode, name="gnugrid")
+        logger.warning("KYC_AUTO_REVIEW=gnugrid but GnuGrid keys are missing; staff review all.")
     return ManualReviewVerifier()
 
 

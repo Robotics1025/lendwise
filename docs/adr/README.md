@@ -23,5 +23,6 @@
 | [0022](0022-borrower-data-integrity.md) | Borrower data integrity: one person one account, clean input, one error shape | Proposed |
 | [0025](0025-audit-fixes-dates-assignment-fees-idempotency.md) | Kampala dates, assignee checks, fee limits, applicant caps, idempotency, minimum repayment | Proposed |
 | [0026](0026-minimum-61-day-repayment-period.md) | Every product gives at least 61 days to repay in full (supersedes short terms in 0007) | Proposed |
+| [0029](0029-gnugrid-crb-identity-registry.md) | GnuGrid CRB as a national ID registry provider (adds to 0011) | Proposed |
 
 An ADR moves from Proposed to Accepted only when the product owner approves it.

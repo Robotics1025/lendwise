@@ -94,6 +94,20 @@ def test_iotec_without_keys_falls_back_to_staff(monkeypatch: pytest.MonkeyPatch)
     assert isinstance(identity_verifier_from_env(), RegistryVerifier)
 
 
+def test_gnugrid_without_keys_falls_back_to_staff(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("KYC_AUTO_REVIEW", "gnugrid")
+    for name in ("GNUGRID_BASE_URL", "GNUGRID_CLIENT_ID", "GNUGRID_CLIENT_SECRET"):
+        monkeypatch.delenv(name, raising=False)
+    assert isinstance(identity_verifier_from_env(), ManualReviewVerifier)
+    monkeypatch.setenv("GNUGRID_BASE_URL", "https://crb.example/api")
+    monkeypatch.setenv("GNUGRID_CLIENT_ID", "c")
+    monkeypatch.setenv("GNUGRID_CLIENT_SECRET", "s")
+    assert isinstance(identity_verifier_from_env(), RegistryVerifier)
+    monkeypatch.setenv("GNUGRID_BASE_URL", "http://crb.example/api")
+    with pytest.raises(RuntimeError, match="https"):
+        identity_verifier_from_env()
+
+
 def test_production_refuses_the_fake_registry(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("KYC_AUTO_REVIEW", "fake")
     with pytest.raises(Exception, match="KYC_AUTO_REVIEW=fake"):

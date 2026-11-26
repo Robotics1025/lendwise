@@ -9,12 +9,13 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    CheckConstraint,
     Column,
     DateTime,
     Engine,
     ForeignKey,
+    Index,
     Integer,
-    MetaData,
     Table,
     Text,
     insert,
@@ -24,8 +25,9 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from lending.origination.domain.credit_check import BureauScore, CheckStatus, CreditCheck
+from lending.origination.infrastructure.postgres import metadata
 
-metadata = MetaData(schema="origination")
+# On the origination metadata, so the schema-drift test compares it with migration 0024.
 credit_checks = Table(
     "credit_checks",
     metadata,
@@ -44,6 +46,14 @@ credit_checks = Table(
     Column("open_loans", Integer),
     Column("worst_days_in_arrears", Integer),
     Column("note", Text),
+    CheckConstraint(
+        "status IN ('scored', 'no_file', 'unavailable')", name="ck_credit_checks_status"
+    ),
+)
+Index(
+    "ix_credit_checks_application_checked",
+    credit_checks.c.application_id,
+    credit_checks.c.checked_at.desc(),
 )
 
 

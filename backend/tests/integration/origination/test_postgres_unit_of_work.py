@@ -28,6 +28,9 @@ from lending.origination.domain.loan_application import (
     LoanApplication,
     ProductTerms,
 )
+
+# Registers origination.credit_checks on the origination metadata (ADR 0030).
+from lending.origination.infrastructure import credit_check_store  # noqa: F401
 from lending.origination.infrastructure.in_memory import (
     FixedBorrowingLimits,
     InMemoryProductCatalog,

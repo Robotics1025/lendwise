@@ -17,7 +17,7 @@ import { LOAN_FILTER_OPTIONS, LOAN_FILTER_WORDS, loanStatus, productName } from 
 import { loanStatusQuery, matchesLoanFilter, matchesReference, shortId, type LoanFilter, type LoanView } from "@/lib/servicing";
 import { listCustomers, listLoans } from "@/lib/servicing-api";
 
-import { LoanDetail } from "./LoanDetail";
+import { LoanQuickView } from "./LoanQuickView";
 
 export const FETCH_LIMIT = 200;
 /** Customers matched by a name, phone or NIN search whose loans are fetched. */
@@ -214,7 +214,7 @@ export function LoanTable({
       </p>
       {search.error ? <ErrorState error={search.error} title="Couldn't search customers" onRetry={() => void runSearch(text)} /> : null}
       <DetailDrawer open={open !== null} title={open ? `Loan ${shortId(open.id)}` : "Loan"} onClose={() => setOpen(null)}>
-        {open ? <LoanDetail loanId={open.id} embedded /> : null}
+        {open ? <LoanQuickView loanId={open.id} /> : null}
       </DetailDrawer>
     </div>
   );

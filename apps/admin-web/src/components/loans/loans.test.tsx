@@ -164,7 +164,8 @@ describe("Loans: All loans", () => {
     await screen.findByText("Sarah Namutebi");
     await user.click(await screen.findByRole("button", { name: "Details for loan loan-d" }));
     const drawer = await screen.findByRole("dialog");
-    expect(await within(drawer).findByRole("heading", { level: 1, name: /loan-d/ })).toBeInTheDocument();
+    expect(await within(drawer).findByText("Loan loan-d", { selector: "h2:not(.sr-only)" })).toBeInTheDocument();
+    expect(within(drawer).getByRole("link", { name: /Open full loan/ })).toHaveAttribute("href", "/loans/loan-d");
     expect(within(drawer).queryByRole("link", { name: "All loans" })).not.toBeInTheDocument();
     expect(router.push).not.toHaveBeenCalled();
     await user.keyboard("{Escape}");

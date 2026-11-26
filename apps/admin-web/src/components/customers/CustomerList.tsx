@@ -15,7 +15,8 @@ import { formatDay } from "@/lib/format";
 import { shortId } from "@/lib/servicing";
 import { listCustomers } from "@/lib/servicing-api";
 
-import { CustomerProfile } from "./CustomerProfile";
+import { LoanQuickView } from "../loans/LoanQuickView";
+import { CustomerQuickView } from "./CustomerQuickView";
 import { countCustomers, type IdentityCounts } from "./CustomerSummary";
 
 const PAGE = 10;
@@ -89,6 +90,7 @@ export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
   const [pageIndex, setPageIndex] = useState(0);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [open, setOpen] = useState<CustomerSummary | null>(null);
+  const [loanId, setLoanId] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -202,7 +204,10 @@ export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
         }
       />
       <DetailDrawer open={open !== null} title={open?.full_name ?? "Customer"} onClose={() => setOpen(null)}>
-        {open ? <CustomerProfile customerId={open.id} embedded /> : null}
+        {open ? <CustomerQuickView customerId={open.id} onOpenLoan={setLoanId} /> : null}
+      </DetailDrawer>
+      <DetailDrawer open={loanId !== null} title="Loan" onClose={() => setLoanId(null)}>
+        {loanId ? <LoanQuickView loanId={loanId} /> : null}
       </DetailDrawer>
     </>
   );

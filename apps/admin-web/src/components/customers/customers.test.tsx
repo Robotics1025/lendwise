@@ -197,3 +197,24 @@ describe("CustomerProfile", () => {
     expect(called("/api/loans")).toBe(false);
   });
 });
+
+describe("CustomerQuickView", () => {
+  it("shows who, what they owe and how to reach them, and links to the full profile", async () => {
+    const { CustomerQuickView } = await import("./CustomerQuickView");
+    const current = loan({ id: "loan-now", status: "active", balance: "234000", days_overdue: 9, amount_overdue: "78000", borrower_id: "acc-sarah" });
+    stub((url) => {
+      if (url.pathname === "/api/customers/acc-sarah") return jsonResponse(200, customer());
+      if (url.pathname === "/api/loans") return jsonResponse(200, [current]);
+      return jsonResponse(404, { error: "not_found" });
+    });
+    const onOpenLoan = vi.fn();
+    const { container } = renderAs(<CustomerQuickView customerId="acc-sarah" onOpenLoan={onOpenLoan} />, staffMe(["operations"]));
+    expect(await screen.findByRole("heading", { level: 2, name: "Sarah Namutebi" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Owes now").closest("li")).toHaveTextContent("UGX 234,000"));
+    expect(screen.getByText("Late").closest("li")).toHaveTextContent("9 days");
+    expect(screen.getByRole("link", { name: /Open full profile/ })).toHaveAttribute("href", "/customers/acc-sarah");
+    await userEvent.setup().click(screen.getByRole("button", { name: /Open this loan/ }));
+    expect(onOpenLoan).toHaveBeenCalledWith("loan-now");
+    await expectNoAxeViolations(container);
+  });
+});

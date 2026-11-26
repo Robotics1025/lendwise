@@ -19,7 +19,5 @@ node_modules/
 .DS_Store
 # Encrypted ID images written by the development document store (KYC_STORAGE_DIR default).
 backend/.kyc-store/
-# Cloudflare deploy values (infrastructure/cloudflare/secrets.example.env lists the names).
-infrastructure/cloudflare/secrets.env
 .wrangler/
 .dev.vars*

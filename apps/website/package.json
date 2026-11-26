@@ -12,10 +12,7 @@
     "typecheck": "vinext typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test",
-    "cf:build": "npm run build && node ../../infrastructure/cloudflare/check-app-build.mjs",
-    "cf:preview": "npm run cf:build && wrangler dev --config dist/server/wrangler.json",
-    "cf:deploy": "npm run cf:build && wrangler deploy --config dist/server/wrangler.json"
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@lendwise/api-types": "*",

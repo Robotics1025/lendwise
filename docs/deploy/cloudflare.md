@@ -1,3 +1,6 @@
+> **Retired (2026-11-26).** LendWise no longer runs on Cloudflare; the Workers were deleted and the
+> deploy scripts removed. Hosting is Google Cloud Run (ADR 0020). Kept for history only.
+
 # Deploying LendWise on Cloudflare Workers (Workers Paid) with Supabase
 
 > **2026-11-12:** the web borrower portal (`apps/borrower-web`, Worker `lendwise-portal`) is retired.

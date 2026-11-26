@@ -4,8 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 
 // NEXT_OUTPUT=standalone builds the self-contained Node server used by the Cloud Run container
-// (apps/admin-web/Dockerfile, ADR 0020). The OpenNext Cloudflare build (`npm run cf:build`) runs
-// without it and is unchanged. Tracing starts at the repository root so the npm workspace
+// (apps/admin-web/Dockerfile, ADR 0020). Tracing starts at the repository root so the npm workspace
 // packages (@lendwise/ui and friends) are copied into .next/standalone.
 const standalone = process.env.NEXT_OUTPUT === "standalone";
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");

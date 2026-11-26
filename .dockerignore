@@ -35,5 +35,4 @@ backend/.kyc-store
 **/.env.*
 !**/.env.example
 **/.dev.vars*
-infrastructure/cloudflare/secrets.env
 **/.DS_Store

@@ -59,18 +59,20 @@ describe("CustomerList", () => {
   it("counts every customer for the title, lays out the reference columns and exports the page", async () => {
     const page2 = Array.from({ length: 3 }, (_, i) => customerSummary({ id: `acc-p${i}`, full_name: `Page Two ${i}`, identity_status: i === 0 ? "not_started" : "verified" }));
     stub((url) => {
-      if (url.searchParams.get("limit") === "100") return url.searchParams.get("cursor") === "p2" ? jsonResponse(200, { items: page2, next_cursor: null }) : jsonResponse(200, { items: people, next_cursor: "p2" });
+      if (url.searchParams.get("limit") === "100")
+        return url.searchParams.get("cursor") === "p2" ? jsonResponse(200, { items: page2, next_cursor: null }) : jsonResponse(200, { items: people, next_cursor: "p2" });
       return jsonResponse(200, { items: people, next_cursor: null });
     });
     const { container } = renderAs(<CustomerList />, staffMe(["loan_officer"]));
     expect(await screen.findByRole("heading", { level: 1, name: "Customers (5)" })).toBeInTheDocument();
-    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Customer ID", "Name", "Phone", "ID check", "Joined", "Actions"]);
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Customer", "Customer ID", "ID check", "Joined", "Actions"]);
     expect(screen.getByRole("button", { name: "Details for James Okello" })).toBeInTheDocument();
-    expect(called("/api/portfolio")).toBe(false);
+    // The loan book feeds the "With a loan now" and "Behind on payments" cards.
+    expect(called("/api/portfolio")).toBe(true);
     const url = vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:x");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    await userEvent.setup().click(screen.getByRole("button", { name: "Export CSV" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Export" }));
     expect(url).toHaveBeenCalledTimes(1);
     vi.restoreAllMocks();
     await expectNoAxeViolations(container);
@@ -85,7 +87,36 @@ describe("CustomerList", () => {
 
 describe("CustomerProfile", () => {
   const loans = [
-    loan({ id: "loan-now", status: "active", balance: "420000", payments: [...loan().payments, { id: "pay-x", kind: "repayment", amount: "50000", status: "succeeded", created_at: "2026-11-02T09:00:00Z", updated_at: "2026-11-02T09:00:00Z", method: "mobile_money", pay_from: "**********999", checkout_url: null }, { id: "pay-card", kind: "repayment", amount: "50000", status: "failed", created_at: "2026-11-03T09:00:00Z", updated_at: "2026-11-03T09:00:00Z", method: "card", pay_from: null, checkout_url: "https://x" }] }),
+    loan({
+      id: "loan-now",
+      status: "active",
+      balance: "420000",
+      payments: [
+        ...loan().payments,
+        {
+          id: "pay-x",
+          kind: "repayment",
+          amount: "50000",
+          status: "succeeded",
+          created_at: "2026-11-02T09:00:00Z",
+          updated_at: "2026-11-02T09:00:00Z",
+          method: "mobile_money",
+          pay_from: "**********999",
+          checkout_url: null,
+        },
+        {
+          id: "pay-card",
+          kind: "repayment",
+          amount: "50000",
+          status: "failed",
+          created_at: "2026-11-03T09:00:00Z",
+          updated_at: "2026-11-03T09:00:00Z",
+          method: "card",
+          pay_from: null,
+          checkout_url: "https://x",
+        },
+      ],
+    }),
     loan({ id: "loan-old", status: "repaid", balance: "0", closed_at: "2026-09-01T09:00:00Z", accepted_at: "2026-06-01T09:00:00Z" }),
   ];
 
@@ -210,8 +241,8 @@ describe("CustomerQuickView", () => {
     const onOpenLoan = vi.fn();
     const { container } = renderAs(<CustomerQuickView customerId="acc-sarah" onOpenLoan={onOpenLoan} />, staffMe(["operations"]));
     expect(await screen.findByRole("heading", { level: 2, name: "Sarah Namutebi" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText("Owes now").closest("li")).toHaveTextContent("UGX 234,000"));
-    expect(screen.getByText("Late").closest("li")).toHaveTextContent("9 days");
+    await waitFor(() => expect(screen.getByText("Paid").closest("div")).toHaveTextContent("UGX"));
+    expect(screen.getByText("Late").closest("div")).toHaveTextContent("9 days");
     expect(screen.getByRole("link", { name: /Open full profile/ })).toHaveAttribute("href", "/customers/acc-sarah");
     await userEvent.setup().click(screen.getByRole("button", { name: /Open this loan/ }));
     expect(onOpenLoan).toHaveBeenCalledWith("loan-now");

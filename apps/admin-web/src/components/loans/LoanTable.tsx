@@ -4,7 +4,9 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Download, Wallet } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { AmountCell, DataTable, DateCell } from "@/components/app/DataTable";
+import { ChipTabs } from "@/components/app/ChipTabs";
+import { DataTable, DateCell } from "@/components/app/DataTable";
+import { RowActions } from "@/components/app/RowActions";
 import { DetailDrawer } from "@/components/app/DetailDrawer";
 import { ErrorState } from "@/components/app/ErrorState";
 import { StatusBadge } from "@/components/app/StatusBadge";
@@ -13,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import type { ApiFailure } from "@/lib/client-api";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { formatDay, money } from "@/lib/format";
-import { LOAN_FILTER_OPTIONS, LOAN_FILTER_WORDS, loanStatus, productName } from "@/lib/loans";
+import { LOAN_FILTER_WORDS, loanStatus } from "@/lib/loans";
 import { loanStatusQuery, matchesLoanFilter, matchesReference, shortId, type LoanFilter, type LoanView } from "@/lib/servicing";
 import { listCustomers, listLoans } from "@/lib/servicing-api";
 
@@ -51,47 +53,109 @@ export function LoanRef({ id, extra }: { id: string; extra?: string }) {
   );
 }
 
-function columns(canOpenCustomers: boolean): ColumnDef<LoanView, unknown>[] {
+const DAY = 86_400_000;
+
+/** "in 2 days", "today", "9 days late". */
+function dueWords(l: LoanView, now: Date): { text: string; late: boolean } | null {
+  if (l.days_overdue > 0) return { text: `${l.days_overdue} day${l.days_overdue === 1 ? "" : "s"} late`, late: true };
+  if (!l.next_due_date) return null;
+  const days = Math.round((Date.parse(`${l.next_due_date}T00:00:00Z`) - Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())) / DAY);
+  return { text: days <= 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`, late: false };
+}
+
+function Progress({ loan }: { loan: LoanView }) {
+  const plan = Array.isArray(loan.instalments) ? loan.instalments : [];
+  if (!plan.length) return <span className="text-sm text-muted-foreground">—</span>;
+  const paid = plan.filter((i) => i.status === "paid").length;
+  const share = Math.round((paid / plan.length) * 100);
+  const tone = loan.days_overdue > 0 ? "bg-status-danger" : loan.status === "repaid" ? "bg-status-success" : "bg-primary";
+  return (
+    <span className="grid w-32 gap-1.5">
+      <span className="text-xs font-medium text-foreground">
+        {paid} of {plan.length} week{plan.length === 1 ? "" : "s"}
+      </span>
+      <span role="img" aria-label={`${paid} of ${plan.length} weeks paid`} className="h-1.5 overflow-hidden rounded-full bg-accent">
+        <span className={`block h-full rounded-full ${tone}`} style={{ width: `${share}%` }} />
+      </span>
+    </span>
+  );
+}
+
+function columns(canOpenCustomers: boolean, open: (l: LoanView) => void, now: Date): ColumnDef<LoanView, unknown>[] {
   return [
     {
       id: "customer",
-      header: "Customer",
+      header: "Borrower",
       accessorFn: (l) => l.id,
       enableSorting: false,
-      cell: ({ row }) => <BorrowerCell id={row.original.borrower_id} detail={<LoanRef id={row.original.id} extra={productName(row.original.product_id)} />} canOpen={canOpenCustomers} link={false} />,
+      cell: ({ row }) => <BorrowerCell id={row.original.borrower_id} detail={row.original.pay_to || undefined} canOpen={canOpenCustomers} link={false} />,
     },
     {
-      id: "status",
-      header: "Status",
-      accessorFn: (l) => loanStatus(l).label,
-      cell: ({ row }) => <StatusBadge variant="dot" {...loanStatus(row.original)} sub={row.original.pay_to ? `Pays from ${row.original.pay_to}` : undefined} />,
+      id: "loan",
+      header: "Loan",
+      accessorFn: (l) => l.id,
+      enableSorting: false,
+      meta: { className: "hidden lg:table-cell" },
+      cell: ({ row }) => (
+        <span className="font-mono text-sm text-muted-foreground" title={row.original.id}>
+          {shortId(row.original.id)}
+        </span>
+      ),
     },
     {
       id: "amount",
       header: "Amount",
       accessorFn: (l) => Number(l.principal),
-      meta: { className: "text-right" },
-      cell: ({ row }) => <AmountCell amount={money(row.original.principal)} detail={`${money(row.original.balance)} left`} />,
+      cell: ({ row }) => {
+        const week = Array.isArray(row.original.instalments) ? row.original.instalments[0]?.amount : undefined;
+        return (
+          <span className="grid">
+            <span className="text-sm font-semibold text-foreground tabular-nums" data-money>
+              {money(row.original.principal)}
+            </span>
+            {week ? <span className="text-xs text-muted-foreground tabular-nums">{money(week)} / week</span> : null}
+          </span>
+        );
+      },
+    },
+    {
+      id: "progress",
+      header: "Progress",
+      accessorFn: (l) => Number(l.paid),
+      enableSorting: false,
+      meta: { className: "hidden md:table-cell" },
+      cell: ({ row }) => <Progress loan={row.original} />,
     },
     {
       id: "next",
       header: "Next payment",
       accessorFn: (l) => l.next_due_date ?? "",
       meta: { className: "hidden md:table-cell" },
-      cell: ({ row }) =>
-        row.original.next_due_date ? (
+      cell: ({ row }) => {
+        const l = row.original;
+        const words = dueWords(l, now);
+        if (!l.next_due_date) return <span className="text-sm text-muted-foreground">{l.status === "repaid" && l.closed_at ? `Paid ${formatDay(l.closed_at)}` : "—"}</span>;
+        return (
           <DateCell
-            iso={row.original.next_due_date}
-            text={formatDay(row.original.next_due_date)}
-            detail={
-              <span className="text-xs text-foreground tabular-nums" data-money>
-                {money(row.original.next_due_amount)}
-              </span>
-            }
+            iso={l.next_due_date}
+            text={formatDay(l.next_due_date)}
+            detail={words ? <span className={words.late ? "text-xs font-medium text-status-danger" : "text-xs text-muted-foreground"}>{words.text}</span> : undefined}
           />
-        ) : (
-          <span className="text-sm text-muted-foreground">Nothing due</span>
-        ),
+        );
+      },
+    },
+    {
+      id: "status",
+      header: "Status",
+      accessorFn: (l) => loanStatus(l).label,
+      cell: ({ row }) => <StatusBadge {...loanStatus(row.original)} />,
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      enableSorting: false,
+      meta: { className: "w-px text-right" },
+      cell: ({ row }) => <RowActions name={`loan ${shortId(row.original.id)}`} phone={row.original.pay_to} onView={() => open(row.original)} />,
     },
   ];
 }
@@ -115,17 +179,15 @@ export function LoanTable({
   status,
   onStatus,
   canOpenCustomers,
-  subheader,
 }: {
   all: Load<LoanView[]>;
   onRetryAll: () => void;
   status: LoanFilter;
   onStatus: (s: LoanFilter) => void;
   canOpenCustomers: boolean;
-  /** Between the page title and the search card: the loan book counts. */
-  subheader?: React.ReactNode;
 }) {
   const [open, setOpen] = useState<LoanView | null>(null);
+  const [now] = useState(() => new Date());
   const [filtered, setFiltered] = useState<Load<LoanView[]>>({ kind: "loading" });
   const [search, setSearch] = useState<Search>({ text: "", state: "idle", loans: [], borrowers: 0, error: null });
 
@@ -170,18 +232,34 @@ export function LoanTable({
     return [...byId.values()].filter((l) => matchesLoanFilter(l, status)).sort((a, b) => (a.accepted_at < b.accepted_at ? 1 : -1));
   }, [load, text, search, status]);
 
-  const cols = useMemo(() => columns(canOpenCustomers), [canOpenCustomers]);
+  const cols = useMemo(() => columns(canOpenCustomers, setOpen, now), [canOpenCustomers, now]);
+  const book = all.kind === "loaded" ? all.items : null;
+  const count = (f: LoanFilter) => (book ? book.filter((l) => matchesLoanFilter(l, f)).length : null);
   const searching = text.length >= 2 && canOpenCustomers && search.state !== "done";
 
   const capped = load.kind === "loaded" && load.items.length >= FETCH_LIMIT && !text;
   return (
     <div className="grid gap-3">
       <DataTable
-        split
         title="Loans"
         titleAs="h1"
         description="Every loan after the customer accepts the offer: the money sent, what comes back, and who is late."
-        subheader={subheader}
+        subheader={
+          <ChipTabs
+            label="Loan lists"
+            value={status}
+            onChange={onStatus}
+            tabs={[
+              { value: "all", label: "All", count: count("all") },
+              { value: "active", label: "Ongoing", count: count("active") },
+              { value: "new" as LoanFilter, label: "New requests", href: "/requests?view=open" },
+              { value: "awaiting_payout", label: "Waiting payout", count: count("awaiting_payout") },
+              { value: "payout_failed", label: "Money not sent", count: count("payout_failed") },
+              { value: "overdue", label: "Late", count: count("overdue") },
+              { value: "repaid", label: "Paid off", count: count("repaid") },
+            ]}
+          />
+        }
         count={load.kind === "loaded" && !searching ? (capped ? `${rows.length}+` : rows.length) : undefined}
         caption={status === "all" ? "All loans" : `Loans: ${LOAN_FILTER_WORDS[status]}`}
         columns={cols}
@@ -191,20 +269,20 @@ export function LoanTable({
         error={load.kind === "error" ? load.error : null}
         onRetry={() => (query ? void fetchFiltered() : onRetryAll())}
         search={{
-          placeholder: "Loan reference, customer name, phone or NIN",
+          placeholder: "Search borrower, loan ID or phone…",
           label: "Find a loan",
           value: search.text,
           onChange: (value) => setSearch({ text: value, state: value.trim().length >= 2 && canOpenCustomers ? "searching" : "done", loans: [], borrowers: 0, error: null }),
         }}
-        filters={[{ id: "status", label: "Status", allLabel: "All loans", options: LOAN_FILTER_OPTIONS, value: status === "all" ? "" : status, onChange: (v) => onStatus((v || "all") as LoanFilter) }]}
         paging={{ mode: "client", pageSize: 10 }}
         toolbar={
-          <Button variant="outline" className="h-10 rounded-xl bg-card shadow-none" disabled={rows.length === 0} onClick={() => exportLoans(rows)}>
+          <Button variant="outline" className="h-9 bg-card shadow-none" disabled={rows.length === 0} onClick={() => exportLoans(rows)}>
             <Download aria-hidden="true" />
-            Export CSV
+            Export
           </Button>
         }
         onOpen={(l) => setOpen(l)}
+        details={false}
         rowLabel={(l) => `loan ${shortId(l.id)}`}
         footer={capped ? <p className="text-sm text-muted-foreground">These are the newest {FETCH_LIMIT} loans. Search to find older ones.</p> : undefined}
         empty={{ icon: Wallet, title: status === "all" ? "No loans yet" : `${LOAN_FILTER_WORDS[status]}: nobody`, description: EMPTY[status] }}

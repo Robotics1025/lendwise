@@ -2,24 +2,7 @@
 
 import type { Customer, StaffDataRequest } from "@lendwise/api-types";
 import type { ColumnDef } from "@tanstack/react-table";
-import {
-  Banknote,
-  CircleCheck,
-  CircleX,
-  CreditCard,
-  FilePen,
-  FileText,
-  IdCard,
-  Inbox,
-  KeyRound,
-  Send,
-  ShieldCheck,
-  Smartphone,
-  TrendingUp,
-  UserPlus,
-  Wallet,
-  type LucideIcon,
-} from "lucide-react";
+import { Banknote, CircleCheck, CircleX, CreditCard, FilePen, FileText, IdCard, Inbox, KeyRound, Send, ShieldCheck, Smartphone, TrendingUp, UserPlus, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
@@ -66,8 +49,7 @@ export function repaymentNumbers(loans: LoanView[], primary: string | null): str
   return [...seen];
 }
 
-const ev = (id: string, at: string | null | undefined, icon: LucideIcon, tone: StatusTone, title: string, detail?: string): ActivityItem[] =>
-  at ? [{ id, at, icon, tone, title, detail }] : [];
+const ev = (id: string, at: string | null | undefined, icon: LucideIcon, tone: StatusTone, title: string, detail?: string): ActivityItem[] => (at ? [{ id, at, icon, tone, title, detail }] : []);
 
 /** Everything that happened to this borrower that the console can see, for the Timeline tab. */
 export function customerTimeline(c: Customer, loans: LoanView[], requests: StaffDataRequest[], limit: LimitLoad): ActivityItem[] {
@@ -78,7 +60,16 @@ export function customerTimeline(c: Customer, loans: LoanView[], requests: Staff
   ];
   for (const h of c.identity_history ?? []) {
     const tone: StatusTone = /reject/.test(h.action) ? "danger" : /verif/.test(h.action) ? "success" : "info";
-    items.push(...ev(`id-${h.id}`, h.occurred_at, IdCard, tone, humanise(h.action.replace(/^identity\./, "identity ").replace(/\./g, " ")), h.detail?.reason_code ? reasonLabel(h.detail.reason_code) : undefined));
+    items.push(
+      ...ev(
+        `id-${h.id}`,
+        h.occurred_at,
+        IdCard,
+        tone,
+        humanise(h.action.replace(/^identity\./, "identity ").replace(/\./g, " ")),
+        h.detail?.reason_code ? reasonLabel(h.detail.reason_code) : undefined,
+      ),
+    );
   }
   for (const k of c.consents ?? []) {
     items.push(...ev(`consent-${k.kind}`, k.recorded_at, FileText, k.granted ? "success" : "warning", `${k.granted ? "Gave" : "Refused"} consent: ${humanise(k.kind)}`, `Notice ${k.notice_version}`));
@@ -91,16 +82,29 @@ export function customerTimeline(c: Customer, loans: LoanView[], requests: Staff
     for (const p of l.payments ?? []) {
       if (p.kind !== "repayment") continue;
       const tone: StatusTone = p.status === "succeeded" ? "success" : p.status === "failed" ? "danger" : "warning";
-      items.push(...ev(`pay-${p.id}`, p.created_at, methodOf(p) === "card" ? CreditCard : Banknote, tone, `Repayment ${p.status}`, `${money(p.amount)} by ${methodOf(p) === "card" ? "card" : "mobile money"}`));
+      items.push(
+        ...ev(`pay-${p.id}`, p.created_at, methodOf(p) === "card" ? CreditCard : Banknote, tone, `Repayment ${p.status}`, `${money(p.amount)} by ${methodOf(p) === "card" ? "card" : "mobile money"}`),
+      );
     }
   }
   for (const r of requests) {
     items.push(...ev(`dr-${r.id}`, r.created_at, FilePen, "info", `Data request: ${DATA_REQUEST_KIND[r.kind] ?? r.kind}`));
-    items.push(...ev(`dr-done-${r.id}`, r.decided_at, r.status === "completed" ? CircleCheck : CircleX, r.status === "completed" ? "success" : "danger", `Data request ${r.status}`, r.note ?? undefined));
+    items.push(
+      ...ev(`dr-done-${r.id}`, r.decided_at, r.status === "completed" ? CircleCheck : CircleX, r.status === "completed" ? "success" : "danger", `Data request ${r.status}`, r.note ?? undefined),
+    );
   }
   if (limit.kind === "loaded") {
     (limit.limit.history ?? []).forEach((h, i) =>
-      items.push(...ev(`limit-${i}-${h.at}`, h.at, TrendingUp, h.cause === "demotion" || h.cause === "hold" ? "warning" : "success", `Limit ${money(h.from_limit)} → ${money(h.to_limit)}`, CAUSE_LABELS[h.cause] ?? h.cause)),
+      items.push(
+        ...ev(
+          `limit-${i}-${h.at}`,
+          h.at,
+          TrendingUp,
+          h.cause === "demotion" || h.cause === "hold" ? "warning" : "success",
+          `Limit ${money(h.from_limit)} → ${money(h.to_limit)}`,
+          CAUSE_LABELS[h.cause] ?? h.cause,
+        ),
+      ),
     );
   }
   return items;
@@ -234,18 +238,16 @@ export function CustomerProfile({ customerId, embedded = false }: { customerId: 
 
   const tabs = [
     { value: "overview", label: "Overview", content: <Overview c={c} /> },
-    ...(showLoans
-      ? [{ value: "loans", label: "Loans", count: loans.kind === "loaded" ? loanList.length : undefined, content: <LoansTab loans={loans} onRetry={() => void fetchLoans()} /> }]
-      : []),
-    ...(showApplications && showLoans
-      ? [{ value: "applications", label: "Applications", content: <ApplicationsTab loans={loans} onRetry={() => void fetchLoans()} /> }]
-      : []),
+    ...(showLoans ? [{ value: "loans", label: "Loans", count: loans.kind === "loaded" ? loanList.length : undefined, content: <LoansTab loans={loans} onRetry={() => void fetchLoans()} /> }] : []),
+    ...(showApplications && showLoans ? [{ value: "applications", label: "Applications", content: <ApplicationsTab loans={loans} onRetry={() => void fetchLoans()} /> }] : []),
     {
       value: "payment-methods",
       label: "Payment methods",
       content: <PaymentMethods primary={c.mobile_money_number} repayFrom={repayFrom} usedCard={usedCard} />,
     },
-    ...(showLimit ? [{ value: "limit", label: "Borrowing limit", content: <BorrowerLimitPanel borrowerId={c.id} load={limit} onRetry={() => void fetchLimit()} onAdjusted={() => void fetchLimit(true)} /> }] : []),
+    ...(showLimit
+      ? [{ value: "limit", label: "Borrowing limit", content: <BorrowerLimitPanel borrowerId={c.id} load={limit} onRetry={() => void fetchLimit()} onAdjusted={() => void fetchLimit(true)} /> }]
+      : []),
     ...(showRequests
       ? [
           {
@@ -314,7 +316,12 @@ export function CustomerProfile({ customerId, embedded = false }: { customerId: 
         />
         <StatCard label="Borrowing limit" icon={TrendingUp} value={showLimit ? limitSummary(limit) : "—"} />
         <StatCard label="Loans" icon={Banknote} value={!showLoans ? "—" : loading(loans) ? null : loans.kind === "loaded" ? `${loanList.length} in total` : "Unavailable"} />
-        <StatCard label="Identity" icon={IdCard} value={<StatusBadge kind="identity" status={c.identity.status} className="h-7 text-sm" />} hint={c.identity.decided_at ? `Decided ${formatDay(c.identity.decided_at)}` : undefined} />
+        <StatCard
+          label="Identity"
+          icon={IdCard}
+          value={<StatusBadge kind="identity" status={c.identity.status} className="h-7 text-sm" />}
+          hint={c.identity.decided_at ? `Decided ${formatDay(c.identity.decided_at)}` : undefined}
+        />
       </section>
       <Tabs defaultValue="overview" className="min-w-0 gap-6">
         <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none]">

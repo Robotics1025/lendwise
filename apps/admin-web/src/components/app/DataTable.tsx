@@ -317,7 +317,7 @@ export function DataTable<T>({
                   className={cn(
                     split
                       ? "h-14 px-4 text-[11px] font-bold tracking-wider text-muted-foreground uppercase sm:first:pl-6 sm:last:pr-6"
-                      : "h-10 px-4 text-xs font-medium text-muted-foreground sm:first:pl-6 sm:last:pr-6",
+                      : "h-11 bg-muted/40 px-4 text-[11px] font-bold tracking-wider text-muted-foreground uppercase sm:first:pl-6 sm:last:pr-6",
                     header.column.columnDef.meta?.className,
                   )}
                 >

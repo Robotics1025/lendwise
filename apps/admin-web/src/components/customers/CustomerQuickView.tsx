@@ -1,13 +1,13 @@
 "use client";
 
 import type { Customer } from "@lendwise/api-types";
-import { ArrowRight, IdCard, MapPin, MessageSquare, Phone } from "lucide-react";
+import { ArrowRight, CircleAlert, Clock, IdCard, MapPin, MessageSquare, Phone, Star, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { ErrorState } from "@/components/app/ErrorState";
-import { dialable, PaidBar, QuickFigure, QuickFigures, QuickFooter, QuickHeader, QuickRows, QuickSection, shareOf } from "@/components/app/QuickView";
-import { StatusBadge } from "@/components/app/StatusBadge";
+import { dialable, PaidBar, QuickFooter, QuickHeader, QuickRows, QuickSection, shareOf } from "@/components/app/QuickView";
+import { StatusBadge, type StatusTone } from "@/components/app/StatusBadge";
 import { useMe } from "@/components/shell/MeContext";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,12 +17,15 @@ import { can } from "@/lib/roles";
 import { canReadLoans, daysLabel, shortId, type LoanView } from "@/lib/servicing";
 import { getCustomer, listLoans } from "@/lib/servicing-api";
 import { ago } from "@/lib/support";
+import { cn } from "@/lib/utils";
 
 import { limitSummary, type LimitLoad } from "../borrower-limit/BorrowerLimitPanel";
 import { PersonAvatar } from "../requests/parts";
 import { customerTimeline } from "./CustomerProfile";
 
 type Load<T> = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; data: T } | { kind: "hidden" };
+
+const DOT: Record<StatusTone, string> = { success: "bg-status-success", warning: "bg-status-warning", danger: "bg-status-danger", info: "bg-status-info", neutral: "bg-muted-foreground" };
 
 const OPEN_LOAN = new Set(["active", "awaiting_payout", "payout_failed"]);
 
@@ -87,7 +90,6 @@ export function CustomerQuickView({ customerId, onOpenLoan }: { customerId: stri
   const phone = c.mobile_money_number ?? c.sign_in_phone;
   const canDial = dialable(phone);
   const activity = customerTimeline(c, list, [], limit).slice(0, 3);
-  const loansWaiting = loans.kind === "loading";
 
   return (
     <div className="flex min-h-full flex-col">
@@ -103,46 +105,31 @@ export function CustomerQuickView({ customerId, onOpenLoan }: { customerId: stri
           {late && current ? <StatusBadge tone="danger" label={`${daysLabel(current.days_overdue)} late`} /> : null}
           {!c.active ? <StatusBadge tone="neutral" label="Account off" /> : null}
         </span>
-        {canDial ? (
-          <span className="mt-1 flex gap-2">
-            <Button asChild size="sm" className="rounded-xl">
-              <a href={`tel:${phone.replace(/\s+/g, "")}`}>
-                <Phone aria-hidden="true" />
-                Call <span className="sr-only">{name}</span>
-              </a>
+        <span className="mt-1 flex flex-wrap justify-center gap-2">
+          {canDial ? (
+            <>
+              <Button asChild size="sm" className="rounded-xl">
+                <a href={`tel:${phone.replace(/\s+/g, "")}`}>
+                  <Phone aria-hidden="true" />
+                  Call <span className="sr-only">{name}</span>
+                </a>
+              </Button>
+              <Button asChild size="sm" variant="outline" className="rounded-xl bg-card">
+                <a href={`sms:${phone.replace(/\s+/g, "")}`}>
+                  <MessageSquare aria-hidden="true" />
+                  SMS <span className="sr-only">{name}</span>
+                </a>
+              </Button>
+            </>
+          ) : null}
+          {current && onOpenLoan ? (
+            <Button size="sm" variant="outline" className="rounded-xl bg-card" onClick={() => onOpenLoan(current.id)}>
+              <Wallet aria-hidden="true" />
+              Loans
             </Button>
-            <Button asChild size="sm" variant="outline" className="rounded-xl bg-card">
-              <a href={`sms:${phone.replace(/\s+/g, "")}`}>
-                <MessageSquare aria-hidden="true" />
-                SMS <span className="sr-only">{name}</span>
-              </a>
-            </Button>
-          </span>
-        ) : null}
+          ) : null}
+        </span>
       </div>
-
-      <QuickSection>
-        <h3 className="sr-only">Figures</h3>
-        <QuickFigures>
-          <QuickFigure
-            label="Owes now"
-            value={!showLoans ? "—" : loansWaiting ? <Skeleton className="h-6 w-24" /> : current ? money(current.balance) : "Nothing"}
-            hint={current ? `Loan ${shortId(current.id)}` : "No open loan"}
-          />
-          <QuickFigure label="Borrowing limit" value={showLimit ? (limitSummary(limit) ?? <Skeleton className="h-6 w-24" />) : "—"} />
-          <QuickFigure
-            label="Loans"
-            value={!showLoans ? "—" : loansWaiting ? <Skeleton className="h-6 w-16" /> : `${list.length} in total`}
-            hint={showLoans ? `${list.filter((l) => l.status === "repaid").length} paid off` : undefined}
-          />
-          <QuickFigure
-            label="Late"
-            value={late && current ? daysLabel(current.days_overdue) : "Not late"}
-            hint={late && current ? `${money(current.amount_overdue)} behind` : "Every payment on time"}
-            danger={late}
-          />
-        </QuickFigures>
-      </QuickSection>
 
       <QuickSection title="Contact">
         <QuickRows
@@ -150,6 +137,7 @@ export function CustomerQuickView({ customerId, onOpenLoan }: { customerId: stri
             { icon: <Phone />, label: "Phone", value: phone ?? "—" },
             { icon: <IdCard />, label: "NIN", value: c.identity.nin_masked ?? "—" },
             { icon: <MapPin />, label: "District", value: c.profile?.district ?? "—" },
+            ...(showLimit ? [{ icon: <Star />, label: "Borrowing limit", value: limitSummary(limit) ?? "…" }] : []),
           ]}
         />
       </QuickSection>
@@ -158,8 +146,11 @@ export function CustomerQuickView({ customerId, onOpenLoan }: { customerId: stri
         <QuickSection title="Current loan">
           <QuickRows
             rows={[
-              { label: "Loan", value: `${shortId(current.id)} · ${money(current.principal)}` },
-              { label: "Paid", value: `${money(current.paid)} of ${money(current.total_repayable)}` },
+              { icon: <Wallet />, label: "Loan", value: `${shortId(current.id)} · ${money(current.principal)}` },
+              { icon: <Clock />, label: "Paid", value: `${money(current.paid)} of ${money(current.total_repayable)}` },
+              late
+                ? { icon: <CircleAlert />, label: "Late", value: `${daysLabel(current.days_overdue)} · ${money(current.amount_overdue)} behind`, danger: true }
+                : { icon: <CircleAlert />, label: "Late", value: "Not late" },
             ]}
           />
           <PaidBar share={shareOf(current.paid, current.total_repayable)} danger={late} />
@@ -181,7 +172,7 @@ export function CustomerQuickView({ customerId, onOpenLoan }: { customerId: stri
           <ul className="grid gap-2.5">
             {activity.map((a) => (
               <li key={a.id} className="flex items-center gap-2.5 text-sm">
-                <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" />
+                <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", DOT[a.tone ?? "neutral"])} />
                 <span className="flex-1 text-foreground">{a.title}</span>
                 <time dateTime={a.at} className="text-xs text-muted-foreground">
                   {ago(a.at, now)}

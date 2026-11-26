@@ -1,6 +1,6 @@
 "use client";
 
-import type { IdentityStatus, LoanStatus, Portfolio } from "@lendwise/api-types";
+import type { CustomerSummary, IdentityStatus, LoanStatus, Portfolio } from "@lendwise/api-types";
 import type { ReactNode } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,6 +18,8 @@ export interface IdentityCounts {
   /** True when there were more customers than the walk reads (counts are of the newest). */
   capped: boolean;
   byStatus: Record<IdentityStatus, number>;
+  /** Every customer read, newest first (for the status tabs). */
+  items: CustomerSummary[];
 }
 
 /**
@@ -27,18 +29,20 @@ export interface IdentityCounts {
 export async function countCustomers(): Promise<{ ok: true; data: IdentityCounts } | { ok: false; error: ApiFailure }> {
   const byStatus: Record<IdentityStatus, number> = { not_started: 0, in_progress: 0, pending: 0, verified: 0, rejected: 0 };
   let total = 0;
+  const items: CustomerSummary[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < SUMMARY_MAX_PAGES; page++) {
     const result = await listCustomers({ cursor, limit: SUMMARY_PAGE });
     if (!result.ok) return { ok: false, error: result };
     for (const c of result.data.items) {
       total += 1;
+      items.push(c);
       if (c.identity_status in byStatus) byStatus[c.identity_status] += 1;
     }
     cursor = result.data.next_cursor;
-    if (!cursor) return { ok: true, data: { total, capped: false, byStatus } };
+    if (!cursor) return { ok: true, data: { total, capped: false, byStatus, items } };
   }
-  return { ok: true, data: { total, capped: true, byStatus } };
+  return { ok: true, data: { total, capped: true, byStatus, items } };
 }
 
 function SummaryCard({ title, sub, children, labelId }: { title: string; sub?: ReactNode; children: ReactNode; labelId: string }) {
@@ -102,7 +106,11 @@ export function IdentitySummary({ counts }: { counts: IdentityCounts | "loading"
         </div>
       </dl>
       <div aria-hidden="true" className="mt-3 flex h-2 gap-1 overflow-hidden rounded-full">
-        {total > 0 ? segments.filter((x) => x.value > 0).map((x) => <span key={x.key} className={cn("h-full rounded-full", x.className)} style={{ width: `${pct(x.value, total)}%` }} />) : <span className="h-full w-full rounded-full bg-muted" />}
+        {total > 0 ? (
+          segments.filter((x) => x.value > 0).map((x) => <span key={x.key} className={cn("h-full rounded-full", x.className)} style={{ width: `${pct(x.value, total)}%` }} />)
+        ) : (
+          <span className="h-full w-full rounded-full bg-muted" />
+        )}
       </div>
       <dl className="mt-4 grid gap-2 text-sm">
         <div className="flex items-center justify-between gap-2">
@@ -150,7 +158,11 @@ export function LoanStateSummary({ portfolio }: { portfolio: Portfolio }) {
           const n = value(r.key);
           return (
             <div key={r.key} className="relative flex h-8 items-center justify-between gap-2 overflow-hidden rounded-md px-2.5 text-sm">
-              <span aria-hidden="true" className={cn("absolute inset-y-0 left-0 rounded-md", r.key === "late" ? "bg-status-danger-bg" : "bg-accent")} style={{ width: `${Math.max(pct(n, max), n > 0 ? 6 : 0)}%` }} />
+              <span
+                aria-hidden="true"
+                className={cn("absolute inset-y-0 left-0 rounded-md", r.key === "late" ? "bg-status-danger-bg" : "bg-accent")}
+                style={{ width: `${Math.max(pct(n, max), n > 0 ? 6 : 0)}%` }}
+              />
               <dt className={cn("relative text-foreground", r.key === "late" && "pl-3")}>{r.label}</dt>
               <dd className="relative font-medium tabular-nums text-foreground">{n.toLocaleString("en-US")}</dd>
             </div>

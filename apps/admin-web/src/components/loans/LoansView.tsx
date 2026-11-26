@@ -69,12 +69,23 @@ export function LoansView({ initial }: { initial: LoansViewState }) {
       <h2 id="loan-book-heading" className="sr-only">
         Loan book at a glance
       </h2>
-      <StatCard label="Money not sent" icon={CircleX} value={failed ?? shown(notSent)} tone={notSent ? "attention" : "default"} hint={notSent ? "The provider refused or failed. Operations can send it again." : (hint ?? "Every loan's money went out.")} />
+      <StatCard
+        label="Money not sent"
+        icon={CircleX}
+        value={failed ?? shown(notSent)}
+        tone={notSent ? "attention" : "default"}
+        hint={notSent ? "The provider refused or failed. Operations can send it again." : (hint ?? "Every loan's money went out.")}
+      />
       <StatCard label="Money being sent" icon={Hourglass} value={failed ?? shown(count((l) => l.status === "awaiting_payout"))} hint={hint ?? "Waiting for the provider"} />
       <StatCard label="Repaying" icon={CircleCheck} value={failed ?? shown(count((l) => l.status === "active"))} hint={hint ?? "Loans with money still owed"} />
       <StatCard label="Late" icon={TriangleAlert} value={failed ?? shown(late)} tone={late ? "attention" : "default"} hint={late ? "Behind on a payment" : (hint ?? "Nobody is late")} />
     </section>
   );
 
-  return <LoanTable all={all} onRetryAll={() => void fetchAll()} status={status} onStatus={go} canOpenCustomers={canOpenCustomers} subheader={counts} />;
+  return (
+    <div className="grid gap-6">
+      {counts}
+      <LoanTable all={all} onRetryAll={() => void fetchAll()} status={status} onStatus={go} canOpenCustomers={canOpenCustomers} />
+    </div>
+  );
 }

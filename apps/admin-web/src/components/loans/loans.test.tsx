@@ -118,8 +118,7 @@ describe("Loans: All loans", () => {
     stub(backend());
     renderAs(<LoansView initial={view()} />, staffMe(["auditor"]));
     await screen.findByRole("table", { name: "All loans" });
-    await user.click(screen.getByRole("combobox", { name: "Status" }));
-    await user.click(await screen.findByRole("option", { name: "Late" }));
+    await user.click(screen.getByRole("button", { name: /^Late/ }));
     const table = await screen.findByRole("table", { name: "Loans: Late" });
     await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(2));
     expect(calls("/api/loans").some((u) => u.includes("status=active"))).toBe(true);
@@ -129,7 +128,8 @@ describe("Loans: All loans", () => {
   it("opens on the status from the address and says when nobody matches", async () => {
     stub((url) => (url.pathname === "/api/loans" ? jsonResponse(200, url.searchParams.get("status") ? [] : BOOK) : jsonResponse(200, customer())));
     renderAs(<LoansView initial={view({ status: "repaid" })} />, staffMe(["loan_officer"]));
-    expect(await screen.findByText("Nothing matches")).toBeInTheDocument();
+    expect(await screen.findByText("No loan has been paid off yet.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Paid off/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("finds loans by reference here and by customer name through the customer search", async () => {
@@ -164,7 +164,7 @@ describe("Loans: All loans", () => {
     await screen.findByText("Sarah Namutebi");
     await user.click(await screen.findByRole("button", { name: "Details for loan loan-d" }));
     const drawer = await screen.findByRole("dialog");
-    expect(await within(drawer).findByText("Loan loan-d", { selector: "h2:not(.sr-only)" })).toBeInTheDocument();
+    expect(await within(drawer).findByText(/^loan-d ·/, { selector: "h2:not(.sr-only)" })).toBeInTheDocument();
     expect(within(drawer).getByRole("link", { name: /Open full loan/ })).toHaveAttribute("href", "/loans/loan-d");
     expect(within(drawer).queryByRole("link", { name: "All loans" })).not.toBeInTheDocument();
     expect(router.push).not.toHaveBeenCalled();

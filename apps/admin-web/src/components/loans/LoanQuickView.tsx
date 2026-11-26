@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowRight, Phone, RotateCcw, Send } from "lucide-react";
+import { ArrowRight, CalendarDays, CircleAlert, Clock, MessageSquare, Phone, RotateCcw, Send, UserRound, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { ErrorState } from "@/components/app/ErrorState";
-import { dialable, PaidBar, QuickFigure, QuickFigures, QuickFooter, QuickHeader, QuickSection, shareOf } from "@/components/app/QuickView";
-import { StatusBadge } from "@/components/app/StatusBadge";
+import { dialable, PaidBar, QuickFooter, QuickHeader, QuickRows, QuickSection, shareOf } from "@/components/app/QuickView";
+import { StatusBadge, statusStyle } from "@/components/app/StatusBadge";
 import { BorrowerName } from "@/components/BorrowerName";
 import { useMe } from "@/components/shell/MeContext";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,10 @@ import type { ApiFailure } from "@/lib/client-api";
 import { formatDay, money } from "@/lib/format";
 import { KIND_WORDS, loanStatus, paymentMethodLine, productName } from "@/lib/loans";
 import { canReadCustomers, canReleasePayouts, daysLabel, payoutAction, shortId, type LoanDetailView } from "@/lib/servicing";
-import { getLoan } from "@/lib/servicing-api";
+import { getCustomer, getLoan } from "@/lib/servicing-api";
+import { cn } from "@/lib/utils";
+
+import { PersonAvatar } from "../requests/parts";
 
 import { mergePayments } from "./LoanDetail";
 import { OperationsDialog, type OpsCommand, type OpsOutcome } from "./OperationsDialog";
@@ -82,67 +85,90 @@ export function LoanQuickView({ loanId }: { loanId: string }) {
   const late = loan.days_overdue > 0;
   const action = mayRelease ? payoutAction(loan) : null;
   const share = shareOf(loan.paid, loan.total_repayable);
+  const plan = Array.isArray(loan.instalments) ? loan.instalments : [];
+  const weeksPaid = plan.filter((i) => i.status === "paid").length;
+  const tel = dialable(loan.pay_to) ? loan.pay_to.replace(/\s+/g, "") : null;
 
   return (
     <div className="flex min-h-full flex-col">
       <QuickHeader label="Loan" />
-      <div className="grid gap-2 bg-gradient-to-b from-accent/60 to-card px-5 pt-5 pb-4">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="text-xl font-bold tracking-tight text-foreground" title={loan.id}>
-            Loan {shortId(loan.id)}
-          </h2>
-          <StatusBadge {...loanStatus(loan)} />
-        </div>
-        <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
-          <BorrowerName id={loan.borrower_id} canOpen={canOpenCustomers} />
-          <span aria-hidden="true">·</span>
-          {productName(loan.product_id)}
-          <span aria-hidden="true">·</span>
-          Accepted {formatDay(loan.accepted_at)}
+      <div className="grid justify-items-center gap-2 bg-gradient-to-b from-accent/60 to-card px-5 pt-5 pb-4 text-center">
+        <BorrowerPhoto id={loan.borrower_id} enabled={canOpenCustomers} />
+        <h2 className="text-xl font-bold tracking-tight text-foreground" title={loan.id}>
+          {shortId(loan.id)} · <BorrowerName id={loan.borrower_id} canOpen={false} />
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {productName(loan.product_id)} · accepted {formatDay(loan.accepted_at)}
         </p>
+        <StatusBadge {...loanStatus(loan)} />
+        <span className="mt-1 flex flex-wrap justify-center gap-2">
+          {tel ? (
+            <>
+              <Button asChild size="sm" className="rounded-xl">
+                <a href={`tel:${tel}`}>
+                  <Phone aria-hidden="true" />
+                  Call
+                </a>
+              </Button>
+              <Button asChild size="sm" variant="outline" className="rounded-xl bg-card">
+                <a href={`sms:${tel}`}>
+                  <MessageSquare aria-hidden="true" />
+                  SMS
+                </a>
+              </Button>
+            </>
+          ) : null}
+          {canOpenCustomers ? (
+            <Button asChild size="sm" variant="outline" className="rounded-xl bg-card">
+              <Link href={`/customers/${encodeURIComponent(loan.borrower_id)}`}>
+                <UserRound aria-hidden="true" />
+                Customer
+              </Link>
+            </Button>
+          ) : null}
+        </span>
       </div>
 
-      <QuickSection>
-        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-          <div>
-            <p className="text-xs text-muted-foreground">Still owed</p>
-            <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums" data-money>
-              {money(loan.balance)}
-            </p>
-          </div>
-          <div className="text-right text-xs text-muted-foreground tabular-nums">
-            <p>Lent {money(loan.principal)}</p>
-            <p>To repay {money(loan.total_repayable)}</p>
-          </div>
-        </div>
+      <QuickSection title="Loan">
+        <QuickRows
+          rows={[
+            { icon: <Wallet />, label: "Amount", value: money(loan.principal) },
+            ...(plan[0] ? [{ icon: <CalendarDays />, label: "Per week", value: money(plan[0].amount) }] : []),
+            { icon: <Clock />, label: "Paid", value: plan.length ? `${weeksPaid} of ${plan.length} weeks · ${money(loan.paid)}` : money(loan.paid) },
+            { icon: <Send />, label: "Money sent to", value: loan.pay_to || "—" },
+          ]}
+        />
+      </QuickSection>
+
+      <QuickSection title="Next payment">
+        <QuickRows
+          rows={[
+            { icon: <CalendarDays />, label: "Due", value: loan.next_due_date ? `${formatDay(loan.next_due_date)} · ${money(loan.next_due_amount)}` : "Nothing due" },
+            late
+              ? { icon: <CircleAlert />, label: "Late", value: `${daysLabel(loan.days_overdue)} · ${money(loan.amount_overdue)} behind`, danger: true }
+              : { icon: <CircleAlert />, label: "Late", value: "Not late" },
+            { icon: <Wallet />, label: "Left to pay", value: money(loan.balance) },
+          ]}
+        />
         <PaidBar share={share} danger={late} />
-        <p className="text-xs text-muted-foreground">
-          {money(loan.paid)} paid back of {money(loan.total_repayable)} · {share}%
-        </p>
       </QuickSection>
 
-      <QuickSection>
-        <h3 className="sr-only">Figures</h3>
-        <QuickFigures>
-          <QuickFigure label="Next payment" value={loan.next_due_date ? money(loan.next_due_amount) : "Nothing due"} hint={loan.next_due_date ? `Due ${formatDay(loan.next_due_date)}` : undefined} />
-          <QuickFigure label="Late" value={late ? money(loan.amount_overdue) : "Not late"} hint={late ? `${daysLabel(loan.days_overdue)} behind` : "Every payment on time"} danger={late} />
-        </QuickFigures>
-      </QuickSection>
-
-      <QuickSection title="Last payments">
+      <QuickSection title="Payments">
         {payments.length ? (
-          <ul className="divide-y divide-border">
+          <ul className="grid gap-2.5">
             {payments.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 py-2.5 first:pt-0">
-                <span className="grid min-w-0 flex-1">
-                  <span className="text-sm font-semibold text-foreground">
-                    {KIND_WORDS[p.kind]} · <span data-money>{money(p.amount)}</span>
-                  </span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {paymentMethodLine(p, loan.pay_to)} · {formatDay(p.created_at)}
-                  </span>
+              <li key={p.id} className="flex items-center gap-2.5 text-sm">
+                <span
+                  aria-hidden="true"
+                  className={cn("size-2 shrink-0 rounded-full", p.status === "succeeded" ? "bg-status-success" : p.status === "failed" ? "bg-status-danger" : "bg-status-warning")}
+                />
+                <span className="min-w-0 flex-1 text-foreground">
+                  {KIND_WORDS[p.kind]} · <span data-money>{money(p.amount)}</span> · {paymentMethodLine(p, loan.pay_to)}
+                  <span className="sr-only">, {statusStyle("payment", p.status).label}</span>
                 </span>
-                <StatusBadge kind="payment" status={p.status} />
+                <time dateTime={p.created_at} className="shrink-0 text-xs text-muted-foreground">
+                  {formatDay(p.created_at)}
+                </time>
               </li>
             ))}
           </ul>
@@ -157,13 +183,6 @@ export function LoanQuickView({ loanId }: { loanId: string }) {
             {action === "retry" ? <RotateCcw aria-hidden="true" /> : <Send aria-hidden="true" />}
             {action === "retry" ? "Send the money again" : "Send the money"}
           </Button>
-        ) : late && dialable(loan.pay_to) ? (
-          <Button asChild className="h-11 rounded-xl">
-            <a href={`tel:${loan.pay_to.replace(/\s+/g, "")}`}>
-              <Phone aria-hidden="true" />
-              Call about the late payment
-            </a>
-          </Button>
         ) : null}
         <Button asChild variant="outline" className="h-11 rounded-xl bg-card">
           <Link href={`/loans/${encodeURIComponent(loan.id)}`}>
@@ -175,4 +194,18 @@ export function LoanQuickView({ loanId }: { loanId: string }) {
       <OperationsDialog command={command} onClose={() => setCommand(null)} onDone={onDone} />
     </div>
   );
+}
+
+/** The borrower's photo (or initials) for the panel header; needs customer access. */
+function BorrowerPhoto({ id, enabled }: { id: string; enabled: boolean }) {
+  const [c, setC] = useState<{ name: string | null; avatar: number | null } | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    void getCustomer(id).then((r) => live && r.ok && setC({ name: r.data.full_name, avatar: r.data.avatar_version ?? null }));
+    return () => {
+      live = false;
+    };
+  }, [id, enabled]);
+  return <PersonAvatar name={c?.name ?? null} size="xl" accountId={c ? id : undefined} avatarVersion={c?.avatar ?? null} className="size-16 ring-4 ring-card" />;
 }

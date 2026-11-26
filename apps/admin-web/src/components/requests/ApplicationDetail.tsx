@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ActivityTimeline, type ActivityItem } from "@/components/app/ActivityTimeline";
 import { DetailCard, DetailLayout, DetailList } from "@/components/app/DetailLayout";
+import { CreditScoreCard } from "@/components/requests/CreditScoreCard";
 import { ErrorState } from "@/components/app/ErrorState";
 import { StatCard } from "@/components/app/StatCard";
 import { StatusBadge, statusStyle } from "@/components/app/StatusBadge";
@@ -272,6 +273,7 @@ export function ApplicationDetail({ applicationId }: { applicationId: string }) 
         </div>
 
         <aside aria-label="Decision" className="grid gap-4 lg:sticky lg:top-20">
+          <CreditScoreCard applicationId={app.id} canRecheck={canDecide && !decided} />
           {decided && app.decision ? <DecisionRecord decision={app.decision} offer={app.offer} codes={reasonCodes} /> : null}
           {decided && !app.decision ? (
             <DetailCard title="Decided">

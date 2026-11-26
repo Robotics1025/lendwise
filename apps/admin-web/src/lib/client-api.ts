@@ -146,6 +146,42 @@ export function assignApplication(id: string, assigneeId: string, idempotencyKey
   return request(`/api/applications/${enc(id)}/assignment`, send("POST", { assignee_id: assigneeId }, idempotencyKey));
 }
 
+/** One score from the credit bureau: CRB (lenders' records) or MNO (mobile money use). */
+export interface BureauScore {
+  source: string;
+  score: string | null;
+  band: string | null;
+  rating: string | null;
+  default_probability_percent: string | null;
+  period: string | null;
+  no_file: boolean;
+  note: string | null;
+}
+
+export interface CreditCheck {
+  status: "scored" | "no_file" | "unavailable";
+  provider: string;
+  checked_at: string;
+  reference: string | null;
+  open_loans: number | null;
+  worst_days_in_arrears: number | null;
+  note: string | null;
+  scores: BureauScore[];
+}
+
+export interface CreditCheckResponse {
+  enabled: boolean;
+  check: CreditCheck | null;
+}
+
+export function getCreditCheck(id: string): Promise<ApiResult<CreditCheckResponse>> {
+  return request(`/api/applications/${enc(id)}/credit-check`);
+}
+
+export function runCreditCheck(id: string, idempotencyKey: string): Promise<ApiResult<CreditCheckResponse>> {
+  return request(`/api/applications/${enc(id)}/credit-check`, send("POST", {}, idempotencyKey));
+}
+
 export function getMetrics(): Promise<ApiResult<OriginationMetrics>> {
   return request("/api/origination/metrics");
 }

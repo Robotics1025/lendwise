@@ -147,6 +147,7 @@ from lending.origination.application.commands import (
     DecideApplication,
     SubmitApplication,
 )
+from lending.origination.application.credit_checks import CreditBureau, CreditCheckService
 from lending.origination.application.expire_offers import OfferExpiryJob
 from lending.origination.application.ports import (
     BorrowerIdentity,
@@ -159,6 +160,14 @@ from lending.origination.application.settings import OriginationSettings
 from lending.origination.application.views import ApplicationView
 from lending.origination.domain.loan_application import ProductTerms, QuoteFee
 from lending.origination.domain.reason_codes import ReasonCodeCatalog
+from lending.origination.infrastructure.credit_check_store import (
+    InMemoryCreditCheckStore,
+    PostgresCreditCheckStore,
+)
+from lending.origination.infrastructure.gnugrid_scores import (
+    GnuGridCreditScores,
+    GnuGridScoreSettings,
+)
 from lending.origination.infrastructure.in_memory import InMemoryOriginationStore
 from lending.origination.infrastructure.postgres import (
     PostgresOriginationStore,
@@ -737,9 +746,11 @@ class JobRunner:
         servicing: ServicingService,
         notifications: Notifications,
         origination: OriginationService | None = None,
+        credit_checks: CreditCheckService | None = None,
     ) -> None:
         self._clock = clock
         self._origination = origination
+        self._credit_checks = credit_checks
         self._offer_expiry = offer_expiry
         self._servicing = servicing
         self._notifications = notifications
@@ -771,6 +782,12 @@ class JobRunner:
                     "test_auto_approved": self._origination.auto_approve_test_numbers()
                     if self._origination
                     else 0
+                },
+            )
+            step(
+                "credit_checks",
+                lambda: {
+                    "credit_checks": self._credit_checks.run_due() if self._credit_checks else 0
                 },
             )
             step("servicing", servicing)
@@ -1321,6 +1338,22 @@ def loan_test_numbers_from_env() -> frozenset[str]:
     return numbers
 
 
+def credit_bureau_from_env() -> CreditBureau | None:
+    """`CREDIT_BUREAU=gnugrid` asks GnuGrid CRB for a score on every loan application
+    (ADR 0030; uses the `GNUGRID_*` keys). Anything else, or missing keys: no bureau checks.
+    Each score is billed by GnuGrid."""
+    choice = os.environ.get("CREDIT_BUREAU", "off").strip() or "off"
+    if choice != "gnugrid":
+        return None
+    settings = gnugrid_settings_from_env()
+    if settings is None:
+        logger.warning("CREDIT_BUREAU=gnugrid but GnuGrid keys are missing; no credit checks.")
+        return None
+    return GnuGridCreditScores(
+        GnuGridScoreSettings(settings.base_url, settings.client_id, settings.client_secret)
+    )
+
+
 def gnugrid_settings_from_env() -> GnuGridSettings | None:
     """GnuGrid CRB keys (`GNUGRID_BASE_URL`, `GNUGRID_CLIENT_ID`, `GNUGRID_CLIENT_SECRET`)
     or None when any is missing."""
@@ -1785,12 +1818,21 @@ def _compose(
         offers=OriginationExpiringOffers(origination),
         signups=IdentityUnfinishedSignups(verification),
     )
+    credit_checks = CreditCheckService(
+        uow_factory=uow_factory,
+        bureau=credit_bureau_from_env(),
+        store=PostgresCreditCheckStore(engine)
+        if engine is not None
+        else InMemoryCreditCheckStore(),
+        clock=clock,
+    )
     jobs = JobRunner(
         clock=clock,
         offer_expiry=OfferExpiryJob(uow_factory=uow_factory),
         servicing=servicing,
         notifications=notifications,
         origination=origination,
+        credit_checks=credit_checks,
     )
     app = create_app(
         origination_service=origination,
@@ -1817,6 +1859,7 @@ def _compose(
     )
     app.state.jobs = jobs
     app.state.card_checkout = cards
+    app.state.credit_check_service = credit_checks
     return app
 
 

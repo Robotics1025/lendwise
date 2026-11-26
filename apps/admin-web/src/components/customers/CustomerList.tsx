@@ -2,20 +2,17 @@
 
 import type { CustomerSummary, Portfolio } from "@lendwise/api-types";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Eye, UsersRound } from "lucide-react";
+import { UsersRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { DataTable, DateCell, PersonCell } from "@/components/app/DataTable";
 import { StatusBadge } from "@/components/app/StatusBadge";
-import { Button } from "@/components/ui/button";
 import { useMe } from "@/components/shell/MeContext";
 import type { ApiFailure } from "@/lib/client-api";
 import { formatDay } from "@/lib/format";
 import { canReadPortfolio, getPortfolio } from "@/lib/portfolio";
 import { listCustomers } from "@/lib/servicing-api";
 
-import { ContactActions } from "./ContactActions";
-import { CustomerQuickView } from "./CustomerQuickView";
 import { countCustomers, IdentitySummary, isPortfolio, LoanStateSummary, type IdentityCounts } from "./CustomerSummary";
 
 const PAGE = 10;
@@ -32,8 +29,7 @@ const ID_SUB: Partial<Record<CustomerSummary["identity_status"], string>> = {
   rejected: "Can send it again",
 };
 
-function columns(peek: (c: CustomerSummary) => void): ColumnDef<CustomerSummary, unknown>[] {
-  return [
+const COLUMNS: ColumnDef<CustomerSummary, unknown>[] = [
   {
     id: "customer",
     header: "Customer",
@@ -53,25 +49,7 @@ function columns(peek: (c: CustomerSummary) => void): ColumnDef<CustomerSummary,
     meta: { className: "hidden sm:table-cell" },
     cell: ({ row: { original: c } }) => <DateCell iso={c.created_at} text={formatDay(c.created_at)} />,
   },
-  {
-    id: "actions",
-    header: () => <span className="sr-only">Actions</span>,
-    enableSorting: false,
-    meta: { className: "text-right" },
-    cell: ({ row: { original: c } }) => {
-      const name = c.full_name ?? "this customer";
-      return (
-        <span className="flex justify-end gap-1.5">
-          <ContactActions name={name} phone={c.phone} />
-          <Button variant="outline" size="icon" className="size-9 rounded-lg text-muted-foreground hover:text-primary" title="Quick view" aria-label={`Quick view of ${name}`} onClick={() => peek(c)}>
-            <Eye aria-hidden="true" />
-          </Button>
-        </span>
-      );
-    },
-  },
-  ];
-}
+];
 
 /**
  * Borrower accounts, newest first. The backend searches (name, email, phone, or the last
@@ -87,8 +65,6 @@ export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [pageIndex, setPageIndex] = useState(0);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
-  const [peeking, setPeeking] = useState<CustomerSummary | null>(null);
-  const cols = useMemo(() => columns(setPeeking), []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -141,7 +117,7 @@ export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
         count={counts !== "loading" && counts !== "error" ? (counts.capped ? `${counts.total.toLocaleString("en-US")}+` : counts.total) : undefined}
         description="Borrower accounts, newest first. NINs show only their last four characters."
         caption="Customers"
-        columns={cols}
+        columns={COLUMNS}
         data={load.kind === "loaded" ? load.items : []}
         getRowId={(c) => c.id}
         loading={load.kind === "loading"}
@@ -176,7 +152,6 @@ export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
         <IdentitySummary counts={counts} />
         {portfolio ? <LoanStateSummary portfolio={portfolio} /> : null}
       </aside>
-      <CustomerQuickView customerId={peeking?.id ?? null} fallbackName={peeking?.full_name ?? undefined} onClose={() => setPeeking(null)} />
     </div>
   );
 }

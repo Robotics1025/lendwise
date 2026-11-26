@@ -65,7 +65,7 @@ export function SigninForm({ next }: { next: string }) {
   }
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-5">
+    <form noValidate onSubmit={submit} className="flex flex-col gap-4">
       <AuthField ref={emailRef} label="Work email" type="email" name="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} error={emailProblem} />
       <AuthField ref={passwordRef} label="Password" type="password" name="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} error={passwordProblem} />
       {problem ? (
@@ -74,7 +74,7 @@ export function SigninForm({ next }: { next: string }) {
           <AlertDescription>{MESSAGES[problem]}</AlertDescription>
         </Alert>
       ) : null}
-      <Button type="submit" size="lg" className="mt-3 h-12 w-full rounded-xl text-[0.9375rem] font-semibold" disabled={pending}>
+      <Button type="submit" size="lg" className="mt-2 h-11 w-full" disabled={pending}>
         {pending ? "Signing in…" : "Sign in"}
       </Button>
     </form>

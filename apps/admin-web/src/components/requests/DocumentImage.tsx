@@ -57,6 +57,8 @@ export function DocumentImage({ accountId, kind, name, uploaded }: { accountId: 
                 key={src}
                 src={src}
                 alt={`${label} of ${name}`}
+                loading="lazy"
+                decoding="async"
                 onLoad={() => setState("loaded")}
                 onError={() => setState("error")}
                 className={cn("size-full object-contain transition-opacity", state === "loaded" ? "opacity-100" : "opacity-0")}

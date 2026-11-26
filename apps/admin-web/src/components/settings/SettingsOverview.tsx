@@ -6,13 +6,28 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { PageHeader } from "@/components/app/PageHeader";
 import { useMe } from "@/components/shell/MeContext";
-import { StaffManager } from "@/components/staff/StaffManager";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { sectionPagesFor } from "@/lib/nav";
 import { STAFF_ROLES } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
-import { RolesMatrix } from "./RolesMatrix";
+import dynamic from "next/dynamic";
+
+import { Skeleton } from "@/components/ui/skeleton";
+
+/** The two open-in-place sections load their code only when Settings is opened. */
+function SectionLoading() {
+  return (
+    <div role="status" className="grid gap-2">
+      <span className="sr-only">Loading…</span>
+      {Array.from({ length: 4 }, (_, i) => (
+        <Skeleton key={i} aria-hidden="true" className="h-14 rounded-xl" />
+      ))}
+    </div>
+  );
+}
+const StaffManager = dynamic(() => import("@/components/staff/StaffManager").then((m) => m.StaffManager), { loading: SectionLoading });
+const RolesMatrix = dynamic(() => import("./RolesMatrix").then((m) => m.RolesMatrix), { loading: SectionLoading });
 
 /** What each settings page is for, in a sentence, with its icon. */
 const ABOUT: Record<string, { icon: LucideIcon; text: string }> = {

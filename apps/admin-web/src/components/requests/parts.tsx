@@ -57,6 +57,8 @@ export function PersonAvatar({
           alt=""
           title={AVATAR_LABEL}
           data-testid="person-avatar-photo"
+          loading="lazy"
+          decoding="async"
           onError={() => setFailed(src)}
           className="absolute inset-0 size-full rounded-full object-cover"
         />

@@ -2,7 +2,7 @@
 
 import type { StaffMember, StaffRole } from "@lendwise/api-types";
 import type { ColumnDef } from "@tanstack/react-table";
-import { TriangleAlert, UserPlus, Users } from "lucide-react";
+import { Pencil, TriangleAlert, UserCheck, UserMinus, UserPlus, Users } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/app/ConfirmDialog";
@@ -61,11 +61,11 @@ function columns(meId: string, edit: (e: Edit) => void): ColumnDef<StaffMember, 
       enableSorting: false,
       meta: { className: "hidden md:table-cell" },
       cell: ({ row }) => (
-        <span className="flex flex-wrap gap-1">
+        <span className="flex flex-wrap gap-1.5">
           {row.original.roles.map((r) => (
-            <Badge key={r} variant="secondary" className="font-normal">
+            <span key={r} className="rounded-full border border-primary/25 bg-accent px-2.5 text-[0.7rem] leading-6 font-bold tracking-wide text-accent-foreground uppercase">
               {ROLE_LABELS[r] ?? r}
-            </Badge>
+            </span>
           ))}
         </span>
       ),
@@ -86,12 +86,19 @@ function columns(meId: string, edit: (e: Edit) => void): ColumnDef<StaffMember, 
       cell: ({ row }) => {
         const m = row.original;
         return (
-          <span className="flex flex-wrap justify-end gap-1">
-            <Button variant="ghost" size="sm" className="text-link hover:text-link" onClick={() => edit({ kind: "roles", member: m })} aria-label={`Edit roles for ${m.full_name}`}>
-              Edit roles
+          <span className="flex justify-end gap-2">
+            <Button variant="outline" size="icon" className="size-9 rounded-lg text-muted-foreground" title="Edit roles" onClick={() => edit({ kind: "roles", member: m })} aria-label={`Edit roles for ${m.full_name}`}>
+              <Pencil aria-hidden="true" />
             </Button>
-            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => edit({ kind: "active", member: m })} aria-label={`${m.active ? "Deactivate" : "Reactivate"} ${m.full_name}`}>
-              {m.active ? "Deactivate" : "Reactivate"}
+            <Button
+              variant="outline"
+              size="icon"
+              className={m.active ? "size-9 rounded-lg text-muted-foreground hover:text-destructive" : "size-9 rounded-lg text-muted-foreground"}
+              title={m.active ? "Deactivate" : "Reactivate"}
+              onClick={() => edit({ kind: "active", member: m })}
+              aria-label={`${m.active ? "Deactivate" : "Reactivate"} ${m.full_name}`}
+            >
+              {m.active ? <UserMinus aria-hidden="true" /> : <UserCheck aria-hidden="true" />}
             </Button>
           </span>
         );
@@ -100,8 +107,11 @@ function columns(meId: string, edit: (e: Edit) => void): ColumnDef<StaffMember, 
   ];
 }
 
-/** Settings › Staff (admins): who can use the console and what they can do. */
-export function StaffManager() {
+/**
+ * Settings › Staff (admins): who can use the console and what they can do. `embedded` drops the
+ * card's own title so it can sit inside the Settings "Staff & access" section.
+ */
+export function StaffManager({ embedded = false }: { embedded?: boolean } = {}) {
   const me = useMe();
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [more, setMore] = useState<{ busy: boolean; error: ApiFailure | null }>({ busy: false, error: null });
@@ -136,10 +146,10 @@ export function StaffManager() {
   return (
     <>
       <DataTable
-        title="Staff"
+        title={embedded ? undefined : "Staff"}
         titleAs="h1"
         count={load.kind === "loaded" ? (load.next ? `${load.items.length}+` : load.items.length) : undefined}
-        description="Who can use the console and what they can do. An invite emails a link to set a password, valid for 72 hours."
+        description={embedded ? undefined : "Who can use the console and what they can do. An invite emails a link to set a password, valid for 72 hours."}
         actions={
           <Button onClick={() => setInviting(true)}>
             <UserPlus aria-hidden="true" />

@@ -1,12 +1,13 @@
 import type { Role } from "@lendwise/api-types";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { SettingsOverview } from "@/components/settings/SettingsOverview";
 import { expectNoAxeViolations } from "@/test/axe";
-import { staffMe } from "@/test/fixtures";
-import { renderAs } from "@/test/render";
+import { page, staffMe, staffMember } from "@/test/fixtures";
+import { jsonResponse, renderAs } from "@/test/render";
 
 const who = vi.hoisted(() => ({ roles: [] as string[] }));
 vi.mock("@/lib/server/page", () => ({ currentMe: async () => staffMe(who.roles as Role[]) }));
@@ -107,17 +108,32 @@ describe("settings pages: role gates (the backend enforces the same sets)", () =
 });
 
 describe("Settings overview", () => {
-  it("shows a card for each settings page this person may open, axe clean", async () => {
+  const settingsLinks = () => screen.getAllByRole("link").map((a) => a.getAttribute("href")).filter((h) => h?.startsWith("/settings"));
+
+  it("admins get Staff & access and Roles & permissions open in place, axe clean", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(200, page([staffMember()]))));
     const { container } = renderAs(<SettingsOverview />, staffMe(["admin"]));
-    const list = screen.getByRole("list");
-    const links = within(list).getAllByRole("link");
-    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/settings/staff", "/settings/audit-log"]);
-    expect(within(list).getByRole("link", { name: /Staff/ })).toHaveTextContent("invite colleagues");
+    expect(screen.getByRole("heading", { name: /^Staff & access/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Roles & permissions/ })).toBeInTheDocument();
+    expect(await screen.findByText("Bob Okello")).toBeInTheDocument();
+    expect(settingsLinks()).toEqual(["/settings/audit-log"]);
     await expectNoAxeViolations(container);
+    vi.unstubAllGlobals();
   });
 
-  it("product people see products and borrowing limits", () => {
+  it("product people see products and borrowing limits, and the roles grid but not staff", () => {
     renderAs(<SettingsOverview />, staffMe(["product_approver"]));
-    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/settings/products", "/settings/limits"]);
+    expect(settingsLinks()).toEqual(["/settings/products", "/settings/limits"]);
+    expect(screen.queryByRole("heading", { name: /^Staff & access/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Roles & permissions/ })).toBeInTheDocument();
+  });
+
+  it("folds a section closed and open again", async () => {
+    const user = userEvent.setup();
+    renderAs(<SettingsOverview />, staffMe(["auditor"]));
+    const toggle = screen.getByRole("button", { name: /Roles & permissions/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 });

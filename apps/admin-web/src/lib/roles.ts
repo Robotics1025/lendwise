@@ -26,7 +26,7 @@ export const ROLE_HINTS: Record<StaffRole, string> = {
   credit_manager: "Decides applications and assigns work to officers.",
   product_manager: "Drafts and revises loan product terms.",
   product_approver: "Publishes and retires product versions drafted by someone else.",
-  operations: "Disbursements and repayments (coming in phase 2).",
+  operations: "Releases payouts, matches repayments and answers chats.",
   auditor: "Read-only access to applications, ID checks, products and staff.",
   admin: "Invites staff and manages their roles.",
 };

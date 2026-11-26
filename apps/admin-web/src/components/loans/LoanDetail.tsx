@@ -1,7 +1,7 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { Banknote, CalendarCheck, CircleCheck, CreditCard, FileText, Info, RefreshCw, RotateCcw, Send, Smartphone, TriangleAlert } from "lucide-react";
+import { Banknote, CalendarCheck, CreditCard, Info, RefreshCw, RotateCcw, Send, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -10,14 +10,11 @@ import { DataTable } from "@/components/app/DataTable";
 import { DetailCard, DetailLayout, DetailList } from "@/components/app/DetailLayout";
 import { EmptyState } from "@/components/app/EmptyState";
 import { ErrorState } from "@/components/app/ErrorState";
-import { HeroCard } from "@/components/app/HeroCard";
-import { StatCard } from "@/components/app/StatCard";
 import { StatusBadge, statusStyle, type StatusTone } from "@/components/app/StatusBadge";
 import { BorrowerName, useBorrowerName } from "@/components/BorrowerName";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ApiFailure } from "@/lib/client-api";
 import { formatDateTime, formatDay, money } from "@/lib/format";
 import { KIND_WORDS, loanStatus, paymentMethodLine, productName } from "@/lib/loans";
@@ -101,7 +98,6 @@ const SCHEDULE_COLUMNS: ColumnDef<Instalment, unknown>[] = [
   { id: "status", header: "Status", accessorFn: (i) => i.status, cell: ({ row }) => <StatusBadge {...(INSTALMENT[row.original.status] ?? { label: row.original.status, tone: "neutral" as const })} /> },
 ];
 
-const isZero = (amount: string) => /^0+(\.0+)?$/.test(amount);
 
 /**
  * A loan (staff): a deep-green card with what is still owed, the money that came and went, the
@@ -156,7 +152,7 @@ export function LoanDetail({ loanId, embedded = false }: { loanId: string; embed
     );
   }
 
-  const { loan, journal } = load.detail;
+  const { loan } = load.detail;
   const payments = mergePayments(load.detail);
   const action = payoutAction(loan);
   const instalments = Array.isArray(loan.instalments) ? loan.instalments : [];
@@ -171,32 +167,17 @@ export function LoanDetail({ loanId, embedded = false }: { loanId: string; embed
           <AlertDescription>{action === "retry" ? "The money did not reach the customer." : "The money is on hold."} Operations staff can send it.</AlertDescription>
         </Alert>
       ) : null}
-      <section aria-labelledby="loan-figures" className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+      <section aria-labelledby="loan-figures" className="grid gap-4">
         <h2 id="loan-figures" className="sr-only">
           Loan figures
         </h2>
-        <HeroCard
-          label="Still owed"
-          value={money(loan.balance)}
-          caption={`${money(loan.paid)} paid back of ${money(loan.total_repayable)}`}
-          footer={[
-            { label: "Lent", value: money(loan.principal) },
-            { label: "Total to repay", value: money(loan.total_repayable) },
-          ]}
-        />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <StatCard label="Money sent" icon={Send} value={money(loan.amount_received)} hint={loan.pay_to ? `To ${loan.pay_to}` : undefined} />
-          <StatCard label="Paid so far" icon={CircleCheck} value={money(loan.paid)} />
-          <StatCard label="Next payment" icon={CalendarCheck} value={loan.next_due_date ? money(loan.next_due_amount) : "Nothing due"} hint={loan.next_due_date ? `Due ${formatDay(loan.next_due_date)}` : undefined} />
-          <StatCard
-            label="Late"
-            icon={TriangleAlert}
-            tone={late ? "attention" : "default"}
-            value={late ? money(loan.amount_overdue) : "Not late"}
-            badge={late ? { text: daysLabel(loan.days_overdue), tone: "danger" } : undefined}
-            hint={late ? `${daysLabel(loan.days_overdue)} behind` : "Every payment on time so far"}
-          />
-        </div>
+        <OwedCard balance={loan.balance} paid={loan.paid} total={loan.total_repayable} lent={loan.principal} />
+        <ul className={embedded ? "grid gap-3 sm:grid-cols-2" : "grid gap-3 sm:grid-cols-2 xl:grid-cols-4"}>
+          <Figure label="Money sent" value={money(loan.amount_received)} hint={loan.pay_to ? `To ${loan.pay_to}` : undefined} />
+          <Figure label="Paid so far" value={money(loan.paid)} />
+          <Figure label="Next payment" value={loan.next_due_date ? money(loan.next_due_amount) : "Nothing due"} hint={loan.next_due_date ? `Due ${formatDay(loan.next_due_date)}` : undefined} />
+          <Figure label="Late" value={late ? money(loan.amount_overdue) : "Not late"} hint={late ? `${daysLabel(loan.days_overdue)} behind` : "Every payment on time so far"} tone={late ? "danger" : "default"} />
+        </ul>
       </section>
       <DetailCard title="Terms and dates">
         <DetailList
@@ -262,36 +243,6 @@ export function LoanDetail({ loanId, embedded = false }: { loanId: string; embed
     <EmptyState icon={CalendarCheck} title="No schedule" description="This loan has no payments planned on record." />
   );
 
-  const journalTab = journal.length ? (
-    <div className="grid gap-4">
-      {journal.map((e) => (
-        <DetailCard key={e.id} title={e.memo} description={<time dateTime={e.posted_at}>{formatDateTime(e.posted_at)}</time>}>
-          <Table>
-            <TableCaption className="sr-only">Lines of {e.memo}</TableCaption>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="text-xs text-muted-foreground">Account</TableHead>
-                <TableHead className="text-right text-xs text-muted-foreground">Debit</TableHead>
-                <TableHead className="text-right text-xs text-muted-foreground">Credit</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {e.lines.map((l, i) => (
-                <TableRow key={`${l.account}-${i}`}>
-                  <TableCell className="font-mono text-xs">{l.account}</TableCell>
-                  <TableCell className="text-right tabular-nums">{isZero(l.debit) ? "" : money(l.debit)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{isZero(l.credit) ? "" : money(l.credit)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </DetailCard>
-      ))}
-    </div>
-  ) : (
-    <EmptyState icon={FileText} title="No journal entries" description="Entries appear when money moves." />
-  );
-
   return (
     <>
       <DetailLayout
@@ -328,11 +279,58 @@ export function LoanDetail({ loanId, embedded = false }: { loanId: string; embed
           { value: "overview", label: "Overview", content: overview },
           { value: "payments", label: "Payments", count: payments.length, content: paymentsTab },
           { value: "schedule", label: "Schedule", count: instalments.length, content: scheduleTab },
-          { value: "journal", label: "Journal", count: journal.length, content: journalTab },
         ]}
       />
       <OperationsDialog command={command} onClose={() => setCommand(null)} onDone={onDone} />
     </>
+  );
+}
+
+/** What is still owed, as one compact card with a bar for how much is paid back. */
+function OwedCard({ balance, paid, total, lent }: { balance: string; paid: string; total: string; lent: string }) {
+  const share = Number(total) > 0 ? Math.min(100, Math.round((Number(paid) / Number(total)) * 100)) : 0;
+  return (
+    <section aria-label="Still owed" className="grid gap-3 rounded-2xl border border-border bg-card p-5 shadow-soft">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div>
+          <p className="text-sm text-muted-foreground">Still owed</p>
+          <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums" data-money>
+            {money(balance)}
+          </p>
+        </div>
+        <dl className="flex gap-6 text-sm">
+          <div>
+            <dt className="text-muted-foreground">Lent</dt>
+            <dd className="font-semibold text-foreground tabular-nums" data-money>
+              {money(lent)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Total to repay</dt>
+            <dd className="font-semibold text-foreground tabular-nums" data-money>
+              {money(total)}
+            </dd>
+          </div>
+        </dl>
+      </div>
+      <div role="img" aria-label={`${share}% paid back`} className="h-2 overflow-hidden rounded-full bg-muted">
+        <span className="block h-full rounded-full bg-primary" style={{ width: `${share}%` }} />
+      </div>
+      <p className="text-sm text-muted-foreground">
+        {money(paid)} paid back of {money(total)}
+      </p>
+    </section>
+  );
+}
+
+/** One figure: label on top (wraps, never cut off), value, and a short line under it. */
+function Figure({ label, value, hint, tone = "default" }: { label: string; value: string; hint?: string; tone?: "default" | "danger" }) {
+  return (
+    <li className="grid content-start gap-1 rounded-xl border border-border bg-card p-4">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className={tone === "danger" ? "text-lg font-bold text-status-danger tabular-nums" : "text-lg font-bold text-foreground tabular-nums"}>{value}</span>
+      {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
+    </li>
   );
 }
 

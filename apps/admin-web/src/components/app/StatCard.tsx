@@ -78,14 +78,14 @@ export function StatCard({
       className={cn("lw-rise lw-card-hover @container relative gap-0 p-5", tone === "attention" && "before:absolute before:inset-y-4 before:left-0 before:w-1 before:rounded-r-full before:bg-primary", className)}
     >
       <div className="flex items-start justify-between gap-3">
-        <h3 className="min-w-0 truncate pt-0.5 text-sm font-medium text-foreground">{label}</h3>
+        <h3 className="min-w-0 pt-0.5 text-sm font-medium text-foreground">{label}</h3>
         {Icon ? (
           <span aria-hidden="true" className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl text-white", TILE[tile])}>
             <Icon className="size-5" />
           </span>
         ) : null}
       </div>
-      <div className={cn("-mt-2 font-bold tracking-tight text-foreground tabular-nums", size === "lg" ? "text-4xl" : "text-xl whitespace-nowrap @[13rem]:text-2xl", !Icon && "mt-2")} data-money>
+      <div className={cn("mt-2 min-w-0 font-bold tracking-tight break-words text-foreground tabular-nums", size === "lg" ? "text-4xl" : "text-xl @[13rem]:text-2xl")} data-money>
         {value === null ? <Skeleton className={cn("rounded-md", size === "lg" ? "h-10 w-16" : "h-8 w-32")} /> : value}
       </div>
       {badge || hint ? (

@@ -304,7 +304,7 @@ export function CustomerProfile({ customerId, embedded = false }: { customerId: 
         ) : null
       }
     >
-      <section aria-label="Customer figures" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Customer figures" className={embedded ? "grid gap-4 sm:grid-cols-2" : "grid gap-4 sm:grid-cols-2 xl:grid-cols-4"}>
         <StatCard
           label="Owes now"
           icon={Wallet}

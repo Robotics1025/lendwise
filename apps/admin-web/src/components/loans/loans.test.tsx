@@ -2,7 +2,6 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { notify } from "@/components/app/notify";
 import { loansHref, loanStatus, paymentMethodLine } from "@/lib/loans";
 import { expectNoAxeViolations } from "@/test/axe";
 import { staffMe } from "@/test/fixtures";
@@ -220,7 +219,7 @@ describe("Loan detail", () => {
     expect(merged.find((p) => p.id === "pay-rep-2")).toMatchObject({ pay_from: "**********111", status: "unknown" });
   });
 
-  it("shows what is owed, the figures, payments, schedule and journal to a reader without actions, axe clean", async () => {
+  it("shows what is owed, the figures, payments and schedule to a reader without actions, axe clean", async () => {
     const user = userEvent.setup();
     stub((url) => (url.pathname === "/api/loans/loan-d" ? jsonResponse(200, detail) : jsonResponse(200, customer())));
     const { container } = renderAs(<LoanDetail loanId="loan-d" />, staffMe(["auditor"]));
@@ -244,8 +243,7 @@ describe("Loan detail", () => {
 
     await user.click(screen.getByRole("tab", { name: /Schedule/ }));
     expect(within(screen.getByRole("table", { name: "Payment schedule" })).getAllByRole("row")).toHaveLength(5);
-    await user.click(screen.getByRole("tab", { name: /Journal/ }));
-    expect(screen.getByText("Loan paid out")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Journal/ })).not.toBeInTheDocument();
   });
 
   it("lets operations check an open payment with the provider after confirming", async () => {

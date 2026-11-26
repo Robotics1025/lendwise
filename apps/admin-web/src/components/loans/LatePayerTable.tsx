@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AmountCell, DataTable, DateCell } from "@/components/app/DataTable";
 import { StatusBadge } from "@/components/app/StatusBadge";
 import { BorrowerCell } from "@/components/BorrowerName";
+import { ContactActions } from "@/components/customers/ContactActions";
 import { LoadMore } from "@/components/lists/LoadMore";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { ApiFailure } from "@/lib/client-api";
@@ -63,6 +64,20 @@ function columns(canOpenCustomers: boolean): ColumnDef<CollectionItem, unknown>[
           <span className="text-muted-foreground">Nothing due</span>
         ),
     },
+    {
+      id: "contact",
+      header: () => <span className="sr-only">Contact</span>,
+      enableSorting: false,
+      meta: { className: "text-right" },
+      cell: ({ row: { original: c } }) => (
+        <ContactActions
+          className="justify-end"
+          name={`the customer on loan ${shortId(c.loan_id)}`}
+          phone={c.pay_to}
+          message={`Hello from LendWise. A payment of ${money(c.amount_overdue)} on your loan is late. Please pay in the app, or reply if you need help.`}
+        />
+      ),
+    },
   ];
 }
 
@@ -100,7 +115,7 @@ export function LatePayerTable({ canOpenCustomers }: { canOpenCustomers: boolean
     <div className="grid gap-3">
       <Alert variant="info" role="note">
         <BellRing aria-hidden="true" />
-        <AlertDescription>Reminders go out by themselves before and after each due date. To reach someone now, call or message them on the number shown.</AlertDescription>
+        <AlertDescription>Reminders go out by themselves before and after each due date. To reach someone now, use the call and SMS buttons, which open your phone.</AlertDescription>
       </Alert>
       <DataTable
         title="Late payers"

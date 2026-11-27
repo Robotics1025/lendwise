@@ -25,6 +25,13 @@ branch_labels = None
 depends_on = None
 
 
+def _amount(value: object) -> Decimal:
+    """Product terms store money as {"amount": "…", "currency": "…"}; plain strings also work."""
+    if isinstance(value, dict):
+        value = value["amount"]
+    return Decimal(str(value))
+
+
 def _product_price(conn: sa.engine.Connection) -> tuple[str, str, Decimal] | None:
     rows = conn.execute(
         sa.text(
@@ -39,10 +46,10 @@ def _product_price(conn: sa.engine.Connection) -> tuple[str, str, Decimal] | Non
     if isinstance(terms, str):
         terms = json.loads(terms)
     fee = sum(
-        (Decimal(str(f["value"])) for f in terms.get("fees", []) if f.get("kind") == "percentage"),
+        (_amount(f["value"]) for f in terms.get("fees", []) if f.get("kind") == "percentage"),
         Decimal(0),
     )
-    return str(terms["monthly_interest_rate"]), f"{fee:f}", Decimal(str(terms["min_amount"]))
+    return str(terms["monthly_interest_rate"]), f"{fee:f}", _amount(terms["min_amount"])
 
 
 def upgrade() -> None:

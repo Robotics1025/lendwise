@@ -14,8 +14,9 @@ from tests.integration.conftest import alembic_config, truncate_all
 AT = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
 PRODUCT_TERMS = {
     "currency": "UGX",
-    "min_amount": "50000",
-    "max_amount": "2000000",
+    # Stored the way the retired loan_products adapter wrote it.
+    "min_amount": {"amount": "50000", "currency": "UGX"},
+    "max_amount": {"amount": "2000000", "currency": "UGX"},
     "term_unit": "day",
     "allowed_terms": [7, 14, 21, 30],
     "repayment_style": "weekly_instalments",

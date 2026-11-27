@@ -83,4 +83,45 @@ describe("Reports", () => {
     expect(await screen.findByText("Couldn't load the reports")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
+  it("downloads every late loan with its follow-up as a CSV", async () => {
+    const item = {
+      loan_id: "loan-x",
+      borrower_id: "acc-1",
+      currency: "UGX",
+      days_overdue: 9,
+      bucket: "8-30",
+      amount_overdue: "20000",
+      balance: "60000",
+      next_due_date: "2026-11-03",
+      next_due_amount: "20000",
+      pay_to: "*******456",
+    };
+    const follow = [
+      {
+        loan_id: "loan-x",
+        assignee: { staff_id: "s-1", staff_name: "Ann", at: "2026-11-11T09:00:00Z" },
+        last_at: "2026-11-11T09:00:00Z",
+        last_channel: "call",
+        last_outcome: "reached",
+        promise: { amount: "20000", currency: "UGX", by: "2026-11-14", made_at: "2026-11-11T09:00:00Z", state: "waiting", paid_since: "0" },
+      },
+    ];
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/collections") return jsonResponse(200, { items: [item], next_offset: null });
+      if (url.pathname === "/api/follow-ups") return jsonResponse(200, follow);
+      return jsonResponse(200, BOOK);
+    });
+    let csv = "";
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      void (blob as Blob).text().then((t) => (csv = t));
+      return "blob:x";
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const user = userEvent.setup();
+    renderAs(<Reports />, staffMe(["auditor"]));
+    await user.click(await screen.findByRole("button", { name: "Download late loans" }));
+    await vi.waitFor(() => expect(csv).toContain("loan-x,acc-1,UGX,9,8-30,20000,60000,2026-11-03,Ann,2026-11-11,call,reached,20000,2026-11-14,waiting"));
+    expect(csv.split("\r\n")[0]).toContain("Followed up by");
+  });
 });

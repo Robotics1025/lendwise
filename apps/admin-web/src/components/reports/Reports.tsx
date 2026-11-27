@@ -1,7 +1,7 @@
 "use client";
 
 import type { LoanStatus, Portfolio, PortfolioFigures } from "@lendwise/api-types";
-import { CircleCheck, Clock, TrendingUp, TriangleAlert } from "lucide-react";
+import { CircleCheck, Clock, Download, TrendingUp, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { BarChart, type Bar } from "@/components/app/BarChart";
@@ -15,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import type { ApiFailure } from "@/lib/client-api";
 import { formatDateTime } from "@/lib/format";
 import { loansHref } from "@/lib/loans";
+import { downloadLateLoans } from "@/lib/late-report";
 import { getPortfolio, moneyIn, primaryFigures } from "@/lib/portfolio";
 
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; data: Portfolio };
@@ -47,6 +48,8 @@ export function statusBars(portfolio: Portfolio): Bar[] {
 export function Reports() {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [currency, setCurrency] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadProblem, setDownloadProblem] = useState<string | null>(null);
 
   const fetchBook = useCallback(async () => {
     setLoad({ kind: "loading" });
@@ -76,18 +79,48 @@ export function Reports() {
           )
         }
         actions={
-          book && book.currencies.length > 1 ? (
-            <div role="group" aria-label="Currency" className="inline-flex gap-1 rounded-lg bg-muted p-1">
-              {book.currencies.map((c) => (
-                <Button key={c.currency} size="sm" variant={c.currency === figures?.currency ? "default" : "ghost"} aria-pressed={c.currency === figures?.currency} onClick={() => setCurrency(c.currency)}>
-                  {c.currency}
+          book ? (
+            <span className="flex flex-wrap items-center gap-2">
+              {book.currencies.length > 1 ? (
+                <div role="group" aria-label="Currency" className="inline-flex gap-1 rounded-lg bg-muted p-1">
+                  {book.currencies.map((c) => (
+                    <Button
+                      key={c.currency}
+                      size="sm"
+                      variant={c.currency === figures?.currency ? "default" : "ghost"}
+                      aria-pressed={c.currency === figures?.currency}
+                      onClick={() => setCurrency(c.currency)}
+                    >
+                      {c.currency}
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
+              {figures && figures.overdue_count > 0 ? (
+                <Button
+                  variant="outline"
+                  className="bg-card"
+                  disabled={downloading}
+                  onClick={async () => {
+                    setDownloading(true);
+                    setDownloadProblem(await downloadLateLoans());
+                    setDownloading(false);
+                  }}
+                >
+                  <Download aria-hidden="true" />
+                  {downloading ? "Preparing…" : "Download late loans"}
                 </Button>
-              ))}
-            </div>
+              ) : null}
+            </span>
           ) : null
         }
       />
 
+      {downloadProblem ? (
+        <p role="alert" className="text-sm text-status-danger">
+          Couldn&apos;t prepare the download. {downloadProblem}
+        </p>
+      ) : null}
       {load.kind === "error" ? (
         <ErrorState error={load.error} onRetry={() => void fetchBook()} title="Couldn't load the reports" />
       ) : book && !figures ? (
@@ -102,15 +135,25 @@ export function Reports() {
               label="Lent out"
               value={figures ? fmt(figures.disbursed_total) : null}
               caption="Sent to customers on loans that were paid out"
-              footer={book ? [
-                { label: "Loans in total", value: String(book.loan_count) },
-                { label: "Repaying now", value: String(active) },
-              ] : undefined}
+              footer={
+                book
+                  ? [
+                      { label: "Loans in total", value: String(book.loan_count) },
+                      { label: "Repaying now", value: String(active) },
+                    ]
+                  : undefined
+              }
               action={{ href: "/loans", label: "See all loans" }}
             />
             <div className="grid gap-4 sm:grid-cols-2">
               <StatCard label="Still owed" icon={Clock} value={figures ? fmt(figures.outstanding_balance) : null} hint="On loans being repaid" />
-              <StatCard label="Paid back" icon={CircleCheck} value={figures ? fmt(figures.repaid_total) : null} hint="Collected from customers" action={{ href: loansHref({ tab: "payments", kind: "repayment" }), label: "See repayments" }} />
+              <StatCard
+                label="Paid back"
+                icon={CircleCheck}
+                value={figures ? fmt(figures.repaid_total) : null}
+                hint="Collected from customers"
+                action={{ href: loansHref({ tab: "payments", kind: "repayment" }), label: "See repayments" }}
+              />
               <StatCard
                 label="Late"
                 icon={TriangleAlert}
@@ -135,7 +178,9 @@ export function Reports() {
                 <CardContent>
                   <BarChart
                     caption={`Late ${figures.currency} by how late`}
-                    summary={`Late ${figures.currency} by how late: ${lateBars(figures).map((b) => `${b.label} ${b.display}`).join("; ")}.`}
+                    summary={`Late ${figures.currency} by how late: ${lateBars(figures)
+                      .map((b) => `${b.label} ${b.display}`)
+                      .join("; ")}.`}
                     bars={lateBars(figures)}
                   />
                 </CardContent>
@@ -151,7 +196,9 @@ export function Reports() {
                   <BarChart
                     caption="Loans by status"
                     highlight={2}
-                    summary={`Loans by status: ${statusBars(book).map((b) => `${b.label} ${b.display}`).join("; ")}.`}
+                    summary={`Loans by status: ${statusBars(book)
+                      .map((b) => `${b.label} ${b.display}`)
+                      .join("; ")}.`}
                     bars={statusBars(book)}
                   />
                 </CardContent>

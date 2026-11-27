@@ -17,8 +17,9 @@ import { downloadCsv, toCsv } from "@/lib/csv";
 import { formatDay, money } from "@/lib/format";
 import { LOAN_FILTER_WORDS, loanStatus } from "@/lib/loans";
 import { loanStatusQuery, matchesLoanFilter, matchesReference, shortId, type LoanFilter, type LoanView } from "@/lib/servicing";
-import { listCustomers, listLoans } from "@/lib/servicing-api";
+import { getFollowUpSummaries, listCustomers, listLoans, type FollowUpSummary } from "@/lib/servicing-api";
 
+import { CHANNEL_WORDS, OUTCOME_WORDS, promiseBadge } from "./FollowUpPanel";
 import { LoanQuickView } from "./LoanQuickView";
 
 export const FETCH_LIMIT = 200;
@@ -81,8 +82,33 @@ function Progress({ loan }: { loan: LoanView }) {
   );
 }
 
-function columns(canOpenCustomers: boolean, open: (l: LoanView) => void, now: Date): ColumnDef<LoanView, unknown>[] {
-  return [
+/** Late loans: who is on it, the last contact and any promise to pay (ADR 0031). */
+function followUpColumn(followUps: Map<string, FollowUpSummary>): ColumnDef<LoanView, unknown> {
+  return {
+    id: "follow-up",
+    header: "Follow-up",
+    enableSorting: false,
+    cell: ({ row }) => {
+      const f = followUps.get(row.original.id);
+      if (!f || (!f.assignee && !f.last_at && !f.promise)) return <span className="text-sm text-muted-foreground">Not followed up</span>;
+      return (
+        <span className="grid gap-1 text-sm">
+          {f.promise ? promiseBadge(f.promise) : null}
+          <span className="text-foreground">{f.assignee ? (f.assignee.staff_name ?? f.assignee.staff_id) : "Nobody on it"}</span>
+          {f.last_at && f.last_channel ? (
+            <span className="text-xs text-muted-foreground">
+              {CHANNEL_WORDS[f.last_channel]}
+              {f.last_outcome ? ` · ${OUTCOME_WORDS[f.last_outcome]}` : ""} · {formatDay(f.last_at)}
+            </span>
+          ) : null}
+        </span>
+      );
+    },
+  };
+}
+
+function columns(canOpenCustomers: boolean, open: (l: LoanView) => void, now: Date, followUps: Map<string, FollowUpSummary> | null): ColumnDef<LoanView, unknown>[] {
+  const cols: ColumnDef<LoanView, unknown>[] = [
     {
       id: "customer",
       header: "Borrower",
@@ -158,6 +184,9 @@ function columns(canOpenCustomers: boolean, open: (l: LoanView) => void, now: Da
       cell: ({ row }) => <RowActions name={`loan ${shortId(row.original.id)}`} phone={row.original.pay_to} onView={() => open(row.original)} />,
     },
   ];
+  if (!followUps) return cols;
+  // On the Late tab the follow-up replaces the progress bar.
+  return cols.map((c) => (c.id === "progress" ? followUpColumn(followUps) : c));
 }
 
 function exportLoans(rows: LoanView[]) {
@@ -232,7 +261,30 @@ export function LoanTable({
     return [...byId.values()].filter((l) => matchesLoanFilter(l, status)).sort((a, b) => (a.accepted_at < b.accepted_at ? 1 : -1));
   }, [load, text, search, status]);
 
-  const cols = useMemo(() => columns(canOpenCustomers, setOpen, now), [canOpenCustomers, now]);
+  // Late tab: one follow-up line per loan shown (ADR 0031).
+  const [followUps, setFollowUps] = useState<Map<string, FollowUpSummary> | null>(null);
+  const lateIds =
+    status === "overdue"
+      ? rows
+          .map((l) => l.id)
+          .slice(0, 200)
+          .join(",")
+      : "";
+  useEffect(() => {
+    if (!lateIds) {
+      setFollowUps(null);
+      return;
+    }
+    let live = true;
+    void getFollowUpSummaries(lateIds.split(",")).then((r) => {
+      if (live) setFollowUps(new Map(r.ok ? r.data.map((f) => [f.loan_id, f]) : []));
+    });
+    return () => {
+      live = false;
+    };
+  }, [lateIds]);
+
+  const cols = useMemo(() => columns(canOpenCustomers, setOpen, now, followUps), [canOpenCustomers, now, followUps]);
   const book = all.kind === "loaded" ? all.items : null;
   const count = (f: LoanFilter) => (book ? book.filter((l) => matchesLoanFilter(l, f)).length : null);
   const searching = text.length >= 2 && canOpenCustomers && search.state !== "done";

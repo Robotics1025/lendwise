@@ -2,15 +2,7 @@
  * Browser-side calls for the loan book, payments, collections, customers and audit log. Like
  * `client-api.ts`, these talk only to this app's /api proxy routes; the proxy adds the staff token.
  */
-import type {
-  AuditLogEntry,
-  CollectionItem,
-  Customer,
-  CustomerSummary,
-  OffsetPage,
-  Page,
-  StaffDataRequest,
-} from "@lendwise/api-types";
+import type { AuditLogEntry, CollectionItem, Customer, CustomerSummary, OffsetPage, Page, StaffDataRequest } from "@lendwise/api-types";
 
 import { request, type ApiResult } from "./client-api";
 import type { LoanDetailView, LoanView, PaymentKind, PaymentStatus, StaffPaymentView } from "./servicing";
@@ -94,4 +86,90 @@ export function listAuditLog(q: { accountId?: string; cursor?: string | null; li
   if (q.cursor) query.set("cursor", q.cursor);
   query.set("limit", String(q.limit ?? 50));
   return request(`/api/audit-log?${query}`);
+}
+
+// --- Collections follow-up (ADR 0031) -----------------------------------------------------
+
+export type FollowUpChannel = "call" | "sms" | "visit" | "note";
+export type FollowUpOutcome = "reached" | "no_answer" | "wrong_number" | "phone_off";
+export type FollowUpReason = "no_money" | "waiting_for_income" | "forgot" | "sick_or_emergency" | "payment_problem" | "disputes_loan" | "refuses" | "other";
+
+export interface PromiseView {
+  amount: string;
+  currency: string;
+  by: string;
+  made_at: string;
+  state: "waiting" | "kept" | "broken";
+  paid_since: string;
+}
+
+export interface FollowUpView {
+  id: string;
+  loan_id: string;
+  author_id: string;
+  author_name: string | null;
+  at: string;
+  channel: FollowUpChannel;
+  outcome: FollowUpOutcome | null;
+  reason: FollowUpReason | null;
+  note: string;
+  promise: PromiseView | null;
+}
+
+export interface AssigneeView {
+  staff_id: string;
+  staff_name: string | null;
+  at: string;
+}
+
+export interface LoanFollowUpView {
+  loan_id: string;
+  assignee: AssigneeView | null;
+  promise: PromiseView | null;
+  items: FollowUpView[];
+}
+
+export interface FollowUpSummary {
+  loan_id: string;
+  assignee: AssigneeView | null;
+  last_at: string | null;
+  last_channel: FollowUpChannel | null;
+  last_outcome: FollowUpOutcome | null;
+  promise: PromiseView | null;
+}
+
+export interface RecordFollowUp {
+  channel: FollowUpChannel;
+  outcome?: FollowUpOutcome | null;
+  reason?: FollowUpReason | null;
+  note?: string;
+  promise_amount?: string | null;
+  promise_by?: string | null;
+}
+
+function write(method: "POST" | "PUT", body: unknown, idempotencyKey: string): RequestInit {
+  return {
+    method,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(body),
+  };
+}
+
+export function getFollowUps(loanId: string): Promise<ApiResult<LoanFollowUpView>> {
+  return request(`/api/loans/${enc(loanId)}/follow-ups`);
+}
+
+export function recordFollowUp(loanId: string, body: RecordFollowUp, idempotencyKey: string): Promise<ApiResult<LoanFollowUpView>> {
+  return request(`/api/loans/${enc(loanId)}/follow-ups`, write("POST", body, idempotencyKey));
+}
+
+/** `staffId: null` takes the loan off whoever had it. */
+export function assignLoan(loanId: string, staffId: string | null, staffName: string | null, idempotencyKey: string): Promise<ApiResult<LoanFollowUpView>> {
+  return request(`/api/loans/${enc(loanId)}/assignee`, write("PUT", { staff_id: staffId, staff_name: staffName }, idempotencyKey));
+}
+
+export function getFollowUpSummaries(loanIds: string[]): Promise<ApiResult<FollowUpSummary[]>> {
+  const query = new URLSearchParams();
+  for (const id of loanIds.slice(0, 200)) query.append("loan_id", id);
+  return request(`/api/follow-ups?${query}`);
 }

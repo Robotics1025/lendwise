@@ -6,13 +6,20 @@ Translates requests to service calls; holds no business rules. Repayments need a
 
 from __future__ import annotations
 
+from datetime import date
 from html import escape
 from typing import Annotated, Literal, cast
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from lending.servicing.application.follow_ups import (
+    FollowUpService,
+    FollowUpSummary,
+    LoanFollowUpView,
+    RecordFollowUp,
+)
 from lending.servicing.application.service import MAX_PAGE, ServicingService
 from lending.servicing.application.staff_views import (
     CollectionPage,
@@ -183,3 +190,74 @@ def collections(
 @reports_router.get("/portfolio", response_model=PortfolioView)
 def portfolio(actor: CurrentActor, service: Service) -> PortfolioView:
     return service.portfolio(actor)
+
+
+# Collections follow-up (ADR 0031): notes, promises to pay and who is chasing each late loan.
+
+
+def get_follow_ups(request: Request) -> FollowUpService:
+    service = getattr(request.app.state, "follow_up_service", None)
+    if service is None:
+        raise HTTPException(status_code=404, detail="follow-ups are not enabled")
+    return cast(FollowUpService, service)
+
+
+FollowUps = Annotated[FollowUpService, Depends(get_follow_ups)]
+
+
+class FollowUpRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    channel: str = Field(max_length=16)
+    outcome: str | None = Field(default=None, max_length=32)
+    reason: str | None = Field(default=None, max_length=32)
+    note: str = Field(default="", max_length=1000)
+    promise_amount: str | None = Field(default=None, max_length=24)
+    promise_by: date | None = None
+
+
+class AssignRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # None takes the loan off whoever had it.
+    staff_id: str | None = Field(default=None, max_length=128)
+    staff_name: str | None = Field(default=None, max_length=200)
+
+
+@staff_router.get("/{loan_id}/follow-ups", response_model=LoanFollowUpView)
+def follow_ups(loan_id: str, actor: CurrentActor, service: FollowUps) -> LoanFollowUpView:
+    return service.for_loan(actor, loan_id)
+
+
+@staff_router.post("/{loan_id}/follow-ups", response_model=LoanFollowUpView, status_code=201)
+def record_follow_up(
+    loan_id: str, body: FollowUpRequest, actor: CurrentActor, service: FollowUps
+) -> LoanFollowUpView:
+    return service.record(
+        actor,
+        loan_id,
+        RecordFollowUp(
+            channel=body.channel,
+            outcome=body.outcome,
+            reason=body.reason,
+            note=body.note,
+            promise_amount=body.promise_amount,
+            promise_by=body.promise_by,
+        ),
+    )
+
+
+@staff_router.put("/{loan_id}/assignee", response_model=LoanFollowUpView)
+def assign(
+    loan_id: str, body: AssignRequest, actor: CurrentActor, service: FollowUps
+) -> LoanFollowUpView:
+    return service.assign(actor, loan_id, body.staff_id, body.staff_name)
+
+
+@reports_router.get("/follow-ups", response_model=list[FollowUpSummary])
+def follow_up_summaries(
+    actor: CurrentActor,
+    service: FollowUps,
+    loan_id: Annotated[list[str], Query()],
+) -> list[FollowUpSummary]:
+    return service.summaries(actor, loan_id)

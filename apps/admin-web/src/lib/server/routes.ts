@@ -48,7 +48,7 @@ export async function proxyGet(path: string): Promise<NextResponse> {
 }
 
 interface WriteOptions {
-  method?: "POST" | "PATCH";
+  method?: "POST" | "PATCH" | "PUT";
   /** Only these top-level body fields are forwarded. */
   fields: readonly string[];
 }

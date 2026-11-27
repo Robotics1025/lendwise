@@ -183,6 +183,7 @@ from lending.privacy.infrastructure.in_memory import InMemoryPrivacyStore
 from lending.privacy.infrastructure.postgres import PostgresPrivacyStore
 from lending.privacy.presentation.http import me_router as my_data_requests_router
 from lending.privacy.presentation.http import staff_router as data_requests_staff_router
+from lending.servicing.application.follow_ups import FollowUpService
 from lending.servicing.application.ports import (
     AcceptedInstalment,
     AcceptedOffer,
@@ -204,6 +205,10 @@ from lending.servicing.infrastructure.flutterwave import (
     FlutterwaveCardCheckout,
     FlutterwaveMobileMoney,
     FlutterwaveSettings,
+)
+from lending.servicing.infrastructure.follow_up_store import (
+    InMemoryFollowUpStore,
+    PostgresFollowUpStore,
 )
 from lending.servicing.infrastructure.in_memory import InMemoryServicingStore
 from lending.servicing.infrastructure.iotec import IotecMobileMoney, IotecSettings
@@ -851,6 +856,7 @@ def create_app(
     avatar_service: AvatarService | None = None,
     credit_service: CreditService | None = None,
     servicing_service: ServicingService | None = None,
+    follow_up_service: FollowUpService | None = None,
     notification_service: NotificationService | None = None,
     jobs: JobRunner | None = None,
     data_rights_service: DataRightsService | None = None,
@@ -898,8 +904,14 @@ def create_app(
         )
     if servicing_service is None:
         # Payouts held: no provider is connected in this default wiring.
+        default_servicing = InMemoryServicingStore()
+        follow_up_service = follow_up_service or FollowUpService(
+            uow_factory=default_servicing.unit_of_work,
+            store=InMemoryFollowUpStore(),
+            clock=SystemClock(),
+        )
         servicing_service = ServicingService(
-            uow_factory=InMemoryServicingStore().unit_of_work,
+            uow_factory=default_servicing.unit_of_work,
             clock=SystemClock(),
             offers=OriginationAcceptedOffers(origination_service),
             numbers=SignInPayoutNumbers(identity_verification_service),
@@ -940,6 +952,7 @@ def create_app(
     app.state.assistant_service = assistant_service
     app.state.credit_service = credit_service
     app.state.servicing_service = servicing_service
+    app.state.follow_up_service = follow_up_service
     app.state.origination_service = origination_service
     app.state.loan_product_service = loan_product_service
     app.state.authenticator = authenticator
@@ -1845,6 +1858,11 @@ def _compose(
         avatar_service=avatar_service(identity_uow, clock, documents),
         credit_service=credit,
         servicing_service=servicing,
+        follow_up_service=FollowUpService(
+            uow_factory=servicing_uow,
+            store=PostgresFollowUpStore(engine) if engine is not None else InMemoryFollowUpStore(),
+            clock=clock,
+        ),
         notification_service=notifications.service,
         jobs=jobs,
         data_rights_service=data_rights,

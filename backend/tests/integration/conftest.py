@@ -67,6 +67,7 @@ def truncate_all(engine: Engine) -> None:
                 " identity.idempotency_keys, identity.payment_methods, identity.account_avatars,"
                 " identity.accounts,"
                 " identity.document_blobs,"
+                " servicing.follow_ups, servicing.loan_assignments,"
                 " servicing.loans, servicing.journal_entries, servicing.idempotency_keys,"
                 " servicing.outbox, identity.outbox, notifications.notifications,"
                 " notifications.device_tokens, notifications.preferences,"

@@ -45,7 +45,7 @@ function requestHost(request: Request): string | null {
   }
 }
 
-export type Method = "GET" | "POST" | "PATCH";
+export type Method = "GET" | "POST" | "PATCH" | "PUT";
 
 interface ForwardOptions {
   method: Method;

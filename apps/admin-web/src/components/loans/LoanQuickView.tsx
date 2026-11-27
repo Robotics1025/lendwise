@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 
 import { PersonAvatar } from "../requests/parts";
 
+import { FollowUpPanel } from "./FollowUpPanel";
 import { mergePayments } from "./LoanDetail";
 import { OperationsDialog, type OpsCommand, type OpsOutcome } from "./OperationsDialog";
 
@@ -152,6 +153,12 @@ export function LoanQuickView({ loanId }: { loanId: string }) {
         />
         <PaidBar share={share} danger={late} />
       </QuickSection>
+
+      {late ? (
+        <QuickSection title="Follow-up">
+          <FollowUpPanel loanId={loan.id} currency={loan.currency} limit={3} />
+        </QuickSection>
+      ) : null}
 
       <QuickSection title="Payments">
         {payments.length ? (

@@ -37,6 +37,7 @@ import {
 import { getLoan } from "@/lib/servicing-api";
 
 import { useMe } from "../shell/MeContext";
+import { FollowUpPanel } from "./FollowUpPanel";
 import { OperationsDialog, type OpsCommand, type OpsOutcome } from "./OperationsDialog";
 import { RecordTitle } from "@/lib/record-title";
 
@@ -95,9 +96,13 @@ const SCHEDULE_COLUMNS: ColumnDef<Instalment, unknown>[] = [
       </span>
     ),
   },
-  { id: "status", header: "Status", accessorFn: (i) => i.status, cell: ({ row }) => <StatusBadge {...(INSTALMENT[row.original.status] ?? { label: row.original.status, tone: "neutral" as const })} /> },
+  {
+    id: "status",
+    header: "Status",
+    accessorFn: (i) => i.status,
+    cell: ({ row }) => <StatusBadge {...(INSTALMENT[row.original.status] ?? { label: row.original.status, tone: "neutral" as const })} />,
+  },
 ];
-
 
 /**
  * A loan (staff): a deep-green card with what is still owed, the money that came and went, the
@@ -176,7 +181,12 @@ export function LoanDetail({ loanId, embedded = false }: { loanId: string; embed
           <Figure label="Money sent" value={money(loan.amount_received)} hint={loan.pay_to ? `To ${loan.pay_to}` : undefined} />
           <Figure label="Paid so far" value={money(loan.paid)} />
           <Figure label="Next payment" value={loan.next_due_date ? money(loan.next_due_amount) : "Nothing due"} hint={loan.next_due_date ? `Due ${formatDay(loan.next_due_date)}` : undefined} />
-          <Figure label="Late" value={late ? money(loan.amount_overdue) : "Not late"} hint={late ? `${daysLabel(loan.days_overdue)} behind` : "Every payment on time so far"} tone={late ? "danger" : "default"} />
+          <Figure
+            label="Late"
+            value={late ? money(loan.amount_overdue) : "Not late"}
+            hint={late ? `${daysLabel(loan.days_overdue)} behind` : "Every payment on time so far"}
+            tone={late ? "danger" : "default"}
+          />
         </ul>
       </section>
       <DetailCard title="Terms and dates">
@@ -279,6 +289,15 @@ export function LoanDetail({ loanId, embedded = false }: { loanId: string; embed
           { value: "overview", label: "Overview", content: overview },
           { value: "payments", label: "Payments", count: payments.length, content: paymentsTab },
           { value: "schedule", label: "Schedule", count: instalments.length, content: scheduleTab },
+          {
+            value: "follow-up",
+            label: "Follow-up",
+            content: (
+              <DetailCard title="Follow-up" description="Calls, SMS, visits and promises to pay. Who is chasing this loan.">
+                <FollowUpPanel loanId={loan.id} currency={loan.currency} />
+              </DetailCard>
+            ),
+          },
         ]}
       />
       <OperationsDialog command={command} onClose={() => setCommand(null)} onDone={onDone} />

@@ -1,21 +1,13 @@
 import type { Role, StaffRole } from "@lendwise/api-types";
 
 /** Staff roles in display order (docs/api/mvp-contract.md, "Staff accounts and admin sign-in"). */
-export const STAFF_ROLES: readonly StaffRole[] = [
-  "loan_officer",
-  "credit_manager",
-  "product_manager",
-  "product_approver",
-  "operations",
-  "auditor",
-  "admin",
-];
+export const STAFF_ROLES: readonly StaffRole[] = ["loan_officer", "credit_manager", "product_manager", "product_approver", "operations", "auditor", "admin"];
 
 export const ROLE_LABELS: Record<StaffRole, string> = {
   loan_officer: "Loan officer",
   credit_manager: "Credit manager",
-  product_manager: "Product manager",
-  product_approver: "Product approver",
+  product_manager: "Levels manager",
+  product_approver: "Levels approver",
   operations: "Operations",
   auditor: "Auditor",
   admin: "Admin",
@@ -24,10 +16,10 @@ export const ROLE_LABELS: Record<StaffRole, string> = {
 export const ROLE_HINTS: Record<StaffRole, string> = {
   loan_officer: "Reviews applications and ID checks; assigns work to themselves.",
   credit_manager: "Decides applications and assigns work to officers.",
-  product_manager: "Drafts and revises loan product terms.",
-  product_approver: "Publishes and retires product versions drafted by someone else.",
+  product_manager: "Drafts the levels: each level's limit, interest and fee.",
+  product_approver: "Publishes levels drafted by someone else.",
   operations: "Releases payouts, matches repayments and answers chats.",
-  auditor: "Read-only access to applications, ID checks, products and staff.",
+  auditor: "Read-only access to applications, ID checks, levels and staff.",
   admin: "Invites staff and manages their roles.",
 };
 
@@ -51,12 +43,9 @@ export const ACCESS = {
   identityReviews: ["loan_officer", "credit_manager", "auditor"],
   identityDocuments: ["loan_officer", "credit_manager"],
   decideIdentity: ["loan_officer", "credit_manager"],
-  products: ["product_manager", "product_approver", "loan_officer", "credit_manager", "auditor"],
-  draftProducts: ["product_manager"],
-  approveProducts: ["product_approver"],
   staff: ["admin"],
-  // Borrowing limits (ADR 0007).
-  limitPolicies: ["product_manager", "product_approver", "credit_manager", "auditor"],
+  // Levels: limits and prices (ADR 0007, ADR 0032).
+  limitPolicies: ["product_manager", "product_approver", "loan_officer", "credit_manager", "auditor"],
   draftLimitPolicies: ["product_manager"],
   approveLimitPolicies: ["product_approver"],
   borrowerLimits: ["loan_officer", "credit_manager", "auditor"],

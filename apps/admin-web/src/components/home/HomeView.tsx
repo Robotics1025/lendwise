@@ -142,7 +142,10 @@ export function HomeView() {
                         </h2>
                         <p className="text-sm text-muted-foreground">New requests, ID checks and chats</p>
                       </div>
-                      <Link href={viewAll.href} className="shrink-0 rounded-md text-sm font-medium text-brand-deep underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring dark:text-primary">
+                      <Link
+                        href={viewAll.href}
+                        className="shrink-0 rounded-md text-sm font-medium text-brand-deep underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring dark:text-primary"
+                      >
                         View all <span className="sr-only">{viewAll.what}</span>
                       </Link>
                     </div>
@@ -468,7 +471,10 @@ function LoanStates({ book, readsLoans }: { book: Portfolio | null; readsLoans: 
           Loans by state
         </h2>
         {readsLoans ? (
-          <Link href="/loans" className="shrink-0 rounded-md text-sm font-medium text-brand-deep underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring dark:text-primary">
+          <Link
+            href="/loans"
+            className="shrink-0 rounded-md text-sm font-medium text-brand-deep underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring dark:text-primary"
+          >
             View all loans
           </Link>
         ) : null}
@@ -483,7 +489,20 @@ function LoanStates({ book, readsLoans }: { book: Portfolio | null; readsLoans: 
                     .filter((p) => p.count > 0)
                     .map((p) => {
                       const len = (p.count / total) * C;
-                      const el = <circle key={p.key} cx="50" cy="50" r={R} fill="none" strokeWidth="9" strokeLinecap="round" className={p.stroke} strokeDasharray={`${Math.max(0.01, len - GAP)} ${C}`} strokeDashoffset={-offset} />;
+                      const el = (
+                        <circle
+                          key={p.key}
+                          cx="50"
+                          cy="50"
+                          r={R}
+                          fill="none"
+                          strokeWidth="9"
+                          strokeLinecap="round"
+                          className={p.stroke}
+                          strokeDasharray={`${Math.max(0.01, len - GAP)} ${C}`}
+                          strokeDashoffset={-offset}
+                        />
+                      );
                       offset += len;
                       return el;
                     })
@@ -526,7 +545,8 @@ function quickActions(o: { decidesLoans: boolean; checksIds: boolean; answersCha
   const out: Action[] = [];
   if (o.decidesLoans) out.push({ href: "/requests?view=open", label: "Review loan requests", icon: Inbox });
   if (o.checksIds) out.push({ href: "/requests?tab=id-checks&status=pending", label: "Check new IDs", icon: IdCard });
-  if (o.sendsMoney && o.book.kind === "loaded" && (o.book.data.loans_by_status?.payout_failed ?? 0) > 0) out.push({ href: "/loans?status=payout_failed", label: "Resend failed payouts", icon: TriangleAlert });
+  if (o.sendsMoney && o.book.kind === "loaded" && (o.book.data.loans_by_status?.payout_failed ?? 0) > 0)
+    out.push({ href: "/loans?status=payout_failed", label: "Resend failed payouts", icon: TriangleAlert });
   if (o.answersChats) out.push({ href: "/chats?status=open", label: "Answer chats", icon: MessagesSquare });
   if (o.readsLoans) out.push({ href: "/loans?status=overdue", label: "Call late payers", icon: UserRoundSearch });
   if (o.readsMoney) out.push({ href: "/settings/reports", label: "Open reports", icon: ChartColumn });
@@ -594,7 +614,10 @@ function LatestList({ items, now }: { items: ActivityItem[]; now: Date }) {
         return (
           <li key={item.id}>
             {item.href ? (
-              <Link href={item.href} className="flex items-center gap-3 px-6 py-3 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring">
+              <Link
+                href={item.href}
+                className="flex items-center gap-3 px-6 py-3 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring"
+              >
                 {body}
               </Link>
             ) : (
@@ -612,25 +635,49 @@ function latest(o: { apps: Load<Listed<ApplicationView>>; ids: Load<Listed<Ident
   const items: ActivityItem[] = [];
   if (o.apps.kind === "loaded") {
     for (const a of o.apps.data.items) {
-      items.push({ id: `app-${a.id}`, at: a.submitted_at, title: "New loan request", detail: `${a.id}, ${money(a.amount)}`, href: `/requests/applications/${encodeURIComponent(a.id)}`, icon: Inbox, tone: "info" });
+      items.push({
+        id: `app-${a.id}`,
+        at: a.submitted_at,
+        title: "New loan request",
+        detail: `${a.id}, ${money(a.amount)}`,
+        href: `/requests/applications/${encodeURIComponent(a.id)}`,
+        icon: Inbox,
+        tone: "info",
+      });
     }
   }
   if (o.ids.kind === "loaded") {
     for (const r of o.ids.data.items) {
       if (!r.submitted_at) continue;
-      items.push({ id: `id-${r.account_id}`, at: r.submitted_at, title: "ID sent for checking", detail: r.full_name ?? undefined, href: `/requests/id-checks/${encodeURIComponent(r.account_id)}`, icon: IdCard, tone: "warning" });
+      items.push({
+        id: `id-${r.account_id}`,
+        at: r.submitted_at,
+        title: "ID sent for checking",
+        detail: r.full_name ?? undefined,
+        href: `/requests/id-checks/${encodeURIComponent(r.account_id)}`,
+        icon: IdCard,
+        tone: "warning",
+      });
     }
   }
   if (o.chats.kind === "loaded") {
     for (const t of o.chats.data.items) {
       if (!t.updated_at) continue;
-      items.push({ id: `chat-${t.id}`, at: t.updated_at, title: t.staff_unread_count > 0 ? "New chat message" : "Chat waiting", detail: t.subject, href: `/chats/${encodeURIComponent(t.id)}`, icon: MessagesSquare, tone: t.staff_unread_count > 0 ? "success" : "neutral" });
+      items.push({
+        id: `chat-${t.id}`,
+        at: t.updated_at,
+        title: t.staff_unread_count > 0 ? "New chat message" : "Chat waiting",
+        detail: t.subject,
+        href: `/chats/${encodeURIComponent(t.id)}`,
+        icon: MessagesSquare,
+        tone: t.staff_unread_count > 0 ? "success" : "neutral",
+      });
     }
   }
   return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
 }
 
-/** For roles with no queue and no money figures (product people): point at their pages. */
+/** For roles with no queue and no money figures (levels managers and approvers): point at their pages. */
 function NothingHere() {
   const me = useMe();
   const pages = linksFor(me.roles).filter((l) => l.href !== "/");

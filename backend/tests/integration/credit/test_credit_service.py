@@ -78,11 +78,11 @@ def test_policy_roles(credit: CreditService) -> None:
     credit.draft_policy(PM, DraftPolicy("draft-1", terms_input()))
     with pytest.raises(PermissionDenied):
         credit.publish_policy(PM, PublishPolicy("publish-1", 1))
-    for reader in (PM, APPROVER, CREDIT_MANAGER, AUDITOR):
+    # Loan officers read the levels too: they explain prices to customers (ADR 0032).
+    for reader in (PM, APPROVER, OFFICER, CREDIT_MANAGER, AUDITOR):
         assert len(credit.list_policies(reader)) == 1
-    for outsider in (OFFICER, BORROWER):
-        with pytest.raises(PermissionDenied):
-            credit.list_policies(outsider)
+    with pytest.raises(PermissionDenied):
+        credit.list_policies(BORROWER)
 
 
 def test_policy_draft_is_idempotent(credit: CreditService) -> None:
@@ -184,7 +184,7 @@ def test_manual_adjustment_is_audited_and_idempotent(credit: CreditService) -> N
 
 
 @pytest.mark.parametrize(
-    ("limit", "reason"), [("5000001", "Above the ceiling"), ("12.5", "Not whole UGX"), ("1", "x")]
+    ("limit", "reason"), [("2000001", "Above the ceiling"), ("12.5", "Not whole UGX"), ("1", "x")]
 )
 def test_manual_adjustment_bounds(credit: CreditService, limit: str, reason: str) -> None:
     publish_seed(credit)

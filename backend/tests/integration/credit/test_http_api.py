@@ -9,14 +9,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from lending.credit.application.service import CreditService
-from lending.credit.infrastructure.in_memory import AllBorrowers, FixedCeiling, InMemoryCreditStore
+from lending.credit.infrastructure.in_memory import AllBorrowers, InMemoryCreditStore
 from lending.main import create_app
 from lending.origination.infrastructure.in_memory import (
     InMemoryOriginationStore,
     InMemoryProductCatalog,
 )
 from lending.shared.presentation.auth import DevHeaderAuthenticator
-from tests.credit_support import SEED_LEVELS, ugx
+from tests.credit_support import SEED_LEVELS
 from tests.support import FixedClock, make_origination_service
 
 
@@ -33,7 +33,11 @@ AUDITOR = who("au-1", "auditor")
 BORROWER = who("b-1", "borrower")
 POLICIES = "/v1/limit-policies"
 POLICY_BODY: dict[str, Any] = {
-    "levels": [{"level": i, "limit": a} for i, a in enumerate(SEED_LEVELS, start=1)],
+    "levels": [
+        {"level": i, "limit": a, "monthly_interest_rate": "2.5", "fee_percent": "0"}
+        for i, a in enumerate(SEED_LEVELS, start=1)
+    ],
+    "min_amount": "50000",
     "start_level": 1,
     "default_after_days": 30,
 }
@@ -49,7 +53,6 @@ def client() -> Iterator[TestClient]:
     credit = CreditService(
         uow_factory=InMemoryCreditStore().unit_of_work,
         clock=clock,
-        ceiling=FixedCeiling(ugx(5_000_000)),
         borrowers=AllBorrowers(unknown=frozenset({"nobody"})),
     )
     origination = make_origination_service(
@@ -91,6 +94,7 @@ def test_policy_lifecycle_shapes(client: TestClient) -> None:
         "levels",
         "start_level",
         "default_after_days",
+        "min_amount",
         "version",
         "status",
         "author_id",
@@ -98,7 +102,13 @@ def test_policy_lifecycle_shapes(client: TestClient) -> None:
         "created_at",
         "published_at",
     }
-    assert body["levels"][0] == {"level": 1, "limit": "100000"}
+    assert body["levels"][0] == {
+        "level": 1,
+        "limit": "100000",
+        "monthly_interest_rate": "2.5",
+        "fee_percent": "0",
+    }
+    assert body["min_amount"] == "50000"
     assert (body["status"], body["approver_id"], body["published_at"]) == ("draft", None, None)
 
     revised = client.patch(

@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getBorrowerLimit, type ApiFailure } from "@/lib/client-api";
 import { formatDateTime, formatDay, humanise, money } from "@/lib/format";
+import { productName } from "@/lib/loans";
 import { reasonLabel } from "@/lib/identity";
 import { CAUSE_LABELS } from "@/lib/limits";
 import { can } from "@/lib/roles";
@@ -126,7 +127,7 @@ const LOAN_COLUMNS: ColumnDef<LoanView, unknown>[] = [
           Loan {shortId(l.id)}
         </Link>
         <span className="text-xs text-muted-foreground">
-          {humanise(l.product_id.replace(/-/g, "_"))}, accepted {formatDay(l.accepted_at)}
+          {productName(l.product_id)}, accepted {formatDay(l.accepted_at)}
         </span>
       </span>
     ),

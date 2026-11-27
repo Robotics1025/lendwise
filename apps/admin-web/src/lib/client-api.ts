@@ -21,8 +21,6 @@ import type {
   UpdateStaffRequest,
 } from "@lendwise/api-types";
 
-import type { ProductView, TermsInput, VersionView } from "./products";
-
 export type ApiFailure = {
   ok: false;
   status: number;
@@ -56,8 +54,7 @@ const FALLBACK: Record<number, string> = {
 };
 
 export function failure(status: number, body: ErrorBody | null): ApiFailure {
-  const code =
-    typeof body?.error === "string" ? body.error : status === 0 ? "network_error" : status === 422 ? "validation_error" : `http_${status}`;
+  const code = typeof body?.error === "string" ? body.error : status === 0 ? "network_error" : status === 422 ? "validation_error" : `http_${status}`;
   let detail: string | null = null;
   if (typeof body?.detail === "string") detail = body.detail;
   else if (Array.isArray(body?.detail)) {
@@ -204,32 +201,6 @@ export function identityDocumentUrl(accountId: string, kind: string, attempt = 0
 
 export function decideIdentity(accountId: string, body: IdentityDecisionRequest, idempotencyKey: string): Promise<ApiResult<IdentityReview>> {
   return request(`/api/identity-reviews/${enc(accountId)}/decision`, send("POST", body, idempotencyKey));
-}
-
-// --- Products -----------------------------------------------------------------------------
-
-export function listProducts(): Promise<ApiResult<ProductView[]>> {
-  return request("/api/loan-products");
-}
-
-export function getProduct(id: string): Promise<ApiResult<ProductView>> {
-  return request(`/api/loan-products/${enc(id)}`);
-}
-
-export function draftProduct(id: string, terms: TermsInput, idempotencyKey: string): Promise<ApiResult<VersionView>> {
-  return request(`/api/loan-products/${enc(id)}/drafts`, send("POST", terms, idempotencyKey));
-}
-
-export function reviseDraft(id: string, version: number, terms: TermsInput, idempotencyKey: string): Promise<ApiResult<VersionView>> {
-  return request(`/api/loan-products/${enc(id)}/drafts/${version}`, send("PATCH", terms, idempotencyKey));
-}
-
-export function publishVersion(id: string, version: number, approvalReference: string, idempotencyKey: string): Promise<ApiResult<VersionView>> {
-  return request(`/api/loan-products/${enc(id)}/versions/${version}/publication`, send("POST", { approval_reference: approvalReference }, idempotencyKey));
-}
-
-export function retireVersion(id: string, version: number, reason: string, idempotencyKey: string): Promise<ApiResult<VersionView>> {
-  return request(`/api/loan-products/${enc(id)}/versions/${version}/retirement`, send("POST", { reason }, idempotencyKey));
 }
 
 // --- Staff --------------------------------------------------------------------------------

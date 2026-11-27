@@ -10,7 +10,7 @@ import { callBackend, forwardJson, isSameOrigin, jsonError } from "./backend";
 import { getSessionToken } from "./session";
 
 export const IDEMPOTENCY_KEY = /^[\x21-\x7e]{8,128}$/;
-/** Ids in paths: application, account, staff and product ids. */
+/** Ids in paths: application, account, staff and loan ids. */
 export const RESOURCE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 export const VERSION = /^[1-9][0-9]{0,5}$/;
 

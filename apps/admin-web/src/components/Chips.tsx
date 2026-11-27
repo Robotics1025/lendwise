@@ -2,7 +2,7 @@ import type { ApplicationStatus, IdentityStatus, StaffRole } from "@lendwise/api
 import { StatusChip, type StatusTone } from "@lendwise/ui";
 
 import { IDENTITY_STATUS_LABELS } from "@/lib/identity";
-import type { VersionStatus } from "@/lib/products";
+type VersionStatus = "draft" | "published" | "retired";
 import { ROLE_LABELS } from "@/lib/roles";
 import type { SlaState } from "@/lib/sla";
 
@@ -60,9 +60,5 @@ export function MemberStatusChip({ active, activated }: { active: boolean; activ
 }
 
 export function RoleTag({ role }: { role: StaffRole }) {
-  return (
-    <span className="inline-flex items-center rounded-chip bg-surface-raised px-2.5 py-0.5 text-xs font-medium text-text ring-1 ring-line">
-      {ROLE_LABELS[role] ?? role}
-    </span>
-  );
+  return <span className="inline-flex items-center rounded-chip bg-surface-raised px-2.5 py-0.5 text-xs font-medium text-text ring-1 ring-line">{ROLE_LABELS[role] ?? role}</span>;
 }

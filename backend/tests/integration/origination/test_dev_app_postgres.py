@@ -25,9 +25,9 @@ START_LIMIT = "100000"
 
 
 def submit(client: TestClient, **kwargs: Any) -> Any:
-    # The dev app seeds one product: quick-loan, 7 to 30 days, weekly payments (ADR 0027).
+    # The dev app seeds placeholder levels; a new borrower is on level 1 (ADR 0032).
     return submit_any(
-        client, amount=START_LIMIT, product_id="quick-loan", term=30, term_unit="day", **kwargs
+        client, amount=START_LIMIT, product_id="level-1", term=28, term_unit="day", **kwargs
     )
 
 

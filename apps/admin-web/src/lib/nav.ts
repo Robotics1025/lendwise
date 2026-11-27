@@ -41,7 +41,7 @@ export interface NavSection {
 }
 
 /** Everyone who can open at least one settings page. */
-const SETTINGS_READERS: readonly Role[] = [...new Set<Role>([...ACCESS.products, ...ACCESS.limitPolicies, ...ACCESS.staff, ...AUDIT_READERS, ...PORTFOLIO_READERS])];
+const SETTINGS_READERS: readonly Role[] = [...new Set<Role>([...ACCESS.limitPolicies, ...ACCESS.staff, ...AUDIT_READERS, ...PORTFOLIO_READERS])];
 
 export const NAV: NavSection[] = [
   {
@@ -57,7 +57,12 @@ export const NAV: NavSection[] = [
     label: "Loans",
     icon: Banknote,
     items: [
-      { href: "/loans", label: "All loans", roles: LOAN_READERS, keywords: "loan book balances schedules payout money not sent repaying paid off payments repayments mobile money card overdue arrears late collections" },
+      {
+        href: "/loans",
+        label: "All loans",
+        roles: LOAN_READERS,
+        keywords: "loan book balances schedules payout money not sent repaying paid off payments repayments mobile money card overdue arrears late collections",
+      },
       {
         href: "/requests",
         label: "New requests",
@@ -94,8 +99,7 @@ export const NAV: NavSection[] = [
     icon: Settings,
     items: [
       { href: "/settings", label: "All settings", roles: SETTINGS_READERS, keywords: "settings overview", overview: true },
-      { href: "/settings/products", label: "Products", roles: ACCESS.products, keywords: "loan products terms rates publish" },
-      { href: "/settings/limits", label: "Borrowing limits", roles: ACCESS.limitPolicies, keywords: "limit policy levels borrower credit" },
+      { href: "/settings/limits", label: "Levels", roles: ACCESS.limitPolicies, keywords: "levels limits interest rate fee price borrow" },
       { href: "/settings/staff", label: "Staff", roles: ACCESS.staff, keywords: "team invite roles accounts" },
       { href: "/settings/audit-log", label: "Audit log", roles: AUDIT_READERS, keywords: "audit trail actions history" },
       { href: "/settings/reports", label: "Reports", roles: PORTFOLIO_READERS, keywords: "portfolio loan book lent paid back owed late" },

@@ -1,12 +1,21 @@
 /**
- * Borrowing limits (docs/api/mvp-contract.md, "Borrowing limits and short-term products"; ADR 0007).
+ * Levels: each level's limit and price (docs/api/mvp-contract.md; ADR 0007, ADR 0032).
  * Client-side checks mirror the contract so staff see problems next to the field; the backend
  * validates authoritatively. Amounts stay decimal strings and are only compared, never computed.
  */
 import type { LimitChange, LimitPolicyTerms, LimitPolicyView } from "@lendwise/api-types";
 
 /** The body fields of POST /v1/limit-policies and PATCH /v1/limit-policies/{version}. */
-export const POLICY_FIELDS = ["levels", "start_level", "default_after_days"] as const;
+export const POLICY_FIELDS = ["levels", "start_level", "default_after_days", "min_amount"] as const;
+
+/** Legal cap on the monthly interest rate (Tier 4 money lenders); the backend checks it too. */
+export const MONTHLY_CAP = "2.8";
+export const FEE_CAP = "30";
+const PERCENT = /^\d{1,3}(\.\d{1,4})?$/;
+
+function percentAbove(value: string, cap: string): boolean {
+  return Number(value) > Number(cap);
+}
 
 export const REASON_MIN = 5;
 export const REASON_MAX = 500;
@@ -27,19 +36,39 @@ export function compareAmount(a: string, b: string): number {
 export interface PolicyDraft {
   /** One entry per level, in order; level numbers are the 1-based positions. */
   levels: string[];
+  /** Monthly interest (percent) and fee (percent of the amount), one per level (ADR 0032). */
+  rates: string[];
+  fees: string[];
   start_level: string;
   default_after_days: string;
+  /** The smallest loan anyone may take (UGX). */
+  min_amount: string;
 }
 
-export type PolicyErrors = Partial<Record<"levels" | "start_level" | "default_after_days" | `level-${number}`, string>>;
+export type PolicyErrors = Partial<Record<"levels" | "start_level" | "default_after_days" | "min_amount" | `level-${number}` | `rate-${number}` | `fee-${number}`, string>>;
+
+const trimZeros = (v: string) => v.replace(/\.0+$/, "").replace(/(\.\d*?)0+$/, "$1");
 
 export function draftFromPolicy(policy: LimitPolicyTerms | null): PolicyDraft {
-  if (!policy) return { levels: [""], start_level: "1", default_after_days: "30" };
+  if (!policy) return { levels: [""], rates: [""], fees: ["0"], start_level: "1", default_after_days: "30", min_amount: "" };
+  const sorted = [...policy.levels].sort((a, b) => a.level - b.level);
   return {
-    levels: [...policy.levels].sort((a, b) => a.level - b.level).map((l) => l.limit.replace(/\.0+$/, "")),
+    levels: sorted.map((l) => l.limit.replace(/\.0+$/, "")),
+    rates: sorted.map((l) => (l.monthly_interest_rate ? trimZeros(l.monthly_interest_rate) : "")),
+    fees: sorted.map((l) => (l.fee_percent ? trimZeros(l.fee_percent) : "0")),
     start_level: String(policy.start_level),
     default_after_days: String(policy.default_after_days),
+    min_amount: policy.min_amount ? policy.min_amount.replace(/\.0+$/, "") : "",
   };
+}
+
+/** Add a level at the end (copying the last level's price), or remove level `i`. */
+export function addLevel(d: PolicyDraft): PolicyDraft {
+  return { ...d, levels: [...d.levels, ""], rates: [...d.rates, d.rates.at(-1) ?? ""], fees: [...d.fees, d.fees.at(-1) ?? "0"] };
+}
+export function removeLevel(d: PolicyDraft, i: number): PolicyDraft {
+  const drop = <T>(xs: T[]) => xs.filter((_, j) => j !== i);
+  return { ...d, levels: drop(d.levels), rates: drop(d.rates), fees: drop(d.fees) };
 }
 
 export function validatePolicy(draft: PolicyDraft): { errors: PolicyErrors; terms: LimitPolicyTerms | null } {
@@ -57,6 +86,19 @@ export function validatePolicy(draft: PolicyDraft): { errors: PolicyErrors; term
       }
     }
   }
+  draft.rates.forEach((raw, i) => {
+    const r = raw.trim();
+    if (!PERCENT.test(r)) errors[`rate-${i}`] = "Enter the monthly interest in percent, like 2.5.";
+    else if (percentAbove(r, MONTHLY_CAP)) errors[`rate-${i}`] = `The law allows at most ${MONTHLY_CAP}% a month.`;
+  });
+  draft.fees.forEach((raw, i) => {
+    const f = raw.trim();
+    if (!PERCENT.test(f)) errors[`fee-${i}`] = "Enter the fee in percent, like 1.5 (0 for none).";
+    else if (percentAbove(f, FEE_CAP)) errors[`fee-${i}`] = `A fee can be at most ${FEE_CAP}%.`;
+  });
+  const minimum = digits(draft.min_amount);
+  if (!AMOUNT.test(minimum) || BigInt(minimum) === BigInt(0)) errors.min_amount = "Enter the smallest loan as a whole amount in UGX, like 50000.";
+  else if (AMOUNT.test(amounts[0] ?? "") && BigInt(minimum) > BigInt(amounts[0]!)) errors.min_amount = "The smallest loan cannot be more than level 1's limit.";
   const start = draft.start_level.trim();
   if (!/^\d{1,3}$/.test(start) || Number(start) < 1 || Number(start) > Math.max(1, draft.levels.length)) {
     errors.start_level = `Choose a start level from 1 to ${Math.max(1, draft.levels.length)}.`;
@@ -69,9 +111,10 @@ export function validatePolicy(draft: PolicyDraft): { errors: PolicyErrors; term
   return {
     errors,
     terms: {
-      levels: amounts.map((limit, i) => ({ level: i + 1, limit })),
+      levels: amounts.map((limit, i) => ({ level: i + 1, limit, monthly_interest_rate: draft.rates[i]!.trim(), fee_percent: draft.fees[i]!.trim() })),
       start_level: Number(start),
       default_after_days: Number(days),
+      min_amount: minimum,
     },
   };
 }

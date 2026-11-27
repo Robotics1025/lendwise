@@ -33,11 +33,13 @@ from lending.origination.application.errors import (
     LimitsUnavailable,
     LoanInProgress,
     PhoneNotVerified,
+    PricingChanged,
     TermNotOffered,
 )
 from lending.origination.application.ports import (
     BorrowerIdentities,
     BorrowerIdentity,
+    BorrowerLimit,
     BorrowingLimits,
     OpenLoans,
     ProductCatalog,
@@ -182,7 +184,15 @@ class OriginationService:
             profile = ApplicantProfile.parse(fields, currency=terms.currency)
             if self._one_at_a_time:
                 self._check_one_at_a_time(uow, actor.id, now)
-            self._check_limit(actor.id, Money.of(command.amount, command.currency))
+            current = self._check_limit(actor.id, Money.of(command.amount, command.currency))
+            if current.terms_id is not None and (
+                command.product_id != current.terms_id
+                or command.product_version != current.terms_version
+            ):
+                raise PricingChanged(
+                    "your level or its prices changed since you opened the app; check the new"
+                    " terms and apply again"
+                )
             with _term_errors():
                 application = LoanApplication.submit(
                     id=self._new_id(),
@@ -544,7 +554,9 @@ class OriginationService:
         if not member.active:
             raise AssigneeInactive("this staff member's account is switched off")
 
-    def _check_limit(self, borrower_id: str, amount: Money, *, staff: bool = False) -> None:
+    def _check_limit(
+        self, borrower_id: str, amount: Money, *, staff: bool = False
+    ) -> BorrowerLimit:
         """Refuse a frozen borrower, or an amount above their limit (ADR 0007).
 
         Checked when the borrower applies and again when staff approve, since the limit or a
@@ -571,11 +583,12 @@ class OriginationService:
                 f"the amount is above {whose} borrowing limit of {current.limit}",
                 limit=f"{current.limit.amount:f}",
             )
+        return current
 
     def _terms(self, product_id: str, version: int) -> ProductTerms:
         terms = self._catalog.get_terms(product_id, version)
         if terms is None:
-            raise NotFound(f"product {product_id} v{version} does not exist")
+            raise NotFound(f"loan terms {product_id} v{version} do not exist")
         return terms
 
     @staticmethod

@@ -57,7 +57,8 @@ let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   fetchMock = vi.fn(async (url: string) => {
     const u = String(url);
-    if (u.startsWith("/api/identity-reviews?status=pending")) return jsonResponse(200, page([identityReview({ submitted_at: "2026-11-12T05:00:00Z" }), identityReview({ account_id: "acc-2" })], "next"));
+    if (u.startsWith("/api/identity-reviews?status=pending"))
+      return jsonResponse(200, page([identityReview({ submitted_at: "2026-11-12T05:00:00Z" }), identityReview({ account_id: "acc-2" })], "next"));
     if (u.startsWith("/api/portfolio")) return jsonResponse(200, PORTFOLIO);
     if (u.startsWith("/api/support/tickets")) return jsonResponse(200, TICKETS);
     if (u.startsWith("/api/origination/metrics")) return jsonResponse(200, METRICS);
@@ -197,7 +198,7 @@ describe("HomeView", () => {
   it("product managers see no queue and no money, and are pointed to their pages", () => {
     renderAs(<HomeView />, staffMe(["product_manager"]));
     expect(screen.getByRole("heading", { name: "Nothing needs you right now" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Products" })).toHaveAttribute("href", "/settings/products");
+    expect(screen.getByRole("link", { name: "Levels" })).toHaveAttribute("href", "/settings/limits");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

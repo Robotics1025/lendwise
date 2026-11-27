@@ -52,6 +52,14 @@ class LimitCurrencyMismatch(CodedError):
     error_code = "limit_currency_mismatch"
 
 
+class PricingChanged(CodedError):
+    """The borrower applied with the price of a level that is not theirs now (ADR 0032): their
+    level moved, or a new pricing version was published. The app reloads the terms."""
+
+    status_code = 409
+    error_code = "pricing_changed"
+
+
 class LimitsUnavailable(CodedError):
     """No limit policy is in force, so no application can be checked against a limit."""
 

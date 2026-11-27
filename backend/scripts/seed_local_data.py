@@ -22,8 +22,6 @@ from urllib.parse import urlparse
 import httpx
 from PIL import Image
 
-from lending.loan_products.domain.terms import TERM_BOUNDS
-
 PIN = "2580"
 STAFF_REPLY = "Thanks for telling us. We are checking this now and will update you here."
 OFFICER = {"X-Dev-Actor-Id": "seed-officer", "X-Dev-Actor-Roles": "loan_officer"}
@@ -248,43 +246,24 @@ def _onboard_and_verify(
     _ok(client.post("/v1/me/identity/submission", headers=me), f"submit identity {person.name}")
 
 
-def _product(client: httpx.Client) -> dict[str, Any]:
-    return pick_product(_ok(client.get("/v1/loan-products/published"), "products"))
+def _terms(client: httpx.Client, me: dict[str, str]) -> dict[str, Any]:
+    """The borrower's own loan terms: their level's price and limit (ADR 0032)."""
+    return _ok(client.get("/v1/me/loan-terms", headers=me), "loan terms")
 
 
-def pick_product(products: list[dict[str, Any]]) -> dict[str, Any]:
-    """A published product whose terms are all 7 to 30 days or one month (ADR 0027), day first.
-
-    An older database may still hold longer PLACEHOLDER versions; those are skipped.
-    """
-
-    def within(p: dict[str, Any]) -> bool:
-        low, high = TERM_BOUNDS[p["term_unit"]]
-        return low <= p["allowed_terms"][0] and p["allowed_terms"][-1] <= high
-
-    usable = [p for p in products if within(p)]
-    if not usable:
-        raise SystemExit(
-            "no published product keeps every term within a month (ADR 0027); publish compliant "
-            "PLACEHOLDER terms first, e.g. with a fresh database"
-        )
-    return next((p for p in usable if p["term_unit"] == "day"), usable[0])
-
-
-def _apply(
-    client: httpx.Client, me: dict[str, str], person: Person, product: dict[str, Any]
-) -> dict[str, Any]:
+def _apply(client: httpx.Client, me: dict[str, str], person: Person) -> dict[str, Any]:
+    terms = _terms(client, me)
     return _ok(
         client.post(
             "/v1/loan-applications",
             headers={**me, **_key()},
             json={
-                "product_id": product["product_id"],
-                "product_version": product["version"],
+                "product_id": terms["terms_id"],
+                "product_version": terms["version"],
                 "amount": person.amount,
-                "currency": product["currency"],
-                "term": product["allowed_terms"][-1],
-                "term_unit": product["term_unit"],
+                "currency": terms["currency"],
+                "term": terms["allowed_terms"][-1],
+                "term_unit": terms["term_unit"],
                 "applicant": {"purpose": person.purpose},
             },
         ),
@@ -350,12 +329,10 @@ def _repay(client: httpx.Client, me: dict[str, str], loan: dict[str, Any], amoun
     _my_loan(client, me)  # lets the fake provider settle the collection
 
 
-def _take_to_stage(
-    client: httpx.Client, me: dict[str, str], person: Person, product: dict[str, Any]
-) -> None:
+def _take_to_stage(client: httpx.Client, me: dict[str, str], person: Person) -> None:
     if _ok(client.get("/v1/me/loan-applications", headers=me), "my applications")["items"]:
         return  # already seeded on an earlier run
-    application = _apply(client, me, person, product)
+    application = _apply(client, me, person)
     if person.stage == "submitted":
         return
     _assign(client, application["id"])
@@ -402,13 +379,12 @@ def _ticket(client: httpx.Client, me: dict[str, str], person: Person, answer: bo
 
 def seed(client: httpx.Client) -> dict[str, int]:
     """Create (or find) every fake borrower and take each to their stage."""
-    product = _product(client)
     for index, person in enumerate(PEOPLE, start=1):
         me = _sign_in(client, person)
         if person.stage != "signed_up":
             _onboard_and_verify(client, me, person, index)
         if person.stage not in ("signed_up", "id_pending"):
-            _take_to_stage(client, me, person, product)
+            _take_to_stage(client, me, person)
         # Staff have answered two chats; the others wait for a reply.
         _ticket(client, me, person, answer=person.stage in ("repaid", "payout_failed"))
     return {"borrowers": len(PEOPLE)}

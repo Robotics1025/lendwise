@@ -98,13 +98,10 @@ def test_seed_applies_only_with_terms_within_a_month(client: TestClient) -> None
         assert 7 <= application["term"] * days_per_unit <= 30
 
 
-def test_seed_skips_published_products_longer_than_a_month() -> None:
+def test_seed_applies_with_each_borrowers_level_price() -> None:
+    """ADR 0032: every application names the level pricing of its borrower."""
     seeder = load_seeder()
-    stale = {"product_id": "old-quick", "term_unit": "day", "allowed_terms": [61, 75, 90]}
-    fine = {"product_id": "quick-loan", "term_unit": "day", "allowed_terms": [7, 14, 21, 30]}
-    assert seeder.pick_product([stale, fine]) == fine
-    with pytest.raises(SystemExit, match="within a month"):
-        seeder.pick_product([stale])
+    assert not hasattr(seeder, "pick_product")
 
 
 def test_seed_refuses_a_non_local_server() -> None:

@@ -17,8 +17,6 @@ from lending.identity.application.ports import UnitOfWork
 from lending.identity.application.service import IdentityService
 from lending.identity.application.staff_service import StaffService
 from lending.identity.infrastructure.mail import InMemoryEmailSender
-from lending.loan_products.application.service import LoanProductService
-from lending.loan_products.infrastructure.in_memory import InMemoryLoanProductStore
 from lending.main import AccountIdentityDirectory, create_app
 from lending.origination.domain.loan_application import ProductTerms
 from lending.origination.infrastructure.in_memory import (
@@ -78,9 +76,6 @@ def client(
     app = create_app(
         origination_service=origination,
         authenticator=authenticator,
-        loan_product_service=LoanProductService(
-            uow_factory=InMemoryLoanProductStore().unit_of_work, clock=clock
-        ),
         identity_service=identity,
         identity_verification_service=verification,
         staff_service=staff,
@@ -335,7 +330,7 @@ def test_a_borrower_cannot_call_staff_endpoints(
         ("GET", "/v1/loan-applications", None),
         ("GET", "/v1/identity-reviews", None),
         ("GET", "/v1/origination/metrics", None),
-        ("GET", "/v1/loan-products", None),
+        ("GET", "/v1/limit-policies", None),
     ]
     for method, path, body in calls:
         response = client.request(
@@ -423,6 +418,6 @@ def test_staff_sessions_authorize_every_staff_workflow(
         decided.json()["decision"]["actor_id"] == client.get("/v1/me", headers=officer).json()["id"]
     )
     assert client.get("/v1/origination/metrics", headers=officer).status_code == 200
-    assert client.get("/v1/loan-products", headers=products).status_code == 200
+    assert client.get("/v1/limit-policies", headers=products).status_code == 200
     # Roles still matter: a product manager does not work the application queue.
     assert client.get("/v1/loan-applications", headers=products).status_code == 403

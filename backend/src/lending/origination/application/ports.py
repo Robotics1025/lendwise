@@ -57,7 +57,8 @@ class ApplicationQueries(Protocol):
 
 
 class ProductCatalog(Protocol):
-    """Published product versions, provided by the loan products context."""
+    """Loan pricing by id and version: one level's price in one pricing version (ADR 0032),
+    provided by the credit context."""
 
     def get_terms(self, product_id: str, version: int) -> ProductTerms | None: ...
 
@@ -93,10 +94,16 @@ class BorrowerIdentities(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class BorrowerLimit:
-    """A borrower's current borrowing limit as the credit context reports it (ADR 0007)."""
+    """A borrower's current borrowing limit as the credit context reports it (ADR 0007).
+
+    `terms_id` and `terms_version` name the pricing of the borrower's level now (ADR 0032); an
+    application must use exactly that pricing. None where pricing is not tied to the borrower.
+    """
 
     limit: Money
     frozen: bool
+    terms_id: str | None = None
+    terms_version: int | None = None
 
 
 class BorrowingLimits(Protocol):

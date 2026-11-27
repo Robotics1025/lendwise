@@ -68,8 +68,8 @@ abstract class BorrowGateway {
   Future<void> acceptOffer(String reference);
 }
 
-/// Product terms used until the API provides quotes (CLAUDE.md: test-only
-/// product data, not approved lending policy).
+/// Level terms used without the API (CLAUDE.md: test-only data, not
+/// approved lending policy).
 class DevBorrowGateway implements BorrowGateway {
   DevBorrowGateway({DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
@@ -80,10 +80,10 @@ class DevBorrowGateway implements BorrowGateway {
   Future<(int, int)> limits() async => (50000, 400000);
 
   @override
-  (int, int) get dayRange => (7, 30);
+  (int, int) get dayRange => (7, 28);
 
   @override
-  List<int> get allowedDays => const [7, 14, 21, 30];
+  List<int> get allowedDays => const [7, 14, 21, 28];
 
   @override
   LoanQuote quote(int amount, int days) {

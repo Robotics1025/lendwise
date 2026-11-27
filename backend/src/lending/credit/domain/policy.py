@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from itertools import pairwise
 
@@ -27,6 +28,13 @@ from lending.shared.domain.money import Money
 
 POLICY_CURRENCY = "UGX"
 MAX_LEVELS = 50
+# Loan pricing lives on the levels (ADR 0032): a monthly flat interest rate and a processing fee,
+# both in percent. The legal cap on the rate is configuration, checked by the application layer.
+MAX_RATE_PERCENT = Decimal(100)
+MAX_FEE_PERCENT = Decimal(30)
+PERCENT_STEP = Decimal("0.0001")
+# Every level borrows for 1 to 4 weeks, one payment a week (owner decision, ADR 0032).
+LOAN_WEEKS = (1, 2, 3, 4)
 
 
 class InvalidPolicy(DomainError):
@@ -55,6 +63,24 @@ class PolicyStatus(StrEnum):
 class LimitLevel:
     level: int
     limit: Money
+    # Pricing for loans taken at this level, in percent. None only on versions written before
+    # pricing moved onto levels (ADR 0032); such a version cannot price a loan.
+    monthly_interest_rate: Decimal | None = None
+    fee_percent: Decimal | None = None
+
+    @property
+    def priced(self) -> bool:
+        return self.monthly_interest_rate is not None and self.fee_percent is not None
+
+
+def _percent(value: object, what: str, ceiling: Decimal) -> Decimal:
+    if not isinstance(value, Decimal) or not value.is_finite():
+        raise InvalidPolicy(f"{what} must be a number")
+    if value < 0 or value > ceiling:
+        raise InvalidPolicy(f"{what} must be between 0 and {ceiling}%")
+    if value != value.quantize(PERCENT_STEP):
+        raise InvalidPolicy(f"{what} can have at most 4 decimal places")
+    return value
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +91,8 @@ class LimitPolicyTerms:
     start_level: int
     # A loan more than this many days overdue counts as defaulted (applied by servicing).
     default_after_days: int
+    # The smallest loan anyone may take (ADR 0032). None on versions from before pricing.
+    min_amount: Money | None = None
 
     def __post_init__(self) -> None:
         levels = tuple(self.levels)
@@ -83,7 +111,37 @@ class LimitPolicyTerms:
             raise InvalidPolicy(f"start level must be one of the levels 1..{len(levels)}")
         if not _whole(self.default_after_days) or not 1 <= self.default_after_days <= 365:
             raise InvalidPolicy("default_after_days must be between 1 and 365")
+        priced = [lv.priced for lv in levels]
+        partly = [
+            lv.monthly_interest_rate is not None or lv.fee_percent is not None for lv in levels
+        ]
+        if any(partly) and not all(priced):
+            raise InvalidPolicy("every level needs both an interest rate and a fee")
+        for lv in levels:
+            if lv.priced:
+                _percent(lv.monthly_interest_rate, f"level {lv.level} interest", MAX_RATE_PERCENT)
+                _percent(lv.fee_percent, f"level {lv.level} fee", MAX_FEE_PERCENT)
+        if self.min_amount is not None:
+            if (
+                not isinstance(self.min_amount, Money)
+                or self.min_amount.currency != POLICY_CURRENCY
+            ):
+                raise InvalidPolicy(f"the smallest loan must be a {POLICY_CURRENCY} amount")
+            if not self.min_amount.is_positive():
+                raise InvalidPolicy("the smallest loan must be more than zero")
+            if self.min_amount > levels[0].limit:
+                raise InvalidPolicy("the smallest loan cannot be more than level 1's limit")
+        if all(priced) and self.min_amount is None:
+            raise InvalidPolicy("a priced policy needs the smallest loan amount")
         object.__setattr__(self, "levels", levels)
+
+    @property
+    def priced(self) -> bool:
+        """True when this version can price loans: every level has a rate and fee."""
+        return self.min_amount is not None and all(lv.priced for lv in self.levels)
+
+    def level(self, number: int) -> LimitLevel:
+        return self.levels[self.clamp(number) - 1]
 
     @property
     def top_level(self) -> int:

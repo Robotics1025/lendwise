@@ -210,8 +210,8 @@ describe("ConsoleSearch", () => {
   it("only searches pages for roles without application access", async () => {
     const user = userEvent.setup();
     renderAs(<ConsoleSearch />, staffMe(["product_manager"]));
-    await user.type(screen.getByRole("combobox"), "prod");
-    expect(screen.getByRole("option", { name: /Products/ })).toBeInTheDocument();
+    await user.type(screen.getByRole("combobox"), "levels");
+    expect(screen.getByRole("option", { name: /Levels/ })).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

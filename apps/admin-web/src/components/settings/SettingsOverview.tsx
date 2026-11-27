@@ -31,8 +31,7 @@ const RolesMatrix = dynamic(() => import("./RolesMatrix").then((m) => m.RolesMat
 
 /** What each settings page is for, in a sentence, with its icon. */
 const ABOUT: Record<string, { icon: LucideIcon; text: string }> = {
-  "/settings/products": { icon: Package, text: "Loan products and their terms: amounts, rates, fees. Drafted by one person, published by another." },
-  "/settings/limits": { icon: TrendingUp, text: "How much each customer can borrow, level by level, and when a late loan counts as a default." },
+  "/settings/limits": { icon: TrendingUp, text: "Each level's limit, interest and fee, and when a late loan counts as a default. Drafted by one person, published by another." },
   "/settings/staff": { icon: UsersRound, text: "Who can use the console: invite colleagues, change their roles, turn accounts off." },
   "/settings/audit-log": { icon: History, text: "Who did what and when. Entries can't be changed." },
   "/settings/reports": { icon: ChartColumn, text: "The loan book in figures: money lent, still owed, paid back and late." },
@@ -107,12 +106,12 @@ export function SettingsOverview() {
   const me = useMe();
   const pages = sectionPagesFor(me.roles, "settings");
   const staff = pages.some((p) => p.href === "/settings/staff");
-  const first = pages.filter((p) => p.href === "/settings/products" || p.href === "/settings/limits");
+  const first = pages.filter((p) => p.href === "/settings/limits");
   const rest = pages.filter((p) => p.href !== "/settings/staff" && !first.includes(p));
   let i = 0;
   return (
     <>
-      <PageHeader title="Settings" description="Loan terms, limits, your team, and what each role is allowed to do." />
+      <PageHeader title="Settings" description="Levels and prices, your team, and what each role is allowed to do." />
       <ul className="grid gap-3.5">
         {first.map((p) => (
           <LinkSection key={p.href} href={p.href} label={p.label} index={i++} />

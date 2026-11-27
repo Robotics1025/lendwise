@@ -3,20 +3,10 @@
  * "Staff reads of the loan book", "Customers and audit log").
  *
  * `@lendwise/api-types` predates ADR 0015 and ADR 0017, so the fields those added (`method`,
- * `reason`, `pay_from`, `checkout_url`) are mirrored here, as `products.ts` does for product views.
+ * `reason`, `pay_from`, `checkout_url`) are mirrored here.
  * The console only displays these figures: every amount is the backend's decimal string.
  */
-import type {
-  CollectionItem,
-  Loan,
-  LoanPayment,
-  LoanStatus,
-  OverdueBucket,
-  PaymentKind,
-  PaymentStatus,
-  Role,
-  StaffPayment,
-} from "@lendwise/api-types";
+import type { CollectionItem, Loan, LoanPayment, LoanStatus, OverdueBucket, PaymentKind, PaymentStatus, Role, StaffPayment } from "@lendwise/api-types";
 
 import { hasAny } from "./roles";
 

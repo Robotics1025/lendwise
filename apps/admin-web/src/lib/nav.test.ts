@@ -6,7 +6,10 @@ import { can } from "./roles";
 
 const sections = (roles: readonly Role[]) => navFor(roles).map((s) => s.label);
 const pages = (roles: readonly Role[]) => linksFor(roles).map((l) => l.label);
-const itemsOf = (roles: readonly Role[], section: string) => navFor(roles).find((s) => s.label === section)?.items?.map((i) => [i.label, i.href]);
+const itemsOf = (roles: readonly Role[], section: string) =>
+  navFor(roles)
+    .find((s) => s.label === section)
+    ?.items?.map((i) => [i.label, i.href]);
 
 describe("the five-item menu", () => {
   it("has exactly Home, Loans, Customers, Chats and Settings in that order", () => {
@@ -21,8 +24,7 @@ describe("the five-item menu", () => {
       ["Customers", "/customers"],
       ["Chats", "/chats"],
       ["All settings", "/settings"],
-      ["Products", "/settings/products"],
-      ["Borrowing limits", "/settings/limits"],
+      ["Levels", "/settings/limits"],
       ["Staff", "/settings/staff"],
       ["Audit log", "/settings/audit-log"],
       ["Reports", "/settings/reports"],
@@ -34,17 +36,16 @@ describe("the five-item menu", () => {
     expect(itemsOf(["loan_officer"], "Loans")?.map(([label]) => label)).toContain("New requests");
     expect(itemsOf(["loan_officer"], "Settings")).toEqual([
       ["All settings", "/settings"],
-      ["Products", "/settings/products"],
+      ["Levels", "/settings/limits"],
       ["Reports", "/settings/reports"],
     ]);
     expect(pages(["loan_officer"])).not.toContain("Staff");
     expect(pages(["loan_officer"])).not.toContain("Audit log");
-    expect(pages(["loan_officer"])).not.toContain("Borrowing limits");
   });
 
   it("auditors read requests and the audit log but cannot act", () => {
-    expect(pages(["auditor"])).toEqual(expect.arrayContaining(["New requests", "Audit log", "Products", "Chats"]));
-    expect(can(["auditor"], "draftProducts")).toBe(false);
+    expect(pages(["auditor"])).toEqual(expect.arrayContaining(["New requests", "Audit log", "Levels", "Chats"]));
+    expect(can(["auditor"], "draftLimitPolicies")).toBe(false);
     expect(can(["auditor"], "decideApplications")).toBe(false);
     expect(can(["auditor"], "identityDocuments")).toBe(false);
   });
@@ -55,12 +56,11 @@ describe("the five-item menu", () => {
     expect(pages(["credit_manager", "product_approver"])).not.toContain("Staff");
   });
 
-  it("product people get Settings only (plus Home), with Borrowing limits", () => {
+  it("levels people get Settings only (plus Home), with Levels", () => {
     expect(sections(["product_manager"])).toEqual(["Home", "Settings"]);
     expect(itemsOf(["product_approver"], "Settings")).toEqual([
       ["All settings", "/settings"],
-      ["Products", "/settings/products"],
-      ["Borrowing limits", "/settings/limits"],
+      ["Levels", "/settings/limits"],
     ]);
     expect(can(["product_manager"], "approveLimitPolicies")).toBe(false);
     expect(can(["credit_manager"], "adjustLimits")).toBe(true);
@@ -76,9 +76,7 @@ describe("the five-item menu", () => {
   });
 
   it("operations get every loan page, labelled in plain words", () => {
-    expect(itemsOf(["operations"], "Loans")).toEqual([
-      ["All loans", "/loans"],
-    ]);
+    expect(itemsOf(["operations"], "Loans")).toEqual([["All loans", "/loans"]]);
   });
 
   it("borrowers see nothing", () => {
@@ -130,7 +128,7 @@ describe("where am I", () => {
     expect(breadcrumbsFor("/loans/l%207")).toEqual([{ label: "Loans" }, { label: "All loans", href: "/loans" }, { label: "l 7" }]);
     expect(breadcrumbsFor("/settings/reports")).toEqual([{ label: "Settings", href: "/settings" }, { label: "Reports" }]);
     expect(breadcrumbsFor("/settings")).toEqual([{ label: "Settings" }]);
-    expect(breadcrumbsFor("/settings/products/salary-advance")).toEqual([{ label: "Settings", href: "/settings" }, { label: "Products", href: "/settings/products" }, { label: "salary-advance" }]);
+    expect(breadcrumbsFor("/settings/limits")).toEqual([{ label: "Settings", href: "/settings" }, { label: "Levels" }]);
     expect(breadcrumbsFor("/nowhere")).toEqual([{ label: "Console" }]);
   });
 });

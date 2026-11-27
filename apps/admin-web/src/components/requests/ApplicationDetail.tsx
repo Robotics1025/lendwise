@@ -165,7 +165,7 @@ export function ApplicationDetail({ applicationId }: { applicationId: string }) 
               {" · "}
             </>
           ) : null}
-          {productName(app.product_id)}, version {app.product_version} · sent in {formatDateTime(app.submitted_at)}
+          {productName(app.product_id)} prices, version {app.product_version} · sent in {formatDateTime(app.submitted_at)}
         </>
       }
       actions={
@@ -240,7 +240,7 @@ export function ApplicationDetail({ applicationId }: { applicationId: string }) 
                   items={[
                     { label: "Amount", value: <span className="tabular-nums">{money(app.amount)}</span> },
                     { label: "Term", value: formatTerm(app.term, app.term_unit) },
-                    { label: "Product", value: `${productName(app.product_id)}, version ${app.product_version}` },
+                    { label: "Priced at", value: `${productName(app.product_id)}, version ${app.product_version}` },
                     {
                       label: "Borrower",
                       value: canReadCustomers(me.roles) ? (
@@ -388,7 +388,14 @@ export function toActivityItems(items: BackendActivity[]): ActivityItem[] {
   return items.map((item, i) => {
     const kind = EVENT_ICONS.find((e) => e.match.test(item.event_type));
     const what = humanise(item.event_type.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase());
-    return { id: `${item.occurred_at}-${i}`, at: item.occurred_at, title: item.summary, detail: item.actor_id ? `${what} · ${item.actor_id}` : what, icon: kind?.icon ?? History, tone: kind?.tone ?? "neutral" };
+    return {
+      id: `${item.occurred_at}-${i}`,
+      at: item.occurred_at,
+      title: item.summary,
+      detail: item.actor_id ? `${what} · ${item.actor_id}` : what,
+      icon: kind?.icon ?? History,
+      tone: kind?.tone ?? "neutral",
+    };
   });
 }
 

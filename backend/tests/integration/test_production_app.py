@@ -149,7 +149,7 @@ def test_migrate_needs_a_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_alembic_head_is_the_newest_migration() -> None:
-    assert alembic_head() == "0025"
+    assert alembic_head() == "0026"
 
 
 # --- Against PostgreSQL ---------------------------------------------------------------------
@@ -167,7 +167,7 @@ def production_db(production_env: pytest.MonkeyPatch, engine: Engine) -> Iterato
 def test_migrate_command_is_idempotent_at_head(production_db: Engine) -> None:
     out = io.StringIO()
     assert migrate_command(out) == 0
-    assert out.getvalue().strip() == "database migrated to 0025"
+    assert out.getvalue().strip() == "database migrated to 0026"
 
 
 @pytest.mark.postgres
@@ -176,8 +176,8 @@ def test_production_app_is_ready_without_dev_headers_or_seed_data(production_db:
         assert client.get("/readyz").json() == {"status": "ready"}
         # Development headers are not an authenticator in production.
         assert client.get("/v1/identity-reviews", headers=OFFICER).status_code == 401
-        # Nothing is seeded: no placeholder products and no placeholder limit policy.
-        assert client.get("/v1/loan-products/published").json() == []
+        # Nothing is seeded: no placeholder levels (products are gone, ADR 0032).
+        assert client.get("/v1/loan-products/published").status_code == 404
     with production_db.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM credit.limit_policy_versions")).scalar() == 0
         assert conn.execute(text("SELECT count(*) FROM identity.accounts")).scalar() == 0
@@ -186,10 +186,10 @@ def test_production_app_is_ready_without_dev_headers_or_seed_data(production_db:
 @pytest.mark.postgres
 def test_readyz_reports_pending_migrations(production_db: Engine) -> None:
     history = migration_history()
-    assert history is not None and history.head == "0025" and "0011" in history.older
+    assert history is not None and history.head == "0026" and "0011" in history.older
     assert database_readiness(production_db, history)() is None
     # This code is newer than the database: wait for `migrate`.
-    ahead = MigrationHistory(head="9999", older=history.older | {"0024", "0025"})
+    ahead = MigrationHistory(head="9999", older=history.older | {"0024", "0026"})
     assert database_readiness(production_db, ahead)() == "migrations_pending"
 
 

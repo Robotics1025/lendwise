@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { draftLimitPolicy, reviseLimitPolicy } from "@/lib/client-api";
 import { isTransient, newIdempotencyKey, resolveAttempt, type Attempt } from "@/lib/idempotency";
-import { draftFromPolicy, validatePolicy, type PolicyDraft, type PolicyErrors } from "@/lib/limits";
+import { addLevel, draftFromPolicy, MONTHLY_CAP, removeLevel, validatePolicy, type PolicyDraft, type PolicyErrors } from "@/lib/limits";
 
 export type PolicyEditorMode = { kind: "new"; from: LimitPolicyTerms | null } | { kind: "edit"; policy: LimitPolicyView };
 type Payload = { terms: LimitPolicyTerms; version?: number };
@@ -28,7 +28,7 @@ export function PolicyEditor({ mode, onClose, onSaved }: { mode: PolicyEditorMod
   const [busy, setBusy] = useState(false);
   const attempt = useRef<Attempt<Payload> | null>(null);
 
-  const setLevel = (i: number, value: string) => setDraft((d) => ({ ...d, levels: d.levels.map((l, j) => (j === i ? value : l)) }));
+  const setAt = (key: "levels" | "rates" | "fees", i: number, value: string) => setDraft((d) => ({ ...d, [key]: d[key].map((l, j) => (j === i ? value : l)) }));
 
   async function save() {
     const { errors: found, terms } = validatePolicy(draft);
@@ -43,7 +43,7 @@ export function PolicyEditor({ mode, onClose, onSaved }: { mode: PolicyEditorMod
     setBusy(false);
     if (result.ok) {
       attempt.current = null;
-      notify.success(mode.kind === "edit" ? "Draft saved" : "Draft created", `Limit policy version ${result.data.version}. A product approver can now publish it.`);
+      notify.success(mode.kind === "edit" ? "Draft saved" : "Draft created", `Levels version ${result.data.version}. Another approver can now publish it.`);
       onSaved(result.data);
       onClose();
       return;
@@ -53,7 +53,7 @@ export function PolicyEditor({ mode, onClose, onSaved }: { mode: PolicyEditorMod
       isTransient(result.status)
         ? "The draft may not have been saved because the service could not be reached. Saving again is safe."
         : result.status === 403
-          ? "Only the product manager who drafted this policy can change it."
+          ? "Only the person who drafted these levels can change them."
           : `The draft was not saved: ${result.detail ?? result.message}`,
     );
   }
@@ -62,8 +62,8 @@ export function PolicyEditor({ mode, onClose, onSaved }: { mode: PolicyEditorMod
     <FormDialog
       wide
       onClose={onClose}
-      title={mode.kind === "edit" ? `Change draft limit policy ${mode.policy.version}` : "New draft limit policy"}
-      description="Drafts do not change anyone's limit. A product approver who did not draft it must publish it."
+      title={mode.kind === "edit" ? `Change draft levels ${mode.policy.version}` : "New draft levels"}
+      description="Set each level's limit and price. Drafts change nothing for customers until someone who did not draft them publishes them."
       submitLabel="Save draft"
       busy={busy}
       onSubmit={() => void save()}
@@ -71,36 +71,57 @@ export function PolicyEditor({ mode, onClose, onSaved }: { mode: PolicyEditorMod
       <fieldset className="grid gap-2" aria-describedby={`${id}-levels-hint`}>
         <legend className="mb-1.5 text-sm font-medium">Levels</legend>
         <p className="text-xs text-muted-foreground" id={`${id}-levels-hint`}>
-          Lowest first, each higher than the one before. Customers move up one level each time they repay a loan in full and on time.
+          Lowest first, each limit higher than the one before. Customers move up one level each time they repay a loan in full and on time. Interest is per month (at most {MONTHLY_CAP}%); the fee is a
+          share of the amount, taken from the money sent. Every level borrows for 1 to 4 weeks, one payment a week.
         </p>
+        <div className="hidden grid-cols-[4.5rem_1fr_6.5rem_6.5rem_auto] gap-2 px-0.5 text-xs font-medium text-muted-foreground sm:grid" aria-hidden="true">
+          <span />
+          <span>Limit (UGX)</span>
+          <span>Interest % / month</span>
+          <span>Fee %</span>
+          <span className="w-9" />
+        </div>
         <ol className="grid gap-2">
           {draft.levels.map((value, i) => (
-            <li key={i} className="grid grid-cols-[4.5rem_1fr_auto] items-start gap-2">
+            <li key={i} className="grid grid-cols-[4.5rem_1fr_auto] items-start gap-2 sm:grid-cols-[4.5rem_1fr_6.5rem_6.5rem_auto]">
               <span className="flex h-9 items-center text-sm font-medium">Level {i + 1}</span>
-              <div className="grid gap-1">
-                <label htmlFor={`${id}-level-${i}`} className="sr-only">
-                  Level {i + 1} limit (UGX)
-                </label>
-                <Input
-                  id={`${id}-level-${i}`}
-                  className="tabular-nums"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  placeholder="e.g. 100000"
-                  value={value}
-                  onChange={(e) => setLevel(i, e.target.value)}
-                  aria-invalid={errors[`level-${i}`] ? true : undefined}
-                  aria-describedby={errors[`level-${i}`] ? `${id}-level-${i}-error` : `${id}-levels-hint`}
-                />
-                {errors[`level-${i}`] ? <FieldError id={`${id}-level-${i}-error`}>{errors[`level-${i}`]}</FieldError> : null}
-              </div>
+              <Cell
+                id={`${id}-level-${i}`}
+                label={`Level ${i + 1} limit (UGX)`}
+                placeholder="e.g. 100000"
+                inputMode="numeric"
+                value={value}
+                error={errors[`level-${i}`]}
+                onChange={(v) => setAt("levels", i, v)}
+              />
+              <Cell
+                id={`${id}-rate-${i}`}
+                label={`Level ${i + 1} interest (% a month)`}
+                placeholder="e.g. 2.5"
+                inputMode="decimal"
+                value={draft.rates[i] ?? ""}
+                error={errors[`rate-${i}`]}
+                onChange={(v) => setAt("rates", i, v)}
+                className="col-start-2 sm:col-start-auto"
+              />
+              <Cell
+                id={`${id}-fee-${i}`}
+                label={`Level ${i + 1} fee (%)`}
+                placeholder="e.g. 0"
+                inputMode="decimal"
+                value={draft.fees[i] ?? ""}
+                error={errors[`fee-${i}`]}
+                onChange={(v) => setAt("fees", i, v)}
+                className="col-start-2 sm:col-start-auto"
+              />
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 aria-label={`Remove level ${i + 1}`}
                 disabled={draft.levels.length === 1}
-                onClick={() => setDraft((d) => ({ ...d, levels: d.levels.filter((_, j) => j !== i) }))}
+                className="col-start-3 row-start-1 sm:col-start-auto"
+                onClick={() => setDraft((d) => removeLevel(d, i))}
               >
                 <X aria-hidden="true" />
               </Button>
@@ -108,11 +129,25 @@ export function PolicyEditor({ mode, onClose, onSaved }: { mode: PolicyEditorMod
           ))}
         </ol>
         {errors.levels ? <FieldError>{errors.levels}</FieldError> : null}
-        <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => setDraft((d) => ({ ...d, levels: [...d.levels, ""] }))}>
+        <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => setDraft(addLevel)}>
           <Plus aria-hidden="true" />
           Add level
         </Button>
       </fieldset>
+
+      <Field id={`${id}-min`} label="Smallest loan (UGX)" hint="Nobody can borrow less than this, at any level." error={errors.min_amount}>
+        <Input
+          id={`${id}-min`}
+          className="tabular-nums sm:max-w-56"
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="e.g. 50000"
+          value={draft.min_amount}
+          onChange={(e) => setDraft((d) => ({ ...d, min_amount: e.target.value }))}
+          aria-invalid={errors.min_amount ? true : undefined}
+          aria-describedby={describedBy(`${id}-min`, true, errors.min_amount)}
+        />
+      </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id={`${id}-start`} label="Start level" hint="Where new customers begin, and where a default drops them." error={errors.start_level}>
@@ -129,7 +164,12 @@ export function PolicyEditor({ mode, onClose, onSaved }: { mode: PolicyEditorMod
             </SelectContent>
           </Select>
         </Field>
-        <Field id={`${id}-days`} label="Default after (days overdue)" hint="Later than this, a loan counts as defaulted: the customer drops to the start level and is frozen until they repay." error={errors.default_after_days}>
+        <Field
+          id={`${id}-days`}
+          label="Default after (days overdue)"
+          hint="Later than this, a loan counts as defaulted: the customer drops to the start level and is frozen until they repay."
+          error={errors.default_after_days}
+        >
           <Input
             id={`${id}-days`}
             className="tabular-nums"
@@ -144,5 +184,45 @@ export function PolicyEditor({ mode, onClose, onSaved }: { mode: PolicyEditorMod
       </div>
       {problem ? <Problem>{problem}</Problem> : null}
     </FormDialog>
+  );
+}
+
+function Cell({
+  id,
+  label,
+  value,
+  error,
+  placeholder,
+  inputMode,
+  onChange,
+  className,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  error?: string;
+  placeholder: string;
+  inputMode: "numeric" | "decimal";
+  onChange: (v: string) => void;
+  className?: string;
+}) {
+  return (
+    <div className={`grid gap-1 ${className ?? ""}`}>
+      <label htmlFor={id} className="sr-only">
+        {label}
+      </label>
+      <Input
+        id={id}
+        className="tabular-nums"
+        inputMode={inputMode}
+        autoComplete="off"
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+      />
+      {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
+    </div>
   );
 }

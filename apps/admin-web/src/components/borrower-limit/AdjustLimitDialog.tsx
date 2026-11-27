@@ -23,7 +23,7 @@ type Body = { limit: string; reason: string };
 /**
  * Manual limit adjustment (credit managers; ADR 0007 §4): a new limit and a reason in a form, then
  * a confirmation showing the change before anything is sent. One Idempotency-Key per confirmed
- * payload, reused on retry. The backend audits it and refuses limits above the highest product
+ * payload, reused on retry. The backend audits it and refuses limits above the top level's
  * maximum.
  */
 export function AdjustLimitDialog({
@@ -124,7 +124,7 @@ export function AdjustLimitDialog({
                 aria-describedby={[`${id}-limit-hint`, errors.limit ? `${id}-limit-error` : ""].filter(Boolean).join(" ")}
               />
               <p id={`${id}-limit-hint`} className="text-xs text-muted-foreground">
-                Whole shillings, 0 or more. It can&apos;t be more than the highest product maximum.
+                Whole shillings, 0 or more. It can&apos;t be more than the top level&apos;s limit.
               </p>
               {errors.limit ? (
                 <p id={`${id}-limit-error`} className="text-sm text-destructive">

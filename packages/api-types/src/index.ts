@@ -123,14 +123,16 @@ export interface SetPasswordRequest { token: string; password: string }
 export type TermUnit = "day" | "month";
 /** `weekly_instalments`: day products paid every 7 days (ADR 0027). */
 export type RepaymentStyle = "single" | "weekly_instalments" | "monthly_instalments";
-export interface LimitLevel { level: number; limit: Money }
+/** One level: its limit and the price of loans taken at it (ADR 0032). Prices are percent strings;
+ * null only on versions saved before prices moved onto levels. */
+export interface LimitLevel { level: number; limit: Money; monthly_interest_rate?: string | null; fee_percent?: string | null }
 export interface BorrowingLimit { borrower_id: string; currency: "UGX"; limit: Money; level: number | null;
   status: "active" | "frozen"; source: "policy" | "manual"; levels: LimitLevel[]; next_limit: Money | null;
   /** Borrower-facing sentence, e.g. "Repay on time to unlock UGX 400,000". */
   how_to_increase: string | null; updated_at: string }
 export interface LimitChange { at: string; from_limit: Money; to_limit: Money;
   cause: "policy_start" | "promotion" | "hold" | "demotion" | "manual" | "policy_change"; actor_id: string | null; reason: string | null }
-export interface LimitPolicyTerms { levels: LimitLevel[]; start_level: number; default_after_days: number }
+export interface LimitPolicyTerms { levels: LimitLevel[]; start_level: number; default_after_days: number; min_amount?: Money | null }
 /** GET /v1/borrowers/{id}/borrowing-limit (staff). */
 export interface BorrowerLimitView extends BorrowingLimit { history: LimitChange[] }
 export interface LimitAdjustmentRequest { limit: Money; reason: string }

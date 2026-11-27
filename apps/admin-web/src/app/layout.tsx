@@ -18,7 +18,7 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: { default: `${BRAND.name} Console`, template: `%s · ${BRAND.name} Console` },
-  description: "Staff console for reviewing applications, ID checks and loan products.",
+  description: "Staff console for loan requests, ID checks, loans and levels.",
   robots: { index: false, follow: false },
 };
 

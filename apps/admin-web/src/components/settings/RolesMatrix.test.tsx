@@ -28,8 +28,8 @@ describe("RolesMatrix", () => {
     expect(cells("Release payouts")[0]).toHaveTextContent("Does not apply");
   });
 
-  it("keeps drafting and approving products with different roles", () => {
-    const products = PERMISSIONS.find((p) => p.task === "Loan products")!;
+  it("keeps drafting and approving levels with different roles", () => {
+    const products = PERMISSIONS.find((p) => p.task === "Levels")!;
     expect(markFor(products.work, "product_manager")).toBe("yes");
     expect(markFor(products.approve, "product_manager")).toBe("no");
     expect(markFor(products.approve, "product_approver")).toBe("yes");

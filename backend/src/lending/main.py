@@ -32,8 +32,9 @@ from lending.credit.application.commands import (
     PolicyTermsInput,
     PublishPolicy,
 )
+from lending.credit.application.contracts import LoanTermsFacts
 from lending.credit.application.ports import UnitOfWork as CreditUnitOfWork
-from lending.credit.application.service import CreditService
+from lending.credit.application.service import DEFAULT_INTEREST_CAP_MONTHLY, CreditService
 from lending.credit.domain.ladder import LoanClosed, LoanOutcome
 from lending.credit.infrastructure.in_memory import InMemoryCreditStore
 from lending.credit.infrastructure.postgres import PostgresCreditStore
@@ -96,17 +97,6 @@ from lending.identity.presentation.verification_http import me_router as my_iden
 from lending.identity.presentation.verification_http import (
     staff_router as identity_reviews_router,
 )
-from lending.loan_products.application.commands import (
-    DraftVersion,
-    FeeInput,
-    PublishVersion,
-    TermsInput,
-)
-from lending.loan_products.application.errors import DEFAULT_INTEREST_CAP_MONTHLY
-from lending.loan_products.application.service import LoanProductService
-from lending.loan_products.infrastructure.in_memory import InMemoryLoanProductStore
-from lending.loan_products.infrastructure.postgres import PostgresLoanProductStore
-from lending.loan_products.presentation.http import router as loan_products_router
 from lending.notifications.application.notifier import Notifier, Senders
 from lending.notifications.application.ports import (
     BorrowerContacts,
@@ -219,7 +209,7 @@ from lending.servicing.presentation.http import card_return_router
 from lending.servicing.presentation.http import me_router as my_loans_router
 from lending.servicing.presentation.http import reports_router as servicing_reports_router
 from lending.servicing.presentation.http import staff_router as loans_staff_router
-from lending.shared.application.errors import ApplicationError, NotFound
+from lending.shared.application.errors import ApplicationError
 from lending.shared.application.outbox import OutboxFeed
 from lending.shared.application.ports import Clock
 from lending.shared.application.security import Actor, Role
@@ -263,30 +253,42 @@ def load_config(name: str) -> Any:
     return json.loads((config_dir() / name).read_text(encoding="utf-8"))
 
 
-class PublishedTermsCatalog:
-    """Origination's `ProductCatalog` port, served by the loan products published contract."""
+class LevelTermsCatalog:
+    """Origination's `ProductCatalog` port, served by the credit context (ADR 0032).
 
-    def __init__(self, products: LoanProductService) -> None:
-        self._products = products
+    Loan terms are named "level-N" with the pricing version: one level's price in one published
+    (or retired) version of the level policy. Every level lends for 1 to 4 weeks, one payment a
+    week; the fee is a percentage of the amount, taken from the payout.
+    """
+
+    def __init__(self, credit: CreditService) -> None:
+        self._credit = credit
 
     def get_terms(self, product_id: str, version: int) -> ProductTerms | None:
-        try:
-            terms = self._products.get_terms(product_id, version)
-        except NotFound:
+        match = re.fullmatch(r"level-([1-9][0-9]?)", product_id)
+        if match is None:
             return None
-        return ProductTerms(
-            product_id=terms.product_id,
-            version=terms.version,
-            min_amount=Money.of(terms.min_amount, terms.currency),
-            max_amount=Money.of(terms.max_amount, terms.currency),
-            term_unit=terms.term_unit,
-            allowed_terms=terms.allowed_terms,
-            repayment_style=terms.repayment_style,
-            open_for_applications=terms.open_for_applications,
-            monthly_interest_rate=Decimal(terms.monthly_interest_rate),
-            interest_basis=terms.interest_basis,
-            fees=tuple(QuoteFee(f.name, f.kind, Decimal(f.value)) for f in terms.fees),
-        )
+        facts = self._credit.terms_at(version, int(match.group(1)))
+        if facts is None:
+            return None
+        return level_product_terms(facts)
+
+
+def level_product_terms(facts: LoanTermsFacts) -> ProductTerms:
+    fee = Decimal(facts.fee_percent)
+    return ProductTerms(
+        product_id=facts.terms_id,
+        version=facts.policy_version,
+        min_amount=Money.of(facts.min_amount, facts.currency),
+        max_amount=Money.of(facts.max_amount, facts.currency),
+        term_unit="day",
+        allowed_terms=tuple(7 * w for w in facts.weeks),
+        repayment_style="weekly_instalments",
+        open_for_applications=True,
+        monthly_interest_rate=Decimal(facts.monthly_interest_rate),
+        interest_basis="flat",
+        fees=(QuoteFee("Processing fee", "percentage", fee),) if fee > 0 else (),
+    )
 
 
 class AccountIdentityDirectory:
@@ -346,7 +348,13 @@ class CreditLimitDirectory:
         facts = self._credit.limit_facts(borrower_id)
         if facts is None:
             return None
-        return BorrowerLimit(limit=Money.of(facts.limit, facts.currency), frozen=facts.frozen)
+        terms = self._credit.loan_terms(borrower_id)
+        return BorrowerLimit(
+            limit=Money.of(facts.limit, facts.currency),
+            frozen=facts.frozen,
+            terms_id=terms.terms_id if terms is not None else None,
+            terms_version=terms.policy_version if terms is not None else None,
+        )
 
 
 class ServicingOpenLoans:
@@ -494,21 +502,6 @@ def card_checkout_from_env(fake_allowed: bool) -> CardCheckout:
     return UnconfiguredCardCheckout()
 
 
-class PublishedProductCeiling:
-    """Credit's `ProductCeiling` port: the highest maximum of the products open for applications."""
-
-    def __init__(self, products: LoanProductService) -> None:
-        self._products = products
-
-    def highest_maximum(self) -> Money | None:
-        maxima = [
-            Money.of(p.max_amount, p.currency)
-            for p in self._products.list_published()
-            if p.currency == "UGX"
-        ]
-        return max(maxima, key=lambda m: m.amount) if maxima else None
-
-
 class AccountBorrowerDirectory:
     """Credit's `BorrowerDirectory` port: any existing account id (identity context)."""
 
@@ -522,14 +515,13 @@ class AccountBorrowerDirectory:
 def credit_service(
     uow_factory: Callable[[], CreditUnitOfWork],
     clock: Clock,
-    products: LoanProductService,
     verification: IdentityVerificationService,
 ) -> CreditService:
     return CreditService(
         uow_factory=uow_factory,
         clock=clock,
-        ceiling=PublishedProductCeiling(products),
         borrowers=AccountBorrowerDirectory(verification),
+        interest_cap=interest_cap_monthly(),
     )
 
 
@@ -848,7 +840,6 @@ def create_app(
     *,
     origination_service: OriginationService,
     authenticator: Authenticator,
-    loan_product_service: LoanProductService | None = None,
     identity_service: IdentityService | None = None,
     identity_verification_service: IdentityVerificationService | None = None,
     staff_service: StaffService | None = None,
@@ -876,10 +867,6 @@ def create_app(
     `readiness` backs `/readyz`: it returns `None` when the app can serve traffic, otherwise a
     short reason code. `/healthz` (and the older `/health`) never touch the database.
     """
-    if loan_product_service is None:
-        loan_product_service = LoanProductService(
-            uow_factory=InMemoryLoanProductStore().unit_of_work, clock=SystemClock()
-        )
     if (identity_service is None) != (identity_verification_service is None):
         raise ValueError("pass identity_service and identity_verification_service together")
     if identity_service is None or identity_verification_service is None:
@@ -899,7 +886,6 @@ def create_app(
         credit_service = CreditService(
             uow_factory=InMemoryCreditStore().unit_of_work,
             clock=SystemClock(),
-            ceiling=PublishedProductCeiling(loan_product_service),
             borrowers=AccountBorrowerDirectory(identity_verification_service),
         )
     if servicing_service is None:
@@ -954,7 +940,6 @@ def create_app(
     app.state.servicing_service = servicing_service
     app.state.follow_up_service = follow_up_service
     app.state.origination_service = origination_service
-    app.state.loan_product_service = loan_product_service
     app.state.authenticator = authenticator
     app.state.identity_service = identity_service
     app.state.identity_verification_service = identity_verification_service
@@ -965,7 +950,6 @@ def create_app(
     # Upload routes refuse oversized bodies before multipart parsing (ADR 0022).
     app.add_middleware(BodyLimitMiddleware, path_prefixes=UPLOAD_PATHS)
     app.include_router(quotes_router)
-    app.include_router(loan_products_router)
     app.include_router(origination_router)
     app.include_router(my_applications_router)
     app.include_router(origination_staff_router)
@@ -1018,54 +1002,6 @@ def create_app(
     return app
 
 
-DEV_SEED_MAKER = Actor("dev-seed-maker", frozenset({Role.PRODUCT_MANAGER}))
-DEV_SEED_CHECKER = Actor(
-    "dev-seed-checker", frozenset({Role.PRODUCT_MANAGER, Role.PRODUCT_APPROVER})
-)
-
-
-def seed_dev_products(
-    products: LoanProductService,
-    data: dict[str, Any],
-    *,
-    maker: Actor = DEV_SEED_MAKER,
-    checker: Actor = DEV_SEED_CHECKER,
-) -> list[str]:
-    """Draft and publish the fixture products through the normal service; returns new ids.
-
-    A separate maker and checker keep maker-checker intact even for fixtures. A product that
-    already exists (for example after a restart on PostgreSQL) is left untouched.
-    """
-    existing = {view.product_id for view in products.list_products(maker)}
-    seeded: list[str] = []
-    for entry in data["products"]:
-        product_id = entry["product_id"]
-        if product_id in existing:
-            continue
-        raw = dict(entry["terms"])
-        fees = tuple(FeeInput(**fee) for fee in raw.pop("fees", []))
-        raw["allowed_terms"] = tuple(raw["allowed_terms"])
-        drafted = products.draft_version(
-            maker,
-            DraftVersion(
-                idempotency_key=f"dev-seed-draft-{product_id}",
-                product_id=product_id,
-                terms=TermsInput(**raw, fees=fees),
-            ),
-        )
-        products.publish_version(
-            checker,
-            PublishVersion(
-                idempotency_key=f"dev-seed-publish-{product_id}",
-                product_id=product_id,
-                version=drafted.version,
-                approval_reference=entry["approval_reference"],
-            ),
-        )
-        seeded.append(product_id)
-    return seeded
-
-
 def interest_cap_monthly() -> Decimal:
     """`INTEREST_CAP_MONTHLY`: highest publishable monthly rate in percent (default 2.8)."""
     raw = os.environ.get("INTEREST_CAP_MONTHLY", "").strip()
@@ -1078,21 +1014,6 @@ def interest_cap_monthly() -> Decimal:
     if not cap.is_finite() or not 0 <= cap <= 100:
         raise RuntimeError(f"INTEREST_CAP_MONTHLY must be a percentage in [0, 100], got {raw!r}")
     return cap
-
-
-def loan_product_service(clock: Clock, engine: Engine | None = None) -> LoanProductService:
-    """Products in PostgreSQL when an engine is available, else memory (lost on restart).
-
-    The publishing cap comes from the environment.
-    """
-    uow_factory = (
-        PostgresLoanProductStore(engine).unit_of_work
-        if engine is not None
-        else InMemoryLoanProductStore().unit_of_work
-    )
-    return LoanProductService(
-        uow_factory=uow_factory, clock=clock, interest_cap_monthly=interest_cap_monthly()
-    )
 
 
 # Placeholder seed policy: author and approver are system accounts, never real staff.
@@ -1113,9 +1034,18 @@ def seed_limit_policy(credit: CreditService, data: dict[str, Any]) -> bool:
         "Its amounts are drafts that need client approval (ADR 0007)."
     )
     terms = PolicyTermsInput(
-        levels=tuple(LevelInput(int(lv["level"]), str(lv["limit"])) for lv in data["levels"]),
+        levels=tuple(
+            LevelInput(
+                int(lv["level"]),
+                str(lv["limit"]),
+                str(lv["monthly_interest_rate"]),
+                str(lv["fee_percent"]),
+            )
+            for lv in data["levels"]
+        ),
         start_level=int(data["start_level"]),
         default_after_days=int(data["default_after_days"]),
+        min_amount=str(data["min_amount"]),
     )
     draft = credit.draft_policy(SEED_POLICY_AUTHOR, DraftPolicy("seed-limit-policy-draft", terms))
     credit.publish_policy(
@@ -1606,7 +1536,11 @@ def seed_demo_limit(credit: CreditService, borrower: Actor) -> None:
 
 
 def seed_demo_applications(
-    make_service: Callable[[Clock], OriginationService], clock: Clock, borrower: Actor
+    make_service: Callable[[Clock], OriginationService],
+    clock: Clock,
+    borrower: Actor,
+    *,
+    terms: tuple[str, int],
 ) -> None:
     """One application in each status, through the normal services (so events are recorded).
 
@@ -1620,11 +1554,11 @@ def seed_demo_applications(
         command = SubmitApplication(
             idempotency_key=f"demo-submit-{name}",
             borrower_id=borrower.id,
-            product_id="quick-loan",
-            product_version=1,
+            product_id=terms[0],
+            product_version=terms[1],
             amount=amount,
             currency="UGX",
-            term=30,
+            term=28,
             term_unit="day",
             applicant=_DEMO_PROFILE,
         )
@@ -1685,10 +1619,6 @@ def _compose(
     `fake_notifications` lets the notification channels default to (and use) fake senders.
     """
     clock: Clock = SystemClock()
-    products = loan_product_service(clock, engine)
-    if seed_fixtures:
-        # Development fixture only; NOT an approved lending policy.
-        seed_dev_products(products, load_config("dev-seed-products.json"))
 
     origination_store: InMemoryOriginationStore | PostgresOriginationStore = (
         PostgresOriginationStore(engine) if engine is not None else InMemoryOriginationStore()
@@ -1723,7 +1653,7 @@ def _compose(
     credit_store: InMemoryCreditStore | PostgresCreditStore = (
         PostgresCreditStore(engine) if engine is not None else InMemoryCreditStore()
     )
-    credit = credit_service(credit_store.unit_of_work, clock, products, verification)
+    credit = credit_service(credit_store.unit_of_work, clock, verification)
     if seed_fixtures:
         # Development placeholder only; NOT an approved limit policy (ADR 0007).
         seed_limit_policy(credit, load_config("dev-seed-limit-policy.json"))
@@ -1746,7 +1676,7 @@ def _compose(
     def make_service(service_clock: Clock, *, one_at_a_time: bool = True) -> OriginationService:
         return OriginationService(
             uow_factory=uow_factory,
-            catalog=PublishedTermsCatalog(products),
+            catalog=LevelTermsCatalog(credit),
             clock=service_clock,
             settings=settings,
             reason_codes=reason_codes,
@@ -1765,7 +1695,14 @@ def _compose(
         seed_demo_limit(credit, borrower)
         # The demo puts one application in every status for one borrower, which the
         # one-loan-at-a-time rule would refuse, so only the seeding service skips it.
-        seed_demo_applications(lambda c: make_service(c, one_at_a_time=False), clock, borrower)
+        demo_terms = credit.loan_terms(borrower.id)
+        if demo_terms is not None:
+            seed_demo_applications(
+                lambda c: make_service(c, one_at_a_time=False),
+                clock,
+                borrower,
+                terms=(demo_terms.terms_id, demo_terms.policy_version),
+            )
         OfferExpiryJob(uow_factory=uow_factory).expire_due_offers(clock.now())
 
     origination = make_service(clock)
@@ -1850,7 +1787,6 @@ def _compose(
     app = create_app(
         origination_service=origination,
         authenticator=authenticator,
-        loan_product_service=products,
         identity_service=identity,
         identity_verification_service=verification,
         staff_service=staff,
@@ -1888,9 +1824,9 @@ def create_dev_app() -> FastAPI:
     `python -m lending.main create-staff` (see backend/README.md). Development headers still
     work for operational staff roles, but never for `borrower` or `admin`.
 
-    Stores applications, accounts, limits and loan products in PostgreSQL when `DATABASE_URL`
+    Stores applications, accounts, levels and limits in PostgreSQL when `DATABASE_URL`
     is set (run `alembic upgrade head` first), otherwise in memory, which is lost on restart.
-    Products missing from `config/dev-seed-products.json` are seeded on start.
+    Placeholder levels and prices (`config/dev-seed-limit-policy.json`) are seeded when none exist.
     Notifications use fake push/SMS/email unless `NOTIFY_*` says otherwise (ADR 0012);
     `LENDING_JOBS_LOOP=1` also runs the scheduled jobs every `LENDING_JOBS_INTERVAL` seconds
     (default 60) on a background thread.
@@ -2008,12 +1944,12 @@ def check_production_settings() -> None:
 def create_production_app() -> FastAPI:
     """Production app. Run: `uvicorn lending.main:create_production_app --factory`.
 
-    Accounts, sessions, applications, limits, loan products and ID images live in PostgreSQL
+    Accounts, sessions, applications, levels, limits and ID images live in PostgreSQL
     (`DATABASE_URL`; run `python -m lending.main migrate` first, never on start). Seed the
-    placeholder products with `python -m lending.main seed-placeholder-products`. No development
+    placeholder levels with `python -m lending.main seed-placeholder-levels`. No development
     headers: only
     bearer sessions authenticate. Nothing is seeded unless `LENDING_SEED_DEMO=1`, which adds the
-    placeholder products, the placeholder limit policy and the fake demo borrower (for a demo
+    placeholder levels and prices and the fake demo borrower (for a demo
     environment only). ID images default to `KYC_STORAGE=postgres`. Missing or invalid settings
     stop startup with one message listing every problem (`check_production_settings`).
     """
@@ -2024,7 +1960,7 @@ def create_production_app() -> FastAPI:
     seed_demo = os.environ.get("LENDING_SEED_DEMO") == "1"
     if seed_demo:
         logger.warning(
-            "LENDING_SEED_DEMO=1: seeding PLACEHOLDER products, limit policy and a fake demo "
+            "LENDING_SEED_DEMO=1: seeding PLACEHOLDER levels and prices and a fake demo "
             "borrower. Never enable this for real borrowers."
         )
     return _compose(
@@ -2079,55 +2015,37 @@ def migrate_command(out: Any = None) -> int:
     return 0
 
 
-# The placeholder products are published by system accounts, never by real staff.
-SEED_PRODUCT_MAKER = Actor(SEED_POLICY_AUTHOR.id, frozenset({Role.PRODUCT_MANAGER}))
-SEED_PRODUCT_CHECKER = Actor(
-    SEED_POLICY_APPROVER.id, frozenset({Role.PRODUCT_MANAGER, Role.PRODUCT_APPROVER})
-)
 PLACEHOLDER_WARNING = (
-    "WARNING: these are PLACEHOLDER products and a PLACEHOLDER borrowing-limit policy "
-    "(author system-seed, approver system-seed-approver). They are NOT approved lending "
-    "policy: replace them with client-approved terms in the staff console before real "
-    "borrowers apply (docs/client-questions.md)."
+    "WARNING: this is a PLACEHOLDER level policy with PLACEHOLDER prices "
+    "(author system-seed, approver system-seed-approver). It is NOT approved lending "
+    "policy: replace it with client-approved levels and prices in the staff console before "
+    "real borrowers apply (docs/client-questions.md)."
 )
 
 
 def seed_placeholder_command(out: Any = None) -> int:
-    """`seed-placeholder-products`: idempotent; publishes only what does not exist yet."""
+    """`seed-placeholder-levels`: idempotent; publishes the levels only when none exist yet."""
     out = sys.stdout if out is None else out
     engine = database_engine()
     if engine is None:
         print(
-            "error: set DATABASE_URL; placeholder products are seeded into PostgreSQL",
+            "error: set DATABASE_URL; the placeholder levels are seeded into PostgreSQL",
             file=sys.stderr,
         )
         return 2
     try:
         clock = SystemClock()
-        products = loan_product_service(clock, engine)
         print(PLACEHOLDER_WARNING, file=out)
-        seeded = seed_dev_products(
-            products,
-            load_config("dev-seed-products.json"),
-            maker=SEED_PRODUCT_MAKER,
-            checker=SEED_PRODUCT_CHECKER,
-        )
         identity_uow = PostgresIdentityStore(engine).unit_of_work
         verification = identity_verification_service(
             identity_uow, clock, EncryptedDocumentStore(InMemoryDocumentStore(), generate_key())
         )
-        credit = credit_service(
-            PostgresCreditStore(engine).unit_of_work, clock, products, verification
-        )
+        credit = credit_service(PostgresCreditStore(engine).unit_of_work, clock, verification)
         policy = seed_limit_policy(credit, load_config("dev-seed-limit-policy.json"))
     finally:
         engine.dispose()
     print(
-        f"products published: {', '.join(seeded) if seeded else 'none (already present)'}", file=out
-    )
-    print(
-        "limit policy: "
-        + ("placeholder published" if policy else "unchanged (a policy already exists)"),
+        "levels: " + ("placeholder published" if policy else "unchanged (levels already exist)"),
         file=out,
     )
     return 0
@@ -2141,8 +2059,8 @@ def _cli_parser() -> argparse.ArgumentParser:
         "migrate", help="apply database migrations up to head (DATABASE_URL); run before deploys"
     )
     commands.add_parser(
-        "seed-placeholder-products",
-        help="publish the PLACEHOLDER products and limit policy if missing (not lending policy)",
+        "seed-placeholder-levels",
+        help="publish the PLACEHOLDER levels and prices if missing (not lending policy)",
     )
     staff = commands.add_parser(
         "create-staff",
@@ -2158,7 +2076,7 @@ def _cli_parser() -> argparse.ArgumentParser:
 
 def cli(argv: Sequence[str] | None = None) -> int:
     """Operational commands. Run: `python -m lending.main migrate`,
-    `python -m lending.main seed-placeholder-products`,
+    `python -m lending.main seed-placeholder-levels`,
     `python -m lending.main expire-offers` or
     `python -m lending.main create-staff --email E --name N --roles r1,r2`.
 
@@ -2171,7 +2089,7 @@ def cli(argv: Sequence[str] | None = None) -> int:
         return 2 if exit_.code not in (0, None) else 0
     if parsed.command == "migrate":
         return migrate_command()
-    if parsed.command == "seed-placeholder-products":
+    if parsed.command == "seed-placeholder-levels":
         return seed_placeholder_command()
     if parsed.command == "expire-offers":
         expired = OfferExpiryJob(uow_factory=origination_uow_factory()).expire_due_offers(

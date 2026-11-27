@@ -34,20 +34,15 @@ import OldCollections from "../collections/page";
 import OldLimits from "../limits/page";
 import OldPayments from "../payments/page";
 import OldPortfolio from "../portfolio/page";
-import OldProduct from "../products/[id]/page";
-import OldProducts from "../products/page";
 import OldStaffMember from "../staff/[id]/page";
 import OldStaff from "../staff/page";
 import AuditLogPage from "./audit-log/page";
 import LimitsPage from "./limits/page";
 import SettingsPage from "./page";
-import ProductPage from "./products/[id]/page";
-import ProductsPage from "./products/page";
 import ReportsPage from "./reports/page";
 import StaffPage from "./staff/page";
 
 const none = { searchParams: Promise.resolve({}) };
-const id = { params: Promise.resolve({ id: "salary-advance" }) };
 
 async function pageFor(roles: Role[], make: () => Promise<ReactElement> | ReactElement) {
   who.roles = roles;
@@ -65,8 +60,6 @@ describe("old addresses redirect to the new ones", () => {
     expect(await target(() => OldPayments({ searchParams: Promise.resolve({ kind: "repayment" }) }))).toBe("/loans?tab=payments&kind=repayment");
     expect(await target(() => OldPayments({ searchParams: Promise.resolve({ kind: "nope" }) }))).toBe("/loans?tab=payments");
     expect(await target(() => OldCollections())).toBe("/loans?status=overdue");
-    expect(await target(() => OldProducts())).toBe("/settings/products");
-    expect(await target(() => OldProduct(id))).toBe("/settings/products/salary-advance");
     expect(await target(() => OldLimits())).toBe("/settings/limits");
     expect(await target(() => OldStaff())).toBe("/settings/staff");
     expect(await target(() => OldStaffMember())).toBe("/settings/staff");
@@ -78,9 +71,7 @@ describe("old addresses redirect to the new ones", () => {
 
 describe("settings pages: role gates (the backend enforces the same sets)", () => {
   it.each([
-    ["Products", ["operations"], () => ProductsPage()],
-    ["Products", ["admin"], () => ProductPage(id)],
-    ["Borrowing limits", ["loan_officer"], () => LimitsPage()],
+    ["Levels", ["operations"], () => LimitsPage()],
     ["Staff", ["credit_manager"], () => StaffPage()],
     ["Audit log", ["loan_officer", "operations"], () => AuditLogPage(none)],
     ["Reports", ["admin", "product_manager"], () => ReportsPage()],
@@ -91,8 +82,6 @@ describe("settings pages: role gates (the backend enforces the same sets)", () =
 
   it("opens each page for the roles that may use it", async () => {
     for (const [roles, make] of [
-      [["product_manager"], () => ProductsPage()],
-      [["auditor"], () => ProductPage(id)],
       [["product_approver"], () => LimitsPage()],
       [["admin"], () => StaffPage()],
       [["credit_manager"], () => AuditLogPage({ searchParams: Promise.resolve({ account: "x".repeat(80) }) })],
@@ -108,10 +97,17 @@ describe("settings pages: role gates (the backend enforces the same sets)", () =
 });
 
 describe("Settings overview", () => {
-  const settingsLinks = () => screen.getAllByRole("link").map((a) => a.getAttribute("href")).filter((h) => h?.startsWith("/settings"));
+  const settingsLinks = () =>
+    screen
+      .getAllByRole("link")
+      .map((a) => a.getAttribute("href"))
+      .filter((h) => h?.startsWith("/settings"));
 
   it("admins get Staff & access and Roles & permissions open in place, axe clean", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(200, page([staffMember()]))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(200, page([staffMember()]))),
+    );
     const { container } = renderAs(<SettingsOverview />, staffMe(["admin"]));
     expect(screen.getByRole("heading", { name: /^Staff & access/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^Roles & permissions/ })).toBeInTheDocument();
@@ -121,9 +117,9 @@ describe("Settings overview", () => {
     vi.unstubAllGlobals();
   });
 
-  it("product people see products and borrowing limits, and the roles grid but not staff", () => {
+  it("levels people see the levels and the roles grid but not staff", () => {
     renderAs(<SettingsOverview />, staffMe(["product_approver"]));
-    expect(settingsLinks()).toEqual(["/settings/products", "/settings/limits"]);
+    expect(settingsLinks()).toEqual(["/settings/limits"]);
     expect(screen.queryByRole("heading", { name: /^Staff & access/ })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^Roles & permissions/ })).toBeInTheDocument();
   });

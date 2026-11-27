@@ -24,6 +24,8 @@ def ugx_words(value: Money) -> str:
 class LimitLevelView:
     level: int
     limit: str
+    monthly_interest_rate: str | None = None
+    fee_percent: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +50,15 @@ class LimitChangeView:
 
 
 def _levels(terms: LimitPolicyTerms) -> tuple[LimitLevelView, ...]:
-    return tuple(LimitLevelView(lv.level, money_str(lv.limit)) for lv in terms.levels)
+    return tuple(
+        LimitLevelView(
+            lv.level,
+            money_str(lv.limit),
+            None if lv.monthly_interest_rate is None else f"{lv.monthly_interest_rate:f}",
+            None if lv.fee_percent is None else f"{lv.fee_percent:f}",
+        )
+        for lv in terms.levels
+    )
 
 
 class _Json:
@@ -130,6 +140,7 @@ class LimitPolicyView(_Json):
     levels: tuple[LimitLevelView, ...]
     start_level: int
     default_after_days: int
+    min_amount: str | None
     version: int
     status: str
     author_id: str
@@ -143,6 +154,9 @@ class LimitPolicyView(_Json):
             levels=_levels(version.terms),
             start_level=version.terms.start_level,
             default_after_days=version.terms.default_after_days,
+            min_amount=None
+            if version.terms.min_amount is None
+            else money_str(version.terms.min_amount),
             version=version.number,
             status=version.status.value,
             author_id=version.author_id,

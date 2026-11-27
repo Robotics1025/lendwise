@@ -7,7 +7,7 @@ import { search } from "./search";
 describe("console search", () => {
   const apps = [application({ id: "app-1001" }), application({ id: "app-2002", amount: "2500000" })];
   it("finds pages the role can open", () => {
-    expect(search("prod", ["product_manager"], [], false).map((r) => r.title)).toEqual(["Products"]);
+    expect(search("levels", ["product_manager"], [], false).map((r) => r.title)).toEqual(["Levels"]);
     expect(search("staff", ["loan_officer"], [], true).filter((r) => r.group === "Pages")).toEqual([]);
   });
   it("matches loaded applications by id with formatted money", () => {

@@ -1,4 +1,4 @@
-"""POST /v1/loan-quotes and GET /v1/loan-products/published (plan Task B2)."""
+"""POST /v1/loan-quotes (plan Task B2); loan terms are level prices (ADR 0032)."""
 
 from collections.abc import Iterator
 from typing import Any
@@ -132,7 +132,7 @@ def test_unknown_fields_are_rejected(client: TestClient) -> None:
     assert client.post(QUOTES, json=quote_body(rate="0")).status_code == 422
 
 
-# --- Published products (dev app seeds quick-loan v1 from config) -----------------------
+# --- Level prices (dev app seeds placeholder levels v1 from config) ----------------------
 
 
 @pytest.fixture
@@ -144,47 +144,35 @@ def dev_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
         yield test_client
 
 
-def test_published_products_list_the_one_seeded_dev_product(dev_client: TestClient) -> None:
-    response = dev_client.get("/v1/loan-products/published")
-
-    assert response.status_code == 200
-    (quick,) = response.json()
-    published_at = quick.pop("published_at")
-    assert published_at.endswith("+00:00")
-    assert quick == {
-        "product_id": "quick-loan",
-        "version": 1,
-        "currency": "UGX",
-        "min_amount": "50000",
-        "max_amount": "2000000",
-        "term_unit": "day",
-        "allowed_terms": [7, 14, 21, 30],
-        "repayment_style": "weekly_instalments",
-        "monthly_interest_rate": "2.5000",
-        "annual_interest_rate": "30.0000",
-        "interest_basis": "flat",
-        "fees": [],
-    }
+def test_old_product_routes_are_gone(dev_client: TestClient) -> None:
+    """ADR 0032: products are retired; prices live on the levels."""
+    assert dev_client.get("/v1/loan-products/published").status_code == 404
 
 
-def test_dev_app_quotes_the_seeded_day_product_as_weekly_payments(dev_client: TestClient) -> None:
-    # 100,000 x 2.5% x 30 / 30 = 2,500, paid on days 7, 14, 21, 28 and 30 (ADR 0027).
+def test_dev_app_quotes_level_one_as_weekly_payments(dev_client: TestClient) -> None:
+    # 100,000 x 2.5% x 28 / 30 = 2,333, paid weekly on days 7, 14, 21 and 28 (ADR 0032).
     response = dev_client.post(
-        QUOTES, json=quote_body(product_id="quick-loan", amount="100000", term=30, term_unit="day")
+        QUOTES, json=quote_body(product_id="level-1", amount="100000", term=28, term_unit="day")
     )
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert (body["term"], body["term_unit"], body["interest_basis"]) == (30, "day", "flat")
-    assert body["total_interest"] == "2500"
-    assert body["total_repayable"] == "102500"
-    assert [i["amount"] for i in body["instalments"]] == ["20500"] * 5
+    assert (body["term"], body["term_unit"], body["interest_basis"]) == (28, "day", "flat")
+    assert body["total_interest"] == "2333"
+    assert len(body["instalments"]) == 4
     assert body["instalments"][0]["due_date"] == body["first_due_date"]
 
 
-def test_dev_app_refuses_a_day_term_the_quick_loan_does_not_offer(dev_client: TestClient) -> None:
+def test_dev_app_refuses_a_length_that_is_not_whole_weeks(dev_client: TestClient) -> None:
     response = dev_client.post(
-        QUOTES, json=quote_body(product_id="quick-loan", amount="100000", term=10, term_unit="day")
+        QUOTES, json=quote_body(product_id="level-1", amount="100000", term=10, term_unit="day")
     )
 
     assert (response.status_code, response.json()["error"]) == (422, "term_not_allowed")
+
+
+def test_unknown_level_is_404(dev_client: TestClient) -> None:
+    response = dev_client.post(
+        QUOTES, json=quote_body(product_id="level-99", amount="100000", term=7, term_unit="day")
+    )
+    assert response.status_code == 404

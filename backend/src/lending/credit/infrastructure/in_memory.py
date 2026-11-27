@@ -17,7 +17,6 @@ from lending.credit.domain.policy import LimitPolicy
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
 from lending.shared.domain.model import DomainEvent
-from lending.shared.domain.money import Money
 from lending.shared.infrastructure.outbox_feed import InMemoryOutboxFeed
 
 
@@ -171,16 +170,6 @@ class InMemoryUnitOfWork:
         self.limits.staged.clear()
         self.idempotency.staged.clear()
         self.outbox.staged.clear()
-
-
-class FixedCeiling:
-    """A `ProductCeiling` with a fixed answer (tests)."""
-
-    def __init__(self, ceiling: Money | None) -> None:
-        self.ceiling = ceiling
-
-    def highest_maximum(self) -> Money | None:
-        return self.ceiling
 
 
 class AllBorrowers:

@@ -81,7 +81,8 @@ export function loansHref(view: { tab: LoansTab; status?: LoanFilter; kind?: Pay
 }
 
 /** "salary-advance" → "Salary advance". */
+/** The level whose price a loan uses ("level-3" → "Level 3", ADR 0032); older loans say "Loan". */
 export function productName(id: string): string {
-  const words = id.replace(/[-_]+/g, " ").trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  const level = /^level-(\d+)$/.exec(id);
+  return level ? `Level ${level[1]}` : "Loan";
 }

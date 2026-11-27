@@ -5,7 +5,7 @@ import { Lock, TriangleAlert } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/app/ConfirmDialog";
-import { MakerChecker } from "@/components/products/VersionActions";
+import { DetailList } from "@/components/app/DetailLayout";
 import { Problem } from "@/components/settings/FormDialog";
 import { useMe } from "@/components/shell/MeContext";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -14,7 +14,7 @@ import { isTransient, newIdempotencyKey, resolveAttempt, type Attempt } from "@/
 import { isSeedPlaceholder } from "@/lib/limits";
 import { celebrate } from "@/components/app/SuccessOverlay";
 
-/** Maker-checker publication of a limit policy; blocked for the author (the backend enforces it too). */
+/** Maker-checker publication of a levels version (limits and prices); blocked for the author (the backend enforces it too). */
 export function PolicyPublishDialog({ policy, onClose, onDone }: { policy: LimitPolicyView; onClose: () => void; onDone: (p: LimitPolicyView) => void }) {
   const me = useMe();
   const [busy, setBusy] = useState(false);
@@ -31,7 +31,7 @@ export function PolicyPublishDialog({ policy, onClose, onDone }: { policy: Limit
     setBusy(false);
     if (result.ok) {
       attempt.current = null;
-      celebrate({ title: "Limit policy published", description: `Version ${result.data.version} is live. The previous version was retired.` });
+      celebrate({ title: "Levels published", description: `Version ${result.data.version} is live. The previous version was retired.` });
       onDone(result.data);
       onClose();
       return;
@@ -44,9 +44,9 @@ export function PolicyPublishDialog({ policy, onClose, onDone }: { policy: Limit
     <ConfirmDialog
       open
       onOpenChange={(open) => (open ? undefined : onClose())}
-      title={`Publish limit policy ${policy.version}?`}
-      description={`It becomes the live policy and the current one is retired. Customers keep their level; new customers start at level ${policy.start_level}.`}
-      confirmLabel="Publish policy"
+      title={`Publish levels version ${policy.version}?`}
+      description={`These limits and prices go live and replace the current ones. Customers keep their level; new customers start at level ${policy.start_level}. Loans already taken keep the price they were given.`}
+      confirmLabel="Publish levels"
       confirmDisabled={isAuthor}
       busy={busy}
       onConfirm={publish}
@@ -61,10 +61,22 @@ export function PolicyPublishDialog({ policy, onClose, onDone }: { policy: Limit
       {isAuthor ? (
         <Alert variant="destructive">
           <Lock aria-hidden="true" />
-          <AlertDescription>Maker-checker: you drafted this version, so a different product approver must publish it.</AlertDescription>
+          <AlertDescription>Maker-checker: you drafted this version, so someone else must publish it.</AlertDescription>
         </Alert>
       ) : null}
       {problem ? <Problem>{problem}</Problem> : null}
     </ConfirmDialog>
+  );
+}
+
+function MakerChecker({ maker, checker }: { maker: string; checker: string }) {
+  return (
+    <DetailList
+      className="grid-cols-2 rounded-xl bg-muted p-3"
+      items={[
+        { label: "Maker (author)", value: <span className="font-mono">{maker}</span> },
+        { label: "Checker (you)", value: <span className="font-mono">{checker}</span> },
+      ]}
+    />
   );
 }

@@ -7,39 +7,32 @@ import 'credit_api.dart';
 
 int _money(Object? v) => double.tryParse('${v ?? 0}')?.round() ?? 0;
 
-/// Borrowing against the API: the borrower's limit, the published day product,
+/// Borrowing against the API: the borrower's level (limit and price),
 /// applications, decisions, offer acceptance and payout.
 class ApiBorrowGateway implements BorrowGateway {
   ApiBorrowGateway(this.backend);
 
   final Backend backend;
-  Map<String, dynamic>? _product;
+  /// The borrower's loan terms from their level (ADR 0032): limit, interest,
+  /// fee and the allowed lengths (1 to 4 weeks).
+  Map<String, dynamic>? _loanTerms;
 
   /// The latest application, as the API returned it.
   Map<String, dynamic>? application;
 
   List<int> get _terms =>
-      ((_product?['allowed_terms'] as List?) ?? const [61, 75, 90]).cast<num>().map((n) => n.toInt()).toList();
+      ((_loanTerms?['allowed_terms'] as List?) ?? const [7, 14, 21, 28]).cast<num>().map((n) => n.toInt()).toList();
 
-  double get _rate => double.tryParse('${_product?['monthly_interest_rate'] ?? 2.5}') ?? 2.5;
+  double get _rate => double.tryParse('${_loanTerms?['monthly_interest_rate'] ?? 0}') ?? 0;
 
-  Future<void> _loadProduct() async {
-    final products = (await backend.api.request('GET', '/v1/loan-products/published') as List)
-        .cast<Map<String, dynamic>>();
-    // The short-term product: day terms, weekly payments preferred (ADR 0027).
-    final day = products.where((p) => p['term_unit'] == 'day').toList()
-      ..sort((a, b) => (a['repayment_style'] == 'weekly_instalments' ? 0 : 1)
-          .compareTo(b['repayment_style'] == 'weekly_instalments' ? 0 : 1));
-    _product = day.isNotEmpty ? day.first : products.first;
+  Future<void> _loadTerms() async {
+    _loanTerms = await backend.api.request('GET', '/v1/me/loan-terms') as Map<String, dynamic>;
   }
 
   @override
   Future<(int, int)> limits() async {
-    await _loadProduct();
-    final limit = await backend.api.request('GET', '/v1/me/borrowing-limit') as Map<String, dynamic>;
-    final min = _money(_product?['min_amount']);
-    final max = [_money(limit['limit']), _money(_product?['max_amount'])].reduce((a, b) => a < b ? a : b);
-    return (min, max);
+    await _loadTerms();
+    return (_money(_loanTerms?['min_amount']), _money(_loanTerms?['max_amount']));
   }
 
   @override
@@ -48,7 +41,7 @@ class ApiBorrowGateway implements BorrowGateway {
   @override
   List<int> get allowedDays => _terms;
 
-  bool get _weekly => _product?['repayment_style'] == 'weekly_instalments';
+  bool get _weekly => _loanTerms?['repayment_style'] == 'weekly_instalments';
 
   int _term(int days) => _terms.reduce((a, b) => (a - days).abs() <= (b - days).abs() ? a : b);
 
@@ -72,7 +65,7 @@ class ApiBorrowGateway implements BorrowGateway {
 
   int _fees(int amount) {
     var total = 0;
-    for (final f in ((_product?['fees'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
+    for (final f in ((_loanTerms?['fees'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
       final v = double.tryParse('${f['value']}') ?? 0;
       total += f['kind'] == 'percentage' ? (amount * v / 100).round() : v.round();
     }
@@ -81,18 +74,19 @@ class ApiBorrowGateway implements BorrowGateway {
 
   @override
   Future<String> submit({required int amount, required int days, required String purpose}) async {
-    if (_product == null) await _loadProduct();
+    // Always the latest price: the level or its prices may have changed (409 pricing_changed).
+    await _loadTerms();
     application = await backend.api.request(
       'POST',
       '/v1/loan-applications',
       idempotent: true,
       body: {
-        'product_id': _product!['product_id'],
-        'product_version': _product!['version'],
+        'product_id': _loanTerms!['terms_id'],
+        'product_version': _loanTerms!['version'],
         'amount': '$amount',
-        'currency': _product!['currency'] ?? 'UGX',
+        'currency': _loanTerms!['currency'] ?? 'UGX',
         'term': _term(days),
-        'term_unit': _product!['term_unit'],
+        'term_unit': _loanTerms!['term_unit'],
         'applicant': {'purpose': purpose},
       },
     ) as Map<String, dynamic>;

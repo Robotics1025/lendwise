@@ -7,9 +7,8 @@ import pytest
 
 from lending.credit.application.ports import UnitOfWork
 from lending.credit.application.service import CreditService
-from lending.credit.infrastructure.in_memory import AllBorrowers, FixedCeiling, InMemoryCreditStore
+from lending.credit.infrastructure.in_memory import AllBorrowers, InMemoryCreditStore
 from lending.shared.application.security import Actor, Role
-from tests.credit_support import ugx
 from tests.integration.conftest import truncate_all
 from tests.support import FixedClock
 
@@ -48,7 +47,6 @@ def credit(
     return CreditService(
         uow_factory=credit_uow,
         clock=clock,
-        ceiling=FixedCeiling(ugx(5_000_000)),
         borrowers=borrowers,
     )
 

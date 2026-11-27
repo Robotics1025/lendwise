@@ -2,35 +2,52 @@ import { describe, expect, it } from "vitest";
 
 import { limitPolicy } from "@/test/fixtures";
 
-import { compareAmount, draftFromPolicy, isSeedPlaceholder, sortPolicies, validateAdjustment, validatePolicy } from "./limits";
+import { compareAmount, draftFromPolicy, isSeedPlaceholder, sortPolicies, validateAdjustment, validatePolicy, type PolicyDraft } from "./limits";
+
+/** A full draft: every level at 2.5% a month, no fee, smallest loan 50,000 (test data). */
+function d(over: Partial<PolicyDraft> & { levels?: string[] }): PolicyDraft {
+  const levels = over.levels ?? ["100000"];
+  return { levels, rates: levels.map(() => "2.5"), fees: levels.map(() => "0"), start_level: "1", default_after_days: "30", min_amount: "50000", ...over };
+}
 
 describe("limit policy drafts", () => {
   it("builds the backend body with 1-based levels", () => {
-    expect(validatePolicy({ levels: ["100,000", "200000"], start_level: "1", default_after_days: "30" }).terms).toEqual({
+    expect(validatePolicy(d({ levels: ["100,000", "200000"] })).terms).toEqual({
       levels: [
-        { level: 1, limit: "100000" },
-        { level: 2, limit: "200000" },
+        { level: 1, limit: "100000", monthly_interest_rate: "2.5", fee_percent: "0" },
+        { level: 2, limit: "200000", monthly_interest_rate: "2.5", fee_percent: "0" },
       ],
       start_level: 1,
       default_after_days: 30,
+      min_amount: "50000",
     });
   });
 
   it("requires ascending positive levels, a start level in range and 1-365 days", () => {
-    const { errors } = validatePolicy({ levels: ["200000", "100000", "x"], start_level: "4", default_after_days: "0" });
+    const { errors } = validatePolicy(d({ levels: ["200000", "100000", "x"], start_level: "4", default_after_days: "0" }));
     expect(errors["level-2"]).toMatch(/whole amount/);
     expect(errors.start_level).toBe("Choose a start level from 1 to 3.");
     expect(errors.default_after_days).toBe("Enter 1 to 365 days.");
-    expect(validatePolicy({ levels: ["200000", "100000"], start_level: "1", default_after_days: "30" }).errors["level-1"]).toBe(
-      "Each level must be higher than the one before.",
-    );
-    expect(validatePolicy({ levels: ["0"], start_level: "1", default_after_days: "30" }).errors["level-0"]).toMatch(/more than 0/);
-    expect(validatePolicy({ levels: [], start_level: "1", default_after_days: "30" }).errors.levels).toBe("Add at least one level.");
+    expect(validatePolicy(d({ levels: ["200000", "100000"] })).errors["level-1"]).toBe("Each level must be higher than the one before.");
+    expect(validatePolicy(d({ levels: ["0"] })).errors["level-0"]).toMatch(/more than 0/);
+    expect(validatePolicy(d({ levels: [] })).errors.levels).toBe("Add at least one level.");
+  });
+
+  it("needs a rate within the legal cap, a fee and the smallest loan", () => {
+    const { errors } = validatePolicy(d({ levels: ["100000", "200000"], rates: ["3", "x"], fees: ["31", ""], min_amount: "150000" }));
+    expect(errors["rate-0"]).toMatch(/2.8%/);
+    expect(errors["rate-1"]).toMatch(/percent/);
+    expect(errors["fee-0"]).toMatch(/30%/);
+    expect(errors["fee-1"]).toMatch(/0 for none/);
+    expect(errors.min_amount).toMatch(/level 1/);
   });
 
   it("prefills from an existing policy", () => {
     expect(draftFromPolicy(limitPolicy())).toEqual({
       levels: ["100000", "200000", "400000", "700000", "1000000", "2000000"],
+      rates: ["2.5", "2.5", "2.5", "2.5", "2.5", "2.5"],
+      fees: ["0", "0", "0", "0", "0", "0"],
+      min_amount: "50000",
       start_level: "1",
       default_after_days: "30",
     });

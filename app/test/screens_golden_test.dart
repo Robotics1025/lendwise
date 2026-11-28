@@ -40,6 +40,22 @@ void main() {
           matchesGoldenFile('goldens/${name}_${b.name}.png'));
       await tester.pumpWidget(const SizedBox());
     }
+    // A small phone (320 x 640) with a larger font: nothing may overflow.
+    // Overflow is a Flutter error, which fails the test.
+    tester.view.physicalSize = const Size(320 * 2, 640 * 2);
+    tester.view.devicePixelRatio = 2;
+    tester.view.padding = const FakeViewPadding(top: 24 * 2, bottom: 16 * 2);
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: lwTheme(Brightness.light),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.15)),
+        child: child!,
+      ),
+      home: screen,
+    ));
+    await tester.pump(settle);
+    await tester.pumpWidget(const SizedBox());
     tester.view.reset();
   }
 

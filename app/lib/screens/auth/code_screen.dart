@@ -66,7 +66,8 @@ class KeypadScaffold extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: Padding(
+              // Short phones: the text scrolls above the keypad instead of overflowing.
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: body,
               ),

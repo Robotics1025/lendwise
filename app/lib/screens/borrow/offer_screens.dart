@@ -15,7 +15,11 @@ class LoanOffer {
     required this.payoutLabel,
     required this.network,
     required this.expiresAt,
+    this.lateFeePercent = 0,
   });
+
+  /// Percent of a missed weekly payment, charged once when it is missed (ADR 0033).
+  final double lateFeePercent;
 
   final int amount;
   final int interest;
@@ -177,6 +181,10 @@ class OfferReviewScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     term('Interest', 'UGX ${ugx(offer.interest)}'),
+                    if (offer.lateFeePercent > 0) ...[
+                      const SizedBox(height: 22),
+                      term('If a weekly payment is missed', '${_pct(offer.lateFeePercent)} of it, once'),
+                    ],
                     const SizedBox(height: 22),
                     term('Due date', shortDate(offer.dueDate)),
                     const SizedBox(height: 14),
@@ -348,6 +356,8 @@ class _AcceptSummary extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         row('Interest', 'UGX ${ugx(offer.interest)}'),
+        if (offer.lateFeePercent > 0)
+          row('Missed weekly payment', '${_pct(offer.lateFeePercent)} of it, once'),
         row('Repay by', shortDate(offer.dueDate)),
         Padding(
           padding: const EdgeInsets.only(top: 10),
@@ -358,3 +368,6 @@ class _AcceptSummary extends StatelessWidget {
     );
   }
 }
+
+/// "2%" or "2.5%".
+String _pct(double v) => '${v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString()}%';

@@ -483,13 +483,21 @@ class LwCodeBoxes extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.lw;
     final complete = code.length == 6;
+    return LayoutBuilder(builder: (context, box) {
+    // Six 44-wide boxes need about 330 points; smaller phones shrink them.
+    final w = box.maxWidth.isFinite ? ((box.maxWidth - 5 * 8 - 18) / 6).clamp(30.0, 44.0) : 44.0;
+    return _boxes(context, c, complete, w);
+    });
+  }
+
+  Widget _boxes(BuildContext context, LwColors c, bool complete, double w) {
     Widget box(int i) {
       final digit = i < code.length ? code[i] : null;
       final active = !complete && i == code.length;
       return AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        width: 44,
-        height: 60,
+        width: w,
+        height: w * 60 / 44,
         decoration: BoxDecoration(
           color: c.codeBox,
           borderRadius: BorderRadius.circular(10),

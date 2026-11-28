@@ -138,6 +138,11 @@ Future<void> syncSession(Session session, Backend backend) async {
   final offer = offered?['offer'] as Map<String, dynamic>?;
   if (offer != null) {
     final q = offer['quote'] as Map<String, dynamic>;
+    var lateFee = 0.0;
+    try {
+      final terms = await backend.api.request('GET', '/v1/me/loan-terms') as Map<String, dynamic>;
+      lateFee = double.tryParse('${terms['late_fee_percent'] ?? 0}') ?? 0;
+    } catch (_) {}
     session.offer = LoanOffer(
       amount: _money(q['principal']),
       interest: _money(q['total_repayable']) - _money(q['principal']),
@@ -145,6 +150,7 @@ Future<void> syncSession(Session session, Backend backend) async {
       payoutLabel: _label(session.phone),
       network: _label(session.phone).split(' ').first,
       expiresAt: _date(offer['expires_at']) ?? DateTime.now(),
+      lateFeePercent: lateFee,
     );
   }
 

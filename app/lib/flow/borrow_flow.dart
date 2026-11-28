@@ -10,7 +10,11 @@ class LoanQuote {
     required this.monthlyRatePercent,
     required this.dueDate,
     this.payments = const [],
+    this.lateFeePercent = 0,
   });
+
+  /// Percent of a missed weekly payment, charged once when it is missed (ADR 0033).
+  final double lateFeePercent;
 
   /// Weekly payments (ADR 0027): due date and amount of each; empty for one payment.
   final List<(DateTime, int)> payments;

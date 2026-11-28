@@ -898,6 +898,7 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
         payoutLabel: _payoutLabel(session.phone),
         network: _payoutLabel(session.phone).split(' ').first,
         expiresAt: DateTime.now().add(const Duration(days: 1)),
+        lateFeePercent: q.lateFeePercent,
       );
       session.notify(
         NoticeKind.received,

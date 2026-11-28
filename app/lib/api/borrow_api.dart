@@ -58,6 +58,7 @@ class ApiBorrowGateway implements BorrowGateway {
       interest: interest,
       fees: fees,
       monthlyRatePercent: _rate,
+      lateFeePercent: double.tryParse('${_loanTerms?['late_fee_percent'] ?? 0}') ?? 0,
       dueDate: start.add(Duration(days: term)),
       payments: _weekly ? weeklyPayments(start, amount + interest, term) : const [],
     );

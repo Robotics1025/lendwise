@@ -570,6 +570,8 @@ class _QuickActions extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             _labels[i],
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: lwText(
               13,
               weight: FontWeight.w600,
@@ -581,8 +583,12 @@ class _QuickActions extends StatelessWidget {
           Text(
             a.sub,
             textAlign: TextAlign.center,
+            // Each shortcut gets a quarter of the row; its hint wraps instead of
+            // running into the next one on small phones.
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: lwText(
-              12,
+              11.5,
               weight: FontWeight.w500,
               color: c.inkSoft,
               height: 1.3,
@@ -601,8 +607,16 @@ class _QuickActions extends StatelessWidget {
         borderRadius: BorderRadius.circular(22),
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [for (var i = 0; i < 4; i++) action(i)],
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < 4; i++)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: action(i),
+              ),
+            ),
+        ],
       ),
     );
   }

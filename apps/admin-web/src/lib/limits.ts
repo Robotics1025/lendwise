@@ -39,23 +39,26 @@ export interface PolicyDraft {
   /** Monthly interest (percent) and fee (percent of the amount), one per level (ADR 0032). */
   rates: string[];
   fees: string[];
+  /** Late fee: percent of a missed weekly payment, charged once (ADR 0033). */
+  lateFees: string[];
   start_level: string;
   default_after_days: string;
   /** The smallest loan anyone may take (UGX). */
   min_amount: string;
 }
 
-export type PolicyErrors = Partial<Record<"levels" | "start_level" | "default_after_days" | "min_amount" | `level-${number}` | `rate-${number}` | `fee-${number}`, string>>;
+export type PolicyErrors = Partial<Record<"levels" | "start_level" | "default_after_days" | "min_amount" | `level-${number}` | `rate-${number}` | `fee-${number}` | `late-${number}`, string>>;
 
 const trimZeros = (v: string) => v.replace(/\.0+$/, "").replace(/(\.\d*?)0+$/, "$1");
 
 export function draftFromPolicy(policy: LimitPolicyTerms | null): PolicyDraft {
-  if (!policy) return { levels: [""], rates: [""], fees: ["0"], start_level: "1", default_after_days: "30", min_amount: "" };
+  if (!policy) return { levels: [""], rates: [""], fees: ["0"], lateFees: ["2"], start_level: "1", default_after_days: "30", min_amount: "" };
   const sorted = [...policy.levels].sort((a, b) => a.level - b.level);
   return {
     levels: sorted.map((l) => l.limit.replace(/\.0+$/, "")),
     rates: sorted.map((l) => (l.monthly_interest_rate ? trimZeros(l.monthly_interest_rate) : "")),
     fees: sorted.map((l) => (l.fee_percent ? trimZeros(l.fee_percent) : "0")),
+    lateFees: sorted.map((l) => (l.late_fee_percent ? trimZeros(l.late_fee_percent) : "0")),
     start_level: String(policy.start_level),
     default_after_days: String(policy.default_after_days),
     min_amount: policy.min_amount ? policy.min_amount.replace(/\.0+$/, "") : "",
@@ -64,11 +67,11 @@ export function draftFromPolicy(policy: LimitPolicyTerms | null): PolicyDraft {
 
 /** Add a level at the end (copying the last level's price), or remove level `i`. */
 export function addLevel(d: PolicyDraft): PolicyDraft {
-  return { ...d, levels: [...d.levels, ""], rates: [...d.rates, d.rates.at(-1) ?? ""], fees: [...d.fees, d.fees.at(-1) ?? "0"] };
+  return { ...d, levels: [...d.levels, ""], rates: [...d.rates, d.rates.at(-1) ?? ""], fees: [...d.fees, d.fees.at(-1) ?? "0"], lateFees: [...d.lateFees, d.lateFees.at(-1) ?? "2"] };
 }
 export function removeLevel(d: PolicyDraft, i: number): PolicyDraft {
   const drop = <T>(xs: T[]) => xs.filter((_, j) => j !== i);
-  return { ...d, levels: drop(d.levels), rates: drop(d.rates), fees: drop(d.fees) };
+  return { ...d, levels: drop(d.levels), rates: drop(d.rates), fees: drop(d.fees), lateFees: drop(d.lateFees) };
 }
 
 export function validatePolicy(draft: PolicyDraft): { errors: PolicyErrors; terms: LimitPolicyTerms | null } {
@@ -96,6 +99,11 @@ export function validatePolicy(draft: PolicyDraft): { errors: PolicyErrors; term
     if (!PERCENT.test(f)) errors[`fee-${i}`] = "Enter the fee in percent, like 1.5 (0 for none).";
     else if (percentAbove(f, FEE_CAP)) errors[`fee-${i}`] = `A fee can be at most ${FEE_CAP}%.`;
   });
+  draft.lateFees.forEach((raw, i) => {
+    const f = raw.trim();
+    if (!PERCENT.test(f)) errors[`late-${i}`] = "Enter the late fee in percent, like 2 (0 for none).";
+    else if (percentAbove(f, FEE_CAP)) errors[`late-${i}`] = `A late fee can be at most ${FEE_CAP}%.`;
+  });
   const minimum = digits(draft.min_amount);
   if (!AMOUNT.test(minimum) || BigInt(minimum) === BigInt(0)) errors.min_amount = "Enter the smallest loan as a whole amount in UGX, like 50000.";
   else if (AMOUNT.test(amounts[0] ?? "") && BigInt(minimum) > BigInt(amounts[0]!)) errors.min_amount = "The smallest loan cannot be more than level 1's limit.";
@@ -111,7 +119,13 @@ export function validatePolicy(draft: PolicyDraft): { errors: PolicyErrors; term
   return {
     errors,
     terms: {
-      levels: amounts.map((limit, i) => ({ level: i + 1, limit, monthly_interest_rate: draft.rates[i]!.trim(), fee_percent: draft.fees[i]!.trim() })),
+      levels: amounts.map((limit, i) => ({
+        level: i + 1,
+        limit,
+        monthly_interest_rate: draft.rates[i]!.trim(),
+        fee_percent: draft.fees[i]!.trim(),
+        late_fee_percent: (draft.lateFees[i] ?? "0").trim(),
+      })),
       start_level: Number(start),
       default_after_days: Number(days),
       min_amount: minimum,

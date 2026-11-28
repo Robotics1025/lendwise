@@ -26,6 +26,7 @@ class LimitLevelView:
     limit: str
     monthly_interest_rate: str | None = None
     fee_percent: str | None = None
+    late_fee_percent: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +57,7 @@ def _levels(terms: LimitPolicyTerms) -> tuple[LimitLevelView, ...]:
             money_str(lv.limit),
             None if lv.monthly_interest_rate is None else f"{lv.monthly_interest_rate:f}",
             None if lv.fee_percent is None else f"{lv.fee_percent:f}",
+            None if lv.late_fee_percent is None else f"{lv.late_fee_percent:f}",
         )
         for lv in terms.levels
     )

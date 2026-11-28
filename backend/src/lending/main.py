@@ -253,6 +253,17 @@ def load_config(name: str) -> Any:
     return json.loads((config_dir() / name).read_text(encoding="utf-8"))
 
 
+class LevelLateFees:
+    """Servicing's `LateFeePolicy` port (ADR 0033): the late fee of the loan's level."""
+
+    def __init__(self, credit: CreditService) -> None:
+        self._credit = credit
+
+    def percent_for(self, product_id: str) -> Decimal:
+        match = re.fullmatch(r"level-([1-9][0-9]?)", product_id)
+        return Decimal(0) if match is None else self._credit.late_fee_percent(int(match.group(1)))
+
+
 class LevelTermsCatalog:
     """Origination's `ProductCatalog` port, served by the credit context (ADR 0032).
 
@@ -1040,6 +1051,7 @@ def seed_limit_policy(credit: CreditService, data: dict[str, Any]) -> bool:
                 str(lv["limit"]),
                 str(lv["monthly_interest_rate"]),
                 str(lv["fee_percent"]),
+                str(lv.get("late_fee_percent", "0")),
             )
             for lv in data["levels"]
         ),
@@ -1731,6 +1743,7 @@ def _compose(
         test_numbers=test_numbers,
         # ADR 0028: prompt borrowers for missed weekly payments. Off unless set to 1.
         auto_collect=os.environ.get("LENDING_AUTO_COLLECT", "").strip() == "1",
+        late_fees=LevelLateFees(credit),
     )
     open_loans.servicing = servicing
     if isinstance(money, FakeMobileMoney) and payouts_enabled:

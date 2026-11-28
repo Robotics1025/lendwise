@@ -195,6 +195,7 @@ def loan_document(loan: Loan) -> dict[str, Any]:
             "total_interest": _money(t.total_interest),
             "total_repayable": _money(t.total_repayable),
             "accepted_at": t.accepted_at.isoformat(),
+            "late_fee_percent": f"{t.late_fee_percent:f}",
             "instalments": [
                 {"number": i.number, "due_date": i.due_date.isoformat(), "amount": _money(i.amount)}
                 for i in t.instalments
@@ -222,6 +223,8 @@ def loan_from(row: Any) -> Loan:
             total_interest=_from_money(t["total_interest"]),
             total_repayable=_from_money(t["total_repayable"]),
             accepted_at=datetime.fromisoformat(t["accepted_at"]),
+            # Loans opened before late fees (ADR 0033) have none.
+            late_fee_percent=Decimal(t.get("late_fee_percent", "0")),
             instalments=tuple(
                 Instalment(i["number"], date.fromisoformat(i["due_date"]), _from_money(i["amount"]))
                 for i in t["instalments"]

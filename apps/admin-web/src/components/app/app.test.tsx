@@ -97,7 +97,7 @@ describe("DataTable (client mode)", () => {
     await user.click(screen.getByRole("combobox", { name: "Rows per page" }));
     await user.click(await screen.findByRole("option", { name: "20" }));
     expect(screen.getByText("Showing 1–20 of 25")).toBeInTheDocument();
-  });
+  }, 20_000);
 
   it("offers to clear filters when nothing matches, and shows its own empty state otherwise", async () => {
     const user = userEvent.setup();

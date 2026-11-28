@@ -84,6 +84,17 @@ function levelColumns(startLevel: number): ColumnDef<Level, unknown>[] {
       cell: ({ row }) => <span className="tabular-nums">{pct(row.original.fee_percent)}</span>,
     },
     {
+      id: "late",
+      header: "Late fee",
+      accessorFn: (l) => Number(l.late_fee_percent ?? 0),
+      meta: { className: "text-right" },
+      cell: ({ row }) => (
+        <span className="tabular-nums" title="Of a missed weekly payment, charged once">
+          {pct(row.original.late_fee_percent ?? "0")}
+        </span>
+      ),
+    },
+    {
       id: "example",
       header: "4 weeks at the limit costs",
       enableSorting: false,

@@ -261,6 +261,15 @@ class CreditService:
         limit = record.limit(terms) if record is not None else terms.start_limit
         return _facts(in_force, level, limit, frozen=record is not None and record.frozen)
 
+    def late_fee_percent(self, level: int) -> Decimal:
+        """The late fee of `level` in the levels in force (ADR 0033); 0 when none is set."""
+        with self._uow_factory() as uow:
+            policy = uow.policies.get()
+        in_force = policy.in_force if policy is not None else None
+        if in_force is None:
+            return Decimal(0)
+        return in_force.terms.level(level).late_fee_percent or Decimal(0)
+
     def terms_at(self, version: int, level: int) -> LoanTermsFacts | None:
         """The price of one level in one published or retired version (for quotes under it)."""
         with self._uow_factory() as uow:
@@ -399,6 +408,7 @@ def to_policy_terms(data: PolicyTermsInput) -> LimitPolicyTerms:
                     lv.monthly_interest_rate, f"level {lv.level} interest"
                 ),
                 fee_percent=_decimal(lv.fee_percent, f"level {lv.level} fee"),
+                late_fee_percent=_decimal(lv.late_fee_percent, f"level {lv.level} late fee"),
             )
             for lv in data.levels
         )
@@ -427,6 +437,7 @@ def _facts(version: PolicyVersion, level: int, limit: Money, *, frozen: bool) ->
         max_amount=f"{limit.amount:f}",
         monthly_interest_rate=f"{lv.monthly_interest_rate:f}",
         fee_percent=f"{lv.fee_percent:f}",
+        late_fee_percent=f"{(lv.late_fee_percent or Decimal(0)):f}",
         weeks=LOAN_WEEKS,
         frozen=frozen,
     )

@@ -32,5 +32,6 @@ class LoanTermsFacts:
     max_amount: str  # the borrower's limit (or the level's limit for `terms_at`)
     monthly_interest_rate: str  # percent, flat
     fee_percent: str  # percent of the amount borrowed, taken from the payout
+    late_fee_percent: str  # percent of a missed weekly payment, charged once (ADR 0033)
     weeks: tuple[int, ...]  # allowed loan lengths in weeks, one payment a week
     frozen: bool

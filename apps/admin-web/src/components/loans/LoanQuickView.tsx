@@ -148,6 +148,7 @@ export function LoanQuickView({ loanId }: { loanId: string }) {
             late
               ? { icon: <CircleAlert />, label: "Late", value: `${daysLabel(loan.days_overdue)} · ${money(loan.amount_overdue)} behind`, danger: true }
               : { icon: <CircleAlert />, label: "Late", value: "Not late" },
+            ...(Number(loan.late_fees ?? 0) > 0 ? [{ icon: <CircleAlert />, label: "Late fees", value: money(loan.late_fees), danger: true }] : []),
             { icon: <Wallet />, label: "Left to pay", value: money(loan.balance) },
           ]}
         />

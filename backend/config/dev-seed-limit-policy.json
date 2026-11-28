@@ -2,12 +2,48 @@
   "_comment": "PLACEHOLDER, loaded by create_dev_app when no level policy exists. NOT an approved lending policy: draft levels, limits and prices (ADR 0007, ADR 0032) until the client approves real ones in the staff console. Every level lends for 1 to 4 weeks, one payment a week. Published by system-seed (author) and system-seed-approver.",
   "min_amount": "50000",
   "levels": [
-    {"level": 1, "limit": "100000", "monthly_interest_rate": "2.5", "fee_percent": "0"},
-    {"level": 2, "limit": "200000", "monthly_interest_rate": "2.5", "fee_percent": "0"},
-    {"level": 3, "limit": "400000", "monthly_interest_rate": "2.5", "fee_percent": "0"},
-    {"level": 4, "limit": "700000", "monthly_interest_rate": "2.5", "fee_percent": "0"},
-    {"level": 5, "limit": "1000000", "monthly_interest_rate": "2.5", "fee_percent": "0"},
-    {"level": 6, "limit": "2000000", "monthly_interest_rate": "2.5", "fee_percent": "0"}
+    {
+      "level": 1,
+      "limit": "100000",
+      "monthly_interest_rate": "2.5",
+      "fee_percent": "0",
+      "late_fee_percent": "2"
+    },
+    {
+      "level": 2,
+      "limit": "200000",
+      "monthly_interest_rate": "2.5",
+      "fee_percent": "0",
+      "late_fee_percent": "2"
+    },
+    {
+      "level": 3,
+      "limit": "400000",
+      "monthly_interest_rate": "2.5",
+      "fee_percent": "0",
+      "late_fee_percent": "2"
+    },
+    {
+      "level": 4,
+      "limit": "700000",
+      "monthly_interest_rate": "2.5",
+      "fee_percent": "0",
+      "late_fee_percent": "2"
+    },
+    {
+      "level": 5,
+      "limit": "1000000",
+      "monthly_interest_rate": "2.5",
+      "fee_percent": "0",
+      "late_fee_percent": "2"
+    },
+    {
+      "level": 6,
+      "limit": "2000000",
+      "monthly_interest_rate": "2.5",
+      "fee_percent": "0",
+      "late_fee_percent": "2"
+    }
   ],
   "start_level": 1,
   "default_after_days": 30

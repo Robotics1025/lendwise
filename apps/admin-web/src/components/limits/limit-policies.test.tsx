@@ -26,8 +26,8 @@ describe("LimitPolicies", () => {
     approver_id: null,
     published_at: null,
     levels: [
-      { level: 1, limit: "150000", monthly_interest_rate: "2.8", fee_percent: "1" },
-      { level: 2, limit: "300000", monthly_interest_rate: "2.5", fee_percent: "1" },
+      { level: 1, limit: "150000", monthly_interest_rate: "2.8", fee_percent: "1", late_fee_percent: "0" },
+      { level: 2, limit: "300000", monthly_interest_rate: "2.5", fee_percent: "1", late_fee_percent: "0" },
     ],
   });
   beforeEach(() => {
@@ -113,11 +113,11 @@ describe("LimitPolicies", () => {
     expect(url).toBe("/api/limit-policies");
     expect(JSON.parse(init.body)).toEqual({
       levels: [
-        { level: 1, limit: "100000", monthly_interest_rate: "2.8", fee_percent: "0" },
-        { level: 2, limit: "200000", monthly_interest_rate: "2.5", fee_percent: "0" },
-        { level: 3, limit: "400000", monthly_interest_rate: "2.5", fee_percent: "0" },
-        { level: 4, limit: "700000", monthly_interest_rate: "2.5", fee_percent: "0" },
-        { level: 5, limit: "1500000", monthly_interest_rate: "2.5", fee_percent: "1.5" },
+        { level: 1, limit: "100000", monthly_interest_rate: "2.8", fee_percent: "0", late_fee_percent: "0" },
+        { level: 2, limit: "200000", monthly_interest_rate: "2.5", fee_percent: "0", late_fee_percent: "0" },
+        { level: 3, limit: "400000", monthly_interest_rate: "2.5", fee_percent: "0", late_fee_percent: "0" },
+        { level: 4, limit: "700000", monthly_interest_rate: "2.5", fee_percent: "0", late_fee_percent: "0" },
+        { level: 5, limit: "1500000", monthly_interest_rate: "2.5", fee_percent: "1.5", late_fee_percent: "0" },
       ],
       start_level: 2,
       default_after_days: 45,

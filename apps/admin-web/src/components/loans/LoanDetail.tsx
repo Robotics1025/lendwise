@@ -196,6 +196,8 @@ export function LoanDetail({ loanId, embedded = false }: { loanId: string; embed
             { label: "Fees", value: <span data-money>{money(loan.fees)}</span> },
             { label: "Total interest", value: <span data-money>{money(loan.total_interest)}</span> },
             { label: "Total to repay", value: <span data-money>{money(loan.total_repayable)}</span> },
+            { label: "Late fee", value: loan.late_fee_percent && Number(loan.late_fee_percent) > 0 ? `${loan.late_fee_percent}% of a missed weekly payment` : "None" },
+            { label: "Late fees charged", value: <span data-money>{money(loan.late_fees ?? "0")}</span> },
             { label: "Money sent to", value: <span className="font-mono">{loan.pay_to || "—"}</span> },
             { label: "Sending the money", value: <StatusBadge kind="payment" status={loan.payout_status} /> },
             { label: "Offer accepted", value: formatDateTime(loan.accepted_at) },

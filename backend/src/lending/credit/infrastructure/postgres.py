@@ -217,6 +217,8 @@ def _levels_json(terms: LimitPolicyTerms) -> list[dict[str, Any]]:
             item["monthly_interest_rate"] = f"{lv.monthly_interest_rate:f}"
         if lv.fee_percent is not None:
             item["fee_percent"] = f"{lv.fee_percent:f}"
+        if lv.late_fee_percent is not None:
+            item["late_fee_percent"] = f"{lv.late_fee_percent:f}"
         out.append(item)
     return out
 
@@ -235,6 +237,7 @@ def _version_from(m: RowMapping) -> PolicyVersion:
                     Money.of(item["limit"], "UGX"),
                     _pct(item.get("monthly_interest_rate")),
                     _pct(item.get("fee_percent")),
+                    _pct(item.get("late_fee_percent")),
                 )
                 for item in m["levels"]
             ),

@@ -55,6 +55,7 @@ class LevelRequest(_Strict):
     # Loan pricing at this level (ADR 0032), in percent.
     monthly_interest_rate: str | None = Field(default=None, pattern=PERCENT)
     fee_percent: str | None = Field(default=None, pattern=PERCENT)
+    late_fee_percent: str | None = Field(default=None, pattern=PERCENT)
 
 
 class PolicyTermsRequest(_Strict):
@@ -68,7 +69,13 @@ class PolicyTermsRequest(_Strict):
     def to_input(self) -> PolicyTermsInput:
         return PolicyTermsInput(
             levels=tuple(
-                LevelInput(lv.level, lv.limit, lv.monthly_interest_rate, lv.fee_percent)
+                LevelInput(
+                    lv.level,
+                    lv.limit,
+                    lv.monthly_interest_rate,
+                    lv.fee_percent,
+                    lv.late_fee_percent,
+                )
                 for lv in self.levels
             ),
             start_level=self.start_level,
@@ -119,6 +126,8 @@ class LoanTermsView(BaseModel):
     monthly_interest_rate: str
     interest_basis: str
     fees: list[LoanFeeView]
+    # Percent of a missed weekly payment, charged once when it is missed (ADR 0033).
+    late_fee_percent: str
     frozen: bool
 
 
@@ -141,6 +150,7 @@ def my_loan_terms(actor: CurrentActor, service: Service) -> LoanTermsView:
         fees=[]
         if Decimal(fee) == 0
         else [LoanFeeView(name="Processing fee", kind="percentage", value=fee)],
+        late_fee_percent=facts.late_fee_percent,
         frozen=facts.frozen,
     )
 

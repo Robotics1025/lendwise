@@ -8,14 +8,16 @@
 A loan is active only after its payout is verified, never on a provider acknowledgement.
 A payout whose outcome is unknown stays unknown until the provider confirms it; it is never
 retried blindly. Every money movement posts a balanced journal entry; nothing is deleted.
-Late charges are not applied: they need an approved policy first.
+A late fee (ADR 0033) is charged once for each weekly payment that is missed: the loan's
+`late_fee_percent` of that payment, posted to fee income. Payments cover late fees first, then
+the weekly payments in order.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 from uuid import UUID
 
@@ -203,6 +205,18 @@ class LoanRepaid(DomainEvent):
     outcome: Outcome
 
 
+@dataclass(frozen=True, kw_only=True)
+class LateFeeCharged(DomainEvent):
+    loan_id: UUID
+    borrower_id: str
+    instalment: int
+    amount: Money
+    balance: Money
+
+
+LATE_FEE_MAX_PERCENT = Decimal(30)
+
+
 @dataclass(slots=True)
 class LoanTerms:
     """What the borrower accepted, copied from the offer and never changed afterwards."""
@@ -215,9 +229,13 @@ class LoanTerms:
     total_repayable: Money
     accepted_at: datetime
     instalments: tuple[Instalment, ...]
+    # Percent of a missed weekly payment charged once when it is missed (ADR 0033); 0 = none.
+    late_fee_percent: Decimal = Decimal(0)
 
     def __post_init__(self) -> None:
         self.accepted_at = require_utc(self.accepted_at, "accepted_at")
+        if not 0 <= self.late_fee_percent <= LATE_FEE_MAX_PERCENT:
+            raise InvalidLoan(f"a late fee must be between 0 and {LATE_FEE_MAX_PERCENT}%")
         currency = self.principal.currency
         amounts = (self.amount_received, self.fees, self.total_interest, self.total_repayable)
         if any(m.currency != currency for m in amounts) or any(
@@ -320,8 +338,27 @@ class Loan(AggregateRoot):
         return Money.of(total, self.currency)
 
     @property
+    def late_fees(self) -> Money:
+        """Late fees charged so far (each one is a journal entry)."""
+        total = sum(
+            (
+                line.credit.amount
+                for e in self.journal
+                if ":late-fee:" in e.id
+                for line in e.lines
+                if line.account == FEE_INCOME
+            ),
+            start=Decimal(0),
+        )
+        return Money.of(total, self.currency)
+
+    @property
     def balance(self) -> Money:
-        return self.terms.total_repayable - self.paid
+        return self.terms.total_repayable + self.late_fees - self.paid
+
+    def _covered(self) -> Decimal:
+        """What payments have covered of the weekly payments, after late fees."""
+        return max(self.paid.amount - self.late_fees.amount, Decimal(0))
 
     @property
     def open_repayment(self) -> PaymentAttempt | None:
@@ -329,7 +366,7 @@ class Loan(AggregateRoot):
 
     def next_instalment(self) -> Instalment | None:
         """The first instalment not yet covered by what was paid."""
-        covered = self.paid.amount
+        covered = self._covered()
         for instalment in self.terms.instalments:
             if covered < instalment.amount.amount:
                 return instalment
@@ -339,7 +376,48 @@ class Loan(AggregateRoot):
     def amount_due_by(self, day: date) -> Money:
         """What should have been paid by `day` and was not."""
         due = sum((i.amount.amount for i in self.terms.instalments if i.due_date <= day), start=0)
-        return Money.of(max(Decimal(due) - self.paid.amount, Decimal(0)), self.currency)
+        owed = Decimal(due) + self.late_fees.amount - self.paid.amount
+        return Money.of(max(owed, Decimal(0)), self.currency)
+
+    def charge_late_fees(self, today: date, at: datetime) -> int:
+        """Charge the late fee for each weekly payment that fell due before `today` (Kampala)
+        and is not covered, once per payment. Returns how many fees were charged."""
+        at = require_utc(at, "at")
+        pct = self.terms.late_fee_percent
+        if self.status is not LoanStatus.ACTIVE or pct <= 0:
+            return 0
+        charged = 0
+        due_so_far = Decimal(0)
+        for instalment in self.terms.instalments:
+            if instalment.due_date >= today:
+                break
+            due_so_far += instalment.amount.amount
+            entry_id = f"{self.id}:late-fee:{instalment.number}"
+            if self._covered() >= due_so_far or any(e.id == entry_id for e in self.journal):
+                continue
+            fee = (instalment.amount.amount * pct / 100).quantize(Decimal(1), ROUND_HALF_UP)
+            if fee <= 0:
+                continue
+            amount = Money.of(fee, self.currency)
+            zero = Money.of(0, self.currency)
+            self._post(
+                entry_id,
+                at,
+                f"Late fee for weekly payment {instalment.number}",
+                (JournalLine(RECEIVABLE, amount, zero), JournalLine(FEE_INCOME, zero, amount)),
+            )
+            self._record(
+                LateFeeCharged(
+                    occurred_at=at,
+                    loan_id=self.id,
+                    borrower_id=self.borrower_id,
+                    instalment=instalment.number,
+                    amount=amount,
+                    balance=self.balance,
+                )
+            )
+            charged += 1
+        return charged
 
     def days_overdue(self, today: date) -> int:
         if self.status is not LoanStatus.ACTIVE:

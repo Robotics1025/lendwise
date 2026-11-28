@@ -125,7 +125,9 @@ export type TermUnit = "day" | "month";
 export type RepaymentStyle = "single" | "weekly_instalments" | "monthly_instalments";
 /** One level: its limit and the price of loans taken at it (ADR 0032). Prices are percent strings;
  * null only on versions saved before prices moved onto levels. */
-export interface LimitLevel { level: number; limit: Money; monthly_interest_rate?: string | null; fee_percent?: string | null }
+export interface LimitLevel { level: number; limit: Money; monthly_interest_rate?: string | null; fee_percent?: string | null;
+  /** Percent of a missed weekly payment, charged once when it is missed (ADR 0033). */
+  late_fee_percent?: string | null }
 export interface BorrowingLimit { borrower_id: string; currency: "UGX"; limit: Money; level: number | null;
   status: "active" | "frozen"; source: "policy" | "manual"; levels: LimitLevel[]; next_limit: Money | null;
   /** Borrower-facing sentence, e.g. "Repay on time to unlock UGX 400,000". */

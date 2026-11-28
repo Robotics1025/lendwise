@@ -22,6 +22,9 @@ export interface LoanPaymentView extends LoanPayment {
 }
 
 export interface LoanView extends Omit<Loan, "payments"> {
+  /** Late fees charged so far and the loan's late fee in percent (ADR 0033); absent on older APIs. */
+  late_fees?: string;
+  late_fee_percent?: string;
   payments: LoanPaymentView[];
 }
 

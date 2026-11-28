@@ -91,6 +91,7 @@ def test_borrower_applies_for_a_day_loan_within_their_limit(
         "monthly_interest_rate": "2.5",
         "interest_basis": "flat",
         "fees": [],
+        "late_fee_percent": "2",
         "frozen": False,
     }
 

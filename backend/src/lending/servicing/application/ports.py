@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from types import TracebackType
 from typing import Protocol, Self
 from uuid import UUID
@@ -152,6 +153,13 @@ class PayoutNumbers(Protocol):
     """The mobile money number a borrower proved by SMS (identity context)."""
 
     def number_for(self, borrower_id: str) -> str | None: ...
+
+
+class LateFeePolicy(Protocol):
+    """The late fee for a loan priced as `product_id` ("level-3"), in percent of a missed weekly
+    payment, from the levels in force (credit context, ADR 0033). 0 when there is none."""
+
+    def percent_for(self, product_id: str) -> Decimal: ...
 
 
 class LoanOutcomes(Protocol):

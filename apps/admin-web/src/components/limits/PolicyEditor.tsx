@@ -28,7 +28,7 @@ export function PolicyEditor({ mode, onClose, onSaved }: { mode: PolicyEditorMod
   const [busy, setBusy] = useState(false);
   const attempt = useRef<Attempt<Payload> | null>(null);
 
-  const setAt = (key: "levels" | "rates" | "fees", i: number, value: string) => setDraft((d) => ({ ...d, [key]: d[key].map((l, j) => (j === i ? value : l)) }));
+  const setAt = (key: "levels" | "rates" | "fees" | "lateFees", i: number, value: string) => setDraft((d) => ({ ...d, [key]: d[key].map((l, j) => (j === i ? value : l)) }));
 
   async function save() {
     const { errors: found, terms } = validatePolicy(draft);
@@ -72,18 +72,20 @@ export function PolicyEditor({ mode, onClose, onSaved }: { mode: PolicyEditorMod
         <legend className="mb-1.5 text-sm font-medium">Levels</legend>
         <p className="text-xs text-muted-foreground" id={`${id}-levels-hint`}>
           Lowest first, each limit higher than the one before. Customers move up one level each time they repay a loan in full and on time. Interest is per month (at most {MONTHLY_CAP}%); the fee is a
-          share of the amount, taken from the money sent. Every level borrows for 1 to 4 weeks, one payment a week.
+          share of the amount, taken from the money sent. The late fee is a share of a weekly payment the customer misses, charged once for that week. Every level borrows for 1 to 4 weeks, one payment
+          a week.
         </p>
-        <div className="hidden grid-cols-[4.5rem_1fr_6.5rem_6.5rem_auto] gap-2 px-0.5 text-xs font-medium text-muted-foreground sm:grid" aria-hidden="true">
+        <div className="hidden grid-cols-[4.5rem_1fr_6rem_5rem_5rem_auto] gap-2 px-0.5 text-xs font-medium text-muted-foreground sm:grid" aria-hidden="true">
           <span />
           <span>Limit (UGX)</span>
           <span>Interest % / month</span>
           <span>Fee %</span>
+          <span>Late fee %</span>
           <span className="w-9" />
         </div>
         <ol className="grid gap-2">
           {draft.levels.map((value, i) => (
-            <li key={i} className="grid grid-cols-[4.5rem_1fr_auto] items-start gap-2 sm:grid-cols-[4.5rem_1fr_6.5rem_6.5rem_auto]">
+            <li key={i} className="grid grid-cols-[4.5rem_1fr_auto] items-start gap-2 sm:grid-cols-[4.5rem_1fr_6rem_5rem_5rem_auto]">
               <span className="flex h-9 items-center text-sm font-medium">Level {i + 1}</span>
               <Cell
                 id={`${id}-level-${i}`}
@@ -112,6 +114,16 @@ export function PolicyEditor({ mode, onClose, onSaved }: { mode: PolicyEditorMod
                 value={draft.fees[i] ?? ""}
                 error={errors[`fee-${i}`]}
                 onChange={(v) => setAt("fees", i, v)}
+                className="col-start-2 sm:col-start-auto"
+              />
+              <Cell
+                id={`${id}-late-${i}`}
+                label={`Level ${i + 1} late fee (% of a missed weekly payment)`}
+                placeholder="e.g. 2"
+                inputMode="decimal"
+                value={draft.lateFees[i] ?? ""}
+                error={errors[`late-${i}`]}
+                onChange={(v) => setAt("lateFees", i, v)}
                 className="col-start-2 sm:col-start-auto"
               />
               <Button

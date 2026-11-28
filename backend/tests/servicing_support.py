@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 from lending.servicing.application.ports import AcceptedInstalment, AcceptedOffer, UnitOfWork
@@ -62,12 +63,23 @@ class Outcomes:
         self.closed.append((loan_id, borrower_id, outcome))
 
 
+class FixedLateFee:
+    """A `LateFeePolicy` with one answer for every loan (tests)."""
+
+    def __init__(self, percent: str) -> None:
+        self.percent = Decimal(percent)
+
+    def percent_for(self, product_id: str) -> Decimal:
+        return self.percent
+
+
 class Harness:
     def __init__(
         self,
         *,
         payouts_enabled: bool = True,
         uow_factory: Callable[[], UnitOfWork] | None = None,
+        late_fee_percent: str | None = None,
     ) -> None:
         self.clock = FixedClock(ACCEPTED_AT)
         self.offers = Offers()
@@ -84,4 +96,5 @@ class Harness:
             outcomes=self.outcomes,
             payouts_enabled=payouts_enabled,
             cards=self.cards,
+            late_fees=None if late_fee_percent is None else FixedLateFee(late_fee_percent),
         )

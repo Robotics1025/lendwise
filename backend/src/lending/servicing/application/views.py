@@ -83,12 +83,16 @@ class LoanView:
     closed_at: str | None
     instalments: tuple[InstalmentView, ...]
     payments: tuple[PaymentView, ...]
+    # ADR 0033: late fees charged so far, and the loan's late fee (percent of a missed payment).
+    late_fees: str = "0"
+    late_fee_percent: str = "0"
 
     @classmethod
     def of(cls, loan: Loan, today: date) -> LoanView:
         t = loan.terms
         upcoming = loan.next_instalment() if loan.status.value == "active" else None
-        paid_left = loan.paid.amount
+        # Payments cover late fees first, then the weekly payments in order.
+        paid_left = max(loan.paid.amount - loan.late_fees.amount, Decimal(0))
         instalments = []
         for i in t.instalments:
             covered = paid_left >= i.amount.amount
@@ -129,6 +133,8 @@ class LoanView:
                     (*loan.payouts, *loan.repayments), key=lambda a: a.created_at, reverse=True
                 )
             ),
+            late_fees=str(loan.late_fees.amount),
+            late_fee_percent=f"{t.late_fee_percent.normalize():f}",
         )
 
     def to_json(self) -> str:

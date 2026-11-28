@@ -12,6 +12,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 from lending.servicing.application.contracts import DueLoanFacts
@@ -23,6 +24,7 @@ from lending.servicing.application.ports import (
     CardCustomer,
     CheckoutRefused,
     CheckoutUnavailable,
+    LateFeePolicy,
     LoanOutcomes,
     MobileMoney,
     PayoutNumbers,
@@ -109,9 +111,10 @@ class WorkDone:
     updated: int
 
 
-def loan_terms(offer: AcceptedOffer) -> LoanTerms:
+def loan_terms(offer: AcceptedOffer, late_fee_percent: Decimal = Decimal(0)) -> LoanTerms:
     c = offer.currency
     return LoanTerms(
+        late_fee_percent=late_fee_percent,
         product_id=offer.product_id,
         principal=Money.of(offer.principal, c),
         amount_received=Money.of(offer.amount_received, c),
@@ -140,7 +143,10 @@ class ServicingService:
         cards: CardCheckout | None = None,
         test_numbers: frozenset[str] = frozenset(),
         auto_collect: bool = False,
+        late_fees: LateFeePolicy | None = None,
     ) -> None:
+        # ADR 0033: the late fee each new loan carries, from its level. None = no late fees.
+        self._late_fees = late_fees
         # ADR 0028: prompt for a missed weekly payment on days 1, 3 and 7 after it fell due.
         self._auto_collect = auto_collect
         # Test numbers (LOAN_TEST_AUTO_APPROVE) are paid out even while payouts are off;
@@ -422,6 +428,7 @@ class ServicingService:
         opened = self.open_accepted(None)
         self.release_test_payouts()
         self.collect_missed_payments()
+        self.charge_late_fees()
         with self._uow_factory() as uow:
             waiting = uow.loans.with_open_payments()
         updated = sum(self.process(loan_id) for loan_id in waiting)
@@ -444,7 +451,7 @@ class ServicingService:
                     loan = Loan.open(
                         id=loan_id,
                         borrower_id=offer.borrower_id,
-                        terms=loan_terms(offer),
+                        terms=loan_terms(offer, self._late_fee_for(offer.product_id)),
                         payout_id=uuid4(),
                         msisdn=msisdn,
                         payouts_enabled=self._payouts_on(msisdn),
@@ -461,6 +468,41 @@ class ServicingService:
             if self._payouts_on(msisdn):
                 self._call_provider(loan_id, loan.payout.id, "payout")
         return opened
+
+    def _late_fee_for(self, product_id: str) -> Decimal:
+        if self._late_fees is None:
+            return Decimal(0)
+        try:
+            return self._late_fees.percent_for(product_id)
+        except Exception:  # a pricing lookup failure must never stop a loan opening
+            log.exception("late fee for %s could not be read; the loan has none", product_id)
+            return Decimal(0)
+
+    def charge_late_fees(self) -> int:
+        """Charge the late fee for every missed weekly payment on active loans (ADR 0033).
+
+        Once per missed payment, the day after it fell due (Kampala). Returns fees charged.
+        """
+        today = self._today()
+        charged = 0
+        with self._uow_factory() as uow:
+            active = uow.loans.all_loans(LoanStatus.ACTIVE.value)
+        for found in active:
+            if found.terms.late_fee_percent <= 0 or found.days_overdue(today) <= 0:
+                continue
+            try:
+                with self._uow_factory() as uow:
+                    loan = uow.loans.get(found.id)
+                    if loan is None:
+                        continue
+                    n = loan.charge_late_fees(today, self._now())
+                    if n:
+                        uow.loans.update(loan)
+                        uow.commit()
+                        charged += n
+            except Conflict:
+                continue  # changed meanwhile; the next run charges it
+        return charged
 
     def collect_missed_payments(self) -> int:
         """Send a mobile money prompt for what is overdue on each active loan (ADR 0028).

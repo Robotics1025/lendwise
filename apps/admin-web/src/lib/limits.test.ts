@@ -7,15 +7,15 @@ import { compareAmount, draftFromPolicy, isSeedPlaceholder, sortPolicies, valida
 /** A full draft: every level at 2.5% a month, no fee, smallest loan 50,000 (test data). */
 function d(over: Partial<PolicyDraft> & { levels?: string[] }): PolicyDraft {
   const levels = over.levels ?? ["100000"];
-  return { levels, rates: levels.map(() => "2.5"), fees: levels.map(() => "0"), start_level: "1", default_after_days: "30", min_amount: "50000", ...over };
+  return { levels, rates: levels.map(() => "2.5"), fees: levels.map(() => "0"), lateFees: levels.map(() => "2"), start_level: "1", default_after_days: "30", min_amount: "50000", ...over };
 }
 
 describe("limit policy drafts", () => {
   it("builds the backend body with 1-based levels", () => {
     expect(validatePolicy(d({ levels: ["100,000", "200000"] })).terms).toEqual({
       levels: [
-        { level: 1, limit: "100000", monthly_interest_rate: "2.5", fee_percent: "0" },
-        { level: 2, limit: "200000", monthly_interest_rate: "2.5", fee_percent: "0" },
+        { level: 1, limit: "100000", monthly_interest_rate: "2.5", fee_percent: "0", late_fee_percent: "2" },
+        { level: 2, limit: "200000", monthly_interest_rate: "2.5", fee_percent: "0", late_fee_percent: "2" },
       ],
       start_level: 1,
       default_after_days: 30,
@@ -47,6 +47,7 @@ describe("limit policy drafts", () => {
       levels: ["100000", "200000", "400000", "700000", "1000000", "2000000"],
       rates: ["2.5", "2.5", "2.5", "2.5", "2.5", "2.5"],
       fees: ["0", "0", "0", "0", "0", "0"],
+      lateFees: ["0", "0", "0", "0", "0", "0"],
       min_amount: "50000",
       start_level: "1",
       default_after_days: "30",

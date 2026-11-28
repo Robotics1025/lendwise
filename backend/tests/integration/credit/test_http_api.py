@@ -34,7 +34,13 @@ BORROWER = who("b-1", "borrower")
 POLICIES = "/v1/limit-policies"
 POLICY_BODY: dict[str, Any] = {
     "levels": [
-        {"level": i, "limit": a, "monthly_interest_rate": "2.5", "fee_percent": "0"}
+        {
+            "level": i,
+            "limit": a,
+            "monthly_interest_rate": "2.5",
+            "fee_percent": "0",
+            "late_fee_percent": "2",
+        }
         for i, a in enumerate(SEED_LEVELS, start=1)
     ],
     "min_amount": "50000",
@@ -107,6 +113,7 @@ def test_policy_lifecycle_shapes(client: TestClient) -> None:
         "limit": "100000",
         "monthly_interest_rate": "2.5",
         "fee_percent": "0",
+        "late_fee_percent": "2",
     }
     assert body["min_amount"] == "50000"
     assert (body["status"], body["approver_id"], body["published_at"]) == ("draft", None, None)

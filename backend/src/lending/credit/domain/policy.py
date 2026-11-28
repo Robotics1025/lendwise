@@ -67,6 +67,8 @@ class LimitLevel:
     # pricing moved onto levels (ADR 0032); such a version cannot price a loan.
     monthly_interest_rate: Decimal | None = None
     fee_percent: Decimal | None = None
+    # Percent of a missed weekly payment, charged once when it is missed (ADR 0033). None = 0.
+    late_fee_percent: Decimal | None = None
 
     @property
     def priced(self) -> bool:
@@ -121,6 +123,8 @@ class LimitPolicyTerms:
             if lv.priced:
                 _percent(lv.monthly_interest_rate, f"level {lv.level} interest", MAX_RATE_PERCENT)
                 _percent(lv.fee_percent, f"level {lv.level} fee", MAX_FEE_PERCENT)
+            if lv.late_fee_percent is not None:
+                _percent(lv.late_fee_percent, f"level {lv.level} late fee", MAX_FEE_PERCENT)
         if self.min_amount is not None:
             if (
                 not isinstance(self.min_amount, Money)

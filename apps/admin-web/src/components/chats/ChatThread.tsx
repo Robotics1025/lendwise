@@ -38,14 +38,28 @@ const isWide = () => typeof window !== "undefined" && window.matchMedia(WIDE_QUE
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 
-function Bubble({ m, borrower, read }: { m: SupportMessage; borrower: string; read: boolean }) {
+/** The little corner that makes the first bubble of a run point at its side (WhatsApp tail). */
+function Tail({ side, className }: { side: "left" | "right"; className: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 8 13" className={cn("absolute top-0 h-[13px] w-2", side === "left" ? "-left-2" : "-right-2 -scale-x-100", className)}>
+      <path d="M8 0H1.5C.4 0-.3 1.3.3 2.2L8 13V0z" fill="currentColor" />
+    </svg>
+  );
+}
+
+/**
+ * One message, WhatsApp-style: the borrower in white on the left, staff in light brand purple on
+ * the right with the sender's name, time and ticks tucked into the bubble's corner. The first
+ * bubble of a run from the same person gets a tail; LendWise's automatic notes sit centred.
+ */
+function Bubble({ m, borrower, read, first }: { m: SupportMessage; borrower: string; read: boolean; first: boolean }) {
   if (m.author === "system") {
     return (
-      <div className="flex justify-center px-2">
-        <p className="max-w-md rounded-full bg-muted px-4 py-1.5 text-center text-xs text-muted-foreground">
+      <div className="flex justify-center px-2 py-1">
+        <p className="max-w-md rounded-lg bg-[color-mix(in_oklab,var(--brand-yellow)_40%,var(--card))] px-3 py-1.5 text-center text-xs text-foreground/80 shadow-[0_1px_0.5px_rgb(0_0_0/0.1)] dark:bg-[color-mix(in_oklab,var(--brand-yellow)_15%,var(--card))]">
           <span className="sr-only">LendWise, automatic message: </span>
           {m.body}
-          <span className="ml-2 tabular-nums">{timeOf(m.created_at)}</span>
+          <span className="ml-2 text-muted-foreground tabular-nums">{timeOf(m.created_at)}</span>
         </p>
       </div>
     );
@@ -53,34 +67,38 @@ function Bubble({ m, borrower, read }: { m: SupportMessage; borrower: string; re
   const staff = m.author === "staff";
   const who = staff ? (m.author_name ?? "LendWise support") : borrower;
   return (
-    <div className={cn("flex items-end gap-2.5", staff && "flex-row-reverse")}>
-      <PersonAvatar name={who} size="sm" className="mb-5 size-7" />
-      <div className={cn("flex max-w-[min(32rem,85%)] min-w-0 flex-col", staff ? "items-end" : "items-start")}>
-        <span className="mb-1 px-1 text-xs font-medium text-muted-foreground">{firstName(who)}</span>
-        <div
-          className={cn(
-            "whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed text-foreground",
-            staff ? "rounded-br-md bg-primary/15 dark:bg-primary/20" : "rounded-bl-md border border-border bg-card",
-          )}
-        >
+    <div className={cn("flex px-2", staff ? "justify-end" : "justify-start", first ? "mt-2" : "mt-0.5")}>
+      <div
+        className={cn(
+          "relative max-w-[min(34rem,82%)] min-w-0 rounded-lg px-2.5 pt-1.5 pb-1 text-sm leading-relaxed text-foreground shadow-[0_1px_0.5px_rgb(11_20_26/0.13)]",
+          staff ? "bg-[color-mix(in_oklab,var(--primary)_14%,var(--card))]" : "bg-card",
+          first && (staff ? "rounded-tr-none" : "rounded-tl-none"),
+        )}
+      >
+        {first ? <Tail side={staff ? "right" : "left"} className={staff ? "text-[color-mix(in_oklab,var(--primary)_14%,var(--card))]" : "text-card"} /> : null}
+        {first ? <p className={cn("text-xs font-semibold", staff ? "text-primary" : "text-brand-deep dark:text-primary")}>{firstName(who)}</p> : <span className="sr-only">{firstName(who)}: </span>}
+        <p className="whitespace-pre-wrap break-words">
           {m.body}
-        </div>
-        <span className="mt-1 flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
+          {/* Room for the time and ticks on the last line, as WhatsApp does. */}
+          <span aria-hidden="true" className={cn("inline-block", staff ? "w-[4.75rem]" : "w-12")} />
+        </p>
+        <span className="float-right -mt-4 flex items-center gap-1 text-[11px] text-muted-foreground">
           <time dateTime={m.created_at} className="tabular-nums">
             {timeOf(m.created_at)}
           </time>
-          {staff ? (
-            read ? (
-              <CheckCheck role="img" aria-label="Read" className="size-3.5 text-brand-deep dark:text-primary" />
-            ) : (
-              <Check role="img" aria-label="Sent" className="size-3.5" />
-            )
-          ) : null}
+          {staff ? read ? <CheckCheck role="img" aria-label="Read" className="size-4 text-sky-500" /> : <Check role="img" aria-label="Sent" className="size-4" /> : null}
         </span>
       </div>
     </div>
   );
 }
+
+/** WhatsApp's chat wallpaper, in our colours: faint doodles over a soft tint. */
+const WALLPAPER = "bg-[#efeae2] dark:bg-[#0b141a]";
+const DOODLES = {
+  backgroundImage:
+    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='none' stroke='%23612785' stroke-opacity='0.07' stroke-width='1.5'%3E%3Ccircle cx='12' cy='14' r='5'/%3E%3Cpath d='M50 10h14v10H50z'/%3E%3Cpath d='M20 52c4-6 10-6 14 0'/%3E%3Cpath d='M58 50l6 8 6-8'/%3E%3Ccircle cx='66' cy='70' r='2'/%3E%3C/g%3E%3C/svg%3E\")",
+};
 
 export interface ChatThreadProps {
   ticketId: string;
@@ -190,7 +208,10 @@ export function ChatThread({ ticketId, pollMs = THREAD_POLL_MS, onBack, onRead, 
       stickToBottom.current = true;
       setLoad((l) =>
         l.kind === "loaded"
-          ? { kind: "loaded", ticket: { ...l.ticket, status: "answered", unread_count: l.ticket.unread_count + 1, updated_at: result.data.created_at, messages: mergeMessages(l.ticket.messages, [result.data]) } }
+          ? {
+              kind: "loaded",
+              ticket: { ...l.ticket, status: "answered", unread_count: l.ticket.unread_count + 1, updated_at: result.data.created_at, messages: mergeMessages(l.ticket.messages, [result.data]) },
+            }
           : l,
       );
       notify.success("Reply sent", "The borrower is told in the app.");
@@ -282,10 +303,10 @@ export function ChatThread({ ticketId, pollMs = THREAD_POLL_MS, onBack, onRead, 
               <StatusBadge kind="ticket" status={t.status} className="h-5 px-2 text-[11px]" />
               <span className="min-w-0 truncate">
                 <span className="font-medium text-foreground/80">{t.subject}</span>
-              <span aria-hidden="true"> · </span>
-              <span className="font-mono">{t.reference}</span>
-              <span className="hidden sm:inline">
                 <span aria-hidden="true"> · </span>
+                <span className="font-mono">{t.reference}</span>
+                <span className="hidden sm:inline">
+                  <span aria-hidden="true"> · </span>
                   {CATEGORY_LABELS[t.category] ?? t.category}
                 </span>
               </span>
@@ -321,13 +342,7 @@ export function ChatThread({ ticketId, pollMs = THREAD_POLL_MS, onBack, onRead, 
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={toggleDetails}
-              aria-label="Show or hide details"
-              title="Show or hide details"
-            >
+            <Button variant="ghost" size="icon" onClick={toggleDetails} aria-label="Show or hide details" title="Show or hide details">
               <PanelRight aria-hidden="true" />
             </Button>
           </div>
@@ -347,26 +362,30 @@ export function ChatThread({ ticketId, pollMs = THREAD_POLL_MS, onBack, onRead, 
             const el = e.currentTarget;
             stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
           }}
-          className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto bg-muted/40 px-3 py-5 outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring sm:px-6 dark:bg-background/40"
+          style={DOODLES}
+          className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-4 outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring sm:px-8", WALLPAPER)}
         >
           {t.messages.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">No messages in this conversation yet.</p> : null}
+          <div className="mt-auto" />
           {t.messages.map((m, i) => {
             const day = dayKey(m.created_at);
-            const newDay = i === 0 || dayKey(t.messages[i - 1]!.created_at) !== day;
+            const prev = t.messages[i - 1];
+            const newDay = i === 0 || dayKey(prev!.created_at) !== day;
+            const first = newDay || prev!.author !== m.author || (m.author === "staff" && prev!.author_name !== m.author_name);
             return (
               <Fragment key={m.id}>
                 {newDay ? (
-                  <div className="flex justify-center py-1">
-                    <span className="rounded-full bg-card px-3 py-1 text-xs font-medium text-muted-foreground ring-1 ring-border">{dayLabel(day, now)}</span>
+                  <div className="sticky top-0 z-10 flex justify-center py-2">
+                    <span className="rounded-lg bg-card px-3 py-1 text-xs font-medium text-muted-foreground uppercase shadow-[0_1px_0.5px_rgb(11_20_26/0.13)]">{dayLabel(day, now)}</span>
                   </div>
                 ) : null}
-                <Bubble m={m} borrower={borrowerName} read={!unreadStaff.has(m.id)} />
+                <Bubble m={m} borrower={borrowerName} read={!unreadStaff.has(m.id)} first={first} />
               </Fragment>
             );
           })}
         </div>
 
-        <div className="shrink-0 border-t border-border bg-card p-3 sm:px-4">
+        <div className="shrink-0 border-t border-border bg-muted/60 px-3 py-2.5 sm:px-4 dark:bg-card">
           {!canAnswer ? (
             <p role="note" className="flex items-center gap-2 py-1 text-sm text-muted-foreground">
               <Eye aria-hidden="true" className="size-4 shrink-0" />
@@ -389,27 +408,29 @@ export function ChatThread({ ticketId, pollMs = THREAD_POLL_MS, onBack, onRead, 
                 Reply to the borrower
               </label>
               <div className="flex items-end gap-2">
-                <Textarea
-                  id={replyId}
-                  value={draft}
-                  rows={1}
-                  maxLength={MAX_MESSAGE + 200}
-                  placeholder={`Message ${firstName(borrowerName)}… (Ctrl+Enter sends)`}
-                  aria-describedby={`${replyId}-hint${sendError ? ` ${replyId}-error` : ""}`}
-                  aria-invalid={sendError && sendError !== CLOSED_MESSAGE ? true : undefined}
-                  onChange={(e) => {
-                    setDraft(e.target.value);
-                    if (sendError) setSendError(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                      e.preventDefault();
-                      e.currentTarget.form?.requestSubmit();
-                    }
-                  }}
-                  className="max-h-40 min-h-11 flex-1 resize-none border-0 bg-transparent px-1 py-2.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
-                />
-                <Button type="submit" size="icon" disabled={sending} aria-label="Send" className="size-11 shrink-0 rounded-full">
+                <div className="flex min-w-0 flex-1 items-end rounded-3xl bg-card px-3 shadow-[0_1px_0.5px_rgb(11_20_26/0.1)] ring-1 ring-border focus-within:ring-2 focus-within:ring-ring">
+                  <Textarea
+                    id={replyId}
+                    value={draft}
+                    rows={1}
+                    maxLength={MAX_MESSAGE + 200}
+                    placeholder={`Message ${firstName(borrowerName)}… (Ctrl+Enter sends)`}
+                    aria-describedby={`${replyId}-hint${sendError ? ` ${replyId}-error` : ""}`}
+                    aria-invalid={sendError && sendError !== CLOSED_MESSAGE ? true : undefined}
+                    onChange={(e) => {
+                      setDraft(e.target.value);
+                      if (sendError) setSendError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                        e.preventDefault();
+                        e.currentTarget.form?.requestSubmit();
+                      }
+                    }}
+                    className="max-h-40 min-h-11 flex-1 resize-none border-0 bg-transparent px-1 py-3 shadow-none focus-visible:ring-0 dark:bg-transparent"
+                  />
+                </div>
+                <Button type="submit" size="icon" disabled={sending} aria-label="Send" className="size-11 shrink-0 rounded-full shadow-sm">
                   {sending ? <Loader2 aria-hidden="true" className="animate-spin" /> : <SendHorizontal aria-hidden="true" />}
                 </Button>
               </div>

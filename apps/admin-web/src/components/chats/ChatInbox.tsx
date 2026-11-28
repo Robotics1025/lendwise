@@ -138,11 +138,7 @@ export function ChatInbox({ tab, onTabChange, selectedId, onSelect, readsCustome
   );
   const unreadOf = (t: StaffSupportTicket) => (seen[t.id] !== undefined && seen[t.id]! >= t.updated_at ? 0 : t.staff_unread_count);
   const titleOf = (t: StaffSupportTicket) => names[t.borrower_id] ?? t.subject;
-  const visible = sortBy(
-    search ? items.filter((t) => `${titleOf(t)} ${t.subject} ${t.reference} ${t.last_message?.body ?? ""}`.toLowerCase().includes(search)) : items,
-    sort,
-    unreadOf,
-  );
+  const visible = sortBy(search ? items.filter((t) => `${titleOf(t)} ${t.subject} ${t.reference} ${t.last_message?.body ?? ""}`.toLowerCase().includes(search)) : items, sort, unreadOf);
   const unread = items.filter((t) => unreadOf(t) > 0).length;
 
   const list = (
@@ -176,7 +172,7 @@ export function ChatInbox({ tab, onTabChange, selectedId, onSelect, readsCustome
         </div>
       ) : null}
       {visible.length > 0 ? (
-        <ul aria-label={`${CHAT_TABS[tab]} conversations`} className="divide-y divide-border">
+        <ul aria-label={`${CHAT_TABS[tab]} conversations`} className="px-2 pb-2">
           {visible.map((t) => {
             const count = unreadOf(t);
             const fresh = count > 0;
@@ -193,15 +189,15 @@ export function ChatInbox({ tab, onTabChange, selectedId, onSelect, readsCustome
                     onSelect(t.id);
                   }}
                   className={cn(
-                    "relative flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring",
-                    selected && "bg-muted before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary hover:bg-muted",
+                    "relative flex items-center gap-3 rounded-xl px-2.5 py-3 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring",
+                    selected && "bg-muted hover:bg-muted",
                   )}
                 >
-                  <PersonAvatar name={names[t.borrower_id] ?? null} size="lg" accountId={readsCustomers ? t.borrower_id : undefined} />
-                  <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5">
+                  <PersonAvatar name={names[t.borrower_id] ?? null} size="lg" accountId={readsCustomers ? t.borrower_id : undefined} className="size-12" />
+                  <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5 border-b border-border/60 pb-3 -mb-3">
                     <span className="flex items-baseline gap-2">
-                      <span className={cn("min-w-0 flex-1 truncate text-sm text-foreground", fresh ? "font-semibold" : "font-medium")}>{titleOf(t)}</span>
-                      <time dateTime={t.updated_at} className={cn("shrink-0 text-xs tabular-nums", fresh ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                      <span className={cn("min-w-0 flex-1 truncate text-[15px] text-foreground", fresh ? "font-semibold" : "font-medium")}>{titleOf(t)}</span>
+                      <time dateTime={t.updated_at} className={cn("shrink-0 text-xs tabular-nums", fresh ? "font-semibold text-primary" : "text-muted-foreground")}>
                         {ago(t.updated_at, now)}
                       </time>
                     </span>
@@ -216,13 +212,11 @@ export function ChatInbox({ tab, onTabChange, selectedId, onSelect, readsCustome
                         t.unread_count > 0 ? (
                           <Check role="img" aria-label="Sent, not read yet" className="size-4 shrink-0 text-muted-foreground" />
                         ) : (
-                          <CheckCheck role="img" aria-label="Read by the borrower" className="size-4 shrink-0 text-brand-deep dark:text-primary" />
+                          <CheckCheck role="img" aria-label="Read by the borrower" className="size-4 shrink-0 text-sky-500" />
                         )
                       ) : null}
                     </span>
-                    <span className="sr-only">
-                      {`${t.subject}, ${t.reference}, ${CATEGORY_LABELS[t.category] ?? t.category}, ${STATUS_WORDS[t.status]}`}
-                    </span>
+                    <span className="sr-only">{`${t.subject}, ${t.reference}, ${CATEGORY_LABELS[t.category] ?? t.category}, ${STATUS_WORDS[t.status]}`}</span>
                   </span>
                 </Link>
               </li>
@@ -245,7 +239,7 @@ export function ChatInbox({ tab, onTabChange, selectedId, onSelect, readsCustome
   return (
     <section aria-labelledby="inbox-heading" className={cn("flex min-h-0 flex-col bg-card", className)}>
       <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3">
-        <h1 id="inbox-heading" className="text-lg font-semibold tracking-tight text-foreground">
+        <h1 id="inbox-heading" className="text-xl font-bold tracking-tight text-foreground">
           <span className="sr-only">Chats:</span> Inbox
         </h1>
         <DropdownMenu>
@@ -273,23 +267,23 @@ export function ChatInbox({ tab, onTabChange, selectedId, onSelect, readsCustome
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search"
+            placeholder="Search or start a chat"
             aria-label="Search conversations"
-            className="h-10 border-transparent bg-muted pl-9 shadow-none dark:bg-muted"
+            className="h-10 rounded-full border-transparent bg-muted pl-10 shadow-none dark:bg-muted"
           />
         </div>
       </div>
       <Tabs value={tab} onValueChange={(next) => onTabChange(next as ChatTab)} className="min-h-0 flex-1 gap-0">
-        <TabsList variant="line" aria-label="Conversation status" className="h-auto w-full justify-start gap-5 rounded-none border-b border-border px-4 pt-1 pb-0 group-data-horizontal/tabs:h-auto">
+        <TabsList aria-label="Conversation status" className="h-auto w-full justify-start gap-2 overflow-x-auto rounded-none bg-transparent px-4 pt-1 pb-3 group-data-horizontal/tabs:h-auto">
           {TAB_ORDER.map((s) => (
             <TabsTrigger
               key={s}
               value={s}
-              className="h-auto flex-none rounded-none px-0 pt-1 pb-2.5 text-[13px] group-data-horizontal/tabs:after:bottom-[-1px] data-active:font-semibold data-active:text-foreground after:bg-primary"
+              className="h-8 flex-none rounded-full bg-muted px-3.5 text-[13px] font-medium text-muted-foreground shadow-none data-active:bg-accent data-active:font-semibold data-active:text-accent-foreground data-active:shadow-none dark:data-active:bg-accent"
             >
               {CHAT_TABS[s]}
               {s === tab && unread > 0 ? (
-                <span className="rounded-full bg-primary px-1.5 text-[11px] font-bold tabular-nums text-primary-foreground">
+                <span className="ml-1 rounded-full bg-primary px-1.5 text-[11px] font-bold tabular-nums text-primary-foreground">
                   {unread}
                   <span className="sr-only"> with unread messages</span>
                 </span>

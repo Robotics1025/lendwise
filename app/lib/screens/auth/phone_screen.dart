@@ -84,6 +84,11 @@ class _PhoneScreenState extends State<PhoneScreen> {
     final c = context.lw;
     final top = MediaQuery.paddingOf(context).top;
     final bottom = MediaQuery.paddingOf(context).bottom;
+    // Small phones and an open keyboard: a shorter header and tighter sides.
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final narrow = MediaQuery.sizeOf(context).width < 380;
+    final header = keyboard ? 96.0 : (narrow ? 196.0 : 228.0);
+    final side = narrow ? 18.0 : 24.0;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
@@ -98,13 +103,18 @@ class _PhoneScreenState extends State<PhoneScreen> {
                   child: Stack(
                     children: [
                       // Purple header, 282 px in the frame including the status bar.
-                      Container(height: 228 + top, color: LwColors.purple),
-                      Positioned(
-                        top: top + 8,
-                        left: 0,
-                        right: 0,
-                        child: const Center(child: _Illustration()),
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        height: header + top,
+                        color: LwColors.purple,
                       ),
+                      if (!keyboard)
+                        Positioned(
+                          top: top + 8,
+                          left: 0,
+                          right: 0,
+                          child: Center(child: _Illustration(scale: narrow ? 0.8 : 1)),
+                        ),
                       if (widget.onBack != null)
                         Positioned(
                           top: top - 1,
@@ -113,7 +123,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
                         ),
                       Column(
                         children: [
-                          SizedBox(height: 185 + top),
+                          SizedBox(height: header - 43 + top),
                           Expanded(
                             child: Container(
                               decoration: BoxDecoration(
@@ -123,15 +133,15 @@ class _PhoneScreenState extends State<PhoneScreen> {
                                 ),
                               ),
                               padding: EdgeInsets.fromLTRB(
-                                24,
-                                32,
-                                24,
+                                side,
+                                keyboard ? 24 : 32,
+                                side,
                                 12 + bottom,
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  _phoneRow(c),
+                                  _phoneRow(c, narrow),
                                   const SizedBox(height: 6),
                                   Text(
                                     'Enter the 9 digits after +256.',
@@ -143,7 +153,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
                                     ),
                                   ),
                                   if (widget.signUp) ...[
-                                    const SizedBox(height: 5),
+                                    const SizedBox(height: 12),
                                     _ReferralCard(
                                       code: widget.flow.referralCode,
                                       onTap: widget.onReferral!,
@@ -164,7 +174,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
                                         : null,
                                   ),
                                   if (widget.signUp) ...[
-                                    const SizedBox(height: 40),
+                                    SizedBox(height: keyboard ? 16 : 40),
                                     _termsLine(c),
                                   ] else
                                     const SizedBox(height: 76),
@@ -185,17 +195,19 @@ class _PhoneScreenState extends State<PhoneScreen> {
     );
   }
 
-  Widget _phoneRow(LwColors c) {
+  Widget _phoneRow(LwColors c, bool narrow) {
     final pill = BoxDecoration(
       borderRadius: BorderRadius.circular(32),
       border: Border.all(color: c.fieldOutline, width: 1.2),
     );
-    final style = lwText(18, color: c.ink, height: 1.35);
+    final size = narrow ? 16.0 : 18.0;
+    final tall = narrow ? 56.0 : 64.0;
+    final style = lwText(size, color: c.ink, height: 1.35);
     return Row(
       children: [
         Container(
-          width: 108,
-          height: 64,
+          width: narrow ? 92 : 108,
+          height: tall,
           decoration: pill,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -204,7 +216,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
                 borderRadius: BorderRadius.circular(2),
                 child: const LwSvg('flag_uganda', width: 22, height: 14.667),
               ),
-              const SizedBox(width: 10),
+              SizedBox(width: narrow ? 6 : 10),
               Text('+256', style: style),
             ],
           ),
@@ -214,9 +226,9 @@ class _PhoneScreenState extends State<PhoneScreen> {
           child: GestureDetector(
             onTap: _focus.requestFocus,
             child: Container(
-              height: 64,
+              height: tall,
               decoration: pill,
-              padding: const EdgeInsets.only(left: 20, right: 16),
+              padding: EdgeInsets.only(left: narrow ? 16 : 20, right: 12),
               alignment: Alignment.centerLeft,
               child: TextField(
                 controller: _number,
@@ -234,7 +246,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
                   isCollapsed: true,
                   border: InputBorder.none,
                   hintText: '7XX XXX XXX',
-                  hintStyle: lwText(18, color: c.inkHint, height: 1.35),
+                  hintStyle: lwText(size, color: c.inkHint, height: 1.35),
                 ),
               ),
             ),
@@ -309,16 +321,18 @@ class _PhoneScreenState extends State<PhoneScreen> {
 
 /// The poster with the play-once GIF on top, 234 × 156.
 class _Illustration extends StatelessWidget {
-  const _Illustration();
+  const _Illustration({this.scale = 1});
+
+  final double scale;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 234,
-    height: 156,
+    width: 234 * scale,
+    height: 156 * scale,
     child: Stack(
       fit: StackFit.expand,
       children: [
-        const LwSvg('signup_poster', width: 234, height: 156),
+        LwSvg('signup_poster', width: 234 * scale, height: 156 * scale),
         Image.asset(
           'assets/figma/signup_anim.gif',
           fit: BoxFit.contain,
@@ -344,8 +358,8 @@ class _ReferralCard extends StatelessWidget {
       child: CustomPaint(
         foregroundPainter: _DashedBorder(color: c.referralBorder, radius: 20),
         child: Container(
-          height: 76,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          constraints: const BoxConstraints(minHeight: 68),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: c.referralCard,
             borderRadius: BorderRadius.circular(20),
@@ -353,8 +367,8 @@ class _ReferralCard extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
                   color: c.referralIconBg,
                   shape: BoxShape.circle,
@@ -367,7 +381,7 @@ class _ReferralCard extends StatelessWidget {
                   color: iconColor,
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -377,12 +391,16 @@ class _ReferralCard extends StatelessWidget {
                       code == null
                           ? 'Have an invite code?'
                           : 'Referral code added',
-                      style: lwText(16, color: c.ink, height: 1.35),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: lwText(15, color: c.ink, height: 1.3, weight: FontWeight.w600),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       code ?? 'Add it (optional)',
-                      style: lwText(15, color: c.inkPurple, height: 1.35),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: lwText(14, color: c.inkPurple, height: 1.3),
                     ),
                   ],
                 ),

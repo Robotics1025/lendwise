@@ -26,6 +26,12 @@ class PinScreen extends StatefulWidget {
   /// Returns false when the PIN was refused, which clears the dots.
   final Future<bool> Function(String pin) onSubmit;
 
+  /// Shown when a new PIN is too easy to guess (the server refuses it too).
+  static bool isWeak(String pin) =>
+      pin.split('').toSet().length == 1 ||
+      '0123456789'.contains(pin) ||
+      '9876543210'.contains(pin);
+
   @override
   State<PinScreen> createState() => _PinScreenState();
 }
@@ -59,7 +65,9 @@ class _PinScreenState extends State<PinScreen>
       _shake.forward(from: 0);
       setState(() {
         _pin = '';
-        _error = 'That PIN is not right. Try again.';
+        _error = widget.creating
+            ? 'That PIN is too easy to guess (like 1234 or 1111). Choose another.'
+            : 'That PIN is not right. Try again.';
       });
     }
   }

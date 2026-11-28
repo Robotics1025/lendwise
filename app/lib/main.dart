@@ -105,5 +105,10 @@ class _LendWiseAppState extends State<LendWiseApp> {
     darkTheme: lwTheme(Brightness.dark),
     themeMode: ThemeMode.system,
     routerConfig: _router,
+    // Big phone font settings stay readable without breaking layouts: cap the scale at 1.15.
+    builder: (context, child) => MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.15,
+      child: child ?? const SizedBox.shrink(),
+    ),
   );
 }

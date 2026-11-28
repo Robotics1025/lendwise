@@ -142,6 +142,7 @@ GoRouter createRouter(
             PinScreen.create(
               onBack: () => context.pop(),
               onSubmit: (pin) async {
+                if (PinScreen.isWeak(pin)) return false;
                 flow.pin = pin;
                 context.go('/signup/creating');
                 return true;
@@ -171,7 +172,25 @@ GoRouter createRouter(
             }
             if (context.mounted) context.go('/signup/done');
           },
-          onError: (_) => context.go('/offline'),
+          // Only a real network failure is "no internet". When the server answered
+          // (a refused PIN, an expired SMS code), say why and go back a step.
+          onError: (e) {
+            if (e is ApiException && e.status != null) {
+              final messenger = ScaffoldMessenger.maybeOf(context);
+              context.go(e.status == 401 || e.code == 'invalid_phone_token' ? '/signup' : '/signup/pin');
+              messenger?.showSnackBar(
+                SnackBar(
+                  content: Text(
+                    e.code == 'invalid_phone_token'
+                        ? 'Your SMS code expired. Enter your number again.'
+                        : e.message,
+                  ),
+                ),
+              );
+            } else {
+              context.go('/offline');
+            }
+          },
         ),
       ),
     ),

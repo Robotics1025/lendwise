@@ -121,6 +121,8 @@ export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
   const me = useMe();
   const readsMoney = canReadPortfolio(me.roles);
   const [tab, setTab] = useState<CustomerTab>("all");
+  // Ticked rows: Export downloads only these when any are ticked.
+  const [picked, setPicked] = useState<CustomerSummary[]>([]);
   // The header search opens /customers?query=…; the page keys this list by that query.
   const [typed, setTyped] = useState(initialQuery.slice(0, QUERY_MAX));
   const [query, setQuery] = useState(() => initialQuery.slice(0, QUERY_MAX).trim());
@@ -224,15 +226,17 @@ export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
     details: false,
     rowLabel: (c: CustomerSummary) => c.full_name ?? c.id,
     search: { placeholder: "Search name, phone or NIN…", label: "Find a customer", value: typed, onChange: (v: string) => setTyped(v.slice(0, QUERY_MAX)) },
+    selectable: true,
+    onSelectionChange: setPicked,
     toolbar: (
       <Button
         variant="outline"
         className="h-9 bg-card shadow-none"
         disabled={tab === "all" ? load.kind !== "loaded" || load.items.length === 0 : tabRows.length === 0}
-        onClick={() => exportCustomers(tab === "all" ? (load.kind === "loaded" ? load.items : []) : tabRows)}
+        onClick={() => exportCustomers(picked.length ? picked : tab === "all" ? (load.kind === "loaded" ? load.items : []) : tabRows)}
       >
         <Download aria-hidden="true" />
-        Export
+        {picked.length ? `Export ${picked.length}` : "Export"}
       </Button>
     ),
   };

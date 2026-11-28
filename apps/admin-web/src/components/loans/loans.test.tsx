@@ -162,7 +162,8 @@ describe("Loans: All loans", () => {
     renderAs(<LoansView initial={view()} />, staffMe(["loan_officer"]));
     await screen.findByRole("table", { name: "All loans" });
     await screen.findByText("Sarah Namutebi");
-    await user.click(await screen.findByRole("button", { name: "Details for loan loan-d" }));
+    await user.click(await screen.findByRole("button", { name: "Open menu for loan loan-d" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Details for loan loan-d" }));
     const drawer = await screen.findByRole("dialog");
     expect(await within(drawer).findByText(/^loan-d ·/, { selector: "h2:not(.sr-only)" })).toBeInTheDocument();
     expect(within(drawer).getByRole("link", { name: /Open full loan/ })).toHaveAttribute("href", "/loans/loan-d");
@@ -180,8 +181,10 @@ describe("Loans: All loans", () => {
     const table = await screen.findByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(11);
     expect(screen.getByRole("heading", { level: 1, name: "Loans (30)" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Page 3" }));
-    expect(screen.getByText("Showing 21–30 of 30")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Go to last page" }));
+    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+    expect(screen.getByText("0 of 30 row(s) selected.")).toBeInTheDocument();
   });
 
   it("shows a failed load with Retry", async () => {
@@ -203,8 +206,28 @@ describe("Loan detail", () => {
     amount_overdue: "140000",
     payments: [
       ...loan().payments,
-      { id: "pay-card-1", kind: "repayment", amount: "140000", status: "failed", created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:30:00Z", method: "card", pay_from: null, checkout_url: "https://checkout.example/x" },
-      { id: "pay-rep-2", kind: "repayment", amount: "140000", status: "unknown", created_at: "2026-11-02T09:00:00Z", updated_at: "2026-11-02T09:00:30Z", method: "mobile_money", pay_from: "**********111", checkout_url: null },
+      {
+        id: "pay-card-1",
+        kind: "repayment",
+        amount: "140000",
+        status: "failed",
+        created_at: "2026-11-01T09:00:00Z",
+        updated_at: "2026-11-01T09:30:00Z",
+        method: "card",
+        pay_from: null,
+        checkout_url: "https://checkout.example/x",
+      },
+      {
+        id: "pay-rep-2",
+        kind: "repayment",
+        amount: "140000",
+        status: "unknown",
+        created_at: "2026-11-02T09:00:00Z",
+        updated_at: "2026-11-02T09:00:30Z",
+        method: "mobile_money",
+        pay_from: "**********111",
+        checkout_url: null,
+      },
     ],
   });
   const detail = loanDetail(card, [
@@ -249,7 +272,10 @@ describe("Loan detail", () => {
 
   it("lets operations check an open payment with the provider after confirming", async () => {
     const user = userEvent.setup();
-    const after = loanDetail(card, detail.payments.map((p) => (p.id === "pay-rep-2" ? { ...p, status: "succeeded" as const } : p)));
+    const after = loanDetail(
+      card,
+      detail.payments.map((p) => (p.id === "pay-rep-2" ? { ...p, status: "succeeded" as const } : p)),
+    );
     stub((url, init) => {
       if (init?.method === "POST") return jsonResponse(200, after);
       return url.pathname === "/api/loans/loan-d" ? jsonResponse(200, detail) : jsonResponse(200, customer());
@@ -269,7 +295,26 @@ describe("Loan detail", () => {
 
   it("only operations can send held money; a refusal while sending is off stays in the dialog", async () => {
     const user = userEvent.setup();
-    const held = loanDetail(loan({ id: "loan-a", status: "awaiting_payout", payout_status: "held", payments: [{ id: "pay-out-9", kind: "payout", amount: "490000", status: "held", created_at: "2026-11-10T08:00:00Z", updated_at: "2026-11-10T08:00:00Z", method: "mobile_money", pay_from: null, checkout_url: null }] }));
+    const held = loanDetail(
+      loan({
+        id: "loan-a",
+        status: "awaiting_payout",
+        payout_status: "held",
+        payments: [
+          {
+            id: "pay-out-9",
+            kind: "payout",
+            amount: "490000",
+            status: "held",
+            created_at: "2026-11-10T08:00:00Z",
+            updated_at: "2026-11-10T08:00:00Z",
+            method: "mobile_money",
+            pay_from: null,
+            checkout_url: null,
+          },
+        ],
+      }),
+    );
     stub((url, init) => {
       if (init?.method === "POST") return jsonResponse(422, { error: "invalid_request", detail: "payouts are switched off; a human must approve enabling them" });
       return url.pathname === "/api/loans/loan-a" ? jsonResponse(200, held) : jsonResponse(200, customer());

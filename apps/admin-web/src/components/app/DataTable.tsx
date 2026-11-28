@@ -11,23 +11,25 @@ import {
   type ColumnFiltersState,
   type Row,
   type RowData,
+  type RowSelectionState,
   type SortingState,
+  type VisibilityState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Eye, ListFilter, Search, type LucideIcon } from "lucide-react";
+import { Eye, MoreHorizontal, Search, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ApiFailure } from "@/lib/client-api";
 import { cn } from "@/lib/utils";
 
+import { ColumnHeader, FacetedFilter, Pagination, ViewOptions } from "./DataTableParts";
 import { EmptyState } from "./EmptyState";
 import { ErrorState } from "./ErrorState";
 import { STATUS_LABELS, StatusBadge, statusStyle, type StatusKind } from "./StatusBadge";
@@ -37,16 +39,18 @@ declare module "@tanstack/react-table" {
   interface ColumnMeta<TData extends RowData, TValue> {
     /** Classes for this column's <th> and <td>, e.g. "hidden md:table-cell" or "text-right". */
     className?: string;
+    /** The column's name in the "View" menu and sort menus when the header is not plain text. */
+    label?: string;
   }
 }
 
-/** A dropdown filter over one column (client paging) or one query parameter (server paging). */
+/** A filter over one column (client paging) or one query parameter (server paging). */
 export interface DataTableFilter {
   /** The column id (client mode) or your own key (server mode). */
   id: string;
-  /** Names the dropdown for screen readers and in the Filter menu ("Status"). */
+  /** Names the filter button ("Status"). */
   label: string;
-  /** What the dropdown says when nothing is picked; defaults to "All <label>" ("All status"). */
+  /** What "show everything" is called ("All events"); used in the filter's clear item. */
   allLabel?: string;
   options: { value: string; label: string }[];
   /**
@@ -58,7 +62,7 @@ export interface DataTableFilter {
 }
 
 export type DataTablePaging =
-  /** The table pages the rows it was given. */
+  /** The table pages the rows it was given; staff choose 10, 20, 30 or 50 rows per page. */
   | { mode: "client"; pageSize?: number }
   /**
    * The backend pages: you load one page at a time. Cursor APIs know only whether there is a next
@@ -98,24 +102,25 @@ export interface DataTableProps<T> {
   onRetry?: () => void;
   search?: DataTableSearch;
   filters?: DataTableFilter[];
-  /**
-   * How filters show: `inline` as compact text dropdowns at the right of the toolbar, `menu`
-   * behind an outlined "Filter" button with a count badge. `auto` (default): inline for up to
-   * two filters, the menu for more.
-   */
+  /** Kept for older callers; every filter is now a shadcn faceted filter button. */
   filterStyle?: "auto" | "inline" | "menu";
   paging?: DataTablePaging;
-  /**
-   * Makes the whole row open this link on click and adds a trailing "Details >" link, the
-   * row's keyboard and screen-reader way in.
-   */
+  /** Makes the whole row open this link on click, with "Open details" in the row's ⋯ menu. */
   rowHref?: (row: T) => string;
-  /** Opens the row in place (a side drawer) instead of going to `rowHref`: row click and the eye button call it. */
+  /** Opens the row in place (a side drawer) instead of going to `rowHref`: row click and the ⋯ menu call it. */
   onOpen?: (row: T) => void;
-  /** Who or what the "Details" link opens, for screen readers ("Sarah Namutebi"); defaults to the row id. */
+  /** Who or what the row is, for screen readers ("Sarah Namutebi"); defaults to the row id. */
   rowLabel?: (row: T) => string;
-  /** `false` keeps rowHref's click-to-open but leaves out the "Details >" column. */
+  /** `false` keeps rowHref's click-to-open but leaves out the ⋯ column (the caller has its own). */
   details?: boolean;
+  /**
+   * shadcn row selection: a checkbox on each row and in the header, and "2 of 40 row(s) selected"
+   * under the table. `onSelectionChange` gets the selected rows (for an export or bulk action).
+   */
+  selectable?: boolean;
+  onSelectionChange?: (rows: T[]) => void;
+  /** Show the "View" button to hide and show columns (default true). */
+  viewOptions?: boolean;
   empty?: {
     title: string;
     description?: ReactNode;
@@ -124,49 +129,42 @@ export interface DataTableProps<T> {
   };
   /** Extra controls at the right of the toolbar (export, a bulk action). */
   toolbar?: ReactNode;
-  /** The card's title ("Customers"). Without one the card starts at the toolbar. */
+  /** The title above the table ("Customers"). */
   title?: ReactNode;
   /** Shown muted after the title: "Customers (1,810)". Numbers are grouped; strings ("200+") as given. */
   count?: number | string | null;
-  /** The title's heading level: h1 when the card is the page, h2 under a page title (default). */
+  /** The title's heading level: h1 when the table is the page, h2 under a page title (default). */
   titleAs?: "h1" | "h2";
   /** One muted sentence under the title. */
   description?: ReactNode;
-  /** The card's primary action, at the right of the title ("+ New product"). */
+  /** The primary action, at the right of the title ("+ New level"). */
   actions?: ReactNode;
-  /** Between the title and the toolbar: saved views, a notice. */
+  /** Between the title and the toolbar: tabs, saved views, a notice. */
   subheader?: ReactNode;
-  /** Inside the card under the pager: "Load more", a note on what is loaded. */
+  /** Under the pagination: "Load more", a note on what is loaded. */
   footer?: ReactNode;
   className?: string;
-  /**
-   * The reference admin list layout (skill: admin-console-patterns, "List page"): the title block
-   * sits on the page, the search and filters get their own card (wide search, outlined dropdowns),
-   * then the table card with UPPERCASE headers, an ACTIONS column with an eye icon per row, and a
-   * pager with Previous / Next and the current page filled in the brand colour.
-   */
+  /** A page-level list: a bigger title. Everything else is the same shadcn table. */
   split?: boolean;
 }
 
-const ALL = "__all__";
 const DETAILS = "__details__";
+const SELECT = "__select__";
 
 export function formatCount(count: number | string): string {
   return typeof count === "number" ? count.toLocaleString("en-US") : count;
 }
 
 /**
- * The one list pattern (shadcn Table + TanStack Table; docs: lendwise-console-design, "Tables
- * and list pages"): ONE white card holding a header (title, muted count, primary action), a
- * toolbar (a wide grey search on the left; compact dropdown filters or a Filter button on the
- * right), small muted sortable column headers between hairlines, rows with thin dividers and a
- * light hover, a trailing "Details >" link, and a "Showing 1–10 of N" footer with a pager.
- * Right-align amounts with `meta: { className: "text-right" }` (or AmountCell), show people with
- * PersonCell, statuses with statusColumn or `<StatusBadge variant="dot">`.
+ * The one list pattern, built like the shadcn/ui data table (the "Tasks" example and the
+ * dashboard-01 block) on TanStack Table: a toolbar (search, dashed filter buttons, Reset, the
+ * caller's extras and "View" to hide columns), a bordered table with a muted header row whose
+ * titles open a sort menu, optional row checkboxes, a ⋯ menu per row, and the pagination row
+ * ("Rows per page", "Page x of y", first / previous / next / last).
  *
  * Client mode: pass every loaded row; search, filters, sorting and paging run in the browser.
  * Server mode: pass one page; search and filters are controlled (`value`/`onChange`) and the
- * caller fetches. Below 768 px the table scrolls sideways inside its card; hide minor columns
+ * caller fetches. Below 768 px the table scrolls sideways inside its border; hide minor columns
  * with `meta: { className: "hidden md:table-cell" }`.
  */
 export function DataTable<T>({
@@ -179,12 +177,14 @@ export function DataTable<T>({
   onRetry,
   search,
   filters = [],
-  filterStyle = "auto",
   paging = { mode: "client" },
   rowHref,
   onOpen,
   rowLabel,
   details = true,
+  selectable = false,
+  onSelectionChange,
+  viewOptions = true,
   empty,
   toolbar,
   title,
@@ -203,64 +203,78 @@ export function DataTable<T>({
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [pagination, setPagination] = useState({
     pageIndex: 0,
     pageSize: paging.mode === "client" ? (paging.pageSize ?? 10) : paging.pageSize,
   });
+  const nameOf = (row: Row<T>) => (rowLabel ? rowLabel(row.original) : row.id);
 
-  const withDetails: ColumnDef<T, unknown>[] =
-    (rowHref || onOpen) && details
-      ? [
-          ...columns,
-          {
-            id: DETAILS,
-            enableSorting: false,
-            enableGlobalFilter: false,
-            header: () => (split ? "Actions" : <span className="sr-only">Open</span>),
-            meta: { className: "w-px text-right" },
-            cell: ({ row }) =>
-              onOpen ? (
-                <button
-                  type="button"
-                  onClick={() => onOpen(row.original)}
-                  className={cn(
-                    split
-                      ? "inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                      : "inline-flex min-h-6 items-center gap-0.5 whitespace-nowrap rounded-md text-sm font-medium text-link underline-offset-4 hover:underline",
-                    "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring",
-                  )}
-                >
-                  {split ? <Eye aria-hidden="true" className="size-[18px]" /> : "Details "}
-                  <span className="sr-only">Details for {rowLabel ? rowLabel(row.original) : row.id}</span>
-                  {split ? null : <ChevronRight aria-hidden="true" className="size-4" />}
-                </button>
-              ) : split ? (
-                <Link
-                  href={rowHref!(row.original)}
-                  className="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
-                >
-                  <Eye aria-hidden="true" className="size-[18px]" />
-                  <span className="sr-only">Details for {rowLabel ? rowLabel(row.original) : row.id}</span>
-                </Link>
-              ) : (
-                <Link href={rowHref!(row.original)} className="inline-flex min-h-6 items-center gap-0.5 whitespace-nowrap rounded-md text-sm font-medium text-link underline-offset-4 hover:underline">
-                  Details <span className="sr-only">for {rowLabel ? rowLabel(row.original) : row.id}</span>
-                  <ChevronRight aria-hidden="true" className="size-4" />
-                </Link>
-              ),
-          },
-        ]
-      : columns;
+  const selectColumn: ColumnDef<T, unknown> = {
+    id: SELECT,
+    enableSorting: false,
+    enableHiding: false,
+    enableGlobalFilter: false,
+    meta: { className: "w-px pr-0" },
+    header: ({ table }) => (
+      <Checkbox
+        checked={table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() && "indeterminate")}
+        onCheckedChange={(v) => table.toggleAllPageRowsSelected(!!v)}
+        aria-label="Select all rows on this page"
+      />
+    ),
+    cell: ({ row }) => <Checkbox checked={row.getIsSelected()} onCheckedChange={(v) => row.toggleSelected(!!v)} aria-label={`Select ${nameOf(row)}`} />,
+  };
+
+  const detailsColumn: ColumnDef<T, unknown> = {
+    id: DETAILS,
+    enableSorting: false,
+    enableHiding: false,
+    enableGlobalFilter: false,
+    header: () => <span className="sr-only">Actions</span>,
+    meta: { className: "w-px text-right" },
+    cell: ({ row }) => (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="size-8 text-muted-foreground data-[state=open]:bg-muted">
+            <MoreHorizontal aria-hidden="true" />
+            <span className="sr-only">Open menu for {nameOf(row)}</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          {onOpen ? (
+            <DropdownMenuItem onSelect={() => onOpen(row.original)}>
+              <Eye aria-hidden="true" className="text-muted-foreground" />
+              Details for {nameOf(row)}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem asChild>
+              <Link href={rowHref!(row.original)}>
+                <Eye aria-hidden="true" className="text-muted-foreground" />
+                Details for {nameOf(row)}
+              </Link>
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ),
+  };
+
+  const allColumns: ColumnDef<T, unknown>[] = [...(selectable ? [selectColumn] : []), ...columns, ...((rowHref || onOpen) && details ? [detailsColumn] : [])];
 
   const table = useReactTable({
     data: data as T[],
-    columns: withDetails,
+    columns: allColumns,
     getRowId: getRowId ? (row) => getRowId(row) : undefined,
-    state: server ? { sorting } : { sorting, globalFilter, columnFilters, pagination },
+    state: server ? { sorting, columnVisibility, rowSelection } : { sorting, globalFilter, columnFilters, pagination, columnVisibility, rowSelection },
+    enableRowSelection: selectable,
     onSortingChange: setSorting,
     onGlobalFilterChange: setGlobalFilter,
     onColumnFiltersChange: setColumnFilters,
     onPaginationChange: setPagination,
+    onColumnVisibilityChange: setColumnVisibility,
+    onRowSelectionChange: setRowSelection,
     globalFilterFn: "includesString",
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -272,39 +286,80 @@ export function DataTable<T>({
         }),
   });
 
+  const selectedRows = selectable ? table.getSelectedRowModel().rows : [];
+  const selectedKey = selectedRows.map((r) => r.id).join("|");
+  useEffect(() => {
+    if (onSelectionChange) onSelectionChange(table.getSelectedRowModel().rows.map((r) => r.original));
+    // Only when the selection itself changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedKey]);
+
   const rows = table.getRowModel().rows;
   const columnCount = table.getVisibleLeafColumns().length;
   // In client mode a search or filter with its own onChange is the caller's to apply.
   const outsideSearch = server || search?.onChange !== undefined;
   const outside = (f: DataTableFilter) => server || f.onChange !== undefined;
-  const filtered = !server && (globalFilter !== "" || columnFilters.length > 0 || (outsideSearch && !!search?.value) || filters.some((f) => outside(f) && !!f.value));
   function filterValue(f: DataTableFilter): string {
     if (outside(f)) return f.value ?? "";
     return (table.getColumn(f.id)?.getFilterValue() as string | undefined) ?? "";
   }
-  const activeFilters = filters.filter((f) => filterValue(f) !== "").length;
   function setFilter(f: DataTableFilter, value: string) {
     if (outside(f)) f.onChange?.(value);
     else table.getColumn(f.id)?.setFilterValue(value || undefined);
   }
-  const inline = filterStyle === "inline" || (filterStyle === "auto" && filters.length <= 2);
+  const searchValue = outsideSearch ? (search?.value ?? "") : globalFilter;
+  const narrowed = searchValue !== "" || filters.some((f) => filterValue(f) !== "");
+  const filtered = !server ? narrowed : false;
+  function resetAll() {
+    if (outsideSearch) {
+      if (search?.value) search.onChange?.("");
+    } else table.setGlobalFilter("");
+    filters.forEach((f) => filterValue(f) !== "" && setFilter(f, ""));
+  }
 
   function openRow(event: React.MouseEvent, row: Row<T>) {
     if (!rowHref && !onOpen) return;
-    // Let links, buttons and inputs inside the row do their own thing.
-    if ((event.target as HTMLElement).closest("a, button, input, select, textarea, [role=menuitem], [role=checkbox]")) return;
+    // Let links, buttons, checkboxes and menus inside the row do their own thing.
+    if ((event.target as HTMLElement).closest("a, button, input, select, textarea, [role=menuitem], [role=checkbox], [role=menu]")) return;
     if (onOpen) onOpen(row.original);
     else if (rowHref) router.push(rowHref(row.original));
   }
 
-  const hasHeader = title !== undefined || actions !== undefined;
-  const hasToolbar = !!search || filters.length > 0 || !!toolbar;
-  const pad = "px-4 sm:px-6";
+  const hasHeader = title !== undefined || actions !== undefined || description !== undefined;
+  const hasToolbar = !!search || filters.length > 0 || !!toolbar || viewOptions;
+
+  // Pagination numbers for both modes.
+  let pageIndex: number;
+  let pageCount: number | null;
+  let canPrev: boolean;
+  let canNext: boolean;
+  let go: (index: number) => void;
+  let shownText: string;
+  if (paging.mode === "server") {
+    pageIndex = paging.pageIndex;
+    pageCount = paging.total !== undefined ? Math.max(1, Math.ceil(paging.total / paging.pageSize)) : null;
+    canPrev = paging.pageIndex > 0;
+    canNext = paging.hasNextPage;
+    go = (i) => paging.onPageChange(Math.max(0, i));
+    const start = paging.pageIndex * paging.pageSize + 1;
+    shownText = `Showing ${start}–${start + rows.length - 1}${paging.total !== undefined ? ` of ${formatCount(paging.total)}` : ""}`;
+  } else {
+    const state = table.getState().pagination;
+    pageIndex = state.pageIndex;
+    pageCount = table.getPageCount();
+    canPrev = table.getCanPreviousPage();
+    canNext = table.getCanNextPage();
+    go = (i) => table.setPageIndex(i);
+    const total = table.getFilteredRowModel().rows.length;
+    const start = state.pageIndex * state.pageSize + 1;
+    shownText = `Showing ${start}–${start + rows.length - 1} of ${formatCount(total)}`;
+  }
+  const left = selectable ? `${selectedRows.length} of ${formatCount(server ? data.length : table.getFilteredRowModel().rows.length)} row(s) selected.` : shownText;
 
   const tableEl = (
     <Table aria-busy={loading || undefined}>
       <TableCaption className="sr-only">{caption}</TableCaption>
-      <TableHeader className="[&_tr]:border-y [&_tr]:border-border">
+      <TableHeader className="bg-muted/60">
         {table.getHeaderGroups().map((group) => (
           <TableRow key={group.id} className="hover:bg-transparent">
             {group.headers.map((header) => {
@@ -314,28 +369,10 @@ export function DataTable<T>({
                 <TableHead
                   key={header.id}
                   aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : sortable ? "none" : undefined}
-                  className={cn(
-                    split
-                      ? "h-14 px-4 text-[11px] font-bold tracking-wider text-muted-foreground uppercase sm:first:pl-6 sm:last:pr-6"
-                      : "h-11 bg-muted/40 px-4 text-[11px] font-bold tracking-wider text-muted-foreground uppercase sm:first:pl-6 sm:last:pr-6",
-                    header.column.columnDef.meta?.className,
-                  )}
+                  className={cn("h-11 px-3 text-sm font-medium text-muted-foreground first:pl-4 last:pr-4", header.column.columnDef.meta?.className)}
                 >
                   {header.isPlaceholder ? null : sortable ? (
-                    <button
-                      type="button"
-                      onClick={header.column.getToggleSortingHandler()}
-                      className="-mx-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
-                    >
-                      {flexRender(header.column.columnDef.header, header.getContext())}
-                      {sorted === "asc" ? (
-                        <ArrowUp aria-hidden="true" className="size-3.5 text-foreground" />
-                      ) : sorted === "desc" ? (
-                        <ArrowDown aria-hidden="true" className="size-3.5 text-foreground" />
-                      ) : (
-                        <ChevronsUpDown aria-hidden="true" className="size-3.5 opacity-60" />
-                      )}
-                    </button>
+                    <ColumnHeader column={header.column} title={flexRender(header.column.columnDef.header, header.getContext())} />
                   ) : (
                     flexRender(header.column.columnDef.header, header.getContext())
                   )}
@@ -348,9 +385,9 @@ export function DataTable<T>({
       <TableBody>
         {loading ? (
           Array.from({ length: 5 }, (_, i) => (
-            <TableRow key={`skeleton-${i}`} className="border-border hover:bg-transparent">
+            <TableRow key={`skeleton-${i}`} className="hover:bg-transparent">
               {table.getVisibleLeafColumns().map((column) => (
-                <TableCell key={column.id} className={cn("h-16 px-4 sm:first:pl-6 sm:last:pr-6", column.columnDef.meta?.className)}>
+                <TableCell key={column.id} className={cn("h-14 px-3 first:pl-4 last:pr-4", column.columnDef.meta?.className)}>
                   <Skeleton className="h-4 w-full max-w-32" />
                 </TableCell>
               ))}
@@ -366,15 +403,7 @@ export function DataTable<T>({
                 description={filtered ? "Try another search or clear the filters." : empty?.description}
                 action={
                   filtered ? (
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        table.setGlobalFilter("");
-                        table.resetColumnFilters();
-                        if (outsideSearch && search?.value) search.onChange?.("");
-                        filters.forEach((f) => outside(f) && f.value && f.onChange?.(""));
-                      }}
-                    >
+                    <Button variant="outline" onClick={resetAll}>
                       Clear search and filters
                     </Button>
                   ) : (
@@ -386,9 +415,14 @@ export function DataTable<T>({
           </TableRow>
         ) : (
           rows.map((row) => (
-            <TableRow key={row.id} onClick={rowHref || onOpen ? (e) => openRow(e, row) : undefined} className={cn("border-border hover:bg-muted/50", (rowHref || onOpen) && "cursor-pointer")}>
+            <TableRow
+              key={row.id}
+              data-state={row.getIsSelected() ? "selected" : undefined}
+              onClick={rowHref || onOpen ? (e) => openRow(e, row) : undefined}
+              className={cn((rowHref || onOpen) && "cursor-pointer")}
+            >
               {row.getVisibleCells().map((cell) => (
-                <TableCell key={cell.id} className={cn(split ? "h-20 px-4 py-4 sm:first:pl-6 sm:last:pr-6" : "h-16 px-4 py-3 sm:first:pl-6 sm:last:pr-6", cell.column.columnDef.meta?.className)}>
+                <TableCell key={cell.id} className={cn("h-14 px-3 py-2.5 first:pl-4 last:pr-4", cell.column.columnDef.meta?.className)}>
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </TableCell>
               ))}
@@ -399,96 +433,13 @@ export function DataTable<T>({
     </Table>
   );
 
-  const searchBox = search ? (
-    <div className={cn("relative min-w-0", split ? "sm:flex-1" : "sm:max-w-md sm:flex-1")}>
-      <label htmlFor={searchId} className="sr-only">
-        {search.label ?? search.placeholder}
-      </label>
-      <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input
-        id={searchId}
-        type="search"
-        placeholder={search.placeholder}
-        value={outsideSearch ? (search.value ?? "") : globalFilter}
-        onChange={(e) => (outsideSearch ? search.onChange?.(e.target.value) : table.setGlobalFilter(e.target.value))}
-        className={cn("h-10 pl-9 shadow-none", split ? "rounded-xl border-border bg-card dark:bg-card" : "border-transparent bg-muted focus-visible:bg-card dark:bg-muted dark:focus-visible:bg-card")}
-      />
-    </div>
-  ) : null;
-
-  if (split) {
-    const TitleBig = TitleTag;
-    return (
-      <div data-slot="data-table" className={cn("grid min-w-0 gap-5", className)}>
-        {hasHeader ? (
-          <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div className="min-w-0">
-              {title !== undefined ? (
-                <TitleBig className={cn("font-bold tracking-tight text-foreground", TitleTag === "h1" ? "text-[1.875rem] leading-tight" : "text-xl")}>
-                  {title}
-                  {count !== undefined && count !== null ? (
-                    <>
-                      {" "}
-                      <span className="font-normal text-muted-foreground tabular-nums">({formatCount(count)})</span>
-                    </>
-                  ) : null}
-                </TitleBig>
-              ) : null}
-              {description ? <p className="mt-1.5 max-w-prose text-[0.9375rem] text-muted-foreground">{description}</p> : null}
-            </div>
-            {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
-          </header>
-        ) : null}
-        {subheader}
-        {hasToolbar ? (
-          <div
-            role="search"
-            aria-label={`Search and filter ${caption.toLowerCase()}`}
-            className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-soft sm:flex-row sm:flex-wrap sm:items-center"
-          >
-            {searchBox}
-            {filters.map((f) => (
-              <Select key={f.id} value={filterValue(f) || ALL} onValueChange={(v) => setFilter(f, v === ALL ? "" : v)}>
-                <SelectTrigger aria-label={f.label} className="h-10 min-w-36 rounded-xl bg-card px-3.5 font-medium text-foreground shadow-none dark:bg-card">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper" align="end">
-                  <SelectItem value={ALL}>{f.allLabel ?? `All ${f.label.toLowerCase()}`}</SelectItem>
-                  {f.options.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ))}
-            {toolbar ? <div className="flex flex-wrap items-center gap-2">{toolbar}</div> : null}
-          </div>
-        ) : null}
-        <section aria-label={caption} className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-soft">
-          {error ? (
-            <div className="p-5">
-              <ErrorState error={error} onRetry={onRetry} title={`Couldn't load ${caption.toLowerCase()}`} />
-            </div>
-          ) : (
-            <>
-              {tableEl}
-              {!loading && rows.length > 0 ? <Pager table={table} paging={paging} shown={rows.length} split /> : null}
-            </>
-          )}
-          {footer ? <div className="border-t border-border px-6 py-3">{footer}</div> : null}
-        </section>
-      </div>
-    );
-  }
-
   return (
-    <section data-slot="data-table" aria-label={hasHeader ? undefined : caption} className={cn("min-w-0 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground", className)}>
+    <section data-slot="data-table" aria-label={hasHeader ? undefined : caption} className={cn("grid min-w-0 gap-4", className)}>
       {hasHeader ? (
-        <header className={cn("flex flex-wrap items-start justify-between gap-x-4 gap-y-3 pt-5", pad)}>
+        <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             {title !== undefined ? (
-              <TitleTag className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
+              <TitleTag className={cn("font-bold tracking-tight text-foreground", split || TitleTag === "h1" ? "text-2xl" : "text-lg")}>
                 {title}
                 {count !== undefined && count !== null ? (
                   <>
@@ -504,92 +455,62 @@ export function DataTable<T>({
         </header>
       ) : null}
 
-      {subheader ? <div className={cn(pad, hasHeader ? "pt-4" : "pt-5")}>{subheader}</div> : null}
+      {subheader}
 
       {hasToolbar ? (
-        <div className={cn("flex flex-col gap-2 pb-4 sm:flex-row sm:flex-wrap sm:items-center", pad, hasHeader || subheader ? "pt-4" : "pt-5")}>
-          {searchBox}
-          {filters.length || toolbar ? (
-            <div className="flex flex-wrap items-center gap-1 sm:ml-auto">
-              {inline
-                ? filters.map((f) => (
-                    <Select key={f.id} value={filterValue(f) || ALL} onValueChange={(v) => setFilter(f, v === ALL ? "" : v)}>
-                      <SelectTrigger
-                        aria-label={f.label}
-                        className="h-9 border-transparent bg-transparent px-2.5 font-medium text-foreground shadow-none hover:bg-muted data-[state=open]:bg-muted dark:bg-transparent dark:hover:bg-muted"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent position="popper" align="end">
-                        <SelectItem value={ALL}>{f.allLabel ?? `All ${f.label.toLowerCase()}`}</SelectItem>
-                        {f.options.map((o) => (
-                          <SelectItem key={o.value} value={o.value}>
-                            {o.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ))
-                : null}
-              {!inline && filters.length ? (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" className="h-9 bg-card shadow-none">
-                      <ListFilter aria-hidden="true" />
-                      Filter{" "}
-                      {activeFilters > 0 ? (
-                        <span className="grid min-w-5 place-items-center rounded-full bg-foreground px-1 text-xs font-semibold text-background tabular-nums">
-                          {activeFilters} <span className="sr-only">active</span>
-                        </span>
-                      ) : null}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="grid w-72 gap-4">
-                    {filters.map((f) => (
-                      <div key={f.id} className="grid gap-1.5">
-                        <Label htmlFor={`${searchId}-${f.id}`} className="text-xs text-muted-foreground">
-                          {f.label}
-                        </Label>
-                        <Select value={filterValue(f) || ALL} onValueChange={(v) => setFilter(f, v === ALL ? "" : v)}>
-                          <SelectTrigger id={`${searchId}-${f.id}`} aria-label={f.label} className="w-full">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value={ALL}>{f.allLabel ?? "All"}</SelectItem>
-                            {f.options.map((o) => (
-                              <SelectItem key={o.value} value={o.value}>
-                                {o.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    ))}
-                    {activeFilters > 0 ? (
-                      <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => filters.forEach((f) => setFilter(f, ""))}>
-                        Clear filters
-                      </Button>
-                    ) : null}
-                  </PopoverContent>
-                </Popover>
-              ) : null}
-              {toolbar ? <div className="flex flex-wrap items-center gap-2 sm:pl-1">{toolbar}</div> : null}
+        <div role="search" aria-label={`Search and filter ${caption.toLowerCase()}`} className="flex flex-wrap items-center gap-2">
+          {search ? (
+            <div className="relative w-full min-w-0 sm:w-72">
+              <label htmlFor={searchId} className="sr-only">
+                {search.label ?? search.placeholder}
+              </label>
+              <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id={searchId}
+                type="search"
+                placeholder={search.placeholder}
+                value={searchValue}
+                onChange={(e) => (outsideSearch ? search.onChange?.(e.target.value) : table.setGlobalFilter(e.target.value))}
+                className="h-9 bg-card pl-8 shadow-none"
+              />
             </div>
           ) : null}
+          {filters.map((f) => (
+            <FacetedFilter key={f.id} label={f.label} allLabel={f.allLabel} options={f.options} value={filterValue(f)} onChange={(v) => setFilter(f, v)} />
+          ))}
+          {narrowed ? (
+            <Button variant="ghost" size="sm" className="h-9 px-2.5" onClick={resetAll}>
+              Reset
+              <X aria-hidden="true" />
+            </Button>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+            {toolbar}
+            {viewOptions ? <ViewOptions table={table} /> : null}
+          </div>
         </div>
       ) : null}
 
       {error ? (
-        <div className={cn("pb-5", pad, hasHeader || hasToolbar || subheader ? "" : "pt-5")}>
-          <ErrorState error={error} onRetry={onRetry} title={`Couldn't load ${caption.toLowerCase()}`} />
-        </div>
+        <ErrorState error={error} onRetry={onRetry} title={`Couldn't load ${caption.toLowerCase()}`} />
       ) : (
         <>
-          {tableEl}
-          {!loading && rows.length > 0 ? <Pager table={table} paging={paging} shown={rows.length} /> : null}
+          <div className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground">{tableEl}</div>
+          {!loading && rows.length > 0 ? (
+            <Pagination
+              left={left}
+              pageIndex={pageIndex}
+              pageCount={pageCount}
+              canPrev={canPrev}
+              canNext={canNext}
+              go={go}
+              pageSize={server ? undefined : table.getState().pagination.pageSize}
+              onPageSize={server ? undefined : (n) => table.setPageSize(n)}
+            />
+          ) : null}
         </>
       )}
-      {footer ? <div className={cn("border-t border-border py-3", pad)}>{footer}</div> : null}
+      {footer ? <div>{footer}</div> : null}
     </section>
   );
 }
@@ -607,119 +528,6 @@ export function pageList(current: number, count: number): (number | "gap")[] {
     out.push(n);
   });
   return out;
-}
-
-function Pager<T>({ table, paging, shown, split = false }: { table: ReturnType<typeof useReactTable<T>>; paging: DataTablePaging; shown: number; split?: boolean }) {
-  let summary: string;
-  let current: number;
-  let pages: number;
-  let canPrev: boolean;
-  let canNext: boolean;
-  let go: (index: number) => void;
-  if (paging.mode === "server") {
-    const start = paging.pageIndex * paging.pageSize + 1;
-    summary = `Showing ${start}–${start + shown - 1}${paging.total !== undefined ? ` of ${formatCount(paging.total)}` : ""}`;
-    current = paging.pageIndex;
-    // Without a total, offer the pages seen so far and the next one.
-    pages = paging.total !== undefined ? Math.max(1, Math.ceil(paging.total / paging.pageSize)) : Math.max(paging.knownPages ?? 0, paging.pageIndex + (paging.hasNextPage ? 2 : 1));
-    canPrev = paging.pageIndex > 0;
-    canNext = paging.hasNextPage;
-    go = (index) => paging.onPageChange(index);
-  } else {
-    const { pageIndex, pageSize } = table.getState().pagination;
-    const total = table.getFilteredRowModel().rows.length;
-    const start = pageIndex * pageSize + 1;
-    summary = `Showing ${start}–${start + shown - 1} of ${formatCount(total)}`;
-    current = pageIndex;
-    pages = table.getPageCount();
-    canPrev = table.getCanPreviousPage();
-    canNext = table.getCanNextPage();
-    go = (index) => table.setPageIndex(index);
-  }
-  const single = !canPrev && !canNext;
-  if (split) {
-    return (
-      <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-border px-4 py-4 sm:px-6">
-        <p className="text-sm text-muted-foreground tabular-nums" aria-live="polite">
-          {summary}
-        </p>
-        {single ? null : (
-          <div className="flex items-center gap-1.5">
-            <Button variant="outline" size="sm" className="h-9 rounded-lg bg-card px-3 shadow-none" onClick={() => go(current - 1)} disabled={!canPrev} aria-label="Previous">
-              Previous
-            </Button>
-            <ul className="hidden items-center gap-1 sm:flex">
-              {pageList(current, pages).map((p, i) =>
-                p === "gap" ? (
-                  <li key={`gap-${i}`} aria-hidden="true" className="w-6 text-center text-sm text-muted-foreground">
-                    …
-                  </li>
-                ) : (
-                  <li key={p}>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Page ${p + 1}`}
-                      aria-current={p === current ? "page" : undefined}
-                      onClick={() => go(p)}
-                      className={cn(
-                        "size-9 rounded-lg text-sm tabular-nums",
-                        p === current ? "bg-primary font-semibold text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" : "text-foreground",
-                      )}
-                    >
-                      {p + 1}
-                    </Button>
-                  </li>
-                ),
-              )}
-            </ul>
-            <Button variant="outline" size="sm" className="h-9 rounded-lg bg-card px-3 shadow-none" onClick={() => go(current + 1)} disabled={!canNext} aria-label="Next">
-              Next
-            </Button>
-          </div>
-        )}
-      </nav>
-    );
-  }
-  return (
-    <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-4 py-3 sm:px-6">
-      <p className="text-sm text-muted-foreground tabular-nums" aria-live="polite">
-        {summary}
-      </p>
-      {single ? null : (
-        <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" className="size-9" onClick={() => go(current - 1)} disabled={!canPrev} aria-label="Previous">
-            <ChevronLeft aria-hidden="true" />
-          </Button>
-          <ul className="hidden items-center gap-1 sm:flex">
-            {pageList(current, pages).map((p, i) =>
-              p === "gap" ? (
-                <li key={`gap-${i}`} aria-hidden="true" className="w-6 text-center text-sm text-muted-foreground">
-                  …
-                </li>
-              ) : (
-                <li key={p}>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Page ${p + 1}`}
-                    aria-current={p === current ? "page" : undefined}
-                    onClick={() => go(p)}
-                    className={cn("size-9 text-sm tabular-nums", p === current ? "bg-muted font-semibold text-foreground" : "text-muted-foreground")}
-                  >
-                    {p + 1}
-                  </Button>
-                </li>
-              ),
-            )}
-          </ul>
-          <Button variant="ghost" size="icon" className="size-9" onClick={() => go(current + 1)} disabled={!canNext} aria-label="Next">
-            <ChevronRight aria-hidden="true" />
-          </Button>
-        </div>
-      )}
-    </nav>
-  );
 }
 
 /**

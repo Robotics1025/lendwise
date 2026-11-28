@@ -64,29 +64,39 @@ describe("DataTable (client mode)", () => {
     const table = screen.getByRole("table", { name: "Loans" });
     expect(within(table).getAllByRole("row")).toHaveLength(11);
     expect(screen.getByText("Showing 1–10 of 25")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Go to next page" }));
     expect(screen.getByText("Showing 11–20 of 25")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Page 2" })).toHaveAttribute("aria-current", "page");
-    await user.click(screen.getByRole("button", { name: "Page 3" }));
+    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Go to last page" }));
     expect(screen.getByText("Showing 21–25 of 25")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Page 1" }));
+    await user.click(screen.getByRole("button", { name: "Go to first page" }));
 
     await user.type(screen.getByRole("searchbox", { name: "Search loans" }), "sarah");
     expect(within(table).getAllByRole("row")).toHaveLength(2);
     expect(within(table).getByText("Sarah Namubiru")).toBeInTheDocument();
     await user.clear(screen.getByRole("searchbox", { name: "Search loans" }));
 
-    // One or two filters sit in the toolbar as compact dropdowns ("All status").
-    expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("All status");
-    await user.click(screen.getByRole("combobox", { name: "Status" }));
-    await user.click(await screen.findByRole("option", { name: "Money not sent" }));
+    // Filters are shadcn faceted filter buttons; the pick shows on the button.
+    await user.click(screen.getByRole("button", { name: "Status" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Money not sent" }));
     await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(6));
     expect(within(table).getAllByText("Money not sent")).toHaveLength(5);
+    expect(screen.getByRole("button", { name: "Status: Money not sent" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(11));
 
+    // Column titles open a sort menu (Ascending / Descending / Hide column).
     const header = within(table).getByRole("columnheader", { name: /Customer/ });
     expect(header).toHaveAttribute("aria-sort", "none");
     await user.click(within(header).getByRole("button"));
+    await user.click(await screen.findByRole("menuitem", { name: "Ascending" }));
     expect(header).toHaveAttribute("aria-sort", "ascending");
+
+    // Rows per page.
+    await user.click(screen.getByRole("combobox", { name: "Rows per page" }));
+    await user.click(await screen.findByRole("option", { name: "20" }));
+    expect(screen.getByText("Showing 1–20 of 25")).toBeInTheDocument();
   });
 
   it("offers to clear filters when nothing matches, and shows its own empty state otherwise", async () => {
@@ -107,7 +117,15 @@ describe("DataTable (client mode)", () => {
     const { rerender, container } = render(<DataTable caption="Loans" columns={columns} data={[]} loading />);
     expect(screen.getByRole("table")).toHaveAttribute("aria-busy", "true");
     expect(container.querySelectorAll("[data-slot=skeleton]").length).toBeGreaterThan(0);
-    rerender(<DataTable caption="Loans" columns={columns} data={[]} error={{ ok: false, status: 502, code: "backend_unavailable", message: "The lending service is not answering.", detail: null }} onRetry={retry} />);
+    rerender(
+      <DataTable
+        caption="Loans"
+        columns={columns}
+        data={[]}
+        error={{ ok: false, status: 502, code: "backend_unavailable", message: "The lending service is not answering.", detail: null }}
+        onRetry={retry}
+      />,
+    );
     expect(screen.getByText("Couldn't load loans")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(retry).toHaveBeenCalled();
@@ -148,22 +166,42 @@ describe("DataTable card", () => {
     );
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Loans (1,810)");
     expect(screen.getByRole("button", { name: "New loan" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Details for Borrower 2" })).toHaveAttribute("href", "/loans/loan-02");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Open menu for Borrower 2" }));
+    expect(await screen.findByRole("menuitem", { name: "Details for Borrower 2" })).toHaveAttribute("href", "/loans/loan-02");
+    await user.keyboard("{Escape}");
     expect(screen.getByText("3 loaded")).toBeInTheDocument();
     expect(screen.getByText("Showing 1–3 of 3")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Go to next page" })).toBeDisabled();
     // Statuses are a dot and a word in rows.
     expect(screen.getAllByText("Repaying")[0]!.closest("[data-slot=status-badge]")).toHaveAttribute("data-variant", "dot");
     await expectNoAxeViolations(container);
   });
 
-  it("puts three or more filters behind a Filter button with a count", async () => {
+  it("shows each filter as a dashed button with its pick, and hides columns from View", async () => {
     const user = userEvent.setup();
     const filters = ["a", "b", "c"].map((id) => ({ id, label: id.toUpperCase(), options: [{ value: "x", label: "X" }], value: id === "a" ? "x" : "", onChange: vi.fn() }));
     render(<DataTable caption="Loans" columns={columns} data={LOANS} filters={filters} />);
-    expect(screen.queryByRole("combobox", { name: "A" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Filter 1 active" }));
-    expect(screen.getByRole("combobox", { name: "A" })).toHaveTextContent("X");
+    expect(screen.getByRole("button", { name: "A: X" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "B" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect(filters[0]!.onChange).toHaveBeenCalledWith("");
+    await user.click(screen.getByRole("button", { name: "View" }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: "Customer" }));
+    expect(screen.queryByRole("columnheader", { name: /Customer/ })).not.toBeInTheDocument();
+  });
+
+  it("selects rows with checkboxes and reports them", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(<DataTable caption="Loans" columns={columns} data={LOANS.slice(0, 3)} getRowId={(l) => l.id} rowLabel={(l) => l.name} selectable onSelectionChange={onSelect} />);
+    expect(screen.getByText("0 of 3 row(s) selected.")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select Borrower 2" }));
+    expect(screen.getByText("1 of 3 row(s) selected.")).toBeInTheDocument();
+    expect(onSelect).toHaveBeenLastCalledWith([expect.objectContaining({ id: "loan-02" })]);
+    await user.click(screen.getByRole("checkbox", { name: "Select all rows on this page" }));
+    expect(screen.getByText("3 of 3 row(s) selected.")).toBeInTheDocument();
   });
 
   it("lists pages with gaps", async () => {
@@ -190,8 +228,10 @@ describe("DataTable (server mode)", () => {
       />,
     );
     expect(screen.getByText("Showing 1–10")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("Page 1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Go to last page" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Go to next page" }));
     expect(onPage).toHaveBeenCalledWith(1);
     await user.type(screen.getByRole("searchbox"), "a");
     expect(onSearch).toHaveBeenCalledWith("a");
@@ -267,7 +307,15 @@ describe("page building blocks", () => {
           status={<StatusBadge kind="loan" status="active" />}
           meta="Sarah Namubiru"
           tabs={[
-            { value: "overview", label: "Overview", content: <DetailCard title="Terms"><DetailList items={[{ label: "Amount", value: "UGX 500,000" }]} /></DetailCard> },
+            {
+              value: "overview",
+              label: "Overview",
+              content: (
+                <DetailCard title="Terms">
+                  <DetailList items={[{ label: "Amount", value: "UGX 500,000" }]} />
+                </DetailCard>
+              ),
+            },
             { value: "payments", label: "Payments", count: 4, content: <p>Payment rows</p> },
           ]}
         />

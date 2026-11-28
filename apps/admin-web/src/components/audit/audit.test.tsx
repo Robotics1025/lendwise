@@ -50,12 +50,11 @@ describe("AuditLog", () => {
     stub((url) => jsonResponse(200, { items: url.searchParams.get("account_id") ? [ENTRIES[0]] : ENTRIES, next_cursor: null }));
     renderAs(<AuditLog />, staffMe(["auditor"]));
     await screen.findByRole("table");
-    await user.click(screen.getByRole("combobox", { name: "What happened" }));
-    await user.click(await screen.findByRole("option", { name: "Identity rejected" }));
+    await user.click(screen.getByRole("button", { name: "What happened" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Identity rejected" }));
     await waitFor(() => expect(rows()).toHaveLength(2));
-    await user.click(screen.getByRole("combobox", { name: "What happened" }));
-    await user.click(await screen.findByRole("option", { name: "All events" }));
-    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "What happened: Identity rejected" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Show all events" }));
     await waitFor(() => expect(rows()).toHaveLength(4));
     await user.type(screen.getByRole("searchbox", { name: "Done by" }), "admin");
     expect(rows()).toHaveLength(2);
@@ -76,7 +75,11 @@ describe("AuditLog", () => {
 
   it("opens filtered by ?account= and pages by cursor", async () => {
     const user = userEvent.setup();
-    stub((url) => (url.searchParams.get("cursor") === "next1" ? jsonResponse(200, { items: [auditEntry({ id: "a9", action: "identity.submitted" })], next_cursor: null }) : jsonResponse(200, { items: ENTRIES, next_cursor: "next1" })));
+    stub((url) =>
+      url.searchParams.get("cursor") === "next1"
+        ? jsonResponse(200, { items: [auditEntry({ id: "a9", action: "identity.submitted" })], next_cursor: null })
+        : jsonResponse(200, { items: ENTRIES, next_cursor: "next1" }),
+    );
     renderAs(<AuditLog initialAccount={ACCOUNT} />, staffMe(["admin"]));
     await screen.findByRole("table");
     expect(urls()[0]).toBe(`/api/audit-log?account_id=${ACCOUNT}&limit=50`);

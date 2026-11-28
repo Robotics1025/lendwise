@@ -27,7 +27,7 @@ describe("CustomerList", () => {
     const table = await screen.findByRole("table", { name: "Customers" });
     await within(table).findByText("Sarah Namutebi");
     expect(within(table).getAllByRole("row")).toHaveLength(3);
-    expect(within(table).getByRole("button", { name: "Details for Sarah Namutebi" })).toBeInTheDocument();
+    expect(within(table).getByRole("button", { name: "Open menu for Sarah Namutebi" })).toBeInTheDocument();
     expect(within(table).getByText("To check")).toBeInTheDocument();
     expect(within(table).getAllByText("**********321").length).toBeGreaterThan(0);
     await expectNoAxeViolations(container);
@@ -46,10 +46,10 @@ describe("CustomerList", () => {
     await user.type(screen.getByRole("searchbox", { name: "Find a customer" }), "0772");
     await waitFor(() => expect(screen.queryByText("James Okello")).not.toBeInTheDocument());
     expect(called("/api/customers?query=0772&limit=10")).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(await screen.findByRole("button", { name: "Go to next page" }));
     expect(await screen.findByText("Old Timer")).toBeInTheDocument();
     expect(called("/api/customers?query=0772&cursor=c2&limit=10")).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Previous" }));
+    await user.click(screen.getByRole("button", { name: "Go to previous page" }));
     expect(await screen.findByText("Sarah Namutebi")).toBeInTheDocument();
     await user.clear(screen.getByRole("searchbox", { name: "Find a customer" }));
     await user.type(screen.getByRole("searchbox", { name: "Find a customer" }), "zzz");
@@ -65,8 +65,13 @@ describe("CustomerList", () => {
     });
     const { container } = renderAs(<CustomerList />, staffMe(["loan_officer"]));
     expect(await screen.findByRole("heading", { level: 1, name: "Customers (5)" })).toBeInTheDocument();
-    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Customer", "Customer ID", "ID check", "Joined", "Actions"]);
-    expect(screen.getByRole("button", { name: "Details for James Okello" })).toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent?.replace(/, sort or hide .*$/, ""))
+        .filter(Boolean),
+    ).toEqual(["Customer", "Customer ID", "ID check", "Joined", "Actions"]);
+    expect(screen.getByRole("button", { name: "Open menu for James Okello" })).toBeInTheDocument();
     // The loan book feeds the "With a loan now" and "Behind on payments" cards.
     expect(called("/api/portfolio")).toBe(true);
     const url = vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:x");

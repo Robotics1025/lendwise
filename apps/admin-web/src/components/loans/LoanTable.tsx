@@ -216,6 +216,8 @@ export function LoanTable({
   canOpenCustomers: boolean;
 }) {
   const [open, setOpen] = useState<LoanView | null>(null);
+  // Ticked rows: Export downloads only these when any are ticked.
+  const [picked, setPicked] = useState<LoanView[]>([]);
   const [now] = useState(() => new Date());
   const [filtered, setFiltered] = useState<Load<LoanView[]>>({ kind: "loading" });
   const [search, setSearch] = useState<Search>({ text: "", state: "idle", loans: [], borrowers: 0, error: null });
@@ -327,10 +329,12 @@ export function LoanTable({
           onChange: (value) => setSearch({ text: value, state: value.trim().length >= 2 && canOpenCustomers ? "searching" : "done", loans: [], borrowers: 0, error: null }),
         }}
         paging={{ mode: "client", pageSize: 10 }}
+        selectable
+        onSelectionChange={setPicked}
         toolbar={
-          <Button variant="outline" className="h-9 bg-card shadow-none" disabled={rows.length === 0} onClick={() => exportLoans(rows)}>
+          <Button variant="outline" className="h-9 bg-card shadow-none" disabled={rows.length === 0} onClick={() => exportLoans(picked.length ? picked : rows)}>
             <Download aria-hidden="true" />
-            Export
+            {picked.length ? `Export ${picked.length}` : "Export"}
           </Button>
         }
         onOpen={(l) => setOpen(l)}

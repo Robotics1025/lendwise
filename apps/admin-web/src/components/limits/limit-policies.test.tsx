@@ -148,4 +148,15 @@ describe("LimitPolicies", () => {
     renderAs(<LimitPolicies />, staffMe(["auditor"]));
     expect(await screen.findByText("Couldn't load the levels")).toBeInTheDocument();
   });
+
+  it("shows each level's price and what 4 weeks at the limit costs, with replaced versions in their own table", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, [limitPolicy({ version: 2 }), limitPolicy({ version: 1, status: "retired" })]));
+    renderAs(<LimitPolicies />, staffMe(["auditor"]));
+    const live = await screen.findByTestId("policy-2");
+    const levels = within(live).getByRole("table", { name: "Levels of version 2" });
+    // 100,000 x 2.5% x 28 / 30 = 2,333 interest, no fee (test data).
+    expect(within(levels).getAllByRole("row")[1]).toHaveTextContent(/Level 1.*Start.*UGX 100,000.*2\.5%.*0%.*UGX 2,333/);
+    expect(screen.queryByTestId("policy-1")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("table", { name: "Earlier level versions" })).getByText("Version 1")).toBeInTheDocument();
+  });
 });

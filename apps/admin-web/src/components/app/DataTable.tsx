@@ -121,6 +121,8 @@ export interface DataTableProps<T> {
   onSelectionChange?: (rows: T[]) => void;
   /** Show the "View" button to hide and show columns (default true). */
   viewOptions?: boolean;
+  /** Show the pagination row (default true). Short fixed lists (the levels) turn it off. */
+  pagination?: boolean;
   empty?: {
     title: string;
     description?: ReactNode;
@@ -185,6 +187,7 @@ export function DataTable<T>({
   selectable = false,
   onSelectionChange,
   viewOptions = true,
+  pagination: showPagination = true,
   empty,
   toolbar,
   title,
@@ -282,7 +285,7 @@ export function DataTable<T>({
       ? { manualPagination: true, manualFiltering: true }
       : {
           getFilteredRowModel: getFilteredRowModel(),
-          getPaginationRowModel: getPaginationRowModel(),
+          ...(showPagination ? { getPaginationRowModel: getPaginationRowModel() } : {}),
         }),
   });
 
@@ -496,7 +499,7 @@ export function DataTable<T>({
       ) : (
         <>
           <div className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground">{tableEl}</div>
-          {!loading && rows.length > 0 ? (
+          {showPagination && !loading && rows.length > 0 ? (
             <Pagination
               left={left}
               pageIndex={pageIndex}

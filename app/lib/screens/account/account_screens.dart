@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../api/account_api.dart';
+import '../../api/credit_api.dart' show ApiException;
 import '../../design/lw_colors.dart';
 import '../../design/lw_dark.dart';
 import '../../design/lw_text.dart';
@@ -298,8 +300,6 @@ class AccountScreen extends StatelessWidget {
     required this.level,
     required this.referralCode,
     required this.paymentSummary,
-    required this.fingerprint,
-    required this.onFingerprint,
     required this.onBack,
     required this.onOpen,
     required this.onLogOut,
@@ -312,13 +312,10 @@ class AccountScreen extends StatelessWidget {
   final int level;
   final String referralCode;
   final String paymentSummary;
-  final bool fingerprint;
-  /// Asks to turn fingerprint unlock on or off; completes with the new setting.
-  final Future<bool> Function(bool) onFingerprint;
   final VoidCallback onBack;
 
   /// Opens a sub page by its key: details, level, payments, security,
-  /// settings, invite, help, legal.
+  /// settings, invite, help.
   final ValueChanged<String> onOpen;
   final VoidCallback onLogOut;
   final ImageProvider? avatar;
@@ -510,7 +507,7 @@ class AccountScreen extends StatelessWidget {
                 SettingsRow(
                   icon: 'acc_bell',
                   title: 'Settings',
-                  detail: 'Notifications and your data',
+                  detail: 'Notifications, your data and legal',
                   onTap: () => onOpen('settings'),
                 ),
                 SettingsRow(
@@ -518,13 +515,6 @@ class AccountScreen extends StatelessWidget {
                   title: 'Invite friends',
                   detail: 'Your code: $referralCode',
                   onTap: () => onOpen('invite'),
-                ),
-                SettingsRow(
-                  icon: 'acc_finger',
-                  title: 'Unlock with fingerprint',
-                  detail: 'Use your fingerprint instead of your PIN',
-                  toggle: fingerprint,
-                  onToggle: onFingerprint,
                 ),
               ],
             ),
@@ -535,12 +525,6 @@ class AccountScreen extends StatelessWidget {
                   icon: 'acc_help',
                   title: 'Help and support',
                   onTap: () => onOpen('help'),
-                ),
-                SettingsRow(
-                  icon: 'acc_doc',
-                  title: 'Terms, privacy and loan agreement',
-                  titleSize: 13,
-                  onTap: () => onOpen('legal'),
                 ),
                 SettingsRow(
                   icon: 'acc_logout',
@@ -557,31 +541,28 @@ class AccountScreen extends StatelessWidget {
   }
 }
 
-/// A2 "Settings".
+/// A2 "Settings": notifications, AI, your data, legal and about.
+///
+/// Payment methods, PIN, fingerprint and log out live on the Account page only.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
-    required this.addressSummary,
-    required this.paymentSummary,
-    required this.fingerprint,
-    required this.onFingerprint,
+    required this.loadPrefs,
+    required this.savePrefs,
     required this.onBack,
     required this.onOpen,
-    required this.onLogOut,
     required this.version,
   });
 
-  final String addressSummary;
-  final String paymentSummary;
-  final bool fingerprint;
-  /// Asks to turn fingerprint unlock on or off; completes with the new setting.
-  final Future<bool> Function(bool) onFingerprint;
+  /// Reads notification choices from the server; null when offline or signed out.
+  final Future<NotificationPrefs?> Function() loadPrefs;
+
+  /// Saves notification choices; completes with what the server stored.
+  final Future<NotificationPrefs> Function(NotificationPrefs) savePrefs;
   final VoidCallback onBack;
 
-  /// details, address, payments, pin, ai, data, correct, delete,
-  /// privacy, terms, agreement, dataNotice, rate.
+  /// ai, data, correct, delete, privacy, terms, agreement, dataNotice, rate.
   final ValueChanged<String> onOpen;
-  final VoidCallback onLogOut;
   final String version;
 
   @override
@@ -589,11 +570,50 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _push = true;
-  bool _sms = true;
-  bool _email = true;
-  bool _offers = false;
-  late bool _finger = widget.fingerprint;
+  NotificationPrefs? _prefs;
+  bool _loading = true;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    NotificationPrefs? prefs;
+    try {
+      prefs = await widget.loadPrefs();
+    } catch (_) {
+      prefs = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _prefs = prefs;
+      _loading = false;
+    });
+  }
+
+  Future<void> _change(NotificationPrefs next) async {
+    final before = _prefs;
+    if (before == null || _saving) return;
+    setState(() {
+      _prefs = next;
+      _saving = true;
+    });
+    try {
+      final saved = await widget.savePrefs(next);
+      if (mounted) setState(() => _prefs = saved);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _prefs = before);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(e is ApiException ? e.message : 'Could not save. Check your connection.')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -604,8 +624,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         style: lwText(13, weight: FontWeight.w700, color: context.c(0x655B6D), height: 1.3),
       ),
     );
-    const blue = Color(0xFF2563EB);
-    const dark = Color(0xFF261633);
     const amber = Color(0xFFE89B16);
     const grey = Color(0xFF655B6D);
     const red = Color(0xFFD93F3F);
@@ -629,91 +647,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
       toggle: toggle,
       onToggle: on,
     );
+    final p = _prefs;
+    ValueChanged<bool>? set(NotificationPrefs Function(NotificationPrefs, bool) apply) =>
+        p == null || _saving ? null : (v) => _change(apply(p, v));
     return _TitledPage(
       title: 'Settings',
       onBack: widget.onBack,
       children: [
-        heading('ACCOUNT'),
-        SettingsCard(
-          children: [
-            row('st_person', blue, 'Personal details', d: 'Name, date of birth, email', key: 'details'),
-            row('st_pin', blue, 'Home address', d: widget.addressSummary, key: 'address'),
-            row('st_card', blue, 'Payment methods', d: widget.paymentSummary, key: 'payments'),
-          ],
-        ),
-        heading('SECURITY'),
-        SettingsCard(
-          children: [
-            row('st_lock', dark, 'Change PIN', key: 'pin'),
-            row(
-              'st_finger',
-              dark,
-              'Unlock with fingerprint',
-              d: 'Instead of typing your PIN',
-              toggle: _finger,
-              on: (v) async {
-                final on = await widget.onFingerprint(v);
-                if (mounted) setState(() => _finger = on);
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        LwPressable(
-          onTap: () => widget.onOpen('ai'),
-          child: Container(
-            height: 67,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: context.lw.surface,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 39,
-                  height: 39,
-                  decoration: BoxDecoration(
-                    color: context.c(0xF2E7F7),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  alignment: Alignment.center,
-                  child: LwSvg('st_spark', width: 21, height: 21, color: _rowIcon(context)),
-                ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('AI features',
-                          style: lwText(15, weight: FontWeight.w700, color: context.c(0x241A2A))),
-                      const SizedBox(height: 4),
-                      Text('Manage assistant access and chat history',
-                          style: lwText(12, color: context.c(0x655B6D))),
-                    ],
-                  ),
-                ),
-                LwSvg('st_right', width: 18, height: 18, color: _rowIcon(context)),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
         heading('NOTIFICATIONS'),
+        if (p == null)
+          SettingsCard(
+            children: [
+              row('st_bell', amber, 'Notifications',
+                  d: _loading ? 'Loading your choices…' : 'Connect to the internet to change these'),
+            ],
+          )
+        else
+          SettingsCard(
+            children: [
+              row('st_bell', amber, 'App notifications',
+                  d: 'Decisions, payouts and payment reminders',
+                  toggle: p.push, on: set((p, v) => p.copyWith(push: v))),
+              row('st_sms', amber, 'SMS',
+                  d: 'Payment reminders by text',
+                  toggle: p.sms, on: set((p, v) => p.copyWith(sms: v))),
+              row('st_mail', amber, 'Email',
+                  d: 'Receipts and statements by email',
+                  toggle: p.email, on: set((p, v) => p.copyWith(email: v))),
+              row('st_tag', amber, 'Offers and news',
+                  d: 'Promotions and product news from LendWise',
+                  toggle: p.marketing, on: set((p, v) => p.copyWith(marketing: v))),
+            ],
+          ),
+        heading('AI'),
         SettingsCard(
           children: [
-            row('st_bell', amber, 'App notifications',
-                d: 'Decisions, payouts and payment reminders',
-                toggle: _push, on: (v) => setState(() => _push = v)),
-            row('st_sms', amber, 'SMS',
-                d: 'Payment reminders by text', toggle: _sms, on: (v) => setState(() => _sms = v)),
-            row('st_mail', amber, 'Email',
-                d: 'Receipts and statements by email',
-                toggle: _email, on: (v) => setState(() => _email = v)),
-            row('st_tag', amber, 'Offers and news',
-                d: 'Promotions and product news from LendWise',
-                toggle: _offers, on: (v) => setState(() => _offers = v)),
+            row('st_spark', const Color(0xFF6D2699), 'AI features',
+                d: 'Assistant access and chat history', key: 'ai'),
           ],
         ),
         heading('PRIVACY AND YOUR DATA'),
@@ -750,20 +720,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        LwPressable(
-          onTap: widget.onLogOut,
-          child: Container(
-            height: 56,
-            decoration: BoxDecoration(
-              color: context.lw.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: context.c(0xEBE6ED), width: 1.5),
-            ),
-            alignment: Alignment.center,
-            child: Text('Log out',
-                style: lwText(17, weight: FontWeight.w600, color: context.c(0xD93F3F), height: 1.3)),
-          ),
-        ),
       ],
     );
   }

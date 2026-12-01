@@ -26,6 +26,7 @@ import 'screens/about/about_you_screens.dart';
 import 'screens/account/account_screens.dart';
 import 'screens/account/level_screen.dart';
 import 'screens/about/family_contact_screen.dart';
+import 'api/account_api.dart';
 import 'api/credit_api.dart' show ApiException;
 import 'api/backend.dart';
 import 'api/assistant_api.dart';
@@ -418,6 +419,28 @@ GoRouter createRouter(
     ..._applicationRoutes(session, borrow),
   ],
 );
+
+/// Shown on Settings; keep in step with `version:` in pubspec.yaml.
+const _appVersion = '1.0.0';
+
+/// Files a data-rights request; says why when it fails. True when the server accepted it.
+Future<bool> _dataRequest(BuildContext context, String kind) async {
+  final b = activeBackend;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (b == null) {
+    messenger?.showSnackBar(const SnackBar(content: Text('Connect to the internet and try again.')));
+    return false;
+  }
+  try {
+    await AccountApi(b.api).requestData(kind);
+    return true;
+  } catch (e) {
+    messenger?.showSnackBar(SnackBar(
+      content: Text(e is ApiException ? e.message : 'Could not send your request. Try again.'),
+    ));
+    return false;
+  }
+}
 
 void _help(BuildContext context) {
   if (GoRouter.of(context).configuration
@@ -1323,13 +1346,10 @@ List<RouteBase> _accountRoutes(
           level: session.level,
           referralCode: session.referralCode,
           paymentSummary: _paymentSummary(session),
-          fingerprint: session.fingerprint,
-          onFingerprint: (v) => _setFingerprint(context, session, v),
           onBack: () => context.go('/home'),
           onLogOut: () => _logOut(context, session),
           onOpen: (key) => switch (key) {
             'help' => _help(context),
-            'legal' => context.push('/settings'),
             'verify' => context.push('/verify/status'),
             _ => context.push('/account/$key'),
           },
@@ -1369,23 +1389,19 @@ List<RouteBase> _accountRoutes(
       state,
       ms: 220,
       SettingsScreen(
-        addressSummary: session.addressSummary,
-        paymentSummary: _paymentSummary(session),
-        fingerprint: session.fingerprint,
-        onFingerprint: (v) => _setFingerprint(context, session, v),
-        version: '1.0.0',
+        loadPrefs: () async {
+          final b = activeBackend;
+          return b == null ? null : AccountApi(b.api).preferences();
+        },
+        savePrefs: (p) => AccountApi(activeBackend!.api).savePreferences(p),
+        version: _appVersion,
         onBack: () => context.pop(),
-        onLogOut: () => _logOut(context, session),
         onOpen: (key) async {
           switch (key) {
-            case 'details':
-              context.push('/account/details');
-            case 'payments':
-              context.push('/account/payments');
-            case 'pin':
-              context.push('/account/pin');
             case 'data':
-              context.push('/account/data-requested');
+              if (await _dataRequest(context, 'access') && context.mounted) {
+                context.push('/account/data-requested');
+              }
             case 'delete':
               final ok = await showConfirmSheet(
                 context,
@@ -1395,16 +1411,15 @@ List<RouteBase> _accountRoutes(
                 body: 'We close your account and erase your data, except records the law says we must keep. You need to have no open loan.',
                 confirm: 'Delete my account',
               );
-              if (ok && context.mounted)
+              if (ok && context.mounted && await _dataRequest(context, 'deletion') && context.mounted) {
                 context.push('/account/deletion-requested');
+              }
             case 'privacy' || 'terms' || 'agreement' || 'dataNotice':
               context.push('/legal/$key');
             case 'correct':
               _help(context);
             case 'ai':
               context.push('/ai');
-            case 'address':
-              _help(context);
             case 'rate':
               await launchUrl(
                 Uri.parse('market://details?id=com.lendwise.lendwise_mobile'),

@@ -18,6 +18,9 @@ through its reconstitution constructor. The schema is owned by the Alembic migra
 from __future__ import annotations
 
 import builtins
+import logging
+import os
+import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -42,6 +45,7 @@ from sqlalchemy import (
     Table,
     Text,
     create_engine,
+    event,
     func,
     insert,
     select,
@@ -201,7 +205,39 @@ def create_origination_engine(url: str, **kwargs: Any) -> Engine:
     if url.startswith("postgresql://"):
         url = "postgresql+psycopg://" + url.removeprefix("postgresql://")
     kwargs.setdefault("pool_pre_ping", True)
-    return create_engine(url, **kwargs)
+    engine = create_engine(url, **kwargs)
+    _log_slow_queries(engine)
+    return engine
+
+
+_slow_query_logger = logging.getLogger("lending.performance")
+
+
+def _log_slow_queries(engine: Engine) -> None:
+    """Warn about any SQL statement slower than `SLOW_QUERY_MS` (default 200 ms).
+
+    Only the statement text is logged, never its parameters, so no borrower data reaches the logs.
+    """
+    raw = os.environ.get("SLOW_QUERY_MS", "").strip()
+    try:
+        threshold = float(raw) if raw else 200.0
+    except ValueError:
+        threshold = 200.0
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def _start(conn: Any, *_: Any) -> None:
+        conn.info.setdefault("lending_query_start", []).append(time.perf_counter())
+
+    @event.listens_for(engine, "after_cursor_execute")
+    def _end(conn: Any, _cursor: Any, statement: str, *_: Any) -> None:
+        starts = conn.info.get("lending_query_start")
+        if not starts:
+            return
+        elapsed_ms = (time.perf_counter() - starts.pop()) * 1000
+        if elapsed_ms >= threshold:
+            _slow_query_logger.warning(
+                "slow query took %.0f ms: %s", elapsed_ms, " ".join(statement.split())[:500]
+            )
 
 
 # --- Mapping -------------------------------------------------------------------------------

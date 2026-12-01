@@ -24,6 +24,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from PIL import Image
 from sqlalchemy import Engine, text
+from starlette.middleware.gzip import GZipMiddleware
 
 from lending.credit.application.commands import (
     AdjustLimit,
@@ -224,6 +225,7 @@ from lending.shared.presentation.auth import (
 )
 from lending.shared.presentation.body_limit import BodyLimitMiddleware
 from lending.shared.presentation.errors import install_error_handlers
+from lending.shared.presentation.timing import RequestTimingMiddleware
 from lending.support.application.assistant_service import AssistantService
 from lending.support.application.service import SupportService
 from lending.support.infrastructure.assistant_in_memory import InMemoryConversationStore
@@ -960,6 +962,10 @@ def create_app(
     install_error_handlers(app)
     # Upload routes refuse oversized bodies before multipart parsing (ADR 0022).
     app.add_middleware(BodyLimitMiddleware, path_prefixes=UPLOAD_PATHS)
+    # Compress JSON over ~1 KB: borrowers are mostly on mobile data.
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
+    # Outermost, so the timing covers everything above and slow requests are logged.
+    app.add_middleware(RequestTimingMiddleware)
     app.include_router(quotes_router)
     app.include_router(origination_router)
     app.include_router(my_applications_router)

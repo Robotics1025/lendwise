@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
+import 'credit_api.dart';
 import 'firebase_setup.dart';
 
 /// A send failure with a message the borrower can act on.
@@ -66,8 +67,61 @@ class FakePhoneAuthentication implements PhoneAuthentication {
   }
 }
 
-PhoneAuthentication defaultPhoneAuthentication() =>
-    fakeSmsEnabled ? FakePhoneAuthentication() : FirebasePhoneAuthentication();
+PhoneAuthentication defaultPhoneAuthentication([CreditApi? api]) => fakeSmsEnabled
+    ? FakePhoneAuthentication()
+    : ServerPhoneAuthentication(api ?? CreditApi(), FirebasePhoneAuthentication());
+
+/// Codes texted by the LendWise API through Africa's Talking (ADR 0034). While the server has
+/// no SMS provider it answers `sms_unavailable`, and sign-in falls back to Firebase.
+class ServerPhoneAuthentication implements PhoneAuthentication {
+  ServerPhoneAuthentication(this._api, this._fallback);
+
+  final CreditApi _api;
+  final PhoneAuthentication _fallback;
+  static const _serverId = 'server-sms:';
+  String _number = '';
+
+  @override
+  Future<void> send({
+    required String number,
+    required void Function(String) codeSent,
+    required void Function(String) completed,
+    required void Function(Object) failed,
+  }) async {
+    final e164 = number.startsWith('+') ? number : '+$number';
+    try {
+      await _api.request('POST', '/v1/auth/phone/code', body: {'phone': e164});
+      _number = e164;
+      codeSent('$_serverId$e164');
+    } on ApiException catch (e) {
+      if (e.code == 'sms_unavailable' || e.status == 404) {
+        return _fallback.send(
+          number: number,
+          codeSent: codeSent,
+          completed: completed,
+          failed: failed,
+        );
+      }
+      failed(PhoneSendError(e.message));
+    } catch (e) {
+      failed(e);
+    }
+  }
+
+  @override
+  Future<String> confirm(String verificationId, String code) async {
+    if (!verificationId.startsWith(_serverId)) {
+      return _fallback.confirm(verificationId, code);
+    }
+    final phone = verificationId.substring(_serverId.length);
+    final answer = await _api.request(
+      'POST',
+      '/v1/auth/phone/code/verify',
+      body: {'phone': phone.isEmpty ? _number : phone, 'code': code},
+    );
+    return (answer as Map<String, dynamic>)['id_token'] as String;
+  }
+}
 
 class FirebasePhoneAuthentication implements PhoneAuthentication {
   @override

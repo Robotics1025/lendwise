@@ -28,5 +28,6 @@
 | [0031](0031-collections-follow-up.md) | Collections follow-up on late loans: notes, promises to pay, who is on it | Proposed |
 | [0032](0032-levels-replace-products.md) | Levels replace loan products; each level carries its own interest and fee | Accepted |
 | [0033](0033-late-fee-per-missed-week.md) | A late fee for each missed weekly payment, set per level | Accepted |
+| [0034](0034-texted-sign-in-codes.md) | Sign-in codes texted through Africa's Talking | Accepted |
 
 An ADR moves from Proposed to Accepted only when the product owner approves it.

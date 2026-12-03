@@ -25,6 +25,8 @@ const _byCode = {
   'pin_locked':
       'Too many wrong PINs. Wait a while, then try again or reset your PIN.',
   'invalid_or_expired_code': 'That code is wrong or has expired.',
+  'too_many_codes': 'Too many codes were asked for on this number. Wait a little, then try again.',
+  'sms_unavailable': "We couldn't send the SMS right now. Try again in a minute.",
   'phone_not_registered':
       'No LendWise account uses this number yet. Create an account first.',
   'amount_above_limit': 'That amount is above your borrowing limit.',

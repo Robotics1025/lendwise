@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from lending.identity.application.errors import InvalidSession
+from lending.identity.application.phone_codes import CodesUnavailable, PhoneCodeService
 from lending.identity.application.service import IdentityService
 from lending.identity.application.views import (
     MeView,
@@ -207,6 +208,38 @@ def login(body: Credentials, service: Service) -> SessionView:
 @router.post("/auth/google", response_model=SessionView)
 def google_sign_in(body: GoogleRequest, service: Service) -> SessionView:
     return service.google_sign_in(body.id_token)
+
+
+class PhoneCodeRequest(_Strict):
+    phone: str = Field(min_length=9, max_length=20)
+
+
+class PhoneCodeCheck(_Strict):
+    phone: str = Field(min_length=9, max_length=20)
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+def get_phone_codes(request: Request) -> PhoneCodeService:
+    service = getattr(request.app.state, "phone_code_service", None)
+    if service is None:
+        raise CodesUnavailable("SMS codes are not configured on this server")
+    return cast(PhoneCodeService, service)
+
+
+PhoneCodes = Annotated[PhoneCodeService, Depends(get_phone_codes)]
+
+
+@router.post("/auth/phone/code", status_code=status.HTTP_202_ACCEPTED)
+def send_phone_code(body: PhoneCodeRequest, codes: PhoneCodes) -> dict[str, object]:
+    """Text a 6-digit sign-in code to a Uganda number (ADR 0034)."""
+    sent = codes.send(body.phone)
+    return {"phone": sent.phone, "expires_in": sent.expires_in, "resend_after": sent.resend_after}
+
+
+@router.post("/auth/phone/code/verify")
+def verify_phone_code(body: PhoneCodeCheck, codes: PhoneCodes) -> dict[str, str]:
+    """A right code returns a phone token for /auth/phone, /status and /reset-pin."""
+    return {"id_token": codes.verify(body.phone, body.code).id_token}
 
 
 @router.post("/auth/phone", response_model=SessionView)

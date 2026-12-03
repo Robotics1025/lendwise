@@ -11,7 +11,7 @@ import os
 import re
 import sys
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -44,6 +44,7 @@ from lending.credit.presentation.http import me_router as my_limit_router
 from lending.credit.presentation.http import policies_router as limit_policies_router
 from lending.identity.application.avatar_service import AvatarService
 from lending.identity.application.customer_service import CustomerService
+from lending.identity.application.phone_codes import CodeTokenVerifier, PhoneCodeService
 from lending.identity.application.ports import (
     DocumentStore,
     EmailSender,
@@ -86,6 +87,10 @@ from lending.identity.infrastructure.mail import (
     SmtpSettings,
 )
 from lending.identity.infrastructure.passwords import Argon2PasswordHasher
+from lending.identity.infrastructure.phone_codes import (
+    InMemoryPhoneCodeStore,
+    PostgresPhoneCodeStore,
+)
 from lending.identity.infrastructure.postgres import PostgresIdentityStore
 from lending.identity.infrastructure.verifiers import AllowlistVerifier, ManualReviewVerifier
 from lending.identity.presentation.avatar_http import me_router as my_avatar_router
@@ -867,6 +872,7 @@ def create_app(
     support_service: SupportService | None = None,
     assistant_service: AssistantService | None = None,
     readiness: Callable[[], str | None] | None = None,
+    phone_code_service: PhoneCodeService | None = None,
 ) -> FastAPI:
     """Wire the HTTP app. Identity and its verification must share one store, so pass both
     or neither (neither: in-memory, with an ephemeral encryption key; tests only).
@@ -955,6 +961,7 @@ def create_app(
     app.state.origination_service = origination_service
     app.state.authenticator = authenticator
     app.state.identity_service = identity_service
+    app.state.phone_code_service = phone_code_service
     app.state.identity_verification_service = identity_verification_service
     app.state.staff_service = staff_service
     app.state.customer_service = customer_service
@@ -1621,6 +1628,65 @@ def seed_demo_applications(
     decide(past, "expired", submit(past, "expired", "300000"), "approve")
 
 
+def phone_codes_secret(env: Mapping[str, str] | None = None) -> bytes:
+    """`PHONE_CODE_SECRET`: signs texted sign-in codes and their phone tokens (ADR 0034)."""
+    env = os.environ if env is None else env
+    return env.get("PHONE_CODE_SECRET", "").strip().encode()
+
+
+def _test_codes(raw: str) -> dict[str, str]:
+    """`PHONE_TEST_CODES`: "+256700000001=123456,+256700000777=246810". Never real people."""
+    pairs = (item.split("=", 1) for item in raw.split(",") if "=" in item)
+    return {phone.strip(): code.strip() for phone, code in pairs}
+
+
+def phone_codes_from_env(
+    engine: Engine | None,
+    clock: Clock,
+    *,
+    development: bool,
+    env: Mapping[str, str] | None = None,
+) -> PhoneCodeService | None:
+    """Texted sign-in codes (ADR 0034), on when `PHONE_CODE_SECRET` is set (32+ characters).
+
+    Codes go out by Africa's Talking (`AFRICASTALKING_USERNAME`, `AFRICASTALKING_API_KEY`, and
+    optionally `AFRICASTALKING_SENDER_ID`). Development may only use the sandbox; without a
+    provider only `PHONE_TEST_CODES` numbers can sign in. `PHONE_CODES_PER_HOUR` caps all texts
+    (default 300).
+    """
+    env = os.environ if env is None else env
+    secret = phone_codes_secret(env)
+    if not secret:
+        return None
+    if len(secret) < 32:
+        raise ConfigurationError("PHONE_CODE_SECRET must be at least 32 characters")
+    username = env.get("AFRICASTALKING_USERNAME", "").strip()
+    api_key = env.get("AFRICASTALKING_API_KEY", "").strip()
+    sender: AfricasTalkingSms | None = None
+    if username and api_key:
+        if development and username != "sandbox":
+            raise ConfigurationError("development may only use the Africa's Talking sandbox")
+        sender = AfricasTalkingSms(
+            AfricasTalkingSettings(
+                username=username,
+                api_key=api_key,
+                sender_id=env.get("AFRICASTALKING_SENDER_ID", "").strip() or None,
+            )
+        )
+    try:
+        cap = int(env.get("PHONE_CODES_PER_HOUR", "300"))
+    except ValueError:
+        raise ConfigurationError("PHONE_CODES_PER_HOUR must be a whole number") from None
+    return PhoneCodeService(
+        PostgresPhoneCodeStore(engine) if engine is not None else InMemoryPhoneCodeStore(),
+        sender,
+        clock,
+        secret,
+        test_codes=_test_codes(env.get("PHONE_TEST_CODES", "")),
+        hourly_cap=cap,
+    )
+
+
 def _compose(
     *,
     engine: Engine | None,
@@ -1647,6 +1713,14 @@ def _compose(
     )
     identity_uow: Callable[[], IdentityUnitOfWork] = identity_store.unit_of_work
     email = email_sender_from_env()
+    firebase_phone = (
+        InMemoryPhoneTokenVerifier()
+        if fake_sms
+        else FirebasePhoneTokenVerifier(os.environ["FIREBASE_PROJECT_ID"].strip())
+        if os.environ.get("FIREBASE_PROJECT_ID", "").strip()
+        else None
+    )
+    phone_codes = phone_codes_from_env(engine, clock, development=dev_headers or fake_notifications)
     identity = IdentityService(
         uow_factory=identity_uow,
         clock=clock,
@@ -1655,11 +1729,9 @@ def _compose(
         settings=identity_settings(),
         google=google_verifier_from_env(),
         phone=(
-            InMemoryPhoneTokenVerifier()
-            if fake_sms
-            else FirebasePhoneTokenVerifier(os.environ["FIREBASE_PROJECT_ID"].strip())
-            if os.environ.get("FIREBASE_PROJECT_ID", "").strip()
-            else None
+            firebase_phone
+            if phone_codes is None
+            else CodeTokenVerifier(phone_codes_secret(), clock, fallback=firebase_phone)
         ),
     )
     documents = kyc_document_store(engine, default=kyc_default)
@@ -1829,6 +1901,7 @@ def _compose(
             clock=clock.now,
         ),
         readiness=None if engine is None else database_readiness(engine, migration_history()),
+        phone_code_service=phone_codes,
     )
     app.state.jobs = jobs
     app.state.card_checkout = cards

@@ -116,6 +116,21 @@ _EMAIL_CODE_TOGETHER = (
     " AND email_code_purpose IN ('verify_email', 'reset_password'))"
 )
 
+# Sign-in codes texted by our SMS provider (ADR 0034): only an HMAC of each code is kept.
+phone_codes = Table(
+    "phone_codes",
+    metadata,
+    Column("id", PG_UUID(as_uuid=True), primary_key=True),
+    Column("phone", Text, nullable=False),
+    Column("digest", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("attempts", Integer, nullable=False),
+    Column("used", Boolean, nullable=False),
+    Index("ix_phone_codes_phone_created", "phone", "created_at"),
+    Index("ix_phone_codes_created", "created_at"),
+)
+
 accounts = Table(
     "accounts",
     metadata,

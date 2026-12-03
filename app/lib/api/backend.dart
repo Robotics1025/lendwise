@@ -22,9 +22,12 @@ Backend? activeBackend;
 /// The LendWise API session on this phone: token and the PIN check used to unlock.
 class Backend {
   Backend({CreditApi? api, FlutterSecureStorage? store, PhoneAuthentication? phone})
-      : api = api ?? CreditApi(),
+      : this._(api ?? CreditApi(), store, phone);
+
+  Backend._(CreditApi api, FlutterSecureStorage? store, PhoneAuthentication? phone)
+      : api = api,
         _store = store ?? const FlutterSecureStorage(),
-        phone = phone ?? defaultPhoneAuthentication();
+        phone = phone ?? defaultPhoneAuthentication(api);
 
   final CreditApi api;
   final FlutterSecureStorage _store;

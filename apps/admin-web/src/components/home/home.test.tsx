@@ -76,7 +76,7 @@ describe("HomeView", () => {
   it("is titled Overview and greets by first name", () => {
     renderAs(<HomeView />, staffMe(["credit_manager"]));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Overview");
-    expect(screen.getByText(/, Ann\. Here's what's happening today\./)).toBeInTheDocument();
+    expect(screen.getByText(/, Ann\. Here's what needs your attention today\./)).toBeInTheDocument();
     expect(greeting(new Date("2026-11-12T05:00:00Z"))).toBe("Good morning"); // 08:00 in Kampala
     expect(greeting(new Date("2026-11-12T12:00:00Z"))).toBe("Good afternoon");
     expect(greeting(new Date("2026-11-12T16:00:00Z"))).toBe("Good evening");
@@ -99,25 +99,25 @@ describe("HomeView", () => {
     renderAs(<HomeView />, staffMe(["credit_manager"]));
     await within(stat("Loans to approve")).findByText("14");
     await within(stat("Chats to answer")).findByText("3");
-    const loud = Array.from(document.querySelectorAll('[data-slot="stat-card"] > *')).filter((el) => el.className.includes("border-2"));
+    const loud = Array.from(document.querySelectorAll('[data-slot="stat-card"][data-loud]'));
     expect(loud).toHaveLength(1);
     expect(loud[0]).toHaveTextContent("Loans to approve");
   });
 
   it("quick actions follow the roles", async () => {
     renderAs(<HomeView />, staffMe(["credit_manager"]));
-    const actions = screen.getByRole("region", { name: "Quick actions" });
-    expect(within(actions).getByRole("link", { name: "Review loan requests" })).toHaveAttribute("href", "/requests?view=open");
-    expect(within(actions).queryByRole("link", { name: "Check new IDs" })).toBeNull();
+    const actions = screen.getByRole("region", { name: "Quick links" });
+    expect(within(actions).getByRole("link", { name: /^Review loan requests/ })).toHaveAttribute("href", "/requests?view=open");
+    expect(within(actions).queryByRole("link", { name: /Check new IDs/ })).toBeNull();
     expect(within(actions).getAllByRole("link").length).toBeLessThanOrEqual(4);
   });
 
   it("shows the latest requests, ID checks and chats as a list", async () => {
     renderAs(<HomeView />, staffMe(["credit_manager"]));
-    expect(await screen.findByRole("heading", { name: "Latest" })).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: /New chat message\s*Question A1/ })).toHaveAttribute("href", "/chats/A1");
+    expect(await screen.findByRole("heading", { name: "Your work queue" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Question A1\s*New chat message/ })).toHaveAttribute("href", "/chats/A1");
     expect(screen.getAllByRole("link", { name: /New loan request/ }).length).toBeGreaterThan(0);
-    expect(screen.getByRole("link", { name: /ID sent for checking\s*Sarah Namutebi/ })).toHaveAttribute("href", "/requests/id-checks/acc-sarah");
+    expect(screen.getByRole("link", { name: /Sarah Namutebi\s*ID sent for checking/ })).toHaveAttribute("href", "/requests/id-checks/acc-sarah");
     expect(screen.getByRole("link", { name: "View all requests" })).toHaveAttribute("href", "/requests");
   });
 
@@ -126,42 +126,39 @@ describe("HomeView", () => {
     expect(await screen.findByRole("link", { name: "View all chats" })).toHaveAttribute("href", "/chats");
     // Admins read no money.
     expect(screen.queryByRole("heading", { name: "Lent out" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Loans by state" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Portfolio overview" })).not.toBeInTheDocument();
   });
 
-  it("charts new requests per day with a summary", async () => {
+  it("sums new loan requests for the period", async () => {
     renderAs(<HomeView />, staffMe(["auditor"]));
-    expect(await screen.findByRole("img", { name: /^New loan requests per day, 10 Nov 3, 11 Nov 5, 12 Nov 9\.$/ })).toBeInTheDocument();
-    expect(screen.getByText("17 in the last 3 days")).toBeInTheDocument();
+    const card = await screen.findByRole("region", { name: "Loan requests" });
+    expect(within(card).getByText("17")).toBeInTheDocument();
+    expect(within(card).getByText("14 requests are awaiting approval.")).toBeInTheDocument();
+    expect(within(card).getByText("Last 3 days")).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: "View requests" })).toHaveAttribute("href", "/requests");
   });
 
   it("operations see money not sent and chats, not loans or IDs", async () => {
     renderAs(<HomeView />, staffMe(["operations"]));
     expect(await within(stat("Money not sent")).findByText("1")).toBeInTheDocument();
     expect(within(stat("Money not sent")).getByRole("link")).toHaveAttribute("href", "/loans?status=payout_failed");
-    expect(screen.getByRole("link", { name: "Resend failed payouts" })).toHaveAttribute("href", "/loans?status=payout_failed");
+    expect(screen.getByRole("link", { name: /^Resend failed payouts/ })).toHaveAttribute("href", "/loans?status=payout_failed");
     expect(screen.queryByRole("heading", { name: "Loans to approve" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "IDs to check" })).not.toBeInTheDocument();
     expect(called("/api/origination/metrics")).toBe(false);
     expect(called("/api/identity-reviews")).toBe(false);
   });
 
-  it("shows the money as stat cards and loans by state as a donut with percentages", async () => {
+  it("shows the money in the portfolio overview", async () => {
     renderAs(<HomeView />, staffMe(["auditor"]));
     await waitFor(() => expect(stat("Lent out")).toHaveTextContent("UGX 125,000,000"));
     expect(within(stat("Lent out")).getByText("56% back")).toBeInTheDocument();
     expect(stat("Still owed")).toHaveTextContent("UGX 61,500,000");
     expect(stat("Paid late")).toHaveTextContent("UGX 4,200,000");
     expect(within(stat("Paid late")).getByText("5 people")).toBeInTheDocument();
-    expect(within(stat("Paid late")).getByRole("link")).toHaveAttribute("href", "/loans?status=overdue");
-
-    const states = screen.getByRole("region", { name: "Loans by state" });
-    expect(within(states).getByRole("img", { name: "Loans by state: Repaying 25, Paid off 7, Late 5, Money being sent 2, Money not sent 1." })).toBeInTheDocument();
-    const legend = within(states)
-      .getAllByRole("listitem")
-      .map((li) => li.textContent);
-    expect(legend).toEqual(["Repaying63%, 25 loans", "Paid off18%, 7 loans", "Late13%, 5 loans", "Money being sent5%, 2 loans", "Money not sent3%, 1 loans"]);
-    expect(within(states).getByRole("link", { name: "View all loans" })).toHaveAttribute("href", "/loans");
+    const book = screen.getByRole("region", { name: "Portfolio overview" });
+    expect(within(book).getByRole("link", { name: "View all loans" })).toHaveAttribute("href", "/loans");
+    expect(within(book).getByText("1 payout was not sent.")).toBeInTheDocument();
   });
 
   it("a money failure stays in its section with Retry", async () => {

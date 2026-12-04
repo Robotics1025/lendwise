@@ -1,13 +1,28 @@
 "use client";
 
 import type { ApplicationView, IdentityReview, OriginationMetrics, Portfolio, StaffSupportTicket } from "@lendwise/api-types";
-import { ChartColumn, ChevronRight, CircleAlert, IdCard, Inbox, MessagesSquare, TriangleAlert, UserRoundSearch, type LucideIcon } from "lucide-react";
+import {
+  ArrowRight,
+  Calendar,
+  ChartColumn,
+  ChevronRight,
+  CircleCheck,
+  Clock,
+  CreditCard,
+  IdCard,
+  Inbox,
+  Info,
+  MessageSquareText,
+  MessagesSquare,
+  TriangleAlert,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 
 import type { ActivityItem } from "@/components/app/ActivityTimeline";
 import { ErrorState } from "@/components/app/ErrorState";
-import { PageHeader } from "@/components/app/PageHeader";
 import type { StatusTone } from "@/components/app/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,7 +44,6 @@ type Listed<T> = { items: T[]; more: boolean };
 
 const KAMPALA = "Africa/Kampala";
 const hourIn = new Intl.DateTimeFormat("en-GB", { timeZone: KAMPALA, hour: "numeric", hour12: false });
-const dayMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
 export function greeting(now: Date): string {
@@ -63,14 +77,29 @@ function useLoad<T>(enabled: boolean, fetcher: () => Promise<{ ok: true; data: T
 
 const listed = <T,>(page: { items: T[]; next_cursor: string | null }): Listed<T> => ({ items: Array.isArray(page?.items) ? page.items : [], more: page?.next_cursor != null });
 
-const CARD = "rounded-2xl border border-border bg-card shadow-soft";
+const CARD = "rounded-xl border border-border bg-card";
+const PANEL = cn(CARD, "px-6 py-[22px]");
+const PANEL_TITLE = "text-xl font-semibold tracking-[-0.02em] text-foreground";
+const TEXT_LINK = "shrink-0 rounded-md text-[13px] font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring";
+const DAY = 86_400_000;
+const range = new Intl.DateTimeFormat("en-GB", { timeZone: KAMPALA, day: "numeric", month: "short" });
+const rangeYear = new Intl.DateTimeFormat("en-GB", { timeZone: KAMPALA, day: "numeric", month: "short", year: "numeric" });
+const longDay = new Intl.DateTimeFormat("en-GB", { timeZone: KAMPALA, day: "numeric", month: "long", year: "numeric" });
+
+/** "5 Nov – 4 Dec 2026": the 30 days the request figures cover. */
+export function lastThirtyDays(now: Date): { short: string; long: string } {
+  const from = new Date(now.getTime() - 29 * DAY);
+  return { short: `${range.format(from)} – ${rangeYear.format(now)}`, long: `${longDay.format(from).replace(/ \d{4}$/, "")} – ${longDay.format(now)}` };
+}
+
+const daysSince = (iso: string, now: Date) => Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / DAY));
+const daysText = (n: number) => (n === 1 ? "1 day" : `${n} days`);
 
 /**
- * Home, laid out like the reference admin dashboard (skill: admin-console-patterns, "Dashboard"):
- * "Overview" with a greeting, a row of up to five stat cards (only one, the work that needs
- * attention most, is outlined in the accent), then a wide chart of new requests next to a donut of
- * loans by state and a Quick actions card. The latest activity sits under the chart. Every block
- * shows only to roles that may see it, and only with figures the API returns.
+ * Home (Figma "LendWise · Updated dashboard"): Overview with the 30-day period, "Needs attention"
+ * (the queues this person works, one highlighted), then the work queue beside the money, then
+ * loan requests beside quick links. Every block shows only to roles that may see it, and only
+ * with figures the API returns.
  */
 export function HomeView() {
   const me = useMe();
@@ -100,26 +129,46 @@ export function HomeView() {
   const [book, reloadBook] = useLoad<Portfolio>(readsMoney || sendsMoney, getPortfolio);
 
   const first = (me.display_name ?? "").trim().split(/\s+/)[0];
-  const stats = statCards({ decidesLoans, readsApps, checksIds, answersChats, sendsMoney, readsMoney, metrics, ids, chats, book });
-  const actions = quickActions({ decidesLoans, answersChats, sendsMoney, readsLoans, readsMoney, book });
+  const period = lastThirtyDays(now);
+  const stats = statCards({ decidesLoans, readsApps, checksIds, answersChats, sendsMoney, metrics, ids, chats, book, now });
+  const links = quickLinks({ decidesLoans, answersChats, sendsMoney, readsLoans, readsMoney, book });
   const activity = latest({ apps, ids, chats });
-  const showLatest = readsApps || checksIds || readsChats;
-  const perDay = metrics.kind === "loaded" ? metrics.data.submitted_per_day : [];
+  const showQueue = readsApps || checksIds || readsChats;
   const viewAll = readsApps ? { href: "/requests", what: "requests" } : checksIds ? { href: "/requests?tab=id-checks", what: "ID checks" } : { href: "/chats", what: "chats" };
-
-  const left = perDay.length || showLatest;
-  const right = readsMoney || actions.length > 0;
+  const counts = {
+    chats: chats.kind === "loaded" ? chats.data.items.length : null,
+    approvals: metrics.kind === "loaded" ? metrics.data.open_applications : null,
+    ids: ids.kind === "loaded" ? ids.data.items.length : null,
+  };
 
   return (
     <>
-      <PageHeader title="Overview" description={`${greeting(now)}${first ? `, ${first}` : ""}. Here's what's happening today.`} />
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between lg:mb-7">
+        <div className="min-w-0">
+          <h1 className="text-3xl font-bold tracking-[-0.035em] text-foreground lg:text-[38px] lg:leading-[46px]">Overview</h1>
+          <p className="mt-1 text-[15px] text-[color:var(--text-body)]">
+            {greeting(now)}
+            {first ? `, ${first}` : ""}. Here&apos;s what needs your attention today.
+          </p>
+        </div>
+        <p className="flex shrink-0 items-center gap-3 self-start rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] font-medium text-foreground sm:self-auto">
+          <Calendar aria-hidden="true" className="size-4 text-muted-foreground" />
+          <span>
+            <span className="sr-only">Figures for </span>
+            {period.short}
+          </span>
+        </p>
+      </div>
 
       <div className="grid min-w-0 gap-6">
         {stats.length ? (
-          <section aria-labelledby="stats-heading">
-            <h2 id="stats-heading" className="sr-only">
-              At a glance
-            </h2>
+          <section aria-labelledby="stats-heading" className="grid gap-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="stats-heading" className="text-lg font-semibold tracking-[-0.02em] text-foreground">
+                Needs attention
+              </h2>
+              <p className="text-[13px] text-muted-foreground">Your daily checklist</p>
+            </div>
             <ul className={cn("grid gap-4 sm:grid-cols-2", STAT_COLUMNS[stats.length])}>
               {stats.map((s, i) => (
                 <StatCard key={s.key} stat={s} index={i} />
@@ -128,52 +177,35 @@ export function HomeView() {
           </section>
         ) : null}
 
-        {left || right ? (
-          <div className={cn("grid items-start gap-6", left && right && "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]")}>
-            {left ? (
-              <div className="grid min-w-0 gap-6">
-                {perDay.length ? <RequestsChart perDay={perDay} /> : null}
-                {showLatest ? (
-                  <section aria-labelledby="latest-heading" className={cn(CARD, "overflow-hidden")}>
-                    <div className="flex items-baseline justify-between gap-3 px-6 pt-5 pb-3">
-                      <div>
-                        <h2 id="latest-heading" className="text-lg font-bold tracking-tight text-foreground">
-                          Latest
-                        </h2>
-                        <p className="text-sm text-muted-foreground">New requests, ID checks and chats</p>
-                      </div>
-                      <Link
-                        href={viewAll.href}
-                        className="shrink-0 rounded-md text-sm font-medium text-brand-deep underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring dark:text-primary"
-                      >
-                        View all <span className="sr-only">{viewAll.what}</span>
-                      </Link>
-                    </div>
-                    {apps.kind === "loading" && readsApps ? (
-                      <div className="grid gap-3 px-6 pb-5" role="status">
-                        <span className="sr-only">Loading…</span>
-                        <Skeleton className="h-10 w-full" />
-                        <Skeleton className="h-10 w-full" />
-                      </div>
-                    ) : (
-                      <LatestList items={activity} now={now} />
-                    )}
-                  </section>
-                ) : null}
-              </div>
+        {showQueue || readsMoney ? (
+          <div className={cn("grid items-start gap-6", showQueue && readsMoney && "xl:grid-cols-[minmax(0,704fr)_minmax(0,416fr)]")}>
+            {showQueue ? (
+              <WorkQueue
+                items={activity}
+                now={now}
+                loading={(apps.kind === "loading" && readsApps) || (chats.kind === "loading" && readsChats)}
+                viewAll={viewAll}
+                chips={[
+                  readsChats ? { label: "Needs a response", count: counts.chats, href: "/chats?status=open" } : null,
+                  readsApps ? { label: "Approvals", count: counts.approvals, href: "/requests?view=open" } : null,
+                  checksIds ? { label: "ID checks", count: counts.ids, href: "/requests?tab=id-checks&status=pending" } : null,
+                ]}
+              />
             ) : null}
-            {right ? (
-              <div className="grid min-w-0 content-start gap-6">
-                {readsMoney ? (
-                  book.kind === "error" && book.error ? (
-                    <ErrorState error={book.error} onRetry={reloadBook} title="Couldn't load the money figures" />
-                  ) : (
-                    <LoanStates book={book.kind === "loaded" ? book.data : null} readsLoans={readsLoans} />
-                  )
-                ) : null}
-                {actions.length ? <QuickActions actions={actions} /> : null}
-              </div>
+            {readsMoney ? (
+              book.kind === "error" && book.error ? (
+                <ErrorState error={book.error} onRetry={reloadBook} title="Couldn't load the money figures" />
+              ) : (
+                <PortfolioCard book={book.kind === "loaded" ? book.data : null} readsLoans={readsLoans} />
+              )
             ) : null}
+          </div>
+        ) : null}
+
+        {(readsApps && metrics.kind === "loaded") || links.length ? (
+          <div className={cn("grid items-start gap-6", readsApps && metrics.kind === "loaded" && links.length && "xl:grid-cols-[minmax(0,704fr)_minmax(0,416fr)]")}>
+            {readsApps && metrics.kind === "loaded" ? <RequestsCard metrics={metrics.data} period={period.long} /> : null}
+            {links.length ? <QuickLinks links={links} /> : null}
           </div>
         ) : null}
 
@@ -183,69 +215,63 @@ export function HomeView() {
   );
 }
 
-// --- Stat cards -------------------------------------------------------------------------------
+// --- Needs attention ----------------------------------------------------------------------------
 
-type Chip = { text: string; tone: "success" | "danger" | "neutral" };
+type Chip = { text: string; tone: "success" | "danger" | "warning" | "neutral" };
 interface Stat {
   key: string;
   label: string;
+  icon: LucideIcon;
   /** null while loading; "error" when the figure could not be loaded. */
   value: string | null | "error";
-  /** Read out instead of `value` when the card shows a shortened figure. */
-  spoken?: string;
+  /** One line under the number. */
+  note?: string;
   chip?: Chip;
   href?: string;
-  /** Work waiting on this person: a candidate for the one accent-outlined card. */
+  /** Work waiting on this person: a candidate for the one highlighted card. */
   work?: boolean;
   urgent?: boolean;
 }
 
-const STAT_COLUMNS: Record<number, string> = { 1: "", 2: "", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4", 5: "lg:grid-cols-3 xl:grid-cols-5" };
+const STAT_COLUMNS: Record<number, string> = { 1: "", 2: "", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" };
 
 const CHIP: Record<Chip["tone"], string> = {
-  success: "bg-status-success-bg text-status-success",
-  danger: "bg-status-danger-bg text-status-danger",
-  neutral: "text-muted-foreground",
+  success: "rounded-md bg-status-success-bg px-2 py-0.5 text-status-success",
+  danger: "rounded-md bg-status-danger-bg px-2 py-0.5 text-status-danger",
+  warning: "rounded-md border border-[#f2dda0] bg-status-warning-bg px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.02em] text-status-warning dark:border-transparent",
+  neutral: "text-status-success",
 };
 
 function StatCard({ stat, index }: { stat: Stat; index: number }) {
   const loud = stat.urgent ?? false;
   const value = stat.value;
+  const Icon = stat.icon;
   const body = (
     <>
-      <h3 className={cn("max-w-[9rem] text-sm leading-snug", loud ? "font-semibold text-brand-deep dark:text-primary" : "text-muted-foreground")}>{stat.label}</h3>
-      <div className="mt-auto flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-3">
-        {value === null ? (
-          <Skeleton className="h-7 w-14" />
-        ) : value === "error" ? (
-          <span className="text-sm font-medium text-muted-foreground">Not available</span>
-        ) : (
-          <span className={cn("text-2xl font-bold tracking-tight tabular-nums", loud ? "text-brand-deep dark:text-primary" : "text-foreground")}>
-            {stat.spoken ? (
-              <>
-                <span aria-hidden="true">{value}</span>
-                <span className="sr-only">{stat.spoken}</span>
-              </>
-            ) : (
-              value
-            )}
-          </span>
-        )}
-        {loud ? <CircleAlert aria-hidden="true" className="size-5 text-brand-deep dark:text-primary" /> : null}
-        {stat.chip && value !== null && value !== "error" ? (
-          <span className={cn("rounded-full text-[11px] font-bold", stat.chip.tone === "neutral" ? "" : "px-2 py-0.5", CHIP[stat.chip.tone])}>{stat.chip.text}</span>
-        ) : null}
+      <div className="flex items-center gap-3">
+        <h3 className="flex-1 text-sm font-semibold leading-[21px] text-foreground">{stat.label}</h3>
+        <Icon aria-hidden="true" className="size-5 shrink-0 text-primary" />
       </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {value === null ? (
+          <Skeleton className="my-2 h-8 w-14" />
+        ) : value === "error" ? (
+          <span className="py-3 text-sm font-medium text-muted-foreground">Not available</span>
+        ) : (
+          <span className={cn("flex-1 text-[38px] font-semibold leading-[48px] tracking-[-0.03em] tabular-nums", loud ? "text-primary" : "text-foreground")}>{value}</span>
+        )}
+        {stat.chip && value !== null && value !== "error" ? <span className={cn("text-xs font-medium", CHIP[stat.chip.tone])}>{stat.chip.text}</span> : null}
+      </div>
+      {stat.note && value !== null && value !== "error" ? <p className="text-[13px] text-[color:var(--text-body)]">{stat.note}</p> : null}
     </>
   );
   const box = cn(
-    CARD,
-    "flex min-h-32 flex-col p-5 transition-colors",
-    loud && "border-2 border-primary/70 bg-accent/40 dark:bg-accent/20",
+    "flex min-h-[150px] flex-col gap-2 rounded-xl border px-[22px] py-5 transition-colors",
+    loud ? "border-[#cbbdf7] bg-[#f4efff] dark:border-primary/40 dark:bg-accent" : "border-border bg-card",
     stat.href && "hover:border-primary/60 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring",
   );
   return (
-    <li data-slot="stat-card" className="lw-rise grid" style={{ "--i": index } as CSSProperties}>
+    <li data-slot="stat-card" data-loud={loud || undefined} className="lw-rise grid" style={{ "--i": index } as CSSProperties}>
       {stat.href ? (
         <Link href={stat.href} className={box}>
           {body}
@@ -259,53 +285,70 @@ function StatCard({ stat, index }: { stat: Stat; index: number }) {
 
 const valueOf = <T,>(load: Load<T>, pick: (data: T) => string): string | null | "error" => (load.kind === "loaded" ? pick(load.data) : load.kind === "error" ? "error" : null);
 
-/** Up to five stat cards: the work this person can do first, then the money. */
+/** The queues this person works, up to four: chats, loans, IDs, failed payouts. One is highlighted. */
 function statCards(o: {
   decidesLoans: boolean;
   readsApps: boolean;
   checksIds: boolean;
   answersChats: boolean;
   sendsMoney: boolean;
-  readsMoney: boolean;
   metrics: Load<OriginationMetrics>;
   ids: Load<Listed<IdentityReview>>;
   chats: Load<Listed<StaffSupportTicket>>;
   book: Load<Portfolio>;
+  now: Date;
 }): Stat[] {
   const out: Stat[] = [];
   const m = o.metrics.kind === "loaded" ? o.metrics.data : null;
   const b = o.book.kind === "loaded" ? o.book.data : null;
-  const f = b ? primaryFigures(b) : null;
 
-  if (o.decidesLoans || o.readsApps) {
-    const late = m?.sla_breaches ?? 0;
-    out.push({
-      key: "loans",
-      label: o.decidesLoans ? "Loans to approve" : "Open requests",
-      value: valueOf(o.metrics, (d) => `${d.open_applications}`),
-      chip: m ? (late > 0 ? { text: `${late} late`, tone: "danger" } : { text: "On time", tone: "neutral" }) : undefined,
-      href: "/requests?view=open",
-      work: o.decidesLoans && (m?.open_applications ?? 0) > 0,
-    });
-  }
-  if (o.checksIds) {
-    out.push({
-      key: "ids",
-      label: "IDs to check",
-      value: valueOf(o.ids, (l) => badgeText(l.items.length, l.more)),
-      href: "/requests?tab=id-checks&status=pending",
-      work: o.ids.kind === "loaded" && o.ids.data.items.length > 0,
-    });
-  }
   if (o.answersChats) {
-    const unread = o.chats.kind === "loaded" ? o.chats.data.items.filter((t) => t.staff_unread_count > 0).length : 0;
+    const items = o.chats.kind === "loaded" ? o.chats.data.items : [];
+    const unread = items.filter((t) => t.staff_unread_count > 0).length;
+    const oldest = items.reduce<string | null>((min, t) => (t.updated_at && (!min || t.updated_at < min) ? t.updated_at : min), null);
+    const waited = oldest ? daysSince(oldest, o.now) : 0;
     out.push({
       key: "chats",
       label: "Chats to answer",
+      icon: MessageSquareText,
       value: valueOf(o.chats, (l) => badgeText(l.items.length, l.more)),
-      chip: o.chats.kind === "loaded" ? (unread > 0 ? { text: `${unread} new`, tone: "success" } : { text: "Stable", tone: "neutral" }) : undefined,
+      chip: items.length
+        ? unread > 0
+          ? { text: `${unread} new`, tone: "success" }
+          : waited > 0
+            ? { text: `Waiting ${daysText(waited)}`, tone: "warning" }
+            : undefined
+        : { text: "All clear", tone: "neutral" },
+      note: items.length ? (waited > 0 ? `Oldest conversation waiting ${daysText(waited)}` : "Oldest conversation is from today") : "No conversations waiting",
       href: "/chats?status=open",
-      work: o.chats.kind === "loaded" && o.chats.data.items.length > 0,
+      work: items.length > 0,
+    });
+  }
+  if (o.decidesLoans || o.readsApps) {
+    const late = m?.sla_breaches ?? 0;
+    const open = m?.open_applications ?? 0;
+    out.push({
+      key: "loans",
+      label: o.decidesLoans ? "Loans to approve" : "Open requests",
+      icon: CircleCheck,
+      value: valueOf(o.metrics, (d) => `${d.open_applications}`),
+      chip: m ? (late > 0 ? { text: `${late} late`, tone: "danger" } : open === 0 ? { text: "All clear", tone: "neutral" } : { text: "On time", tone: "neutral" }) : undefined,
+      note: open === 0 ? "No requests awaiting approval" : open === 1 ? "1 request awaiting a decision" : `${open} requests awaiting a decision`,
+      href: "/requests?view=open",
+      work: o.decidesLoans && open > 0,
+    });
+  }
+  if (o.checksIds) {
+    const n = o.ids.kind === "loaded" ? o.ids.data.items.length : 0;
+    out.push({
+      key: "ids",
+      label: "IDs to check",
+      icon: IdCard,
+      value: valueOf(o.ids, (l) => badgeText(l.items.length, l.more)),
+      chip: o.ids.kind === "loaded" && n === 0 ? { text: "All clear", tone: "neutral" } : undefined,
+      note: n === 0 ? "No identity checks pending" : "Borrowers waiting for their ID to be checked",
+      href: "/requests?tab=id-checks&status=pending",
+      work: n > 0,
     });
   }
   if (o.sendsMoney) {
@@ -313,319 +356,287 @@ function statCards(o: {
     out.push({
       key: "money-not-sent",
       label: "Money not sent",
+      icon: TriangleAlert,
       value: valueOf(o.book, (p) => `${p.loans_by_status?.payout_failed ?? 0}`),
+      chip: b && failed === 0 ? { text: "All clear", tone: "neutral" } : undefined,
+      note: failed === 0 ? "Every payout went through" : "Payouts that failed and need resending",
       href: "/loans?status=payout_failed",
       work: failed > 0,
     });
   }
-  if (o.readsMoney) {
-    const back = f ? percentOf(f.repaid_total, f.disbursed_total) : null;
-    out.push({
-      key: "lent",
-      label: "Lent out",
-      value: f ? short(f.disbursed_total, f.currency) : o.book.kind === "loaded" ? "0" : valueOf(o.book, () => ""),
-      spoken: f ? moneyIn(f.disbursed_total, f.currency) : undefined,
-      chip: back !== null ? { text: `${back}% back`, tone: "success" } : undefined,
-      href: "/loans",
-    });
-    out.push({
-      key: "owed",
-      label: "Still owed",
-      value: f ? short(f.outstanding_balance, f.currency) : o.book.kind === "loaded" ? "0" : valueOf(o.book, () => ""),
-      spoken: f ? moneyIn(f.outstanding_balance, f.currency) : undefined,
-      chip: b ? { text: `${b.loans_by_status?.active ?? 0} loans`, tone: "neutral" } : undefined,
-      href: "/loans",
-    });
-    out.push({
-      key: "late",
-      label: "Paid late",
-      value: f ? short(f.overdue_amount, f.currency) : o.book.kind === "loaded" ? "0" : valueOf(o.book, () => ""),
-      spoken: f ? moneyIn(f.overdue_amount, f.currency) : undefined,
-      chip: f ? (f.overdue_count > 0 ? { text: f.overdue_count === 1 ? "1 person" : `${f.overdue_count} people`, tone: "danger" } : { text: "Nobody", tone: "success" }) : undefined,
-      href: "/loans?status=overdue",
-    });
-  }
 
-  const shown = out.slice(0, 5);
-  // Only one card is loud: failed payouts first, then late requests, then the first queue with work.
+  const shown = out.slice(0, 4);
+  // Only one card is highlighted: failed payouts first, then late requests, then the first queue with work.
   const failedPayouts = shown.find((s) => s.key === "money-not-sent" && s.work);
   const lateRequests = (m?.sla_breaches ?? 0) > 0 && o.decidesLoans ? shown.find((s) => s.key === "loans") : undefined;
   const loud = failedPayouts ?? lateRequests ?? shown.find((s) => s.work);
   return shown.map((s) => ({ ...s, urgent: s === loud }));
 }
 
-// --- Chart --------------------------------------------------------------------------------------
+// --- Work queue ---------------------------------------------------------------------------------
 
-const W = 600;
-const H = 220;
+type QueueChip = { label: string; count: number | null; href: string };
 
-/** A smooth line through the points (Catmull-Rom turned into cubic Béziers). */
-function smooth(points: [number, number][]): string {
-  if (points.length === 1) return `M0,${points[0][1]} L${W},${points[0][1]}`;
-  let d = `M${points[0][0]},${points[0][1]}`;
-  for (let i = 0; i < points.length - 1; i++) {
-    const [x0, y0] = points[i - 1] ?? points[i];
-    const [x1, y1] = points[i];
-    const [x2, y2] = points[i + 1];
-    const [x3, y3] = points[i + 2] ?? points[i + 1];
-    const c1 = [x1 + (x2 - x0) / 6, y1 + (y2 - y0) / 6];
-    const c2 = [x2 - (x3 - x1) / 6, y2 - (y3 - y1) / 6];
-    d += ` C${c1[0]},${Math.min(H, c1[1])} ${c2[0]},${Math.min(H, c2[1])} ${x2},${y2}`;
-  }
-  return d;
-}
-
-function RequestsChart({ perDay }: { perDay: OriginationMetrics["submitted_per_day"] }) {
-  const total = perDay.reduce((sum, d) => sum + d.count, 0);
-  const max = Math.max(1, ...perDay.map((d) => d.count));
-  const step = perDay.length > 1 ? W / (perDay.length - 1) : 0;
-  const points = perDay.map((d, i): [number, number] => [i * step, H - (d.count / max) * (H - 16) - 2]);
-  const line = smooth(points);
-  const area = `${line} L${W},${H} L0,${H} Z`;
-  // Six labels at most along the bottom, evenly spread.
-  const every = Math.max(1, Math.ceil(perDay.length / 6));
-  const ticks = perDay.map((d, i) => ({ d, i })).filter(({ i }) => i % every === 0 || i === perDay.length - 1);
+function WorkQueue({ items, now, loading, viewAll, chips }: { items: ActivityItem[]; now: Date; loading: boolean; viewAll: { href: string; what: string }; chips: (QueueChip | null)[] }) {
+  const shown = chips.filter((c): c is QueueChip => c !== null);
+  const busy = shown.find((c) => (c.count ?? 0) > 0);
+  const quiet = shown.filter((c) => c.count === 0).map((c) => c.label.toLowerCase());
   return (
-    <section aria-labelledby="per-day-heading" className={cn(CARD, "p-6")}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="per-day-heading" className="text-lg font-bold tracking-tight text-foreground">
-            New loan requests
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {total} in the last {perDay.length} days
-          </p>
-        </div>
-        <span className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span aria-hidden="true" className="size-2.5 rounded-full bg-chart-1" />
-          Requests
-        </span>
-      </div>
-      <figure className="mt-6">
-        <svg
-          role="img"
-          aria-label={`New loan requests per day, ${perDay.map((d) => `${dayMonth.format(new Date(d.date))} ${d.count}`).join(", ")}.`}
-          viewBox={`0 0 ${W} ${H}`}
-          preserveAspectRatio="none"
-          className="h-56 w-full overflow-visible text-chart-1"
-        >
-          <defs>
-            <linearGradient id="requests-fill" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="currentColor" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="currentColor" stopOpacity="0.02" />
-            </linearGradient>
-          </defs>
-          {[0.25, 0.5, 0.75].map((g) => (
-            <line key={g} x1="0" x2={W} y1={H * g} y2={H * g} className="stroke-border" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-          ))}
-          <path d={area} fill="url(#requests-fill)" />
-          <path d={line} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-        </svg>
-        <figcaption className="sr-only">New loan requests per day</figcaption>
-        <div aria-hidden="true" className="relative mt-3 h-4 text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
-          {ticks.map(({ d, i }) => (
-            <span
-              key={d.date}
-              className="absolute top-0 whitespace-nowrap"
-              style={{ left: `${perDay.length > 1 ? (i / (perDay.length - 1)) * 100 : 50}%`, transform: i === 0 ? "none" : i === perDay.length - 1 ? "translateX(-100%)" : "translateX(-50%)" }}
-            >
-              {dayMonth.format(new Date(d.date))}
-            </span>
-          ))}
-        </div>
-      </figure>
-    </section>
-  );
-}
-
-// --- Loans by state (donut) ---------------------------------------------------------------------
-
-const PARTS: { key: "repaying" | "repaid" | "late" | "sending" | "failed"; label: string; dot: string; stroke: string }[] = [
-  { key: "repaying", label: "Repaying", dot: "bg-chart-1", stroke: "stroke-chart-1" },
-  { key: "repaid", label: "Paid off", dot: "bg-foreground", stroke: "stroke-foreground" },
-  { key: "late", label: "Late", dot: "bg-status-danger", stroke: "stroke-status-danger" },
-  { key: "sending", label: "Money being sent", dot: "bg-chart-4", stroke: "stroke-chart-4" },
-  { key: "failed", label: "Money not sent", dot: "bg-status-warning", stroke: "stroke-status-warning" },
-];
-
-/** Loans by state. Late loans are counted apart from repaying ones. */
-export function loanParts(book: Portfolio): { key: (typeof PARTS)[number]["key"]; label: string; dot: string; stroke: string; count: number }[] {
-  const s: Partial<Portfolio["loans_by_status"]> = book.loans_by_status ?? {};
-  const late = book.currencies.reduce((sum, c) => sum + c.overdue_count, 0);
-  const counts = { repaying: Math.max(0, (s.active ?? 0) - late), repaid: s.repaid ?? 0, late, sending: s.awaiting_payout ?? 0, failed: s.payout_failed ?? 0 };
-  // "Money being sent" only shows when there is some; the four main states always show.
-  return PARTS.map((p) => ({ ...p, count: counts[p.key] })).filter((p) => p.key !== "sending" || p.count > 0);
-}
-
-function LoanStates({ book, readsLoans }: { book: Portfolio | null; readsLoans: boolean }) {
-  const parts = book ? loanParts(book) : [];
-  const total = parts.reduce((sum, p) => sum + p.count, 0);
-  const R = 42;
-  const C = 2 * Math.PI * R;
-  const GAP = total > 0 && parts.filter((p) => p.count > 0).length > 1 ? 3 : 0;
-  let offset = 0;
-  return (
-    <section aria-labelledby="states-heading" className={cn(CARD, "p-6")}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id="states-heading" className="text-lg font-bold tracking-tight text-foreground">
-          Loans by state
+    <section aria-labelledby="latest-heading" className={cn(PANEL, "grid gap-5")}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="latest-heading" className={PANEL_TITLE}>
+          Your work queue
         </h2>
-        {readsLoans ? (
-          <Link
-            href="/loans"
-            className="shrink-0 rounded-md text-sm font-medium text-brand-deep underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring dark:text-primary"
-          >
-            View all loans
-          </Link>
-        ) : null}
+        <Link href={viewAll.href} className={TEXT_LINK}>
+          View all <span className="sr-only">{viewAll.what}</span>
+        </Link>
       </div>
-      {book ? (
-        <div className="mt-5 flex flex-wrap items-center gap-6">
-          <div className="relative size-32 shrink-0">
-            <svg role="img" aria-label={`Loans by state: ${parts.map((p) => `${p.label} ${p.count}`).join(", ")}.`} viewBox="0 0 100 100" className="size-full -rotate-90">
-              <circle cx="50" cy="50" r={R} fill="none" strokeWidth="9" className="stroke-muted" />
-              {total > 0
-                ? parts
-                    .filter((p) => p.count > 0)
-                    .map((p) => {
-                      const len = (p.count / total) * C;
-                      const el = (
-                        <circle
-                          key={p.key}
-                          cx="50"
-                          cy="50"
-                          r={R}
-                          fill="none"
-                          strokeWidth="9"
-                          strokeLinecap="round"
-                          className={p.stroke}
-                          strokeDasharray={`${Math.max(0.01, len - GAP)} ${C}`}
-                          strokeDashoffset={-offset}
-                        />
-                      );
-                      offset += len;
-                      return el;
-                    })
-                : null}
-            </svg>
-            <div aria-hidden="true" className="absolute inset-0 grid place-content-center text-center">
-              <span className="text-xl font-bold tabular-nums text-foreground">{total.toLocaleString("en")}</span>
-              <span className="text-[9px] font-bold tracking-widest text-muted-foreground uppercase">Total</span>
-            </div>
-          </div>
-          <ul className="grid min-w-0 flex-1 gap-2.5">
-            {parts.map((p) => (
-              <li key={p.key} className="flex items-center justify-between gap-3 text-sm">
-                <span className="flex items-center gap-2.5 text-muted-foreground">
-                  <span aria-hidden="true" className={cn("size-2.5 rounded-full", p.dot)} />
-                  {p.label}
-                </span>
-                <span className="font-bold tabular-nums text-foreground">{total > 0 ? `${Math.round((p.count / total) * 100)}%` : "0%"}</span>
-                <span className="sr-only">, {p.count} loans</span>
-              </li>
-            ))}
-          </ul>
+      {shown.length ? (
+        <ul className="flex flex-wrap gap-2" aria-label="Queues">
+          {shown.map((c) => (
+            <li key={c.label}>
+              <Link
+                href={c.href}
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-[7px] px-3 py-[7px] text-xs leading-[18px] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring",
+                  c === busy ? "bg-accent font-semibold text-accent-foreground" : "bg-secondary font-medium text-[color:var(--text-body)] hover:bg-muted",
+                )}
+              >
+                {c.label}
+                <span className="tabular-nums">{c.count ?? "…"}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {loading ? (
+        <div className="grid gap-3" role="status">
+          <span className="sr-only">Loading…</span>
+          <Skeleton className="h-[73px] w-full rounded-[10px]" />
         </div>
       ) : (
-        <div className="mt-5 flex items-center gap-6" role="status">
-          <span className="sr-only">Loading…</span>
-          <Skeleton className="size-32 rounded-full" />
-          <Skeleton className="h-24 flex-1" />
-        </div>
+        <QueueList items={items} now={now} />
       )}
+      {quiet.length && !loading ? <p className="border-t border-border pt-3 text-[13px] text-muted-foreground">You&apos;re up to date on {quiet.join(" and ")}.</p> : null}
     </section>
   );
 }
 
-// --- Quick actions ------------------------------------------------------------------------------
+const TONE: Record<StatusTone, string> = {
+  success: "text-status-success",
+  warning: "text-status-warning",
+  danger: "text-status-danger",
+  info: "text-primary",
+  neutral: "text-muted-foreground",
+};
 
-type Action = { href: string; label: string; icon: LucideIcon };
+function QueueList({ items, now }: { items: ActivityItem[]; now: Date }) {
+  if (!items.length) return <p className="text-sm text-muted-foreground">Nothing new is waiting.</p>;
+  return (
+    <ul className="grid gap-2.5">
+      {items.map((item, i) => {
+        const Icon = item.icon;
+        const first = i === 0;
+        return (
+          <li key={item.id}>
+            <Link
+              href={item.href ?? "#"}
+              className={cn(
+                "group flex items-center gap-3.5 rounded-[10px] border px-3 py-3.5 transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring",
+                first ? "border-[#e7dfff] bg-[#f9f7ff] dark:border-primary/30 dark:bg-accent/40" : "border-transparent hover:bg-muted/60",
+              )}
+            >
+              <span aria-hidden="true" className="flex size-[42px] shrink-0 items-center justify-center rounded-[9px] bg-[#ece4ff] text-primary dark:bg-accent">
+                <Icon className="size-5" />
+              </span>
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                <span className="truncate text-[15px] font-semibold leading-[22px] text-foreground">{item.detail ?? item.title}</span>
+                <span className={cn("flex items-center gap-1.5 text-xs font-medium", TONE[item.tone ?? "neutral"])}>
+                  <Clock aria-hidden="true" className="size-[13px]" />
+                  <span className="truncate">
+                    {item.title} · <time dateTime={item.at}>{ago(item.at, now)}</time>
+                  </span>
+                </span>
+              </span>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "hidden shrink-0 items-center gap-3 rounded-[7px] px-3.5 py-[9px] text-[13px] font-semibold sm:inline-flex",
+                  first ? "bg-primary text-primary-foreground" : "border border-border bg-card text-primary",
+                )}
+              >
+                Open
+                <ArrowRight className="size-4" />
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
-function quickActions(o: { decidesLoans: boolean; answersChats: boolean; sendsMoney: boolean; readsLoans: boolean; readsMoney: boolean; book: Load<Portfolio> }): Action[] {
-  const out: Action[] = [];
-  if (o.decidesLoans) out.push({ href: "/requests?view=open", label: "Review loan requests", icon: Inbox });
+// --- Portfolio ----------------------------------------------------------------------------------
+
+function PortfolioCard({ book, readsLoans }: { book: Portfolio | null; readsLoans: boolean }) {
+  const f = book ? primaryFigures(book) : null;
+  const back = f ? percentOf(f.repaid_total, f.disbursed_total) : null;
+  const failed = book?.loans_by_status?.payout_failed ?? 0;
+  const rows: { key: string; label: string; note: string; value: string | null; spoken?: string; chip?: string }[] = [
+    {
+      key: "lent",
+      label: "Lent out",
+      note: "Total disbursed",
+      value: f ? short(f.disbursed_total, f.currency) : null,
+      spoken: f ? moneyIn(f.disbursed_total, f.currency) : undefined,
+      chip: back !== null ? `${back}% back` : undefined,
+    },
+    {
+      key: "owed",
+      label: "Still owed",
+      note: `${book?.loans_by_status?.active ?? 0} loans repaying`,
+      value: f ? short(f.outstanding_balance, f.currency) : null,
+      spoken: f ? moneyIn(f.outstanding_balance, f.currency) : undefined,
+    },
+    {
+      key: "late",
+      label: "Paid late",
+      note: f ? (f.overdue_count === 1 ? "1 person" : f.overdue_count > 0 ? `${f.overdue_count} people` : "Nobody") : "",
+      value: f ? short(f.overdue_amount, f.currency) : null,
+      spoken: f ? moneyIn(f.overdue_amount, f.currency) : undefined,
+    },
+  ];
+  return (
+    <section aria-labelledby="portfolio-heading" className={cn(PANEL, "grid gap-[18px]")}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="portfolio-heading" className={PANEL_TITLE}>
+          Portfolio overview
+        </h2>
+        {readsLoans ? (
+          <Link href="/loans" className={TEXT_LINK}>
+            View all loans
+          </Link>
+        ) : (
+          <CreditCard aria-hidden="true" className="size-5 text-primary" />
+        )}
+      </div>
+      {book && f ? (
+        <ul className="grid gap-[18px]">
+          {rows.map((r) => (
+            <li key={r.key} data-slot="stat-card" className="flex items-center gap-3">
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                <h3 className="text-sm font-semibold text-foreground">{r.label}</h3>
+                <span className="text-xs text-muted-foreground">
+                  {r.note}
+                  {r.chip ? <span className="ml-2 font-medium text-status-success">{r.chip}</span> : null}
+                </span>
+              </span>
+              <span className="text-xl font-semibold tabular-nums text-foreground">
+                <span aria-hidden="true">{r.value}</span>
+                <span className="sr-only">{r.spoken}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : book ? (
+        <p className="flex items-center gap-2 rounded-lg bg-muted p-2.5 text-xs font-medium text-[color:var(--text-body)]">
+          <Info aria-hidden="true" className="size-3.5 shrink-0" />
+          No money has been lent out yet.
+        </p>
+      ) : (
+        <div className="grid gap-3" role="status">
+          <span className="sr-only">Loading…</span>
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      )}
+      {failed > 0 ? (
+        <p className="flex items-center gap-2 rounded-lg bg-status-warning-bg p-2.5 text-xs font-medium text-status-warning">
+          <Info aria-hidden="true" className="size-3.5 shrink-0" />
+          {failed === 1 ? "1 payout was not sent." : `${failed} payouts were not sent.`}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+// --- Loan requests ------------------------------------------------------------------------------
+
+function RequestsCard({ metrics, period }: { metrics: OriginationMetrics; period: string }) {
+  const total = metrics.submitted_per_day.reduce((sum, d) => sum + d.count, 0);
+  const open = metrics.open_applications;
+  return (
+    <section aria-labelledby="per-day-heading" className={cn(PANEL, "grid gap-[18px]")}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="per-day-heading" className={PANEL_TITLE}>
+          Loan requests
+        </h2>
+        <p className="text-xs font-medium text-muted-foreground">Last {metrics.submitted_per_day.length || 30} days</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-6">
+        <span className="text-[38px] font-semibold leading-[48px] tracking-[-0.03em] tabular-nums text-foreground">{total}</span>
+        <span className="grid min-w-0 flex-1 gap-1">
+          <span className="text-[15px] font-semibold text-foreground">{total === 1 ? "New loan request" : "New loan requests"}</span>
+          <span className="text-[13px] text-[color:var(--text-body)]">
+            {open === 0 ? "No requests are awaiting approval." : open === 1 ? "1 request is awaiting approval." : `${open} requests are awaiting approval.`}
+          </span>
+        </span>
+        <Link
+          href="/requests"
+          className="inline-flex shrink-0 items-center gap-3 rounded-[7px] border border-border bg-card px-3 py-[9px] text-xs font-semibold text-primary hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
+        >
+          View requests
+          <ArrowRight aria-hidden="true" className="size-[15px]" />
+        </Link>
+      </div>
+      <p className="text-xs text-muted-foreground">Reporting period: {period}</p>
+    </section>
+  );
+}
+
+// --- Quick links --------------------------------------------------------------------------------
+
+type QuickLink = { href: string; label: string; note: string; icon: LucideIcon };
+
+function quickLinks(o: { decidesLoans: boolean; answersChats: boolean; sendsMoney: boolean; readsLoans: boolean; readsMoney: boolean; book: Load<Portfolio> }): QuickLink[] {
+  const out: QuickLink[] = [];
+  if (o.decidesLoans) out.push({ href: "/requests?view=open", label: "Review loan requests", note: "Approve or decline what is waiting", icon: Inbox });
   if (o.sendsMoney && o.book.kind === "loaded" && (o.book.data.loans_by_status?.payout_failed ?? 0) > 0)
-    out.push({ href: "/loans?status=payout_failed", label: "Resend failed payouts", icon: TriangleAlert });
-  if (o.answersChats) out.push({ href: "/chats?status=open", label: "Answer chats", icon: MessagesSquare });
-  if (o.readsLoans) out.push({ href: "/loans?status=overdue", label: "Call late payers", icon: UserRoundSearch });
-  if (o.readsMoney) out.push({ href: "/settings/reports", label: "Open reports", icon: ChartColumn });
+    out.push({ href: "/loans?status=payout_failed", label: "Resend failed payouts", note: "Loans whose money did not go out", icon: TriangleAlert });
+  if (o.answersChats) out.push({ href: "/chats?status=open", label: "Answer chats", note: "Reply to borrowers waiting on you", icon: MessagesSquare });
+  if (o.readsLoans) out.push({ href: "/loans", label: "All loans", note: "Browse and manage your loan book", icon: CreditCard });
+  if (o.readsLoans) out.push({ href: "/customers", label: "Customers", note: "Find customer records and details", icon: Users });
+  if (o.readsMoney) out.push({ href: "/settings/reports", label: "Open reports", note: "Download the loan book and late loans", icon: ChartColumn });
   return out.slice(0, 4);
 }
 
-function QuickActions({ actions }: { actions: Action[] }) {
+function QuickLinks({ links }: { links: QuickLink[] }) {
   return (
-    <section aria-labelledby="actions-heading" className={cn(CARD, "p-6")}>
-      <h2 id="actions-heading" className="text-lg font-bold tracking-tight text-foreground">
-        Quick actions
+    <section aria-labelledby="actions-heading" className={cn(PANEL, "grid gap-[13px]")}>
+      <h2 id="actions-heading" className={PANEL_TITLE}>
+        Quick links
       </h2>
-      <p className="mt-1 text-sm text-muted-foreground">Shortcuts to your daily work</p>
-      <ul className="mt-5 grid gap-3">
-        {actions.map((a) => {
+      <ul className="grid gap-[13px]">
+        {links.map((a) => {
           const Icon = a.icon;
           return (
             <li key={a.href}>
               <Link
                 href={a.href}
-                className="group flex items-center gap-3 rounded-xl border border-border px-4 py-3.5 text-sm font-semibold text-foreground transition-colors hover:border-primary/60 hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
+                className="group flex items-center gap-3 rounded-lg bg-[#f7f8fc] px-2.5 py-2 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring dark:bg-muted"
               >
-                <Icon aria-hidden="true" className="size-5 shrink-0 text-brand-deep dark:text-primary" />
-                <span className="flex-1">{a.label}</span>
-                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                <Icon aria-hidden="true" className="size-[19px] shrink-0 text-primary" />
+                <span className="grid min-w-0 flex-1">
+                  <span className="text-sm font-semibold text-foreground">{a.label}</span>
+                  <span className="truncate text-xs text-muted-foreground">{a.note}</span>
+                </span>
+                <ChevronRight aria-hidden="true" className="size-[15px] shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
               </Link>
             </li>
           );
         })}
       </ul>
     </section>
-  );
-}
-
-// --- Latest -------------------------------------------------------------------------------------
-
-const TONE: Record<StatusTone, string> = {
-  success: "bg-status-success-bg text-status-success",
-  warning: "bg-status-warning-bg text-status-warning",
-  danger: "bg-status-danger-bg text-status-danger",
-  info: "bg-status-info-bg text-status-info",
-  neutral: "bg-status-neutral-bg text-status-neutral",
-};
-
-function LatestList({ items, now }: { items: ActivityItem[]; now: Date }) {
-  if (!items.length) return <p className="px-6 pb-6 text-sm text-muted-foreground">Nothing new is waiting.</p>;
-  return (
-    <ul className="divide-y divide-border border-t border-border">
-      {items.map((item) => {
-        const Icon = item.icon;
-        const body: ReactNode = (
-          <>
-            <span aria-hidden="true" className={cn("flex size-9 shrink-0 items-center justify-center rounded-full", TONE[item.tone ?? "neutral"])}>
-              <Icon className="size-4" />
-            </span>
-            <span className="grid min-w-0 flex-1">
-              <span className="truncate text-sm font-medium text-foreground">{item.title}</span>
-              {item.detail ? <span className="truncate text-xs text-muted-foreground">{item.detail}</span> : null}
-            </span>
-            <time dateTime={item.at} className="shrink-0 text-xs text-muted-foreground tabular-nums">
-              {ago(item.at, now)}
-            </time>
-          </>
-        );
-        return (
-          <li key={item.id}>
-            {item.href ? (
-              <Link
-                href={item.href}
-                className="flex items-center gap-3 px-6 py-3 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring"
-              >
-                {body}
-              </Link>
-            ) : (
-              <div className="flex items-center gap-3 px-6 py-3">{body}</div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 

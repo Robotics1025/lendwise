@@ -42,7 +42,7 @@ function CountPill({ badge, className }: { badge: Badge; className?: string }) {
   );
 }
 
-const PILL = "ml-auto rounded-full bg-primary px-1.5 text-[0.7rem] leading-5 font-semibold text-primary-foreground tabular-nums";
+const PILL = "ml-auto rounded-[5px] bg-accent px-1.5 text-[11px] leading-5 font-semibold text-accent-foreground tabular-nums";
 
 function useCloseOnNavigate(): () => void {
   const { isMobile, setOpenMobile } = useSidebar();
@@ -71,7 +71,7 @@ function SingleItem({ section, link }: { section: NavSection; link: NavLink }) {
         </Link>
       </SidebarMenuButton>
       {badge ? (
-        <SidebarMenuBadge className={active ? "text-sidebar-primary-foreground" : "rounded-full bg-primary px-1.5 font-semibold text-primary-foreground"} aria-hidden="true">
+        <SidebarMenuBadge className="rounded-[5px] bg-accent px-1.5 text-[11px] font-semibold text-accent-foreground" aria-hidden="true">
           {badge.text}
         </SidebarMenuBadge>
       ) : null}
@@ -146,7 +146,7 @@ function GroupItem({ section, items }: { section: NavSection; items: NavLink[] }
                   <SidebarMenuSubButton asChild isActive={active}>
                     <Link href={item.href} aria-current={active ? "page" : undefined} onClick={close}>
                       <span>{item.label}</span>
-                      {badge ? <CountPill badge={badge} className={`${PILL} ${active ? "bg-sidebar-primary-foreground/15 text-sidebar-primary-foreground" : ""}`} /> : null}
+                      {badge ? <CountPill badge={badge} className={`${PILL}`} /> : null}
                     </Link>
                   </SidebarMenuSubButton>
                 </SidebarMenuSubItem>
@@ -160,7 +160,7 @@ function GroupItem({ section, items }: { section: NavSection; items: NavLink[] }
 }
 
 const GROUPS = [
-  { key: "main", label: "Main menu" },
+  { key: "main", label: "Workspace" },
   { key: "others", label: "Others" },
 ] as const;
 
@@ -182,8 +182,8 @@ export function AppSidebar() {
               <Link href="/" onClick={close}>
                 <BrandMark className="size-9" />
                 <span className="grid flex-1 text-left leading-tight">
-                  <span className="truncate text-base font-bold tracking-tight text-foreground">{BRAND.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">Micro-loans · Staff console</span>
+                  <span className="truncate text-xl font-bold tracking-[-0.03em] text-foreground">{BRAND.name}</span>
+                  <span className="truncate text-[9px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Micro-loans · Staff console</span>
                 </span>
                 <span className="sr-only">, go to Home</span>
               </Link>
@@ -198,7 +198,7 @@ export function AppSidebar() {
             if (!inGroup.length) return null;
             return (
               <SidebarGroup key={group.key}>
-                <SidebarGroupLabel className="text-[0.7rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{group.label}</SidebarGroupLabel>
+                <SidebarGroupLabel className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">{group.label}</SidebarGroupLabel>
                 <SidebarMenu className="gap-1.5">
                   {inGroup.map((section) =>
                     section.link ? <SingleItem key={section.key} section={section} link={section.link} /> : <GroupItem key={section.key} section={section} items={section.items ?? []} />,

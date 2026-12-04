@@ -20,89 +20,92 @@
   /* LendWise app palette (app/lib/design/lw_colors.dart): purple #9135C7 / #612785, yellow
      #FFDA72, plum ink #211825. Layout language after the LoanProX reference (direction only):
      a near-white canvas, white cards with a hairline border, a filled purple current page. */
-  --background: #fafafc;
-  --foreground: #1c1622;
+  --background: #f6f8fc;
+  --foreground: #19223a;
   --card: #ffffff;
-  --card-foreground: #1c1622;
+  --card-foreground: #19223a;
   --popover: #ffffff;
-  --popover-foreground: #1c1622;
-  --primary: #8a32c2;
+  --popover-foreground: #19223a;
+  --primary: #542bcf;
   --primary-foreground: #ffffff;
-  --secondary: #f2eef5;
-  --secondary-foreground: #1c1622;
-  --muted: #f5f3f7;
-  --muted-foreground: #5e5768;
-  --accent: #f3eafa;
-  --accent-foreground: #4a1d6a;
+  --secondary: #f4f6fa;
+  --secondary-foreground: #19223a;
+  --muted: #f3f5fa;
+  --muted-foreground: #596780;
+  --accent: #f0ebff;
+  --accent-foreground: #542bcf;
   --destructive: #c8102e;
-  --border: #ebe8ef;
-  --input: #9a92a3;
-  --ring: #8a32c2;
+  --border: #dde3ee;
+  --input: #8f9ab0;
+  --ring: #542bcf;
   --radius: 0.75rem;
 
-  --brand-deep: #612785;
+  --brand-deep: #542bcf;
   --brand-deep-2: #3b1452;
   --brand-deep-foreground: #ffffff;
   --brand-yellow: #ffda72;
-  --link: #7a2bb0;
-  --soft-shadow: 0 1px 2px rgb(40 16 56 / 0.04), 0 8px 24px -10px rgb(40 16 56 / 0.12);
-  --primary-glow: 0 4px 12px rgb(138 50 194 / 0.3);
+  --link: #542bcf;
+  /* Body copy, between foreground and muted (Figma #47536a). */
+  --text-body: #47536a;
+  --soft-shadow: 0 1px 2px rgb(25 34 58 / 0.04);
+  --primary-glow: 0 4px 12px rgb(84 43 207 / 0.25);
 
-  --status-success: #047857;
-  --status-success-bg: #e6f7f0;
-  --status-warning: #a15c07;
-  --status-warning-bg: #fef4e2;
+  --status-success: #2f6b52;
+  --status-success-bg: #e8f4ee;
+  --status-warning: #754600;
+  --status-warning-bg: #fff0ca;
   --status-danger: #c8102e;
   --status-danger-bg: #fdecee;
   --status-info: #0369a1;
   --status-info-bg: #e5f4fb;
-  --status-neutral: #5e5768;
-  --status-neutral-bg: #f1eef4;
+  --status-neutral: #596780;
+  --status-neutral-bg: #f0f3f9;
 
-  --chart-1: #8a32c2;
+  --chart-1: #542bcf;
   --chart-2: #10b981;
   --chart-3: #f59e0b;
   --chart-4: #06b6d4;
   --chart-5: #9a92a3;
-  --chart-muted: #ece0f5;
+  --chart-muted: #e7dfff;
 
   /* Icon tiles on stat cards (white glyph on a solid colour). */
-  --tile-purple: #8a32c2;
+  --tile-purple: #542bcf;
   --tile-green: #10b981;
   --tile-teal: #14b8a6;
   --tile-amber: #f59e0b;
   --tile-sky: #0ea5e9;
   --tile-rose: #f43f5e;
 
-  --sidebar: #ffffff;
-  --sidebar-foreground: #2b2433;
-  --sidebar-primary: #8a32c2;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f6f1fa;
-  --sidebar-accent-foreground: #1c1622;
-  --sidebar-border: #ebe8ef;
-  --sidebar-ring: #8a32c2;
+  --sidebar: #fcfcff;
+  --sidebar-foreground: #47536a;
+  --sidebar-primary: #f0ebff;
+  --sidebar-primary-foreground: #542bcf;
+  --sidebar-accent: #f4f6fa;
+  --sidebar-accent-foreground: #19223a;
+  --sidebar-border: #dde3ee;
+  --sidebar-ring: #542bcf;
 }
 
 .dark {
-  --background: #131017;
-  --foreground: #ede9f1;
-  --card: #1b1621;
-  --card-foreground: #ede9f1;
-  --popover: #211b28;
-  --popover-foreground: #ede9f1;
-  --primary: #b273e0;
-  --primary-foreground: #160d1c;
-  --secondary: #261f2e;
+  --background: #11131a;
+  --text-body: #c3cad8;
+  --foreground: #eceff6;
+  --card: #181b24;
+  --card-foreground: #eceff6;
+  --popover: #1d212b;
+  --popover-foreground: #eceff6;
+  --primary: #9f86f5;
+  --primary-foreground: #120c26;
+  --secondary: #20242f;
   --secondary-foreground: #ede9f1;
-  --muted: #221c29;
-  --muted-foreground: #b2a9bc;
-  --accent: #2c1f38;
-  --accent-foreground: #ede9f1;
+  --muted: #1d212b;
+  --muted-foreground: #a9b2c6;
+  --accent: #2a2346;
+  --accent-foreground: #d9cffd;
   --destructive: #ff8a95;
-  --border: #2d2535;
-  --input: #6e6578;
-  --ring: #b273e0;
+  --border: #2a2f3c;
+  --input: #6c7489;
+  --ring: #9f86f5;
 
   --status-success: #34d399;
   --status-success-bg: #0f2c22;
@@ -127,14 +130,14 @@
   --soft-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
   --primary-glow: 0 4px 14px rgb(178 115 224 / 0.25);
 
-  --sidebar: #17121c;
-  --sidebar-foreground: #d4cbdc;
-  --sidebar-primary: #b273e0;
-  --sidebar-primary-foreground: #160d1c;
+  --sidebar: #141720;
+  --sidebar-foreground: #c3cad8;
+  --sidebar-primary: #2a2346;
+  --sidebar-primary-foreground: #d9cffd;
   --sidebar-accent: rgb(255 255 255 / 0.05);
   --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #2a2231;
-  --sidebar-ring: #b273e0;
+  --sidebar-border: #2a2f3c;
+  --sidebar-ring: #9f86f5;
 }
 
 @theme inline {

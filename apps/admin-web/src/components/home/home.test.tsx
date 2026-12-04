@@ -108,7 +108,7 @@ describe("HomeView", () => {
     renderAs(<HomeView />, staffMe(["credit_manager"]));
     const actions = screen.getByRole("region", { name: "Quick actions" });
     expect(within(actions).getByRole("link", { name: "Review loan requests" })).toHaveAttribute("href", "/requests?view=open");
-    expect(within(actions).getByRole("link", { name: "Check new IDs" })).toHaveAttribute("href", "/requests?tab=id-checks&status=pending");
+    expect(within(actions).queryByRole("link", { name: "Check new IDs" })).toBeNull();
     expect(within(actions).getAllByRole("link").length).toBeLessThanOrEqual(4);
   });
 

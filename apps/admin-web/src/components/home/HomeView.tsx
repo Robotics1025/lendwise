@@ -101,7 +101,7 @@ export function HomeView() {
 
   const first = (me.display_name ?? "").trim().split(/\s+/)[0];
   const stats = statCards({ decidesLoans, readsApps, checksIds, answersChats, sendsMoney, readsMoney, metrics, ids, chats, book });
-  const actions = quickActions({ decidesLoans, checksIds, answersChats, sendsMoney, readsLoans, readsMoney, book });
+  const actions = quickActions({ decidesLoans, answersChats, sendsMoney, readsLoans, readsMoney, book });
   const activity = latest({ apps, ids, chats });
   const showLatest = readsApps || checksIds || readsChats;
   const perDay = metrics.kind === "loaded" ? metrics.data.submitted_per_day : [];
@@ -541,10 +541,9 @@ function LoanStates({ book, readsLoans }: { book: Portfolio | null; readsLoans: 
 
 type Action = { href: string; label: string; icon: LucideIcon };
 
-function quickActions(o: { decidesLoans: boolean; checksIds: boolean; answersChats: boolean; sendsMoney: boolean; readsLoans: boolean; readsMoney: boolean; book: Load<Portfolio> }): Action[] {
+function quickActions(o: { decidesLoans: boolean; answersChats: boolean; sendsMoney: boolean; readsLoans: boolean; readsMoney: boolean; book: Load<Portfolio> }): Action[] {
   const out: Action[] = [];
   if (o.decidesLoans) out.push({ href: "/requests?view=open", label: "Review loan requests", icon: Inbox });
-  if (o.checksIds) out.push({ href: "/requests?tab=id-checks&status=pending", label: "Check new IDs", icon: IdCard });
   if (o.sendsMoney && o.book.kind === "loaded" && (o.book.data.loans_by_status?.payout_failed ?? 0) > 0)
     out.push({ href: "/loans?status=payout_failed", label: "Resend failed payouts", icon: TriangleAlert });
   if (o.answersChats) out.push({ href: "/chats?status=open", label: "Answer chats", icon: MessagesSquare });

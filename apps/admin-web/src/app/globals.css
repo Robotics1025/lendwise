@@ -1,700 +1,80 @@
 @import "tailwindcss";
-@import "@lendwise/design-tokens/dist/tokens.css";
-@import "tw-animate-css";
-@import "./shadcn.css";
-/* Generate the utility classes used by the shared components. */
-@source "../../../../packages/ui/src";
-
-/* `dark:` utilities follow the .dark class (set by the theme script), not only the OS setting. */
-@custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * ONE place for the console palette. shadcn/ui components read the semantic variables below
- * (--background, --primary, --sidebar, ...); they are mapped to the LendWise colours: navy
- * #07213C / #1A2E44 for text, mint #22D172 for primary actions, and a deep green derived from
- * mint (--brand-deep) for the current page and the hero card. A light canvas with a white
- * sidebar and white cards (docs/design/references). Every text pair meets WCAG AA (4.5:1) in
- * both themes; input borders and the focus ring meet 3:1 against the surfaces they sit on.
+ * Tokens from the Figma file "Loan Management System — Admin Dashboard". Every colour, radius
+ * and size in the console comes from here or from the design's own values.
  */
-:root {
-  /* LendWise app palette (app/lib/design/lw_colors.dart): purple #9135C7 / #612785, yellow
-     #FFDA72, plum ink #211825. Layout language after the LoanProX reference (direction only):
-     a near-white canvas, white cards with a hairline border, a filled purple current page. */
-  --background: #f8f7fc;
-  --foreground: #333333;
-  --card: #ffffff;
-  --card-foreground: #333333;
-  --popover: #ffffff;
-  --popover-foreground: #333333;
-  --primary: #5954ff;
-  --primary-foreground: #ffffff;
-  --secondary: #f8f7fc;
-  --secondary-foreground: #333333;
-  --muted: #f3f4f6;
-  --muted-foreground: #62626f;
-  --accent: #efedff;
-  --accent-foreground: #5954ff;
-  --destructive: #c8102e;
-  --border: #e6e6ee;
-  --input: #cccccc;
-  --ring: #5954ff;
-  --radius: 1rem;
-
-  --brand-deep: #5954ff;
-  --brand-deep-2: #4944df;
-  --brand-deep-foreground: #ffffff;
-  --brand-yellow: #ffda72;
-  --link: #5954ff;
-  /* Body copy, between foreground and muted (Figma #47536a). */
-  --text-body: #62626f;
-  --soft-shadow: 0 1px 2px rgb(25 34 58 / 0.04);
-  --primary-glow: 0 4px 12px rgb(89 84 255 / 0.25);
-
-  --status-success: #16834a;
-  --status-success-bg: #eaf7ef;
-  --status-warning: #956400;
-  --status-warning-bg: #fff4d9;
-  --status-danger: #c62828;
-  --status-danger-bg: #fdecec;
-  --status-info: #0369a1;
-  --status-info-bg: #e5f4fb;
-  --status-neutral: #596780;
-  --status-neutral-bg: #f0f3f9;
-
-  --chart-1: #5954ff;
-  --chart-2: #10b981;
-  --chart-3: #f59e0b;
-  --chart-4: #06b6d4;
-  --chart-5: #9a92a3;
-  --chart-muted: #efedff;
-
-  /* Icon tiles on stat cards (white glyph on a solid colour). */
-  --tile-purple: #5954ff;
-  --tile-green: #10b981;
-  --tile-teal: #14b8a6;
-  --tile-amber: #f59e0b;
-  --tile-sky: #0ea5e9;
-  --tile-rose: #f43f5e;
-
-  --sidebar: #5954ff;
-  --sidebar-foreground: #bebbff;
-  --sidebar-primary: #4944df;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #4944df;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #6f6bff;
-  --sidebar-ring: #ffffff;
-}
-
-.dark {
-  --background: #11131a;
-  --text-body: #c3cad8;
-  --foreground: #eceff6;
-  --card: #181b24;
-  --card-foreground: #eceff6;
-  --popover: #1d212b;
-  --popover-foreground: #eceff6;
-  --primary: #9f86f5;
-  --primary-foreground: #120c26;
-  --secondary: #20242f;
-  --secondary-foreground: #ede9f1;
-  --muted: #1d212b;
-  --muted-foreground: #a9b2c6;
-  --accent: #2a2346;
-  --accent-foreground: #d9cffd;
-  --destructive: #ff8a95;
-  --border: #2a2f3c;
-  --input: #6c7489;
-  --ring: #9f86f5;
-
-  --status-success: #34d399;
-  --status-success-bg: #0f2c22;
-  --status-warning: #fbbf24;
-  --status-warning-bg: #33260f;
-  --status-danger: #ff8a95;
-  --status-danger-bg: #3a1720;
-  --status-info: #7dd3fc;
-  --status-info-bg: #12283a;
-  --status-neutral: #b2a9bc;
-  --status-neutral-bg: #261f2e;
-
-  --chart-1: #c48bee;
-  --chart-2: #34d399;
-  --chart-3: #fbbf24;
-  --chart-4: #22d3ee;
-  --chart-5: #6e6578;
-  --chart-muted: #33243f;
-  --brand-deep: #4a1d6a;
-  --brand-deep-2: #2a0f3c;
-  --link: #cf9cf5;
-  --soft-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
-  --primary-glow: 0 4px 14px rgb(178 115 224 / 0.25);
-
-  --sidebar: #141720;
-  --sidebar-foreground: #c3cad8;
-  --sidebar-primary: #2a2346;
-  --sidebar-primary-foreground: #d9cffd;
-  --sidebar-accent: rgb(255 255 255 / 0.05);
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #2a2f3c;
-  --sidebar-ring: #9f86f5;
-}
-
-@theme inline {
-  /* Fonts come from next/font (self-hosted at build) via a CSS variable set on <html>. */
+@theme {
   --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
 
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-status-success: var(--status-success);
-  --color-status-success-bg: var(--status-success-bg);
-  --color-status-warning: var(--status-warning);
-  --color-status-warning-bg: var(--status-warning-bg);
-  --color-status-danger: var(--status-danger);
-  --color-status-danger-bg: var(--status-danger-bg);
-  --color-status-info: var(--status-info);
-  --color-status-info-bg: var(--status-info-bg);
-  --color-status-neutral: var(--status-neutral);
-  --color-status-neutral-bg: var(--status-neutral-bg);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-chart-muted: var(--chart-muted);
-  --color-brand-deep: var(--brand-deep);
-  --color-brand-deep-2: var(--brand-deep-2);
-  --color-brand-deep-foreground: var(--brand-deep-foreground);
-  --shadow-soft: var(--soft-shadow);
-  --color-link: var(--link);
-  --color-brand-yellow: var(--brand-yellow);
-  --color-tile-purple: var(--tile-purple);
-  --color-tile-green: var(--tile-green);
-  --color-tile-teal: var(--tile-teal);
-  --color-tile-amber: var(--tile-amber);
-  --color-tile-sky: var(--tile-sky);
-  --color-tile-rose: var(--tile-rose);
-  --shadow-primary-glow: var(--primary-glow);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --color-brand: #5954ff;
+  --color-brand-hover: #4944df;
+  --color-lavender-300: #bebbff;
+  --color-lavender-100: #efedff;
+  --color-lavender-200: #dedbff;
+  --color-canvas: #f8f7fc;
+  --color-surface: #ffffff;
+  --color-ink: #333333;
+  --color-ink-2: #62626f;
+  --color-line: #cccccc;
+  --color-line-soft: #f3f4f6;
+
+  --color-green: #16834a;
+  --color-green-bg: #eaf7ef;
+  --color-amber: #956400;
+  --color-amber-dot: #e0a100;
+  --color-amber-bg: #fff4d9;
+  --color-red: #c62828;
+  --color-red-bg: #fdecec;
+  --color-grey: #62626f;
+  --color-grey-dot: #9a9aa6;
+  --color-grey-bg: #f3f4f6;
+
+  --radius-8: 8px;
+  --radius-16: 16px;
+  --radius-48: 48px;
 }
 
-@layer base {
-  * {
-    @apply border-border outline-ring;
-  }
-  html {
-    @apply font-sans;
-  }
-  body {
-    @apply bg-background text-foreground;
-    line-height: 1.5;
-    -webkit-font-smoothing: antialiased;
-    touch-action: manipulation;
-  }
-  button:not(:disabled),
-  [role="button"]:not(:disabled) {
-    cursor: pointer;
-  }
-  /*
-   * Visible focus for plain elements (links, legacy controls). In the base layer so a shadcn
-   * component's `outline-none` + ring wins over it.
-   */
-  :focus-visible {
-    outline: 3px solid var(--ring);
-    outline-offset: 2px;
-  }
-  /* All money uses tabular figures. */
-  [data-money] {
-    font-variant-numeric: tabular-nums;
-  }
+html,
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
 }
 
-@layer components {
-  .skip-link {
-    @apply sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-3 focus:font-semibold focus:text-foreground focus:shadow-lg;
-  }
-}
-
-/* ------------------------------------------------------------------------------------------------
- * LEGACY: tokens and classes used by the feature pages that phase 2 rebuilds on the shadcn blocks
- * (components/app). Delete each piece once no page uses it. New code uses the variables above.
- * --------------------------------------------------------------------------------------------- */
-:root {
-  /* The shared design tokens are mint/navy; the console now wears the app's purple. */
-  --color-brand-mint: #8a32c2;
-  --color-brand-mint-hover: #7a2bb0;
-  --color-brand-navy: #1c1622;
-  --color-brand-navy-2: #2b2433;
-  --color-brand-green-text: #7a2bb0;
-  --line: #ebe8ef;
-  --mint-wash: #f3eafa;
-  --info-wash: #eaf1fe;
-  --warning-wash: #fdf3e4;
-  --danger-wash: #fdecec;
-  --coral-wash: #fdeee6;
-  --shell: var(--color-brand-navy);
-  --shell-hover: var(--color-brand-navy-2);
-  --shell-active: var(--color-brand-mint);
-  --shell-active-text: var(--color-brand-navy);
-  --badge: var(--color-brand-mint);
-  --badge-text: var(--color-brand-navy);
-  --table-head: var(--muted);
-  --table-head-text: var(--muted-foreground);
-  --block-navy: var(--color-brand-navy);
-  --block-green: #7a2bb0;
-  --block-coral: #a6461a;
-  --block-blue: #1d4ed8;
-  --canvas: var(--background);
-  --tone-good: var(--color-brand-green-text);
-  --tone-good-wash: #e3f6eb;
-  --tone-pending: #f59565;
-  --tone-pending-wash: #fdeee6;
-  --tone-pending-icon: #b4501f;
-  --tone-problem: var(--color-danger);
-  --tone-problem-wash: #fdecec;
-  --tone-info: var(--color-info);
-  --tone-info-wash: #eaf1fe;
-  --chart-bar: #8a32c2;
-  --shell-gradient: linear-gradient(180deg, #07213c 0%, #0b2a4a 55%, #1a2e44 100%);
-  --card-glow: 0 1px 2px rgb(7 33 60 / 0.04), 0 8px 24px -12px rgb(7 33 60 / 0.14);
-}
-.dark {
-  --table-head: var(--muted);
-  --color-brand-mint: #b273e0;
-  --color-brand-mint-hover: #c48bee;
-  --color-brand-green-text: #cf9cf5;
-  --line: #2d2535;
-  --mint-wash: #2c1f38;
-  --info-wash: #15243d;
-  --warning-wash: #33260f;
-  --danger-wash: #3a1717;
-  --coral-wash: #3a2a22;
-  --shell: #050e18;
-  --shell-hover: #132338;
-  --tone-good-wash: #10301f;
-  --tone-pending-wash: #3a2a22;
-  --tone-pending-icon: #f8b48f;
-  --tone-problem-wash: #3a1717;
-  --tone-info-wash: #15243d;
-  --chart-bar: #b273e0;
-  --shell-gradient: linear-gradient(180deg, #050e18 0%, #081828 60%, #0b1f33 100%);
-  --card-glow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px -14px rgb(0 0 0 / 0.6);
-}
-
-@theme inline {
-  --color-line: var(--line);
-  --color-mint-wash: var(--mint-wash);
-  --color-info-wash: var(--info-wash);
-  --color-warning-wash: var(--warning-wash);
-  --color-danger-wash: var(--danger-wash);
-  --color-coral-wash: var(--coral-wash);
-  --color-shell: var(--shell);
-  --color-shell-hover: var(--shell-hover);
-  --color-shell-active: var(--shell-active);
-  --color-shell-active-text: var(--shell-active-text);
-  --color-canvas: var(--canvas);
-  --color-badge: var(--badge);
-  --color-badge-text: var(--badge-text);
-  --color-tone-good: var(--tone-good);
-  --color-tone-good-wash: var(--tone-good-wash);
-  --color-tone-pending: var(--tone-pending);
-  --color-tone-pending-wash: var(--tone-pending-wash);
-  --color-tone-pending-icon: var(--tone-pending-icon);
-  --color-tone-problem: var(--tone-problem);
-  --color-tone-problem-wash: var(--tone-problem-wash);
-  --color-tone-info: var(--tone-info);
-  --color-tone-info-wash: var(--tone-info-wash);
-}
-
-@keyframes lw-shimmer {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
-
-/* Data tables: a solid brand-green header row. */
-.rtable thead tr {
-  background: var(--table-head);
-  color: var(--table-head-text);
-}
-.rtable thead th input[type="checkbox"] {
-  accent-color: var(--color-brand-mint);
-}
-
-/*
- * Responsive data tables: a real <table> from 768 px; below that each row becomes a card and every
- * cell shows its column name from data-label. One DOM, so tests and screen readers see one copy.
- */
-@media (max-width: 767px) {
-  .rtable thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-  .rtable,
-  .rtable tbody,
-  .rtable tr,
-  .rtable td {
-    display: block;
-    width: 100%;
-  }
-  .rtable tr {
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--color-surface);
-    padding: 0.25rem 1rem;
-    margin-bottom: 0.75rem;
-  }
-  .rtable td {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.25rem 1rem;
-    padding: 0.625rem 0;
-    border: 0;
-    text-align: right;
-  }
-  .rtable td + td {
-    border-top: 1px solid var(--line);
-  }
-  .rtable td[data-label]::before {
-    content: attr(data-label);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--color-text-muted);
-    text-align: left;
-  }
-}
-
-@layer components {
-  .page-title {
-    @apply text-xl font-semibold tracking-tight text-text sm:text-2xl;
-  }
-  .page-lead {
-    @apply mt-1 text-text-muted;
-  }
-  .card {
-    @apply rounded-[6px] border border-line bg-surface p-4 text-text sm:p-5;
-  }
-  .card-title {
-    @apply mb-3 text-lg font-semibold;
-  }
-  .label {
-    @apply block text-sm font-semibold text-text;
-  }
-  .hint {
-    @apply mt-1 text-sm text-text-muted;
-  }
-  .input {
-    @apply mt-1.5 block min-h-11 w-full rounded-button border border-text-muted bg-surface px-3 py-2 text-base text-text placeholder:text-text-muted disabled:bg-surface-raised disabled:opacity-70 aria-invalid:border-danger aria-invalid:ring-1 aria-invalid:ring-danger;
-  }
-  .field-error {
-    @apply mt-1.5 flex items-center gap-1.5 text-sm font-medium text-danger;
-  }
-  .btn-primary {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none bg-brand-mint text-brand-navy hover:bg-brand-mint-hover;
-  }
-  .btn-secondary {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none border border-text-muted bg-surface text-text hover:bg-surface-raised;
-  }
-  .btn-danger {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none bg-danger text-white hover:opacity-90 dark:text-brand-navy;
-  }
-  .btn-ghost {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none text-text hover:bg-surface-raised;
-  }
-  .btn-outline {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none border border-brand-green-text bg-surface text-brand-green-text hover:bg-mint-wash;
-  }
-  .btn-sm {
-    @apply min-h-10 px-3 py-1.5 text-sm;
-  }
-  .link {
-    @apply font-medium text-brand-green-text underline underline-offset-2 hover:no-underline;
-  }
-  .notice-info {
-    @apply rounded-button border border-info/40 bg-info-wash p-3 text-sm text-text;
-  }
-  .notice-warning {
-    @apply rounded-button border border-warning/50 bg-warning-wash p-3 text-sm text-text;
-  }
-  .alert-error {
-    @apply rounded-button border border-danger/50 bg-danger-wash p-3 text-sm text-text;
-  }
-  .alert-success {
-    @apply rounded-button border border-brand-green-text/40 bg-mint-wash p-3 text-sm text-text;
-  }
-  .eyebrow {
-    @apply text-xs font-semibold uppercase tracking-wider text-text-muted;
-  }
-  .dl-label {
-    @apply text-xs font-semibold uppercase tracking-wide text-text-muted;
-  }
-  .th {
-    @apply px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide;
-  }
-  .td {
-    @apply border-b border-line px-3 py-3 align-middle;
-  }
-  .skeleton {
-    @apply rounded-button bg-line motion-safe:animate-[lw-shimmer_1.4s_ease-in-out_infinite];
-  }
-}
-
-/* Subtle lift for interactive cards. */
-.lift {
-  box-shadow: var(--card-glow);
-  transition:
-    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 200ms ease;
-}
-.lift:hover {
-  transform: translateY(-2px);
-  box-shadow:
-    0 2px 4px rgb(7 33 60 / 0.06),
-    0 16px 32px -14px rgb(7 33 60 / 0.25);
-}
-
-/* Success overlay (components/app/SuccessOverlay.tsx): the badge pops, the tick draws itself,
-   a ring pulses out and a little confetti falls. Off for people who prefer reduced motion. */
-@keyframes lw-celebrate-pop {
-  0% {
-    transform: scale(0.4);
-    opacity: 0;
-  }
-  60% {
-    transform: scale(1.12);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-@keyframes lw-celebrate-draw {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-@keyframes lw-celebrate-ring {
-  0% {
-    transform: scale(0.8);
-    opacity: 0.8;
-  }
-  100% {
-    transform: scale(1.9);
-    opacity: 0;
-  }
-}
-@keyframes lw-confetti-fall {
-  0% {
-    transform: translate(0, -10px) rotate(0deg);
-    opacity: 0;
-  }
-  15% {
-    opacity: 1;
-  }
-  100% {
-    transform: translate(var(--dx), 120px) rotate(320deg);
-    opacity: 0;
-  }
-}
-.lw-celebrate-badge {
-  animation: lw-celebrate-pop 520ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-}
-.lw-celebrate-tick {
-  stroke-dasharray: 40;
-  stroke-dashoffset: 40;
-  animation: lw-celebrate-draw 420ms 320ms ease-out forwards;
-}
-.lw-celebrate-ring {
-  animation: lw-celebrate-ring 1100ms 250ms ease-out both;
-}
-.lw-confetti {
-  position: absolute;
-  top: 18px;
-  left: calc(14% + var(--i) * 7.6%);
-  width: 7px;
-  height: 11px;
-  border-radius: 2px;
-  background: var(--color, #22d172);
-  --dx: calc((var(--i) - 4.5) * 9px);
-  animation: lw-confetti-fall 1400ms calc(var(--i) * 45ms + 200ms) ease-in both;
-}
-.lw-confetti:nth-child(3n) {
-  --color: #ffffff;
-}
-.lw-confetti:nth-child(3n + 1) {
-  --color: #8ef0b8;
-}
-@media (prefers-reduced-motion: reduce) {
-  .lw-celebrate-badge,
-  .lw-celebrate-ring,
-  .lw-confetti {
-    animation: none;
-  }
-  .lw-confetti,
-  .lw-celebrate-ring {
-    display: none;
-  }
-  .lw-celebrate-tick {
-    animation: none;
-    stroke-dashoffset: 0;
-  }
-}
-
-/* Motion after the reference: cards rise in one after another, the bell rings softly, AI-style
-   sparkles twinkle. All of it stops for people who ask for reduced motion. */
 @keyframes lw-rise {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
     transform: none;
-  }
-}
-@keyframes lw-ping {
-  0% {
-    transform: scale(1);
-    opacity: 0.75;
-  }
-  80%,
-  100% {
-    transform: scale(2.4);
-    opacity: 0;
-  }
-}
-@keyframes lw-sparkle {
-  0%,
-  100% {
-    transform: scale(1) rotate(0);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(1.15) rotate(12deg);
-    opacity: 0.85;
-  }
-}
-@keyframes lw-grow-x {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
   }
 }
 .lw-rise {
-  animation: lw-rise 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  animation-delay: calc(var(--i, 0) * 70ms);
-}
-.lw-ping {
-  animation: lw-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
-}
-.lw-sparkle {
-  animation: lw-sparkle 2.4s ease-in-out infinite;
-}
-.lw-grow-x {
-  transform-origin: left;
-  animation: lw-grow-x 900ms 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-.lw-card-hover {
-  transition:
-    transform 200ms ease,
-    box-shadow 200ms ease,
-    border-color 200ms ease;
-}
-.lw-card-hover:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--soft-shadow);
-  border-color: color-mix(in oklab, var(--primary) 25%, var(--border));
+  animation: lw-rise 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 @media (prefers-reduced-motion: reduce) {
-  .lw-rise,
-  .lw-ping,
-  .lw-sparkle,
-  .lw-grow-x {
+  .lw-rise {
     animation: none;
-  }
-  .lw-card-hover,
-  .lw-card-hover:hover {
-    transition: none;
-    transform: none;
   }
 }
 
-/* Theme switch: the new theme grows as a circle from the moon/sun button (ThemeToggle). */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-::view-transition-new(root) {
-  animation: lw-theme-reveal 750ms cubic-bezier(0.4, 0, 0.2, 1) both;
-}
-@keyframes lw-theme-reveal {
+@keyframes lw-draw {
   from {
-    clip-path: circle(0% at var(--reveal-x, 100%) var(--reveal-y, 0%));
+    stroke-dasharray: 2000;
+    stroke-dashoffset: 2000;
   }
   to {
-    clip-path: circle(150% at var(--reveal-x, 100%) var(--reveal-y, 0%));
+    stroke-dasharray: 2000;
+    stroke-dashoffset: 0;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-new(root) {
-    animation: none;
-  }
+.lw-draw {
+  animation: lw-draw 1.2s ease-out both;
 }

@@ -28,10 +28,9 @@ const calledUrl = () => String(fetchMock.mock.calls[0][0]);
 const calledInit = () => fetchMock.mock.calls[0][1] as RequestInit;
 const calledHeaders = () => calledInit().headers as Record<string, string>;
 const get = (url: string) => new Request(`http://localhost${url}`);
-const params = <T,>(p: T) => ({ params: Promise.resolve(p) });
+const params = <T>(p: T) => ({ params: Promise.resolve(p) });
 const same = { host: "localhost", origin: "http://localhost" };
-const post = (headers: Record<string, string>, body: unknown = {}) =>
-  new Request("http://localhost/api/x", { method: "POST", headers: { ...same, ...headers }, body: JSON.stringify(body) });
+const post = (headers: Record<string, string>, body: unknown = {}) => new Request("http://localhost/api/x", { method: "POST", headers: { ...same, ...headers }, body: JSON.stringify(body) });
 
 describe("loan book proxies", () => {
   it("lists loans with only status, borrower_id and limit", async () => {

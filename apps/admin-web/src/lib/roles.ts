@@ -39,6 +39,7 @@ export const ACCESS = {
   approveLimitPolicies: ["admin"],
   borrowerLimits: ["admin", "auditor"],
   adjustLimits: ["admin"],
+  followUps: ["admin"],
   metrics: STAFF_ROLES,
 } as const satisfies Record<string, readonly StaffRole[]>;
 

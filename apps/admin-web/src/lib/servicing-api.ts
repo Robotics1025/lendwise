@@ -160,3 +160,12 @@ export function getFollowUpSummaries(loanIds: string[]): Promise<ApiResult<Follo
   for (const id of loanIds.slice(0, 200)) query.append("loan_id", id);
   return request(`/api/follow-ups?${query}`);
 }
+
+/** Admins: close a data-rights request; the note is shown to the borrower. */
+export function decideDataRequest(id: string, body: { outcome: "completed" | "refused"; note: string }, idempotencyKey: string): Promise<ApiResult<StaffDataRequest>> {
+  return request(`/api/data-requests/${enc(id)}/decision`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(body),
+  });
+}

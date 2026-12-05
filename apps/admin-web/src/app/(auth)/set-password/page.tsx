@@ -1,10 +1,9 @@
-import { CircleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
 import { AuthShell } from "@/components/auth/AuthShell";
 import { SetPasswordForm } from "@/components/auth/SetPasswordForm";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { AuthAlert } from "@/components/auth/AuthField";
 
 export const metadata: Metadata = { title: "Choose your password" };
 export const dynamic = "force-dynamic";
@@ -24,20 +23,13 @@ export default async function SetPasswordPage({ searchParams }: { searchParams: 
       footer={
         <p>
           Already set up?{" "}
-          <Link href="/signin" className="font-medium text-foreground underline underline-offset-4 hover:no-underline">
+          <Link href="/signin" className="font-medium text-brand underline underline-offset-4 hover:no-underline">
             Sign in
           </Link>
         </p>
       }
     >
-      {token ? (
-        <SetPasswordForm token={token} />
-      ) : (
-        <Alert variant="destructive">
-          <CircleAlert aria-hidden="true" />
-          <AlertDescription>This link is incomplete. Open the invite link from your email again, or ask a LendWise admin for a new invite.</AlertDescription>
-        </Alert>
-      )}
+      {token ? <SetPasswordForm token={token} /> : <AuthAlert>This link is incomplete. Open the invite link from your email again, or ask a LendWise admin for a new invite.</AuthAlert>}
     </AuthShell>
   );
 }

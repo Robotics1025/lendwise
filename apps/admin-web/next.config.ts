@@ -15,17 +15,14 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@lendwise/ui"],
   // `next dev` would otherwise write an AGENTS.md into this app; the repository has its own.
   agentRules: false,
-  // Old console URLs from before the redesign. The query string is passed on, so
-  // /applications?view=mine opens /requests?view=mine and /id-checks?status=verified keeps its tab.
-  // Temporary (307) while the redesign settles, so a browser does not cache them for good.
+  // Old console URLs from before the Figma rebuild, sent to their new pages.
   async redirects() {
     return [
-      { source: "/applications", destination: "/requests", permanent: false },
-      { source: "/applications/:id", destination: "/requests/applications/:id", permanent: false },
-      { source: "/id-checks", destination: "/requests?tab=id-checks", permanent: false },
-      { source: "/id-checks/:id", destination: "/requests/id-checks/:id", permanent: false },
-      { source: "/support", destination: "/chats", permanent: false },
-      { source: "/support/:id", destination: "/chats/:id", permanent: false },
+      { source: "/requests", destination: "/applications", permanent: false },
+      { source: "/requests/applications/:id", destination: "/applications?open=:id", permanent: false },
+      { source: "/id-checks", destination: "/customers/identity", permanent: false },
+      { source: "/chats", destination: "/support", permanent: false },
+      { source: "/chats/:id", destination: "/support?ticket=:id", permanent: false },
     ];
   },
 };

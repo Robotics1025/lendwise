@@ -1,111 +1,63 @@
 "use client";
 
-import { LogOut, Monitor, Moon, Sun } from "lucide-react";
-import { useState } from "react";
+import Link from "next/link";
 
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { navigateHard } from "@/lib/navigate";
-import { ROLE_LABELS, staffRolesOf } from "@/lib/roles";
-import { setThemeChoice, useThemeChoice, type ThemeChoice } from "@/lib/use-theme";
+import { Icon, type IconName } from "@/components/ui/Icon";
 
-import { useMe } from "./MeContext";
+import { displayName, initials, roleLabel, useMe } from "./MeContext";
+import { signOut } from "./signOut";
+import { usePopover } from "./usePopover";
 
-export function initialsOf(name: string | null | undefined): string {
-  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "";
-  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
-}
-
-/** Ends the session on the server, then reloads into sign-in whatever the answer was. */
-export async function signOut(): Promise<void> {
-  try {
-    await fetch("/api/auth/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-  } finally {
-    navigateHard("/signin");
-  }
-}
-
-const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
-  { value: "system", label: "Same as device", icon: Monitor },
+const LINKS: { label: string; icon: IconName; href: string }[] = [
+  { label: "My profile", icon: "customers", href: "/settings/profile" },
+  { label: "Settings", icon: "settings", href: "/settings" },
+  { label: "Security", icon: "security-user", href: "/settings/security" },
 ];
 
-/**
- * The profile in the top bar (Figma "Navigation / Profile"): photo with the online dot, name and
- * role. It opens a menu with the roles, the theme and signing out.
- */
+/** Figma "Navigation / Profile" and its "Profile popover". */
 export function AccountMenu() {
   const me = useMe();
-  const theme = useThemeChoice();
-  const [leaving, setLeaving] = useState(false);
-  const name = me.display_name ?? me.email ?? me.id;
-  const roles = staffRolesOf(me.roles);
-
+  const name = displayName(me);
+  const { open, setOpen, ref } = usePopover();
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button type="button" className="flex min-w-0 items-center gap-3 rounded-full text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <span className="sr-only">Your account: </span>
-          <span className="relative shrink-0">
-            <Avatar aria-hidden="true" className="size-[50px] rounded-full">
-              <AvatarFallback className="rounded-full bg-accent text-sm font-semibold text-primary">{initialsOf(me.display_name) || "?"}</AvatarFallback>
-            </Avatar>
-            <span aria-hidden="true" className="absolute bottom-0 right-0 size-3 rounded-full border-2 border-card bg-status-success" />
-          </span>
-          <span className="hidden min-w-0 sm:grid">
-            <span className="truncate text-base font-medium text-foreground">{name}</span>
-            <span className="truncate text-sm text-muted-foreground">{roles.map((r) => ROLE_LABELS[r]).join(", ")}</span>
-          </span>
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-72 rounded-2xl p-2" align="end" sideOffset={10}>
-        <DropdownMenuLabel className="font-normal">
-          <span className="block truncate text-sm font-semibold text-foreground">{name}</span>
-          {me.email && me.email !== name ? <span className="block truncate text-xs text-muted-foreground">{me.email}</span> : null}
-          <ul aria-label="Your roles" className="mt-2 flex flex-wrap gap-1">
-            {roles.map((r) => (
-              <li key={r} className="rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-primary">
-                {ROLE_LABELS[r]}
-              </li>
-            ))}
-          </ul>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Theme</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={theme} onValueChange={(v) => setThemeChoice(v as ThemeChoice)} aria-label="Theme">
-            {THEMES.map(({ value, label, icon: Icon }) => (
-              <DropdownMenuRadioItem key={value} value={value} onSelect={(e) => e.preventDefault()}>
-                <Icon aria-hidden="true" />
-                {label}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          disabled={leaving}
-          onSelect={() => {
-            setLeaving(true);
-            void signOut();
-          }}
+    <div ref={ref} className="relative">
+      <button type="button" aria-expanded={open} aria-label={`Account menu for ${name}`} className="flex items-center gap-3 text-left" onClick={() => setOpen(!open)}>
+        <span className="relative flex size-[50px] items-center justify-center rounded-full bg-lavender-100 text-base font-semibold text-brand">
+          {initials(name)}
+          <span className="absolute left-[38px] top-[38px] size-3 rounded-full border-2 border-white bg-green" />
+        </span>
+        <span className="hidden sm:grid">
+          <span className="text-base font-medium text-ink">{name}</span>
+          <span className="text-sm text-ink-2">{roleLabel(me)}</span>
+        </span>
+      </button>
+      {open ? (
+        <div
+          role="menu"
+          aria-label="Account"
+          className="absolute right-0 top-[58px] z-50 flex w-72 flex-col gap-2 rounded-2xl border border-[#e7e5ed] bg-surface p-4 shadow-[0_8px_24px_rgba(0,0,0,0.12)]"
         >
-          <LogOut aria-hidden="true" />
-          {leaving ? "Signing out…" : "Sign out"}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <div className="flex items-center gap-3">
+            <span className="flex size-11 items-center justify-center rounded-full bg-lavender-100 text-[15px] font-semibold text-brand">{initials(name)}</span>
+            <span className="grid min-w-0 gap-0.5">
+              <span className="truncate text-[15px] font-semibold text-ink">{name}</span>
+              <span className="text-xs text-ink-2">{roleLabel(me)}</span>
+            </span>
+          </div>
+          <div className="h-px bg-[#e7e5ed]" />
+          {LINKS.map((l) => (
+            <Link key={l.href} role="menuitem" href={l.href} onClick={() => setOpen(false)} className="flex h-11 items-center gap-3 rounded-lg pl-3 text-sm font-medium text-ink hover:bg-canvas">
+              <Icon name={l.icon} className="size-5" />
+              {l.label}
+            </Link>
+          ))}
+          <div className="h-px bg-[#e7e5ed]" />
+          <button type="button" role="menuitem" onClick={() => void signOut()} className="flex h-11 items-center gap-3 rounded-lg pl-3 text-left text-sm font-medium text-[#c43b49] hover:bg-canvas">
+            <Icon name="logout" className="size-5 text-ink" />
+            Log out
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }

@@ -46,10 +46,7 @@ export async function getSessionToken(): Promise<string | null> {
   return isValidSessionToken(value) ? value : null;
 }
 
-export type AccountState =
-  | { status: "signed-in"; me: Me }
-  | { status: "anonymous" }
-  | { status: "unavailable" };
+export type AccountState = { status: "signed-in"; me: Me } | { status: "anonymous" } | { status: "unavailable" };
 
 /** The signed-in account for this request (one backend call per request, shared by layout and page). */
 export const getAccount = cache(async (): Promise<AccountState> => {

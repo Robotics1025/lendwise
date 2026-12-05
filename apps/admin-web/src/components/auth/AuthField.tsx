@@ -1,59 +1,53 @@
-"use client";
+import { forwardRef, useId, type InputHTMLAttributes } from "react";
 
-import { CircleAlert, Eye, EyeOff } from "lucide-react";
-import { forwardRef, useId, useState } from "react";
-
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
-interface AuthFieldProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "id"> {
-  label: string;
-  error?: string | null;
-  hint?: string;
-}
-
-/** Labelled input with its error directly below (WCAG 3.3.1) and a show/hide toggle for passwords. */
-export const AuthField = forwardRef<HTMLInputElement, AuthFieldProps>(function AuthField({ label, error, hint, type = "text", className, ...input }, ref) {
+/** A labelled input with its error under it (Figma inputs: 48 px, 8 px corners, #ccc border). */
+export const AuthField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string | null; hint?: string }>(function AuthField(
+  { label, error, hint, className, ...props },
+  ref,
+) {
   const id = useId();
-  const [revealed, setRevealed] = useState(false);
-  const isPassword = type === "password";
-  const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
   return (
     <div className="grid gap-2">
-      <Label htmlFor={id}>{label}</Label>
-      <div className="relative">
-        <Input
-          ref={ref}
-          id={id}
-          type={isPassword && revealed ? "text" : type}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
-          className={cn("h-11 bg-card text-base", isPassword && "pr-11", className)}
-          {...input}
-        />
-        {isPassword ? (
-          <button
-            type="button"
-            onClick={() => setRevealed((v) => !v)}
-            aria-label={revealed ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
-            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring"
-          >
-            {revealed ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
-          </button>
-        ) : null}
-      </div>
-      {hint ? (
-        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-          {hint}
-        </p>
-      ) : null}
+      <label htmlFor={id} className="text-sm font-medium text-ink">
+        {label}
+      </label>
+      <input
+        ref={ref}
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        className={cn("h-12 rounded-lg border bg-surface px-4 text-sm text-ink outline-none focus:border-brand", error ? "border-red" : "border-line", className)}
+        {...props}
+      />
+      {hint && !error ? <p className="text-xs text-ink-2">{hint}</p> : null}
       {error ? (
-        <p id={`${id}-error`} className="flex items-center gap-1.5 text-sm font-medium text-destructive">
-          <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+        <p id={`${id}-error`} className="text-xs text-red">
           {error}
         </p>
       ) : null}
     </div>
   );
 });
+
+export function AuthAlert({ children }: { children: React.ReactNode }) {
+  return (
+    <p role="alert" className="flex items-start gap-2 rounded-lg bg-red-bg px-4 py-3 text-sm text-red">
+      <span
+        aria-hidden="true"
+        className="mt-0.5 inline-block size-4 shrink-0"
+        style={{ mask: "url(/icons/warning-2.svg) center / contain no-repeat", WebkitMask: "url(/icons/warning-2.svg) center / contain no-repeat", background: "currentColor" }}
+      />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+export function AuthButton({ pending, children }: { pending: boolean; children: React.ReactNode }) {
+  return (
+    <button type="submit" disabled={pending} className="mt-2 h-12 w-full rounded-lg bg-brand text-sm font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-60">
+      {children}
+    </button>
+  );
+}

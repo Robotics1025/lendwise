@@ -21,7 +21,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const calledUrl = () => String(fetchMock.mock.calls[0][0]);
 const calledInit = () => fetchMock.mock.calls[0][1] as RequestInit;
-const params = <T,>(p: T) => ({ params: Promise.resolve(p) });
+const params = <T>(p: T) => ({ params: Promise.resolve(p) });
 const write = (headers: Record<string, string>, body: unknown) =>
   new Request("http://localhost/api/x", { method: "POST", headers: { host: "localhost", origin: "http://localhost", ...headers }, body: JSON.stringify(body) });
 

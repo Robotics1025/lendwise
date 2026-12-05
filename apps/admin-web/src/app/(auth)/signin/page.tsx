@@ -17,7 +17,7 @@ export default async function SigninPage({ searchParams }: { searchParams: Searc
   if ((await getAccount()).status === "signed-in") redirect(next);
   return (
     <AuthShell
-      title="Sign in to the staff console"
+      title="Sign in"
       description="Use the work email your admin invited. This portal is not for borrowers."
       footer={<p>New to the team? Open the invite link in your email to choose a password. Forgotten it? Ask a LendWise admin for a new invite.</p>}
     >

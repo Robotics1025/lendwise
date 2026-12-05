@@ -1,14 +1,11 @@
 "use client";
 
-import { CircleAlert } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { navigateHard } from "@/lib/navigate";
 import { emailError, normaliseEmail } from "@/lib/validation";
 
-import { AuthField } from "./AuthField";
+import { AuthAlert, AuthButton, AuthField } from "./AuthField";
 
 type Problem = "credentials" | "disabled" | "unverified" | "unavailable";
 
@@ -67,16 +64,18 @@ export function SigninForm({ next }: { next: string }) {
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-4">
       <AuthField ref={emailRef} label="Work email" type="email" name="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} error={emailProblem} />
-      <AuthField ref={passwordRef} label="Password" type="password" name="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} error={passwordProblem} />
-      {problem ? (
-        <Alert variant="destructive">
-          <CircleAlert aria-hidden="true" />
-          <AlertDescription>{MESSAGES[problem]}</AlertDescription>
-        </Alert>
-      ) : null}
-      <Button type="submit" size="lg" className="mt-2 h-11 w-full" disabled={pending}>
-        {pending ? "Signing in…" : "Sign in"}
-      </Button>
+      <AuthField
+        ref={passwordRef}
+        label="Password"
+        type="password"
+        name="password"
+        autoComplete="current-password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        error={passwordProblem}
+      />
+      {problem ? <AuthAlert>{MESSAGES[problem]}</AuthAlert> : null}
+      <AuthButton pending={pending}>{pending ? "Signing in…" : "Sign in"}</AuthButton>
     </form>
   );
 }

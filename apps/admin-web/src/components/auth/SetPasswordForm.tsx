@@ -1,14 +1,11 @@
 "use client";
 
-import { CircleAlert } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { navigateHard } from "@/lib/navigate";
 import { PASSWORD_MIN, confirmError, passwordError } from "@/lib/validation";
 
-import { AuthField } from "./AuthField";
+import { AuthAlert, AuthButton, AuthField } from "./AuthField";
 
 type Problem = { kind: "expired" | "unavailable" } | { kind: "rejected"; detail?: string };
 
@@ -69,22 +66,26 @@ export function SetPasswordForm({ token }: { token: string }) {
         onChange={(e) => setPassword(e.target.value)}
         error={passwordProblem}
       />
-      <AuthField ref={confirmRef} label="Confirm password" type="password" name="confirm-password" autoComplete="new-password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} error={confirmProblem} />
+      <AuthField
+        ref={confirmRef}
+        label="Confirm password"
+        type="password"
+        name="confirm-password"
+        autoComplete="new-password"
+        value={confirmation}
+        onChange={(e) => setConfirmation(e.target.value)}
+        error={confirmProblem}
+      />
       {problem ? (
-        <Alert variant="destructive">
-          <CircleAlert aria-hidden="true" />
-          <AlertDescription>
-            {problem.kind === "expired"
-              ? "This invite link has expired or was already used. Ask a LendWise admin to send you a new invite."
-              : problem.kind === "rejected"
-                ? `That password wasn't accepted.${problem.detail ? ` ${problem.detail}` : ""}`
-                : "We couldn't save your password just now. Please try again in a moment."}
-          </AlertDescription>
-        </Alert>
+        <AuthAlert>
+          {problem.kind === "expired"
+            ? "This invite link has expired or was already used. Ask a LendWise admin to send you a new invite."
+            : problem.kind === "rejected"
+              ? `That password wasn't accepted.${problem.detail ? ` ${problem.detail}` : ""}`
+              : "We couldn't save your password just now. Please try again in a moment."}
+        </AuthAlert>
       ) : null}
-      <Button type="submit" size="lg" className="mt-2 h-11 w-full" disabled={pending}>
-        {pending ? "Saving…" : "Set password and sign in"}
-      </Button>
+      <AuthButton pending={pending}>{pending ? "Saving…" : "Set password and sign in"}</AuthButton>
     </form>
   );
 }

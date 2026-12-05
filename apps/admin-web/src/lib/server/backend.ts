@@ -93,11 +93,7 @@ export async function forwardJson(upstream: Response): Promise<NextResponse> {
   }
   const contentType = upstream.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) {
-    return jsonError(
-      upstream.status >= 400 ? upstream.status : 502,
-      "unexpected_response",
-      "The lending service returned an unexpected response.",
-    );
+    return jsonError(upstream.status >= 400 ? upstream.status : 502, "unexpected_response", "The lending service returned an unexpected response.");
   }
   return new NextResponse(text, {
     status: upstream.status,

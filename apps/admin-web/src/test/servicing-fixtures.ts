@@ -33,8 +33,28 @@ export function loan(overrides: Partial<LoanView> = {}): LoanView {
       { number: 4, due_date: "2027-01-20", amount: "140000", status: "due" },
     ],
     payments: [
-      { id: "pay-out-1", kind: "payout", amount: "490000", status: "succeeded", created_at: "2026-10-01T08:00:00Z", updated_at: "2026-10-01T08:05:00Z", method: "mobile_money", pay_from: null, checkout_url: null },
-      { id: "pay-rep-1", kind: "repayment", amount: "140000", status: "succeeded", created_at: "2026-10-19T09:00:00Z", updated_at: "2026-10-19T09:01:00Z", method: "mobile_money", pay_from: "**********789", checkout_url: null },
+      {
+        id: "pay-out-1",
+        kind: "payout",
+        amount: "490000",
+        status: "succeeded",
+        created_at: "2026-10-01T08:00:00Z",
+        updated_at: "2026-10-01T08:05:00Z",
+        method: "mobile_money",
+        pay_from: null,
+        checkout_url: null,
+      },
+      {
+        id: "pay-rep-1",
+        kind: "repayment",
+        amount: "140000",
+        status: "succeeded",
+        created_at: "2026-10-19T09:00:00Z",
+        updated_at: "2026-10-19T09:01:00Z",
+        method: "mobile_money",
+        pay_from: "**********789",
+        checkout_url: null,
+      },
     ],
     ...overrides,
   };
@@ -63,9 +83,31 @@ export function loanDetail(l: LoanView = loan(), payments?: StaffPaymentView[]):
     loan: l,
     payments:
       payments ??
-      l.payments.map((p) => staffPayment({ id: p.id, kind: p.kind, amount: p.amount, status: p.status, created_at: p.created_at, updated_at: p.updated_at, loan_id: l.id, method: p.method, msisdn: p.kind === "payout" ? l.pay_to : (p.pay_from ?? "") })),
+      l.payments.map((p) =>
+        staffPayment({
+          id: p.id,
+          kind: p.kind,
+          amount: p.amount,
+          status: p.status,
+          created_at: p.created_at,
+          updated_at: p.updated_at,
+          loan_id: l.id,
+          method: p.method,
+          msisdn: p.kind === "payout" ? l.pay_to : (p.pay_from ?? ""),
+        }),
+      ),
     journal: [
-      { id: "j-1", posted_at: "2026-10-01T08:05:00Z", memo: "Loan paid out", currency: "UGX", lines: [{ account: "loans_receivable", debit: "500000", credit: "0" }, { account: "cash_mobile_money", debit: "0", credit: "490000" }, { account: "fee_income", debit: "0", credit: "10000" }] },
+      {
+        id: "j-1",
+        posted_at: "2026-10-01T08:05:00Z",
+        memo: "Loan paid out",
+        currency: "UGX",
+        lines: [
+          { account: "loans_receivable", debit: "500000", credit: "0" },
+          { account: "cash_mobile_money", debit: "0", credit: "490000" },
+          { account: "fee_income", debit: "0", credit: "10000" },
+        ],
+      },
     ],
   };
 }
@@ -101,8 +143,26 @@ export function customer(overrides: Partial<Customer> = {}): Customer {
     created_at: "2026-09-20T10:00:00Z",
     last_sign_in_at: "2026-11-10T07:00:00Z",
     onboarding_completed_at: "2026-09-20T10:20:00Z",
-    profile: { nationality: "Ugandan", district: "Kampala", address: "Plot 4, Ntinda", gender: "female", employment_status: "employed", occupation: "Teacher", employer: "Ntinda Primary", income_source: "salary", monthly_income: "1800000" },
-    identity: { status: "verified", nin_masked: "**********67AB", card_number_masked: "*****5678", submitted_at: "2026-09-21T09:00:00Z", decided_at: "2026-09-22T11:00:00Z", decided_by: "staff-ann", reason_code: "ID_OK" },
+    profile: {
+      nationality: "Ugandan",
+      district: "Kampala",
+      address: "Plot 4, Ntinda",
+      gender: "female",
+      employment_status: "employed",
+      occupation: "Teacher",
+      employer: "Ntinda Primary",
+      income_source: "salary",
+      monthly_income: "1800000",
+    },
+    identity: {
+      status: "verified",
+      nin_masked: "**********67AB",
+      card_number_masked: "*****5678",
+      submitted_at: "2026-09-21T09:00:00Z",
+      decided_at: "2026-09-22T11:00:00Z",
+      decided_by: "staff-ann",
+      reason_code: "ID_OK",
+    },
     identity_history: [
       { id: "aud-2", occurred_at: "2026-09-22T11:00:00Z", actor_id: "staff-ann", action: "identity.verified", account_id: "acc-sarah", detail: { reason_code: "ID_OK" } },
       { id: "aud-1", occurred_at: "2026-09-21T09:00:00Z", actor_id: "acc-sarah", action: "identity.submitted", account_id: "acc-sarah", detail: {} },
@@ -117,7 +177,15 @@ export function customer(overrides: Partial<Customer> = {}): Customer {
 }
 
 export function auditEntry(overrides: Partial<AuditLogEntry> = {}): AuditLogEntry {
-  return { id: "aud-1", occurred_at: "2026-11-10T09:00:00Z", actor_id: "staff-ann", action: "identity.verified", account_id: "3f2a1c4e-0000-4000-8000-000000000001", detail: { reason_code: "ID_OK" }, ...overrides };
+  return {
+    id: "aud-1",
+    occurred_at: "2026-11-10T09:00:00Z",
+    actor_id: "staff-ann",
+    action: "identity.verified",
+    account_id: "3f2a1c4e-0000-4000-8000-000000000001",
+    detail: { reason_code: "ID_OK" },
+    ...overrides,
+  };
 }
 
 export function dataRequest(overrides: Partial<StaffDataRequest> = {}): StaffDataRequest {

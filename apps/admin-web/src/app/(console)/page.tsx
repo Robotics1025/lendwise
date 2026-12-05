@@ -1,5 +1,9 @@
-import { HomeView } from "@/components/home/HomeView";
+import type { Metadata } from "next";
 
-export default function HomePage() {
-  return <HomeView />;
+import { Overview } from "@/components/overview/Overview";
+
+export const metadata: Metadata = { title: "Overview" };
+
+export default function OverviewPage() {
+  return <Overview />;
 }

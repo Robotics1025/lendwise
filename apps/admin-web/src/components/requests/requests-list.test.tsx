@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { expectNoAxeViolations } from "@/test/axe";
 import { application, identityReview, page, staffMe } from "@/test/fixtures";
-import { router } from "@/test/next-mocks";
 import { jsonResponse, renderAs } from "@/test/render";
 import { customer } from "@/test/servicing-fixtures";
 
@@ -186,15 +185,14 @@ describe("IdentityList", () => {
 });
 
 describe("RequestsView", () => {
-  it("has a tab per kind of work and puts the tab in the URL", async () => {
-    const user = setup();
-    const { container } = renderAs(<RequestsView tab="applications" view="open" idStatus="pending" />);
-    expect(screen.getByRole("heading", { level: 1, name: "Requests" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Loan applications/ })).toHaveAttribute("aria-selected", "true");
+  it("shows applications or identity checks from the URL, each with its own heading", async () => {
+    const { container, unmount } = renderAs(<RequestsView tab="applications" view="open" idStatus="pending" />);
+    expect(screen.getByRole("heading", { level: 1, name: "Loan applications" })).toBeInTheDocument();
     await screen.findByRole("link", { name: "app-1" });
     await expectNoAxeViolations(container);
-    await user.click(screen.getByRole("tab", { name: /ID checks/ }));
-    expect(router.push).toHaveBeenCalledWith("/requests?tab=id-checks", { scroll: false });
+    unmount();
+    renderAs(<RequestsView tab="id-checks" view="open" idStatus="pending" />);
+    expect(screen.getByRole("heading", { level: 1, name: "Identity verification" })).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Sarah Namutebi" })).toHaveAttribute("href", "/requests/id-checks/acc-sarah");
   });
 });

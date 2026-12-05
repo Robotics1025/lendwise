@@ -1,5 +1,5 @@
 import type { Role } from "@lendwise/api-types";
-import { Banknote, House, MessagesSquare, Settings, UsersRound, type LucideIcon } from "lucide-react";
+import { House, MessageSquareText, Settings, SlidersHorizontal, UsersRound, Wallet, type LucideIcon } from "lucide-react";
 
 import { PORTFOLIO_READERS } from "./portfolio";
 import { ACCESS, hasAny } from "./roles";
@@ -38,44 +38,38 @@ export interface NavSection {
   icon: LucideIcon;
   link?: NavLink;
   items?: NavLink[];
+  /** Shown as one menu entry that opens its first page (Settings has its own page menu). */
+  single?: boolean;
 }
 
 /** Everyone who can open at least one settings page. */
-const SETTINGS_READERS: readonly Role[] = [...new Set<Role>([...ACCESS.limitPolicies, ...ACCESS.staff, ...AUDIT_READERS, ...PORTFOLIO_READERS])];
+const SETTINGS_READERS: readonly Role[] = [...new Set<Role>([...ACCESS.staff, ...AUDIT_READERS, ...PORTFOLIO_READERS])];
 
 export const NAV: NavSection[] = [
   {
     key: "home",
     group: "main",
-    label: "Home",
+    label: "Overview",
     icon: House,
-    link: { href: "/", label: "Home", roles: ACCESS.metrics, keywords: "dashboard overview today" },
+    link: { href: "/", label: "Overview", roles: ACCESS.metrics, keywords: "dashboard overview home today" },
   },
   {
     key: "loans",
     group: "main",
     label: "Loans",
-    icon: Banknote,
+    icon: Wallet,
     items: [
       {
-        href: "/loans",
-        label: "All loans",
-        roles: LOAN_READERS,
-        keywords: "loan book balances schedules payout money not sent repaying paid off payments repayments mobile money card overdue arrears late collections",
-      },
-      {
         href: "/requests",
-        label: "New requests",
-        // Loan applications and ID checks. Decisions are meant to become automatic; until the
-        // backend decides on its own, staff still approve here.
-        roles: [...new Set([...ACCESS.applications, ...ACCESS.identityReviews])],
-        keywords: "loan applications requests queue review approve decide id checks identity kyc verify nin national id",
-        badge: "requests",
-        kinds: {
-          applications: { label: "Loan applications", href: "/requests" },
-          "id-checks": { label: "ID checks", href: "/requests?tab=id-checks" },
-        },
+        label: "Applications",
+        roles: ACCESS.applications,
+        keywords: "loan applications requests queue review approve reject decide",
+        badge: "applications",
+        kinds: { applications: { label: "Applications", href: "/requests" } },
       },
+      { href: "/loans", label: "All loans", roles: LOAN_READERS, keywords: "loan book balances schedules active repaid awaiting payout" },
+      { href: "/loans?status=overdue", label: "Overdue loans", roles: LOAN_READERS, keywords: "overdue late arrears collections missed" },
+      { href: "/loans?tab=payments", label: "Payments", roles: LOAN_READERS, keywords: "payments repayments disbursements payouts mobile money card" },
     ],
   },
   {
@@ -83,25 +77,45 @@ export const NAV: NavSection[] = [
     group: "main",
     label: "Customers",
     icon: UsersRound,
-    link: { href: "/customers", label: "Customers", roles: CUSTOMER_READERS, keywords: "borrowers phone nin email" },
+    items: [
+      { href: "/customers", label: "All customers", roles: CUSTOMER_READERS, keywords: "borrowers customers phone nin email" },
+      {
+        href: "/requests?tab=id-checks",
+        label: "Identity verification",
+        roles: ACCESS.identityReviews,
+        keywords: "id checks identity kyc verify nin national id",
+        badge: "identity",
+        kinds: { "id-checks": { label: "Identity verification", href: "/requests?tab=id-checks" } },
+      },
+    ],
+  },
+  {
+    key: "lending",
+    group: "main",
+    label: "Lending rules",
+    icon: SlidersHorizontal,
+    items: [
+      { href: "/settings/limits", label: "Borrowing levels", roles: ACCESS.limitPolicies, keywords: "levels limits interest rate fee price borrow" },
+      { href: "/lending/terms", label: "Loan terms", roles: ACCESS.limitPolicies, keywords: "duration weeks repayment frequency weekly schedule" },
+    ],
   },
   {
     key: "chats",
     group: "main",
-    label: "Chats",
-    icon: MessagesSquare,
-    link: { href: "/chats", label: "Chats", roles: SUPPORT_READERS, keywords: "support help messages borrower questions inbox", badge: "support" },
+    label: "Support",
+    icon: MessageSquareText,
+    link: { href: "/chats", label: "Support", roles: SUPPORT_READERS, keywords: "support help messages chats borrower questions inbox", badge: "support" },
   },
   {
     key: "settings",
     group: "others",
     label: "Settings",
     icon: Settings,
+    single: true,
     items: [
       { href: "/settings", label: "All settings", roles: SETTINGS_READERS, keywords: "settings overview", overview: true },
-      { href: "/settings/limits", label: "Levels", roles: ACCESS.limitPolicies, keywords: "levels limits interest rate fee price borrow" },
-      { href: "/settings/staff", label: "Staff", roles: ACCESS.staff, keywords: "team invite roles accounts" },
-      { href: "/settings/audit-log", label: "Audit log", roles: AUDIT_READERS, keywords: "audit trail actions history" },
+      { href: "/settings/staff", label: "Team management", roles: ACCESS.staff, keywords: "team staff invite roles accounts" },
+      { href: "/settings/audit-log", label: "Activity history", roles: AUDIT_READERS, keywords: "audit trail actions history activity" },
       { href: "/settings/reports", label: "Reports", roles: PORTFOLIO_READERS, keywords: "portfolio loan book lent paid back owed late" },
     ],
   },
@@ -191,8 +205,12 @@ export interface Crumb {
  * "/settings/staff" gives Settings (a link to the overview) › Staff.
  */
 export function breadcrumbsFor(pathname: string, search = ""): Crumb[] {
-  const link = currentLink(pathname, search);
-  if (!link) return [{ label: "Console" }];
+  const found = currentLink(pathname, search);
+  if (!found) return [{ label: "Console" }];
+  // A detail page belongs to the link that owns its kind ("/requests/id-checks/…" is Identity verification).
+  const base = found.href.split("?")[0];
+  const segment = base === "/" ? "" : pathname.slice(base.length + 1).split("/")[0];
+  const link = (segment && ALL_LINKS.find((l) => l.href.split("?")[0] === base && l.kinds && Object.hasOwn(l.kinds, segment))) || found;
   if (link.overview) return [{ label: link.section }];
   const overview = ALL_LINKS.find((l) => l.overview && l.section === link.section);
   const trail: Crumb[] = link.section === link.label ? [] : [overview ? { label: link.section, href: overview.href } : { label: link.section }];
@@ -202,6 +220,7 @@ export function breadcrumbsFor(pathname: string, search = ""): Crumb[] {
   if (!first) return [...trail, { label: link.label }];
   const kind = link.kinds && Object.hasOwn(link.kinds, first) ? link.kinds[first] : undefined;
   if (kind) {
+    if (kind.label === link.label) return second ? [...trail, { label: kind.label, href: kind.href }, { label: decoded(second) }] : [...trail, { label: kind.label }];
     const crumbs: Crumb[] = [...trail, { label: link.label, href: path }];
     return second ? [...crumbs, { label: kind.label, href: kind.href }, { label: decoded(second) }] : [...crumbs, { label: kind.label }];
   }

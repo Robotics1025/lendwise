@@ -1,62 +1,36 @@
 "use client";
 
-import type { ApplicationView, IdentityReview, OriginationMetrics, Portfolio, StaffSupportTicket } from "@lendwise/api-types";
-import {
-  ArrowRight,
-  Calendar,
-  ChartColumn,
-  ChevronRight,
-  CircleCheck,
-  Clock,
-  CreditCard,
-  IdCard,
-  Inbox,
-  Info,
-  MessageSquareText,
-  MessagesSquare,
-  TriangleAlert,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
+import type { ApplicationView, OriginationMetrics, Portfolio } from "@lendwise/api-types";
+import { ChevronRight, Clock, FileText, HandCoins, TriangleAlert, Wallet, WalletCards, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import type { ActivityItem } from "@/components/app/ActivityTimeline";
+import { useBorrowerNames } from "@/components/BorrowerName";
 import { ErrorState } from "@/components/app/ErrorState";
-import type { StatusTone } from "@/components/app/StatusBadge";
-import { Button } from "@/components/ui/button";
+import { IconCircle, KpiCard, PageHeading, Panel, StatusPill, TABLE, plainMoney, shortMoney } from "@/components/lw/kit";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getMetrics, listApplications, listIdentityReviews, type ApiFailure } from "@/lib/client-api";
-import { money } from "@/lib/format";
-import { canReadPortfolio, getPortfolio, moneyIn, primaryFigures } from "@/lib/portfolio";
+import { getMetrics, listApplications, type ApiFailure } from "@/lib/client-api";
+import { applicationDisplayStatus } from "@/lib/display-status";
+import { canReadPortfolio, getPortfolio, primaryFigures } from "@/lib/portfolio";
 import { can } from "@/lib/roles";
-import { canReadLoans, canReleasePayouts } from "@/lib/servicing";
-import { ago, canAnswerSupport, canReadSupport, listTickets } from "@/lib/support";
+import { canReadCustomers, canReadLoans, type LoanView } from "@/lib/servicing";
+import { listLoans } from "@/lib/servicing-api";
 import { cn } from "@/lib/utils";
 
 import { useMe } from "../shell/MeContext";
-import { badgeText } from "../shell/NavCounts";
 
 type Load<T> = { kind: "loading" } | { kind: "error"; error?: ApiFailure } | { kind: "loaded"; data: T };
-/** A first page of a list: its items and whether the backend has more. */
-type Listed<T> = { items: T[]; more: boolean };
 
 const KAMPALA = "Africa/Kampala";
 const hourIn = new Intl.DateTimeFormat("en-GB", { timeZone: KAMPALA, hour: "numeric", hour12: false });
-const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+const dayMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
+const dayMonthYear = new Intl.DateTimeFormat("en-GB", { timeZone: KAMPALA, day: "numeric", month: "short", year: "numeric" });
 
+/** Kept for older callers: the time-of-day greeting. */
 export function greeting(now: Date): string {
   const h = Number(hourIn.format(now));
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
-
-const percentOf = (part: string, whole: string) => {
-  const w = Number(whole);
-  return w > 0 ? Math.round((Number(part) / w) * 100) : null;
-};
-
-/** "UGX 125M": short enough for a stat card; the full figure is in the card's accessible name. */
-const short = (amount: string, currency: string) => `${currency} ${compact.format(Number(amount))}`;
 
 function useLoad<T>(enabled: boolean, fetcher: () => Promise<{ ok: true; data: T } | ApiFailure>): [Load<T>, () => void] {
   const [load, setLoad] = useState<Load<T>>({ kind: "loading" });
@@ -65,7 +39,6 @@ function useLoad<T>(enabled: boolean, fetcher: () => Promise<{ ok: true; data: T
     setLoad({ kind: "loading" });
     const result = await fetcher();
     setLoad(result.ok ? { kind: "loaded", data: result.data } : { kind: "error", error: result });
-    // The fetcher is a module-level call; `enabled` is the only input.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled]);
   useEffect(() => {
@@ -74,612 +47,275 @@ function useLoad<T>(enabled: boolean, fetcher: () => Promise<{ ok: true; data: T
   return [load, () => void run()];
 }
 
-const listed = <T,>(page: { items: T[]; next_cursor: string | null }): Listed<T> => ({ items: Array.isArray(page?.items) ? page.items : [], more: page?.next_cursor != null });
-
-const CARD = "rounded-xl border border-border bg-card";
-const PANEL = cn(CARD, "px-6 py-[22px]");
-const PANEL_TITLE = "text-xl font-semibold tracking-[-0.02em] text-foreground";
-const TEXT_LINK = "shrink-0 rounded-md text-[13px] font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring";
-const DAY = 86_400_000;
-const range = new Intl.DateTimeFormat("en-GB", { timeZone: KAMPALA, day: "numeric", month: "short" });
-const rangeYear = new Intl.DateTimeFormat("en-GB", { timeZone: KAMPALA, day: "numeric", month: "short", year: "numeric" });
-const longDay = new Intl.DateTimeFormat("en-GB", { timeZone: KAMPALA, day: "numeric", month: "long", year: "numeric" });
-
-/** "5 Nov – 4 Dec 2026": the 30 days the request figures cover. */
-export function lastThirtyDays(now: Date): { short: string; long: string } {
-  const from = new Date(now.getTime() - 29 * DAY);
-  return { short: `${range.format(from)} – ${rangeYear.format(now)}`, long: `${longDay.format(from).replace(/ \d{4}$/, "")} – ${longDay.format(now)}` };
-}
-
-const daysSince = (iso: string, now: Date) => Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / DAY));
-const daysText = (n: number) => (n === 1 ? "1 day" : `${n} days`);
-
 /**
- * Home (Figma "LendWise · Updated dashboard"): Overview with the 30-day period, "Needs attention"
- * (the queues this person works, one highlighted), then the work queue beside the money, then
- * loan requests beside quick links. Every block shows only to roles that may see it, and only
- * with figures the API returns.
+ * Overview (Figma "LendWise / Overview"): four money cards, the last 7 days of applications
+ * beside the loan breakdown, then what needs attention beside the most recent applications.
  */
 export function HomeView() {
   const me = useMe();
-  const decidesLoans = can(me.roles, "decideApplications");
   const readsApps = can(me.roles, "applications");
-  const checksIds = can(me.roles, "decideIdentity");
-  const answersChats = canAnswerSupport(me.roles);
-  const readsChats = canReadSupport(me.roles);
-  const sendsMoney = canReleasePayouts(me.roles);
   const readsMoney = canReadPortfolio(me.roles);
   const readsLoans = canReadLoans(me.roles);
+  const readsNames = canReadCustomers(me.roles);
 
-  const [now] = useState(() => new Date());
   const [metrics] = useLoad<OriginationMetrics>(readsApps, getMetrics);
-  const [apps] = useLoad<Listed<ApplicationView>>(readsApps, async () => {
-    const r = await listApplications({ status: "submitted,in_review", limit: 50 });
-    return r.ok ? { ok: true, data: listed(r.data) } : r;
+  const [book, reloadBook] = useLoad<Portfolio>(readsMoney, getPortfolio);
+  const [recent] = useLoad<ApplicationView[]>(readsApps, async () => {
+    const r = await listApplications({ limit: 3 });
+    return r.ok ? { ok: true, data: Array.isArray(r.data?.items) ? r.data.items : [] } : r;
   });
-  const [ids] = useLoad<Listed<IdentityReview>>(checksIds, async () => {
-    const r = await listIdentityReviews("pending");
-    return r.ok ? { ok: true, data: listed(r.data) } : r;
-  });
-  const [chats] = useLoad<Listed<StaffSupportTicket>>(readsChats, async () => {
-    const r = await listTickets("open", null, 100);
-    return r.ok ? { ok: true, data: listed(r.data) } : r;
-  });
-  const [book, reloadBook] = useLoad<Portfolio>(readsMoney || sendsMoney, getPortfolio);
+  const [loans] = useLoad<LoanView[]>(readsLoans, () => listLoans({ limit: 100 }));
 
   const first = (me.display_name ?? "").trim().split(/\s+/)[0];
-  const period = lastThirtyDays(now);
-  const stats = statCards({ decidesLoans, readsApps, checksIds, answersChats, sendsMoney, metrics, ids, chats, book, now });
-  const links = quickLinks({ decidesLoans, answersChats, sendsMoney, readsLoans, readsMoney, book });
-  const activity = latest({ apps, ids, chats });
-  const showQueue = readsApps || checksIds || readsChats;
-  const viewAll = readsApps ? { href: "/requests", what: "requests" } : checksIds ? { href: "/requests?tab=id-checks", what: "ID checks" } : { href: "/chats", what: "chats" };
-  const counts = {
-    chats: chats.kind === "loaded" ? chats.data.items.length : null,
-    approvals: metrics.kind === "loaded" ? metrics.data.open_applications : null,
-    ids: ids.kind === "loaded" ? ids.data.items.length : null,
-  };
+  const figures = book.kind === "loaded" ? primaryFigures(book.data) : null;
+  const currency = figures?.currency ?? "UGX";
+  const money = (pick: (f: NonNullable<typeof figures>) => string) => (book.kind === "loaded" ? shortMoney(figures ? pick(figures) : 0, currency) : book.kind === "error" ? "—" : null);
 
   return (
     <>
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between lg:mb-7">
-        <div className="min-w-0">
-          <h1 className="text-3xl font-bold tracking-[-0.035em] text-foreground lg:text-[38px] lg:leading-[46px]">Overview</h1>
-          <p className="mt-1 text-[15px] text-[color:var(--text-body)]">
-            {greeting(now)}
-            {first ? `, ${first}` : ""}. Here&apos;s what needs your attention today.
-          </p>
-        </div>
-        <p className="flex shrink-0 items-center gap-3 self-start rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] font-medium text-foreground sm:self-auto">
-          <Calendar aria-hidden="true" className="size-4 text-muted-foreground" />
-          <span>
-            <span className="sr-only">Figures for </span>
-            {period.short}
-          </span>
-        </p>
-      </div>
-
-      <div className="grid min-w-0 gap-6">
-        {stats.length ? (
-          <section aria-labelledby="stats-heading" className="grid gap-4">
-            <div className="flex items-center justify-between gap-3">
-              <h2 id="stats-heading" className="text-lg font-semibold tracking-[-0.02em] text-foreground">
-                Needs attention
-              </h2>
-              <p className="text-[13px] text-muted-foreground">Your daily checklist</p>
-            </div>
-            <ul className={cn("grid gap-4 sm:grid-cols-2", STAT_COLUMNS[stats.length])}>
-              {stats.map((s, i) => (
-                <StatCard key={s.key} stat={s} index={i} />
-              ))}
-            </ul>
-          </section>
+      <PageHeading title="Overview" description={`Welcome back${first ? `, ${first}` : ""}. Here's how your loans are performing.`} />
+      <div className="grid gap-8">
+        {readsMoney ? (
+          book.kind === "error" && book.error ? (
+            <ErrorState error={book.error} onRetry={reloadBook} title="Couldn't load the money figures" />
+          ) : (
+            <section aria-label="Financial summary" className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
+              <KpiCard featured icon={Wallet} label="Total money lent" value={money((f) => f.disbursed_total)} />
+              <KpiCard icon={WalletCards} label="Outstanding balance" value={money((f) => f.outstanding_balance)} />
+              <KpiCard icon={HandCoins} label="Total repaid" value={money((f) => f.repaid_total)} />
+              <KpiCard icon={Clock} label="Overdue amount" value={money((f) => f.overdue_amount)} />
+            </section>
+          )
         ) : null}
 
-        {showQueue || readsMoney ? (
-          <div className={cn("grid items-start gap-6", showQueue && readsMoney && "xl:grid-cols-[minmax(0,704fr)_minmax(0,416fr)]")}>
-            {showQueue ? (
-              <WorkQueue
-                items={activity}
-                now={now}
-                loading={(apps.kind === "loading" && readsApps) || (chats.kind === "loading" && readsChats)}
-                viewAll={viewAll}
-                chips={[
-                  readsChats ? { label: "Needs a response", count: counts.chats, href: "/chats?status=open" } : null,
-                  readsApps ? { label: "Approvals", count: counts.approvals, href: "/requests?view=open" } : null,
-                  checksIds ? { label: "ID checks", count: counts.ids, href: "/requests?tab=id-checks&status=pending" } : null,
-                ]}
-              />
-            ) : null}
-            {readsMoney ? (
-              book.kind === "error" && book.error ? (
-                <ErrorState error={book.error} onRetry={reloadBook} title="Couldn't load the money figures" />
-              ) : (
-                <PortfolioCard book={book.kind === "loaded" ? book.data : null} readsLoans={readsLoans} />
-              )
-            ) : null}
+        {readsApps || readsMoney ? (
+          <div className="grid gap-6 xl:grid-cols-[600fr_408fr]">
+            {readsApps ? <ApplicationsChart metrics={metrics.kind === "loaded" ? metrics.data : null} /> : null}
+            {readsMoney ? <LoanBreakdown book={book.kind === "loaded" ? book.data : null} /> : null}
           </div>
         ) : null}
 
-        {(readsApps && metrics.kind === "loaded") || links.length ? (
-          <div className={cn("grid items-start gap-6", readsApps && metrics.kind === "loaded" && links.length && "xl:grid-cols-[minmax(0,704fr)_minmax(0,416fr)]")}>
-            {readsApps && metrics.kind === "loaded" ? <RequestsCard metrics={metrics.data} period={period.long} /> : null}
-            {links.length ? <QuickLinks links={links} /> : null}
+        {readsApps ? (
+          <div className="grid gap-6 xl:grid-cols-[328fr_680fr]">
+            <NeedsAttention metrics={metrics.kind === "loaded" ? metrics.data : null} overdue={figures ? figures.overdue_count : book.kind === "loading" ? null : 0} />
+            <RecentApplications apps={recent} loans={loans.kind === "loaded" ? loans.data : []} readsNames={readsNames} />
           </div>
         ) : null}
       </div>
     </>
+  );
+}
+
+// --- Loan applications chart --------------------------------------------------------------------
+
+function ApplicationsChart({ metrics }: { metrics: OriginationMetrics | null }) {
+  const days = (metrics?.submitted_per_day ?? []).slice(-7);
+  const top = Math.max(30, Math.ceil(Math.max(0, ...days.map((d) => d.count)) / 10) * 10);
+  const ticks = [top, (top * 2) / 3, top / 3, 0].map((t) => Math.round(t));
+  const W = 520;
+  const H = 168;
+  const x = (i: number) => (days.length > 1 ? (i / (days.length - 1)) * W : W / 2);
+  const y = (n: number) => H - (n / top) * H;
+  const line = days.map((d, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(d.count).toFixed(1)}`).join(" ");
+  const area = days.length ? `${line} L${x(days.length - 1)},${H} L${x(0)},${H} Z` : "";
+  return (
+    <Panel title="Loan applications" labelledBy="apps-chart" action={<span className="text-xs text-muted-foreground">Last 7 days</span>} className="min-h-[360px]">
+      {metrics === null ? (
+        <Skeleton className="h-[248px] w-full" />
+      ) : (
+        <figure className="grid grid-cols-[24px_1fr] gap-x-2">
+          <div aria-hidden="true" className="flex h-[200px] flex-col justify-between text-[11px] text-muted-foreground">
+            {ticks.map((t) => (
+              <span key={t} className="leading-none">
+                {t}
+              </span>
+            ))}
+          </div>
+          <div className="relative h-[200px]">
+            <div aria-hidden="true" className="absolute inset-0 flex flex-col justify-between">
+              {ticks.map((t) => (
+                <span key={t} className="h-px bg-muted" />
+              ))}
+            </div>
+            <svg
+              role="img"
+              aria-label={`Applications each day: ${days.map((d) => `${dayMonth.format(new Date(d.date))} ${d.count}`).join(", ")}.`}
+              viewBox={`-4 -4 ${W + 8} ${H + 8}`}
+              preserveAspectRatio="none"
+              className="absolute inset-x-0 top-[16px] h-[168px] w-full overflow-visible"
+            >
+              <defs>
+                <linearGradient id="apps-fill" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="#5954ff" stopOpacity="0.18" />
+                  <stop offset="100%" stopColor="#5954ff" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              {area ? <path d={area} fill="url(#apps-fill)" /> : null}
+              {line ? <path d={line} fill="none" stroke="#5954ff" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" /> : null}
+            </svg>
+          </div>
+          <span />
+          <figcaption aria-hidden="true" className="mt-3 flex justify-between text-[11px] text-muted-foreground">
+            {days.map((d) => (
+              <span key={d.date}>{dayMonth.format(new Date(d.date))}</span>
+            ))}
+          </figcaption>
+        </figure>
+      )}
+    </Panel>
+  );
+}
+
+// --- Loan breakdown donut -----------------------------------------------------------------------
+
+const BREAKDOWN = [
+  { key: "active", label: "Active", color: "#5954ff" },
+  { key: "repaid", label: "Repaid", color: "#16b364" },
+  { key: "awaiting_payout", label: "Awaiting payout", color: "#bebbff" },
+  { key: "payout_failed", label: "Payout failed", color: "#f97066" },
+] as const;
+
+function LoanBreakdown({ book }: { book: Portfolio | null }) {
+  const counts = BREAKDOWN.map((b) => ({ ...b, n: book?.loans_by_status?.[b.key] ?? 0 }));
+  const total = counts.reduce((s, c) => s + c.n, 0);
+  const R = 70;
+  const C = 2 * Math.PI * R;
+  const arcs = counts.reduce<{ key: string; color: string; len: number; at: number }[]>((out, c) => {
+    const at = out.length ? out[out.length - 1].at + out[out.length - 1].len : 0;
+    return [...out, { key: c.key, color: c.color, len: total > 0 ? (c.n / total) * C : 0, at }];
+  }, []);
+  return (
+    <Panel title="Loan breakdown" labelledBy="loan-breakdown" className="min-h-[360px]">
+      {book === null ? (
+        <Skeleton className="h-[220px] w-full" />
+      ) : (
+        <div className="flex flex-wrap items-center gap-5">
+          <div className="relative size-[180px] shrink-0">
+            <svg viewBox="0 0 180 180" className="size-full -rotate-90" aria-hidden="true">
+              <circle cx="90" cy="90" r={R} fill="none" stroke="#f3f4f6" strokeWidth="22" />
+              {arcs.map((a) =>
+                a.len > 0 ? <circle key={a.key} cx="90" cy="90" r={R} fill="none" stroke={a.color} strokeWidth="22" strokeDasharray={`${a.len} ${C - a.len}`} strokeDashoffset={-a.at} /> : null,
+              )}
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-2xl font-bold text-foreground tabular-nums">{total}</span>
+              <span className="text-[11px] text-muted-foreground">Total loans</span>
+            </div>
+          </div>
+          <ul className={cn("grid min-w-[168px] flex-1 gap-2", total === 0 && "opacity-40")}>
+            {counts.map((c) => (
+              <li key={c.key} className="flex h-[23px] items-center gap-2 text-xs">
+                <span aria-hidden="true" className="size-3.5 rounded-full" style={{ background: c.color }} />
+                <span className="flex-1 text-muted-foreground">{c.label}</span>
+                <span className="font-semibold text-foreground tabular-nums">{c.n}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Panel>
   );
 }
 
 // --- Needs attention ----------------------------------------------------------------------------
 
-type Chip = { text: string; tone: "success" | "danger" | "warning" | "neutral" };
-interface Stat {
-  key: string;
-  label: string;
-  icon: LucideIcon;
-  /** null while loading; "error" when the figure could not be loaded. */
-  value: string | null | "error";
-  /** One line under the number. */
-  note?: string;
-  chip?: Chip;
-  href?: string;
-  /** Work waiting on this person: a candidate for the one highlighted card. */
-  work?: boolean;
-  urgent?: boolean;
-}
-
-const STAT_COLUMNS: Record<number, string> = { 1: "", 2: "", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" };
-
-const CHIP: Record<Chip["tone"], string> = {
-  success: "rounded-md bg-status-success-bg px-2 py-0.5 text-status-success",
-  danger: "rounded-md bg-status-danger-bg px-2 py-0.5 text-status-danger",
-  warning: "rounded-md border border-[#f2dda0] bg-status-warning-bg px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.02em] text-status-warning dark:border-transparent",
-  neutral: "text-status-success",
-};
-
-function StatCard({ stat, index }: { stat: Stat; index: number }) {
-  const loud = stat.urgent ?? false;
-  const value = stat.value;
-  const Icon = stat.icon;
-  const body = (
-    <>
-      <div className="flex items-center gap-3">
-        <h3 className="flex-1 text-sm font-semibold leading-[21px] text-foreground">{stat.label}</h3>
-        <Icon aria-hidden="true" className="size-5 shrink-0 text-primary" />
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {value === null ? (
-          <Skeleton className="my-2 h-8 w-14" />
-        ) : value === "error" ? (
-          <span className="py-3 text-sm font-medium text-muted-foreground">Not available</span>
-        ) : (
-          <span className={cn("flex-1 text-[38px] font-semibold leading-[48px] tracking-[-0.03em] tabular-nums", loud ? "text-primary" : "text-foreground")}>{value}</span>
-        )}
-        {stat.chip && value !== null && value !== "error" ? <span className={cn("text-xs font-medium", CHIP[stat.chip.tone])}>{stat.chip.text}</span> : null}
-      </div>
-      {stat.note && value !== null && value !== "error" ? <p className="text-[13px] text-[color:var(--text-body)]">{stat.note}</p> : null}
-    </>
-  );
-  const box = cn(
-    "flex min-h-[150px] flex-col gap-2 rounded-xl border px-[22px] py-5 transition-colors",
-    loud ? "border-[#cbbdf7] bg-[#f4efff] dark:border-primary/40 dark:bg-accent" : "border-border bg-card",
-    stat.href && "hover:border-primary/60 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring",
-  );
+function AttentionItem({ icon, label, count, href }: { icon: LucideIcon; label: string; count: number | null; href: string }) {
   return (
-    <li data-slot="stat-card" data-loud={loud || undefined} className="lw-rise grid" style={{ "--i": index } as CSSProperties}>
-      {stat.href ? (
-        <Link href={stat.href} className={box}>
-          {body}
-        </Link>
-      ) : (
-        <div className={box}>{body}</div>
-      )}
+    <li>
+      <Link href={href} className="relative flex h-[72px] items-center gap-2 rounded-lg bg-background px-3 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+        <IconCircle icon={icon} size="lg" />
+        <span className="flex-1 text-xs font-medium text-foreground">{label}</span>
+        {count === null ? <Skeleton className="h-5 w-8" /> : <span className="text-base font-bold text-primary tabular-nums">{count}</span>}
+        <ChevronRight aria-hidden="true" className="absolute right-3 top-2.5 size-3 text-foreground" />
+      </Link>
     </li>
   );
 }
 
-const valueOf = <T,>(load: Load<T>, pick: (data: T) => string): string | null | "error" => (load.kind === "loaded" ? pick(load.data) : load.kind === "error" ? "error" : null);
-
-/** The queues this person works, up to four: chats, loans, IDs, failed payouts. One is highlighted. */
-function statCards(o: {
-  decidesLoans: boolean;
-  readsApps: boolean;
-  checksIds: boolean;
-  answersChats: boolean;
-  sendsMoney: boolean;
-  metrics: Load<OriginationMetrics>;
-  ids: Load<Listed<IdentityReview>>;
-  chats: Load<Listed<StaffSupportTicket>>;
-  book: Load<Portfolio>;
-  now: Date;
-}): Stat[] {
-  const out: Stat[] = [];
-  const m = o.metrics.kind === "loaded" ? o.metrics.data : null;
-  const b = o.book.kind === "loaded" ? o.book.data : null;
-
-  if (o.answersChats) {
-    const items = o.chats.kind === "loaded" ? o.chats.data.items : [];
-    const unread = items.filter((t) => t.staff_unread_count > 0).length;
-    const oldest = items.reduce<string | null>((min, t) => (t.updated_at && (!min || t.updated_at < min) ? t.updated_at : min), null);
-    const waited = oldest ? daysSince(oldest, o.now) : 0;
-    out.push({
-      key: "chats",
-      label: "Chats to answer",
-      icon: MessageSquareText,
-      value: valueOf(o.chats, (l) => badgeText(l.items.length, l.more)),
-      chip: items.length
-        ? unread > 0
-          ? { text: `${unread} new`, tone: "success" }
-          : waited > 0
-            ? { text: `Waiting ${daysText(waited)}`, tone: "warning" }
-            : undefined
-        : { text: "All clear", tone: "neutral" },
-      note: items.length ? (waited > 0 ? `Oldest conversation waiting ${daysText(waited)}` : "Oldest conversation is from today") : "No conversations waiting",
-      href: "/chats?status=open",
-      work: items.length > 0,
-    });
-  }
-  if (o.decidesLoans || o.readsApps) {
-    const late = m?.sla_breaches ?? 0;
-    const open = m?.open_applications ?? 0;
-    out.push({
-      key: "loans",
-      label: o.decidesLoans ? "Loans to approve" : "Open requests",
-      icon: CircleCheck,
-      value: valueOf(o.metrics, (d) => `${d.open_applications}`),
-      chip: m ? (late > 0 ? { text: `${late} late`, tone: "danger" } : open === 0 ? { text: "All clear", tone: "neutral" } : { text: "On time", tone: "neutral" }) : undefined,
-      note: open === 0 ? "No requests awaiting approval" : open === 1 ? "1 request awaiting a decision" : `${open} requests awaiting a decision`,
-      href: "/requests?view=open",
-      work: o.decidesLoans && open > 0,
-    });
-  }
-  if (o.checksIds) {
-    const n = o.ids.kind === "loaded" ? o.ids.data.items.length : 0;
-    out.push({
-      key: "ids",
-      label: "IDs to check",
-      icon: IdCard,
-      value: valueOf(o.ids, (l) => badgeText(l.items.length, l.more)),
-      chip: o.ids.kind === "loaded" && n === 0 ? { text: "All clear", tone: "neutral" } : undefined,
-      note: n === 0 ? "No identity checks pending" : "Borrowers waiting for their ID to be checked",
-      href: "/requests?tab=id-checks&status=pending",
-      work: n > 0,
-    });
-  }
-  if (o.sendsMoney) {
-    const failed = b?.loans_by_status?.payout_failed ?? 0;
-    out.push({
-      key: "money-not-sent",
-      label: "Money not sent",
-      icon: TriangleAlert,
-      value: valueOf(o.book, (p) => `${p.loans_by_status?.payout_failed ?? 0}`),
-      chip: b && failed === 0 ? { text: "All clear", tone: "neutral" } : undefined,
-      note: failed === 0 ? "Every payout went through" : "Payouts that failed and need resending",
-      href: "/loans?status=payout_failed",
-      work: failed > 0,
-    });
-  }
-
-  const shown = out.slice(0, 4);
-  // Only one card is highlighted: failed payouts first, then late requests, then the first queue with work.
-  const failedPayouts = shown.find((s) => s.key === "money-not-sent" && s.work);
-  const lateRequests = (m?.sla_breaches ?? 0) > 0 && o.decidesLoans ? shown.find((s) => s.key === "loans") : undefined;
-  const loud = failedPayouts ?? lateRequests ?? shown.find((s) => s.work);
-  return shown.map((s) => ({ ...s, urgent: s === loud }));
-}
-
-// --- Work queue ---------------------------------------------------------------------------------
-
-type QueueChip = { label: string; count: number | null; href: string };
-
-function WorkQueue({ items, now, loading, viewAll, chips }: { items: ActivityItem[]; now: Date; loading: boolean; viewAll: { href: string; what: string }; chips: (QueueChip | null)[] }) {
-  const shown = chips.filter((c): c is QueueChip => c !== null);
-  const busy = shown.find((c) => (c.count ?? 0) > 0);
-  const quiet = shown.filter((c) => c.count === 0).map((c) => c.label.toLowerCase());
+function NeedsAttention({ metrics, overdue }: { metrics: OriginationMetrics | null; overdue: number | null }) {
   return (
-    <section aria-labelledby="latest-heading" className={cn(PANEL, "grid gap-5")}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="latest-heading" className={PANEL_TITLE}>
-          Your work queue
-        </h2>
-        <Link href={viewAll.href} className={TEXT_LINK}>
-          View all <span className="sr-only">{viewAll.what}</span>
-        </Link>
-      </div>
-      {shown.length ? (
-        <ul className="flex flex-wrap gap-2" aria-label="Queues">
-          {shown.map((c) => (
-            <li key={c.label}>
-              <Link
-                href={c.href}
-                className={cn(
-                  "inline-flex items-center gap-2 rounded-[7px] px-3 py-[7px] text-xs leading-[18px] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring",
-                  c === busy ? "bg-accent font-semibold text-accent-foreground" : "bg-secondary font-medium text-[color:var(--text-body)] hover:bg-muted",
-                )}
-              >
-                {c.label}
-                <span className="tabular-nums">{c.count ?? "…"}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {loading ? (
-        <div className="grid gap-3" role="status">
-          <span className="sr-only">Loading…</span>
-          <Skeleton className="h-[73px] w-full rounded-[10px]" />
-        </div>
-      ) : (
-        <QueueList items={items} now={now} />
-      )}
-      {quiet.length && !loading ? <p className="border-t border-border pt-3 text-[13px] text-muted-foreground">You&apos;re up to date on {quiet.join(" and ")}.</p> : null}
-    </section>
-  );
-}
-
-const TONE: Record<StatusTone, string> = {
-  success: "text-status-success",
-  warning: "text-status-warning",
-  danger: "text-status-danger",
-  info: "text-primary",
-  neutral: "text-muted-foreground",
-};
-
-function QueueList({ items, now }: { items: ActivityItem[]; now: Date }) {
-  if (!items.length) return <p className="text-sm text-muted-foreground">Nothing new is waiting.</p>;
-  return (
-    <ul className="grid gap-2.5">
-      {items.map((item, i) => {
-        const Icon = item.icon;
-        const first = i === 0;
-        return (
-          <li key={item.id}>
-            <Link
-              href={item.href ?? "#"}
-              className={cn(
-                "group flex items-center gap-3.5 rounded-[10px] border px-3 py-3.5 transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring",
-                first ? "border-[#e7dfff] bg-[#f9f7ff] dark:border-primary/30 dark:bg-accent/40" : "border-transparent hover:bg-muted/60",
-              )}
-            >
-              <span aria-hidden="true" className="flex size-[42px] shrink-0 items-center justify-center rounded-[9px] bg-[#ece4ff] text-primary dark:bg-accent">
-                <Icon className="size-5" />
-              </span>
-              <span className="grid min-w-0 flex-1 gap-0.5">
-                <span className="truncate text-[15px] font-semibold leading-[22px] text-foreground">{item.detail ?? item.title}</span>
-                <span className={cn("flex items-center gap-1.5 text-xs font-medium", TONE[item.tone ?? "neutral"])}>
-                  <Clock aria-hidden="true" className="size-[13px]" />
-                  <span className="truncate">
-                    {item.title} · <time dateTime={item.at}>{ago(item.at, now)}</time>
-                  </span>
-                </span>
-              </span>
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "hidden shrink-0 items-center gap-3 rounded-[7px] px-3.5 py-[9px] text-[13px] font-semibold sm:inline-flex",
-                  first ? "bg-primary text-primary-foreground" : "border border-border bg-card text-primary",
-                )}
-              >
-                Open
-                <ArrowRight className="size-4" />
-              </span>
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-// --- Portfolio ----------------------------------------------------------------------------------
-
-function PortfolioCard({ book, readsLoans }: { book: Portfolio | null; readsLoans: boolean }) {
-  const f = book ? primaryFigures(book) : null;
-  const back = f ? percentOf(f.repaid_total, f.disbursed_total) : null;
-  const failed = book?.loans_by_status?.payout_failed ?? 0;
-  const rows: { key: string; label: string; note: string; value: string | null; spoken?: string; chip?: string }[] = [
-    {
-      key: "lent",
-      label: "Lent out",
-      note: "Total disbursed",
-      value: f ? short(f.disbursed_total, f.currency) : null,
-      spoken: f ? moneyIn(f.disbursed_total, f.currency) : undefined,
-      chip: back !== null ? `${back}% back` : undefined,
-    },
-    {
-      key: "owed",
-      label: "Still owed",
-      note: `${book?.loans_by_status?.active ?? 0} loans repaying`,
-      value: f ? short(f.outstanding_balance, f.currency) : null,
-      spoken: f ? moneyIn(f.outstanding_balance, f.currency) : undefined,
-    },
-    {
-      key: "late",
-      label: "Paid late",
-      note: f ? (f.overdue_count === 1 ? "1 person" : f.overdue_count > 0 ? `${f.overdue_count} people` : "Nobody") : "",
-      value: f ? short(f.overdue_amount, f.currency) : null,
-      spoken: f ? moneyIn(f.overdue_amount, f.currency) : undefined,
-    },
-  ];
-  return (
-    <section aria-labelledby="portfolio-heading" className={cn(PANEL, "grid gap-[18px]")}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="portfolio-heading" className={PANEL_TITLE}>
-          Portfolio overview
-        </h2>
-        {readsLoans ? (
-          <Link href="/loans" className={TEXT_LINK}>
-            View all loans
-          </Link>
-        ) : (
-          <CreditCard aria-hidden="true" className="size-5 text-primary" />
-        )}
-      </div>
-      {book && f ? (
-        <ul className="grid gap-[18px]">
-          {rows.map((r) => (
-            <li key={r.key} data-slot="stat-card" className="flex items-center gap-3">
-              <span className="grid min-w-0 flex-1 gap-0.5">
-                <h3 className="text-sm font-semibold text-foreground">{r.label}</h3>
-                <span className="text-xs text-muted-foreground">
-                  {r.note}
-                  {r.chip ? <span className="ml-2 font-medium text-status-success">{r.chip}</span> : null}
-                </span>
-              </span>
-              <span className="text-xl font-semibold tabular-nums text-foreground">
-                <span aria-hidden="true">{r.value}</span>
-                <span className="sr-only">{r.spoken}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : book ? (
-        <p className="flex items-center gap-2 rounded-lg bg-muted p-2.5 text-xs font-medium text-[color:var(--text-body)]">
-          <Info aria-hidden="true" className="size-3.5 shrink-0" />
-          No money has been lent out yet.
-        </p>
-      ) : (
-        <div className="grid gap-3" role="status">
-          <span className="sr-only">Loading…</span>
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-        </div>
-      )}
-      {failed > 0 ? (
-        <p className="flex items-center gap-2 rounded-lg bg-status-warning-bg p-2.5 text-xs font-medium text-status-warning">
-          <Info aria-hidden="true" className="size-3.5 shrink-0" />
-          {failed === 1 ? "1 payout was not sent." : `${failed} payouts were not sent.`}
-        </p>
-      ) : null}
-    </section>
-  );
-}
-
-// --- Loan requests ------------------------------------------------------------------------------
-
-function RequestsCard({ metrics, period }: { metrics: OriginationMetrics; period: string }) {
-  const total = metrics.submitted_per_day.reduce((sum, d) => sum + d.count, 0);
-  const open = metrics.open_applications;
-  return (
-    <section aria-labelledby="per-day-heading" className={cn(PANEL, "grid gap-[18px]")}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="per-day-heading" className={PANEL_TITLE}>
-          Loan requests
-        </h2>
-        <p className="text-xs font-medium text-muted-foreground">Last {metrics.submitted_per_day.length || 30} days</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-6">
-        <span className="text-[38px] font-semibold leading-[48px] tracking-[-0.03em] tabular-nums text-foreground">{total}</span>
-        <span className="grid min-w-0 flex-1 gap-1">
-          <span className="text-[15px] font-semibold text-foreground">{total === 1 ? "New loan request" : "New loan requests"}</span>
-          <span className="text-[13px] text-[color:var(--text-body)]">
-            {open === 0 ? "No requests are awaiting approval." : open === 1 ? "1 request is awaiting approval." : `${open} requests are awaiting approval.`}
-          </span>
-        </span>
-        <Link
-          href="/requests"
-          className="inline-flex shrink-0 items-center gap-3 rounded-[7px] border border-border bg-card px-3 py-[9px] text-xs font-semibold text-primary hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
-        >
-          View requests
-          <ArrowRight aria-hidden="true" className="size-[15px]" />
-        </Link>
-      </div>
-      <p className="text-xs text-muted-foreground">Reporting period: {period}</p>
-    </section>
-  );
-}
-
-// --- Quick links --------------------------------------------------------------------------------
-
-type QuickLink = { href: string; label: string; note: string; icon: LucideIcon };
-
-function quickLinks(o: { decidesLoans: boolean; answersChats: boolean; sendsMoney: boolean; readsLoans: boolean; readsMoney: boolean; book: Load<Portfolio> }): QuickLink[] {
-  const out: QuickLink[] = [];
-  if (o.decidesLoans) out.push({ href: "/requests?view=open", label: "Review loan requests", note: "Approve or decline what is waiting", icon: Inbox });
-  if (o.sendsMoney && o.book.kind === "loaded" && (o.book.data.loans_by_status?.payout_failed ?? 0) > 0)
-    out.push({ href: "/loans?status=payout_failed", label: "Resend failed payouts", note: "Loans whose money did not go out", icon: TriangleAlert });
-  if (o.answersChats) out.push({ href: "/chats?status=open", label: "Answer chats", note: "Reply to borrowers waiting on you", icon: MessagesSquare });
-  if (o.readsLoans) out.push({ href: "/loans", label: "All loans", note: "Browse and manage your loan book", icon: CreditCard });
-  if (o.readsLoans) out.push({ href: "/customers", label: "Customers", note: "Find customer records and details", icon: Users });
-  if (o.readsMoney) out.push({ href: "/settings/reports", label: "Open reports", note: "Download the loan book and late loans", icon: ChartColumn });
-  return out.slice(0, 4);
-}
-
-function QuickLinks({ links }: { links: QuickLink[] }) {
-  return (
-    <section aria-labelledby="actions-heading" className={cn(PANEL, "grid gap-[13px]")}>
-      <h2 id="actions-heading" className={PANEL_TITLE}>
-        Quick links
-      </h2>
-      <ul className="grid gap-[13px]">
-        {links.map((a) => {
-          const Icon = a.icon;
-          return (
-            <li key={a.href}>
-              <Link
-                href={a.href}
-                className="group flex items-center gap-3 rounded-lg bg-[#f7f8fc] px-2.5 py-2 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring dark:bg-muted"
-              >
-                <Icon aria-hidden="true" className="size-[19px] shrink-0 text-primary" />
-                <span className="grid min-w-0 flex-1">
-                  <span className="text-sm font-semibold text-foreground">{a.label}</span>
-                  <span className="truncate text-xs text-muted-foreground">{a.note}</span>
-                </span>
-                <ChevronRight aria-hidden="true" className="size-[15px] shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-              </Link>
-            </li>
-          );
-        })}
+    <Panel title="Needs attention" labelledBy="needs-attention">
+      <ul className="grid gap-4">
+        <AttentionItem icon={FileText} label="Open applications" count={metrics?.open_applications ?? null} href="/requests" />
+        <AttentionItem icon={Clock} label="Delayed applications" count={metrics?.sla_breaches ?? null} href="/requests?view=late" />
+        <AttentionItem icon={TriangleAlert} label="Overdue loans" count={overdue} href="/loans?status=overdue" />
       </ul>
-    </section>
+    </Panel>
   );
 }
 
-/** The newest requests, ID checks and chats, as one list (at most six entries). */
-function latest(o: { apps: Load<Listed<ApplicationView>>; ids: Load<Listed<IdentityReview>>; chats: Load<Listed<StaffSupportTicket>> }): ActivityItem[] {
-  const items: ActivityItem[] = [];
-  if (o.apps.kind === "loaded") {
-    for (const a of o.apps.data.items) {
-      items.push({
-        id: `app-${a.id}`,
-        at: a.submitted_at,
-        title: "New loan request",
-        detail: `${a.id}, ${money(a.amount)}`,
-        href: `/requests/applications/${encodeURIComponent(a.id)}`,
-        icon: Inbox,
-        tone: "info",
-      });
-    }
-  }
-  if (o.ids.kind === "loaded") {
-    for (const r of o.ids.data.items) {
-      if (!r.submitted_at) continue;
-      items.push({
-        id: `id-${r.account_id}`,
-        at: r.submitted_at,
-        title: "ID sent for checking",
-        detail: r.full_name ?? undefined,
-        href: `/requests/id-checks/${encodeURIComponent(r.account_id)}`,
-        icon: IdCard,
-        tone: "warning",
-      });
-    }
-  }
-  if (o.chats.kind === "loaded") {
-    for (const t of o.chats.data.items) {
-      if (!t.updated_at) continue;
-      items.push({
-        id: `chat-${t.id}`,
-        at: t.updated_at,
-        title: t.staff_unread_count > 0 ? "New chat message" : "Chat waiting",
-        detail: t.subject,
-        href: `/chats/${encodeURIComponent(t.id)}`,
-        icon: MessagesSquare,
-        tone: t.staff_unread_count > 0 ? "success" : "neutral",
-      });
-    }
-  }
-  return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
+// --- Recent applications ------------------------------------------------------------------------
+
+function RecentApplications({ apps, loans, readsNames }: { apps: Load<ApplicationView[]>; loans: LoanView[]; readsNames: boolean }) {
+  const items = apps.kind === "loaded" ? apps.data : [];
+  const names = useBorrowerNames(
+    items.map((a) => a.borrower_id),
+    readsNames,
+  );
+  const byId = new Map(loans.map((l) => [l.id, l]));
+  return (
+    <Panel
+      title="Recent applications"
+      labelledBy="recent-apps"
+      action={
+        <Link href="/requests" className="text-xs font-medium text-primary hover:underline">
+          View all <span className="sr-only">applications</span>
+        </Link>
+      }
+    >
+      <div className="overflow-x-auto">
+        <table className={TABLE.table}>
+          <thead>
+            <tr>
+              <th scope="col" className={TABLE.th}>
+                Applicant
+              </th>
+              <th scope="col" className={TABLE.th}>
+                Date
+              </th>
+              <th scope="col" className={TABLE.th}>
+                Amount (UGX)
+              </th>
+              <th scope="col" className={TABLE.th}>
+                Status
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {apps.kind === "loading" ? (
+              [0, 1, 2].map((i) => (
+                <tr key={i}>
+                  <td colSpan={4} className={TABLE.td}>
+                    <Skeleton className="h-5 w-full" />
+                  </td>
+                </tr>
+              ))
+            ) : items.length === 0 ? (
+              <tr>
+                <td colSpan={4} className={cn(TABLE.td, "text-center text-muted-foreground")}>
+                  {apps.kind === "error" ? "Couldn't load applications." : "No applications yet."}
+                </td>
+              </tr>
+            ) : (
+              items.map((a) => (
+                <tr key={a.id}>
+                  <td className={cn(TABLE.td, "font-medium")}>
+                    <Link href={`/requests/applications/${encodeURIComponent(a.id)}`} className="flex items-center gap-2 hover:underline">
+                      <span aria-hidden="true" className="size-6 shrink-0 rounded-full bg-[#bebbff]" />
+                      {names[a.borrower_id] ?? "Customer"}
+                    </Link>
+                  </td>
+                  <td className={TABLE.td}>{dayMonthYear.format(new Date(a.submitted_at))}</td>
+                  <td className={cn(TABLE.td, "tabular-nums")}>{plainMoney(a.amount)}</td>
+                  <td className={TABLE.td}>
+                    <StatusPill status={applicationDisplayStatus(a.status, byId.get(a.id))} />
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
 }

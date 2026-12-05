@@ -234,7 +234,7 @@ describe("ApplicationDetail", () => {
       decision: [jsonResponse(409, { error: "identity_not_verified", detail: "The borrower's identity is not verified." })],
     });
     renderAs(<ApplicationDetail applicationId="app-1001" />);
-    expect(await screen.findByText("ID to check")).toBeInTheDocument();
+    expect(await screen.findByText("ID pending")).toBeInTheDocument();
     await decide(user, "Approve", ["A01"]);
     const title = await screen.findByText("Approval refused: identity not verified");
     const box = title.closest("[role=alert]") as HTMLElement;

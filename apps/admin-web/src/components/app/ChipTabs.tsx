@@ -26,15 +26,15 @@ export function ChipTabs<V extends string>({ label, tabs, value, onChange }: { l
           <>
             {t.label}
             {t.count !== undefined && t.count !== null ? (
-              <span className={cn("rounded-full px-1.5 text-[11px] leading-5 font-semibold tabular-nums", on ? "bg-white/20 text-primary-foreground" : "bg-muted text-muted-foreground")}>
+              <span className={cn("rounded-full px-1.5 text-[11px] leading-5 font-semibold tabular-nums", on ? "bg-white text-primary" : "bg-muted text-muted-foreground")}>
                 {typeof t.count === "number" ? t.count.toLocaleString("en-US") : t.count}
               </span>
             ) : null}
           </>
         );
         const cls = cn(
-          "inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring",
-          on ? "bg-primary text-primary-foreground shadow-primary-glow" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          "inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-[22px] text-sm whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring",
+          on ? "bg-accent font-medium text-primary" : "text-foreground hover:bg-muted",
         );
         return t.href ? (
           <Link key={t.value} href={t.href} className={cls}>

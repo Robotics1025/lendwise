@@ -6,27 +6,27 @@ import { can } from "./roles";
 
 const sections = (roles: readonly Role[]) => navFor(roles).map((s) => s.label);
 const pages = (roles: readonly Role[]) => linksFor(roles).map((l) => l.label);
-const itemsOf = (roles: readonly Role[], section: string) =>
-  navFor(roles)
-    .find((s) => s.label === section)
-    ?.items?.map((i) => [i.label, i.href]);
 
-describe("the five-item menu", () => {
-  it("has exactly Home, Loans, Customers, Chats and Settings in that order", () => {
-    expect(NAV.map((s) => s.label)).toEqual(["Home", "Loans", "Customers", "Chats", "Settings"]);
+describe("the menu", () => {
+  it("has Overview, Loans, Customers, Lending rules, Support and Settings in that order", () => {
+    expect(NAV.map((s) => s.label)).toEqual(["Overview", "Loans", "Customers", "Lending rules", "Support", "Settings"]);
   });
 
   it("admins get every page", () => {
     expect(linksFor(["admin"]).map((l) => [l.label, l.href])).toEqual([
-      ["Home", "/"],
+      ["Overview", "/"],
+      ["Applications", "/requests"],
       ["All loans", "/loans"],
-      ["New requests", "/requests"],
-      ["Customers", "/customers"],
-      ["Chats", "/chats"],
+      ["Overdue loans", "/loans?status=overdue"],
+      ["Payments", "/loans?tab=payments"],
+      ["All customers", "/customers"],
+      ["Identity verification", "/requests?tab=id-checks"],
+      ["Borrowing levels", "/settings/limits"],
+      ["Loan terms", "/lending/terms"],
+      ["Support", "/chats"],
       ["All settings", "/settings"],
-      ["Levels", "/settings/limits"],
-      ["Staff", "/settings/staff"],
-      ["Audit log", "/settings/audit-log"],
+      ["Team management", "/settings/staff"],
+      ["Activity history", "/settings/audit-log"],
       ["Reports", "/settings/reports"],
     ]);
     for (const area of ["decideApplications", "decideIdentity", "identityDocuments", "draftLimitPolicies", "approveLimitPolicies", "adjustLimits", "staff"] as const) {
@@ -34,10 +34,10 @@ describe("the five-item menu", () => {
     }
   });
 
-  it("auditors see every page except Staff, and cannot act", () => {
-    expect(sections(["auditor"])).toEqual(["Home", "Loans", "Customers", "Chats", "Settings"]);
-    expect(pages(["auditor"])).toEqual(expect.arrayContaining(["New requests", "All loans", "Audit log", "Levels", "Chats", "Reports"]));
-    expect(pages(["auditor"])).not.toContain("Staff");
+  it("auditors see every page except Team management, and cannot act", () => {
+    expect(sections(["auditor"])).toEqual(["Overview", "Loans", "Customers", "Lending rules", "Support", "Settings"]);
+    expect(pages(["auditor"])).toEqual(expect.arrayContaining(["Applications", "All loans", "Activity history", "Borrowing levels", "Support", "Reports"]));
+    expect(pages(["auditor"])).not.toContain("Team management");
     for (const area of ["decideApplications", "decideIdentity", "identityDocuments", "draftLimitPolicies", "approveLimitPolicies", "adjustLimits", "staff"] as const) {
       expect(can(["auditor"], area)).toBe(false);
     }
@@ -65,34 +65,23 @@ describe("where am I", () => {
   });
 
   it("names the page", () => {
-    expect(pageTitle("/")).toBe("Home");
-    expect(pageTitle("/chats/t-1")).toBe("Chats");
-    expect(pageTitle("/loans", "status=overdue")).toBe("All loans");
+    expect(pageTitle("/")).toBe("Overview");
+    expect(pageTitle("/chats/t-1")).toBe("Support");
+    expect(pageTitle("/loans", "status=overdue")).toBe("Overdue loans");
     expect(pageTitle("/settings")).toBe("Settings");
     expect(pageTitle("/nowhere")).toBe("Console");
   });
 
   it("builds breadcrumbs: group, page, record", () => {
-    expect(breadcrumbsFor("/")).toEqual([{ label: "Home" }]);
-    expect(breadcrumbsFor("/customers")).toEqual([{ label: "Customers" }]);
-    expect(breadcrumbsFor("/requests")).toEqual([{ label: "Loans" }, { label: "New requests" }]);
-    expect(breadcrumbsFor("/requests/applications/app%207")).toEqual([
-      { label: "Loans" },
-      { label: "New requests", href: "/requests" },
-      { label: "Loan applications", href: "/requests" },
-      { label: "app 7" },
-    ]);
-    expect(breadcrumbsFor("/requests/id-checks/acc-1")).toEqual([
-      { label: "Loans" },
-      { label: "New requests", href: "/requests" },
-      { label: "ID checks", href: "/requests?tab=id-checks" },
-      { label: "acc-1" },
-    ]);
-    expect(breadcrumbsFor("/chats/t-1")).toEqual([{ label: "Chats", href: "/chats" }, { label: "t-1" }]);
+    expect(breadcrumbsFor("/")).toEqual([{ label: "Overview" }]);
+    expect(breadcrumbsFor("/requests")).toEqual([{ label: "Loans" }, { label: "Applications" }]);
+    expect(breadcrumbsFor("/requests/applications/app%207")).toEqual([{ label: "Loans" }, { label: "Applications", href: "/requests" }, { label: "app 7" }]);
+    expect(breadcrumbsFor("/requests/id-checks/acc-1")).toEqual([{ label: "Customers" }, { label: "Identity verification", href: "/requests?tab=id-checks" }, { label: "acc-1" }]);
+    expect(breadcrumbsFor("/chats/t-1")).toEqual([{ label: "Support", href: "/chats" }, { label: "t-1" }]);
     expect(breadcrumbsFor("/loans/l%207")).toEqual([{ label: "Loans" }, { label: "All loans", href: "/loans" }, { label: "l 7" }]);
     expect(breadcrumbsFor("/settings/reports")).toEqual([{ label: "Settings", href: "/settings" }, { label: "Reports" }]);
     expect(breadcrumbsFor("/settings")).toEqual([{ label: "Settings" }]);
-    expect(breadcrumbsFor("/settings/limits")).toEqual([{ label: "Settings", href: "/settings" }, { label: "Levels" }]);
+    expect(breadcrumbsFor("/settings/limits")).toEqual([{ label: "Lending rules" }, { label: "Borrowing levels" }]);
     expect(breadcrumbsFor("/nowhere")).toEqual([{ label: "Console" }]);
   });
 });

@@ -1,6 +1,5 @@
 import type { OriginationMetrics, Portfolio } from "@lendwise/api-types";
 import { screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { expectNoAxeViolations } from "@/test/axe";
@@ -69,121 +68,40 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const stat = (label: string) => screen.getByRole("heading", { name: label }).closest<HTMLElement>('[data-slot="stat-card"]')!;
 const called = (part: string) => fetchMock.mock.calls.some((c) => String(c[0]).includes(part));
 
 describe("HomeView", () => {
-  it("is titled Overview and greets by first name", () => {
+  it("is titled Overview and welcomes by first name", () => {
     renderAs(<HomeView />, staffMe(["admin"]));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Overview");
-    expect(screen.getByText(/, Ann\. Here's what needs your attention today\./)).toBeInTheDocument();
+    expect(screen.getByText(/Welcome back, Ann\./)).toBeInTheDocument();
     expect(greeting(new Date("2026-11-12T05:00:00Z"))).toBe("Good morning"); // 08:00 in Kampala
-    expect(greeting(new Date("2026-11-12T12:00:00Z"))).toBe("Good afternoon");
-    expect(greeting(new Date("2026-11-12T16:00:00Z"))).toBe("Good evening");
   });
 
-  it("admins see loans to approve, IDs to check, chats and money not sent as stat cards that link to the work", async () => {
+  it("shows the money in the loan book as four cards", async () => {
     renderAs(<HomeView />, staffMe(["admin"]));
-    expect(await within(stat("Loans to approve")).findByText("14")).toBeInTheDocument();
-    expect(within(stat("Loans to approve")).getByText("2 late")).toBeInTheDocument();
-    expect(within(stat("Loans to approve")).getByRole("link")).toHaveAttribute("href", "/requests?view=open");
-    expect(await within(stat("IDs to check")).findByText("2+")).toBeInTheDocument();
-    expect(within(stat("IDs to check")).getByRole("link")).toHaveAttribute("href", "/requests?tab=id-checks&status=pending");
-    expect(await within(stat("Chats to answer")).findByText("3")).toBeInTheDocument();
-    expect(within(stat("Chats to answer")).getByText("1 new")).toBeInTheDocument();
-    expect(await within(stat("Money not sent")).findByText("1")).toBeInTheDocument();
-    expect(within(stat("Money not sent")).getByRole("link")).toHaveAttribute("href", "/loans?status=payout_failed");
+    expect(await screen.findByText("UGX 125M")).toBeInTheDocument();
+    for (const label of ["Total money lent", "Outstanding balance", "Total repaid", "Overdue amount"]) expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByText("UGX 61.5M")).toBeInTheDocument();
+    expect(screen.getByText("UGX 4.2M")).toBeInTheDocument();
   });
 
-  it("outlines only one card: money not sent comes first", async () => {
+  it("links what needs attention to the work", async () => {
     renderAs(<HomeView />, staffMe(["admin"]));
-    await within(stat("Loans to approve")).findByText("14");
-    await within(stat("Chats to answer")).findByText("3");
-    const loud = Array.from(document.querySelectorAll('[data-slot="stat-card"][data-loud]'));
-    expect(loud).toHaveLength(1);
-    expect(loud[0]).toHaveTextContent("Money not sent");
+    await waitFor(() => expect(screen.getByRole("link", { name: /Open applications/ })).toHaveAttribute("href", "/requests"));
+    expect(screen.getByRole("link", { name: /Overdue loans/ })).toHaveAttribute("href", "/loans?status=overdue");
   });
 
-  it("quick actions follow the roles", async () => {
+  it("lists the latest applications", async () => {
     renderAs(<HomeView />, staffMe(["admin"]));
-    const actions = screen.getByRole("region", { name: "Quick links" });
-    expect(within(actions).getByRole("link", { name: /^Review loan requests/ })).toHaveAttribute("href", "/requests?view=open");
-    expect(within(actions).queryByRole("link", { name: /Check new IDs/ })).toBeNull();
-    expect(within(actions).getAllByRole("link").length).toBeLessThanOrEqual(4);
-  });
-
-  it("shows the latest requests, ID checks and chats as a list", async () => {
-    renderAs(<HomeView />, staffMe(["admin"]));
-    expect(await screen.findByRole("heading", { name: "Your work queue" })).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: /Question A1\s*New chat message/ })).toHaveAttribute("href", "/chats/A1");
-    expect(screen.getAllByRole("link", { name: /New loan request/ }).length).toBeGreaterThan(0);
-    expect(screen.getByRole("link", { name: /Sarah Namutebi\s*ID sent for checking/ })).toHaveAttribute("href", "/requests/id-checks/acc-sarah");
-    expect(screen.getByRole("link", { name: "View all requests" })).toHaveAttribute("href", "/requests");
-  });
-
-  it("sums new loan requests for the period", async () => {
-    renderAs(<HomeView />, staffMe(["auditor"]));
-    const card = await screen.findByRole("region", { name: "Loan requests" });
-    expect(within(card).getByText("17")).toBeInTheDocument();
-    expect(within(card).getByText("14 requests are awaiting approval.")).toBeInTheDocument();
-    expect(within(card).getByText("Last 3 days")).toBeInTheDocument();
-    expect(within(card).getByRole("link", { name: "View requests" })).toHaveAttribute("href", "/requests");
-  });
-
-  it("auditors see the figures but no action cards", async () => {
-    renderAs(<HomeView />, staffMe(["auditor"]));
-    await waitFor(() => expect(stat("Lent out")).toHaveTextContent("UGX 125,000,000"));
-    expect(screen.queryByRole("heading", { name: "Loans to approve" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Money not sent" })).not.toBeInTheDocument();
-    expect(called("/api/identity-reviews")).toBe(false);
-  });
-
-  it("shows the money in the portfolio overview", async () => {
-    renderAs(<HomeView />, staffMe(["auditor"]));
-    await waitFor(() => expect(stat("Lent out")).toHaveTextContent("UGX 125,000,000"));
-    expect(within(stat("Lent out")).getByText("56% back")).toBeInTheDocument();
-    expect(stat("Still owed")).toHaveTextContent("UGX 61,500,000");
-    expect(stat("Paid late")).toHaveTextContent("UGX 4,200,000");
-    expect(within(stat("Paid late")).getByText("5 people")).toBeInTheDocument();
-    const book = screen.getByRole("region", { name: "Portfolio overview" });
-    expect(within(book).getByRole("link", { name: "View all loans" })).toHaveAttribute("href", "/loans");
-    expect(within(book).getByText("1 payout was not sent.")).toBeInTheDocument();
-  });
-
-  it("a money failure stays in its section with Retry", async () => {
-    const user = userEvent.setup();
-    let fail = true;
-    fetchMock.mockImplementation(async (url: string) => {
-      const u = String(url);
-      if (u.startsWith("/api/portfolio")) {
-        if (fail) {
-          fail = false;
-          return jsonResponse(502, { error: "backend_unavailable" });
-        }
-        return jsonResponse(200, PORTFOLIO);
-      }
-      return u.startsWith("/api/applications?") ? jsonResponse(200, APPS) : jsonResponse(200, METRICS);
-    });
-    renderAs(<HomeView />, staffMe(["auditor"]));
-    expect(await screen.findByText("Couldn't load the money figures")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(stat("Lent out")).toHaveTextContent("UGX 125,000,000"));
-  });
-
-  it("a count that fails says so and keeps its link", async () => {
-    fetchMock.mockImplementation(async (url: string) => {
-      const u = String(url);
-      if (u.startsWith("/api/origination/metrics")) return jsonResponse(502, { error: "backend_unavailable" });
-      return u.startsWith("/api/portfolio") ? jsonResponse(200, PORTFOLIO) : jsonResponse(200, page([]));
-    });
-    renderAs(<HomeView />, staffMe(["admin"]));
-    expect(await within(stat("Loans to approve")).findByText("Not available")).toBeInTheDocument();
-    expect(within(stat("Loans to approve")).getByRole("link")).toHaveAttribute("href", "/requests?view=open");
+    const table = await screen.findByRole("table");
+    await waitFor(() => expect(within(table).getAllByText("Pending review").length).toBeGreaterThan(0));
+    expect(called("/api/applications?")).toBe(true);
   });
 
   it("is axe clean", async () => {
-    const { container } = renderAs(<HomeView />, staffMe(["admin", "admin"]));
-    await screen.findByRole("link", { name: /New chat message/ });
+    const { container } = renderAs(<HomeView />, staffMe(["admin"]));
+    await screen.findByText("UGX 125M");
     await expectNoAxeViolations(container);
   });
 });

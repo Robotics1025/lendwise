@@ -1,48 +1,27 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, LogOut } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { BrandMark } from "@/components/app/BrandMark";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuBadge,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
-  SidebarRail,
-  useSidebar,
-} from "@/components/ui/sidebar";
+import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, useSidebar } from "@/components/ui/sidebar";
 import { BRAND } from "@/lib/brand";
 import { isLinkActive, navFor, type NavLink, type NavSection } from "@/lib/nav";
+import { cn } from "@/lib/utils";
 
-import { AccountMenu } from "./AccountMenu";
+import { signOut } from "./AccountMenu";
 import { useMe } from "./MeContext";
-import { badgeFor, useNavCounts, type Badge } from "./NavCounts";
+import { badgeFor, useNavCounts } from "./NavCounts";
 
-/** The count pill beside a link. Its words ("14 open") are in the link's accessible name. */
-function CountPill({ badge, className }: { badge: Badge; className?: string }) {
-  return (
-    <span className={className}>
-      <span aria-hidden="true">{badge.text}</span>
-      <span className="sr-only">, {badge.label}</span>
-    </span>
-  );
+/** A 72 px menu row (Figma "Navigation / Item"): 48 px in, 24 px icon, 14 px label. */
+const ROW = "relative flex h-[72px] w-full items-center gap-4 pl-12 pr-8 text-sm outline-none transition-colors focus-visible:bg-sidebar-accent";
+
+/** The white bar at the left edge of the current section. */
+function ActiveBar() {
+  return <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 rounded-r-2xl bg-white" />;
 }
-
-const PILL = "ml-auto rounded-[5px] bg-accent px-1.5 text-[11px] leading-5 font-semibold text-accent-foreground tabular-nums";
 
 function useCloseOnNavigate(): () => void {
   const { isMobile, setOpenMobile } = useSidebar();
@@ -51,168 +30,144 @@ function useCloseOnNavigate(): () => void {
   };
 }
 
-/** A section that is one page: Home, Customers, Chats. */
+/** The white count circle beside Support (Figma "Navigation / Unread count"). */
+function Count({ text, label }: { text: string; label: string }) {
+  return (
+    <span className="ml-auto flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-white px-1.5 text-xs font-semibold text-primary tabular-nums">
+      <span aria-hidden="true">{text}</span>
+      <span className="sr-only">, {label}</span>
+    </span>
+  );
+}
+
 function SingleItem({ section, link }: { section: NavSection; link: NavLink }) {
   const pathname = usePathname() ?? "/";
   const search = useSearchParams()?.toString() ?? "";
   const counts = useNavCounts();
   const close = useCloseOnNavigate();
-  const active = isLinkActive(link.href, pathname, search);
+  const items = section.single ? (section.items ?? []) : [link];
+  const active = items.some((i) => isLinkActive(i.href, pathname, search));
   const badge = link.badge ? badgeFor(link.badge, counts) : null;
   const Icon = section.icon;
   return (
-    <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={active} tooltip={section.label}>
-        <Link href={link.href} aria-current={active ? "page" : undefined} onClick={close}>
-          <Icon />
-          <span>{section.label}</span>
-          {badge ? <span className="sr-only">, {badge.label}</span> : null}
-          {badge ? <span aria-hidden="true" className="absolute right-1 top-1 hidden size-2 rounded-full bg-primary ring-2 ring-sidebar group-data-[collapsible=icon]:block" /> : null}
-        </Link>
-      </SidebarMenuButton>
-      {badge ? (
-        <SidebarMenuBadge className="rounded-[5px] bg-accent px-1.5 text-[11px] font-semibold text-accent-foreground" aria-hidden="true">
-          {badge.text}
-        </SidebarMenuBadge>
-      ) : null}
-    </SidebarMenuItem>
+    <li>
+      <Link
+        href={link.href}
+        aria-current={active ? "page" : undefined}
+        onClick={close}
+        className={cn(ROW, active ? "font-semibold text-white" : "font-medium text-sidebar-foreground hover:text-white")}
+      >
+        {active ? <ActiveBar /> : null}
+        <Icon aria-hidden="true" className="size-6 shrink-0" strokeWidth={1.5} />
+        <span className="truncate">{section.label}</span>
+        {badge ? <Count text={badge.text} label={badge.label} /> : null}
+      </Link>
+    </li>
   );
 }
 
-/** A section with pages under it: an accordion when the menu is open, a flyout on the icon rail. */
 function GroupItem({ section, items }: { section: NavSection; items: NavLink[] }) {
   const pathname = usePathname() ?? "/";
   const search = useSearchParams()?.toString() ?? "";
   const counts = useNavCounts();
   const close = useCloseOnNavigate();
-  const { state, isMobile } = useSidebar();
   const within = items.some((i) => isLinkActive(i.href, pathname, search));
   const [open, setOpen] = useState(within);
   useEffect(() => {
     if (within) setOpen(true);
   }, [within]);
   const Icon = section.icon;
-  const pending = items.some((i) => i.badge && badgeFor(i.badge, counts));
-
-  if (state === "collapsed" && !isMobile) {
-    return (
-      <SidebarMenuItem>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <SidebarMenuButton isActive={within} aria-label={section.label}>
-              <Icon />
-              <span>{section.label}</span>
-              {pending ? <span aria-hidden="true" className="absolute right-1 top-1 size-2 rounded-full bg-primary ring-2 ring-sidebar" /> : null}
-            </SidebarMenuButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="right" align="start" sideOffset={8} className="min-w-52">
-            <DropdownMenuLabel className="text-muted-foreground">{section.label}</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {items.map((item) => {
-              const badge = item.badge ? badgeFor(item.badge, counts) : null;
-              const active = isLinkActive(item.href, pathname, search);
-              return (
-                <DropdownMenuItem key={item.href} asChild>
-                  <Link href={item.href} aria-current={active ? "page" : undefined} className={active ? "font-semibold" : undefined}>
-                    {item.label}
-                    {badge ? <CountPill badge={badge} className="ml-auto text-xs font-semibold text-muted-foreground tabular-nums" /> : null}
-                  </Link>
-                </DropdownMenuItem>
-              );
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </SidebarMenuItem>
-    );
-  }
-
+  const id = `nav-${section.key}`;
   return (
-    <Collapsible asChild open={open} onOpenChange={setOpen} className="group/collapsible">
-      <SidebarMenuItem>
-        <CollapsibleTrigger asChild>
-          <SidebarMenuButton isActive={within}>
-            <Icon />
-            <span>{section.label}</span>
-            <ChevronDown aria-hidden="true" className="ml-auto size-4! transition-transform duration-300 group-data-[state=open]/collapsible:rotate-180" />
-          </SidebarMenuButton>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <SidebarMenuSub>
-            {items.map((item) => {
-              const active = isLinkActive(item.href, pathname, search);
-              const badge = item.badge ? badgeFor(item.badge, counts) : null;
-              return (
-                <SidebarMenuSubItem key={item.href}>
-                  <SidebarMenuSubButton asChild isActive={active}>
-                    <Link href={item.href} aria-current={active ? "page" : undefined} onClick={close}>
-                      <span>{item.label}</span>
-                      {badge ? <CountPill badge={badge} className={`${PILL}`} /> : null}
-                    </Link>
-                  </SidebarMenuSubButton>
-                </SidebarMenuSubItem>
-              );
-            })}
-          </SidebarMenuSub>
-        </CollapsibleContent>
-      </SidebarMenuItem>
-    </Collapsible>
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((o) => !o)}
+        className={cn(ROW, "text-left", within ? "font-semibold text-white" : "font-medium text-sidebar-foreground hover:text-white")}
+      >
+        <Icon aria-hidden="true" className="size-6 shrink-0" strokeWidth={1.5} />
+        <span className="truncate">{section.label}</span>
+        <ChevronDown aria-hidden="true" className={cn("ml-auto size-4 shrink-0 transition-transform duration-300", open && "rotate-180")} />
+      </button>
+      <ul id={id} hidden={!open} className="grid pb-3">
+        {items.map((item) => {
+          const active = isLinkActive(item.href, pathname, search);
+          const badge = item.badge ? badgeFor(item.badge, counts) : null;
+          return (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                onClick={close}
+                className={cn(
+                  "relative flex h-9 items-center gap-2 pl-[88px] pr-8 text-[13px] outline-none transition-colors focus-visible:bg-sidebar-accent",
+                  active ? "font-medium text-white" : "text-sidebar-foreground hover:text-white",
+                )}
+              >
+                {active ? <ActiveBar /> : null}
+                <span className="truncate">{item.label}</span>
+                {badge ? (
+                  <span className="ml-auto rounded-full bg-white/15 px-2 text-[11px] font-semibold leading-5 text-white tabular-nums">
+                    <span aria-hidden="true">{badge.text}</span>
+                    <span className="sr-only">, {badge.label}</span>
+                  </span>
+                ) : null}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </li>
   );
 }
 
-const GROUPS = [
-  { key: "main", label: "Workspace" },
-  { key: "others", label: "Others" },
-] as const;
-
 /**
- * The console menu: white, collapsible to icons on desktop (remembered in a cookie), a sheet on
- * phones. Brand at the top, the six sections in two labelled blocks (filtered by role), the
- * account menu at the foot. The current page is a filled deep-green pill.
+ * The console menu (Figma "Navigation / Sidebar"): a 280 px purple panel with a 48 px rounded
+ * right edge, the LendWise mark, the sections (filtered by role) and Log out at the foot. The
+ * current section is white with a white bar at the left edge. On phones it opens as a sheet.
  */
 export function AppSidebar() {
   const me = useMe();
   const close = useCloseOnNavigate();
   const sections = navFor(me.roles);
+  const [leaving, setLeaving] = useState(false);
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader className="border-b border-sidebar-border px-3 py-3">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild className="hover:bg-transparent active:bg-transparent">
-              <Link href="/" onClick={close}>
-                <BrandMark className="size-9" />
-                <span className="grid flex-1 text-left leading-tight">
-                  <span className="truncate text-xl font-bold tracking-[-0.03em] text-foreground">{BRAND.name}</span>
-                  <span className="truncate text-[9px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Micro-loans · Staff console</span>
-                </span>
-                <span className="sr-only">, go to Home</span>
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+    <Sidebar collapsible="offcanvas" className="border-r-0 [&_[data-slot=sidebar-inner]]:overflow-hidden [&_[data-slot=sidebar-inner]]:rounded-r-[48px] [&_[data-slot=sidebar-inner]]:bg-sidebar">
+      <SidebarHeader className="h-[98px] shrink-0 justify-end p-0 pl-12">
+        <Link href="/" onClick={close} className="flex items-center gap-4 rounded-md text-white outline-none focus-visible:ring-2 focus-visible:ring-white">
+          <Image src="/brand/lendwise-mark-white.svg" alt="" width={31} height={32} unoptimized className="h-8 w-[31px]" />
+          <span className="text-xl font-bold">{BRAND.name}</span>
+          <span className="sr-only">, go to Overview</span>
+        </Link>
       </SidebarHeader>
-      <SidebarContent className="px-2 pt-2">
+      <SidebarContent className="mt-[34px] gap-0">
         <nav aria-label="Main">
-          {GROUPS.map((group) => {
-            const inGroup = sections.filter((s) => s.group === group.key);
-            if (!inGroup.length) return null;
-            return (
-              <SidebarGroup key={group.key}>
-                <SidebarGroupLabel className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">{group.label}</SidebarGroupLabel>
-                <SidebarMenu className="gap-1.5">
-                  {inGroup.map((section) =>
-                    section.link ? <SingleItem key={section.key} section={section} link={section.link} /> : <GroupItem key={section.key} section={section} items={section.items ?? []} />,
-                  )}
-                </SidebarMenu>
-              </SidebarGroup>
-            );
-          })}
+          <ul>
+            {sections.map((section) => {
+              if (section.link) return <SingleItem key={section.key} section={section} link={section.link} />;
+              const items = section.items ?? [];
+              if (section.single) return <SingleItem key={section.key} section={section} link={items[0]} />;
+              return <GroupItem key={section.key} section={section} items={items} />;
+            })}
+          </ul>
         </nav>
       </SidebarContent>
-      <SidebarFooter className="border-t border-sidebar-border p-3">
-        <AccountMenu />
+      <SidebarFooter className="p-0 pb-12">
+        <button
+          type="button"
+          disabled={leaving}
+          onClick={() => {
+            setLeaving(true);
+            void signOut();
+          }}
+          className={cn(ROW, "font-medium text-white hover:bg-sidebar-accent")}
+        >
+          <LogOut aria-hidden="true" className="size-6 shrink-0" strokeWidth={1.5} />
+          <span>{leaving ? "Logging out…" : "Log out"}</span>
+        </button>
       </SidebarFooter>
-      <SidebarRail />
     </Sidebar>
   );
 }

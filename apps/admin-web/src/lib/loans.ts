@@ -15,33 +15,33 @@ export const LOANS_TAB_LABELS: Record<LoansTab, string> = { all: "All loans", pa
 /** The status filter of All loans. "Late" is an active loan with days overdue (not a backend status). */
 export const LOAN_FILTER_WORDS: Record<LoanFilter, string> = {
   all: "All",
-  awaiting_payout: "Money being sent",
-  payout_failed: "Money not sent",
-  active: "Repaying",
-  overdue: "Late",
-  repaid: "Paid off",
+  awaiting_payout: "Awaiting payout",
+  payout_failed: "Payout failed",
+  active: "Active",
+  overdue: "Overdue",
+  repaid: "Repaid",
 };
 
 export const LOAN_FILTER_OPTIONS = LOAN_FILTERS.filter((f) => f !== "all").map((f) => ({ value: f, label: LOAN_FILTER_WORDS[f] }));
 
 /** The status pill of a loan: "Late, 9 days" for an active loan behind on payments. */
 export function loanStatus(loan: Pick<LoanView, "status" | "days_overdue">): { label: string; tone: StatusTone } {
-  if (isOverdue(loan)) return { label: `Late, ${daysLabel(loan.days_overdue)}`, tone: "danger" };
+  if (isOverdue(loan)) return { label: `Overdue, ${daysLabel(loan.days_overdue)}`, tone: "danger" };
   switch (loan.status) {
     case "awaiting_payout":
-      return { label: "Money being sent", tone: "info" };
+      return { label: "Awaiting payout", tone: "warning" };
     case "payout_failed":
-      return { label: "Money not sent", tone: "danger" };
+      return { label: "Payout failed", tone: "danger" };
     case "active":
-      return { label: "Repaying", tone: "success" };
+      return { label: "Active", tone: "success" };
     case "repaid":
-      return { label: "Paid off", tone: "neutral" };
+      return { label: "Repaid", tone: "neutral" };
     default:
       return { label: String(loan.status).replaceAll("_", " "), tone: "neutral" };
   }
 }
 
-export const KIND_WORDS: Record<PaymentKind, string> = { payout: "Loan paid out", repayment: "Repayment" };
+export const KIND_WORDS: Record<PaymentKind, string> = { payout: "Disbursement", repayment: "Repayment" };
 export const METHOD_WORDS: Record<PaymentMethodKind, string> = { mobile_money: "Mobile money", card: "Card" };
 
 /**

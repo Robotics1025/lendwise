@@ -37,11 +37,11 @@ const columns: ColumnDef<Loan, unknown>[] = [
 
 describe("StatusBadge", () => {
   it("speaks plain language for every kind and falls back to the raw value", () => {
-    expect(statusStyle("loan", "payout_failed")).toEqual({ label: "Money not sent", tone: "danger" });
-    expect(statusStyle("application", "in_review").label).toBe("Being reviewed");
-    expect(statusStyle("identity", "pending").label).toBe("To check");
-    expect(statusStyle("payment", "unknown")).toEqual({ label: "Needs checking", tone: "warning" });
-    expect(statusStyle("ticket", "open").label).toBe("Waiting for us");
+    expect(statusStyle("loan", "payout_failed")).toEqual({ label: "Payout failed", tone: "danger" });
+    expect(statusStyle("application", "in_review").label).toBe("Pending review");
+    expect(statusStyle("identity", "pending").label).toBe("Pending");
+    expect(statusStyle("payment", "unknown")).toEqual({ label: "Checking", tone: "warning" });
+    expect(statusStyle("ticket", "open").label).toBe("Open");
     expect(statusStyle("loan", "brand_new")).toEqual({ label: "brand new", tone: "neutral" });
     render(<StatusBadge tone="warning" label="5 days late" />);
     expect(screen.getByText("5 days late").closest("[data-slot=status-badge]")).toHaveAttribute("data-tone", "warning");
@@ -79,10 +79,10 @@ describe("DataTable (client mode)", () => {
 
     // Filters are shadcn faceted filter buttons; the pick shows on the button.
     await user.click(screen.getByRole("button", { name: "Status" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Money not sent" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Payout failed" }));
     await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(6));
-    expect(within(table).getAllByText("Money not sent")).toHaveLength(5);
-    expect(screen.getByRole("button", { name: "Status: Money not sent" })).toBeInTheDocument();
+    expect(within(table).getAllByText("Payout failed")).toHaveLength(5);
+    expect(screen.getByRole("button", { name: "Status: Payout failed" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reset" }));
     await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(11));
 
@@ -175,7 +175,7 @@ describe("DataTable card", () => {
     expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Go to next page" })).toBeDisabled();
     // Statuses are a dot and a word in rows.
-    expect(screen.getAllByText("Repaying")[0]!.closest("[data-slot=status-badge]")).toHaveAttribute("data-variant", "dot");
+    expect(screen.getAllByText("Active")[0]!.closest("[data-slot=status-badge]")).toHaveAttribute("data-variant", "dot");
     await expectNoAxeViolations(container);
   });
 

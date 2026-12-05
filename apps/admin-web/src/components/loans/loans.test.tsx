@@ -85,9 +85,9 @@ const view = (over: Partial<LoansViewState> = {}): LoansViewState => ({ tab: "al
 
 describe("plain words", () => {
   it("names loan statuses, payment methods and addresses the way staff read them", () => {
-    expect(loanStatus({ status: "active", days_overdue: 9 })).toEqual({ label: "Late, 9 days", tone: "danger" });
-    expect(loanStatus({ status: "payout_failed", days_overdue: 0 }).label).toBe("Money not sent");
-    expect(loanStatus({ status: "repaid", days_overdue: 0 }).label).toBe("Paid off");
+    expect(loanStatus({ status: "active", days_overdue: 9 })).toEqual({ label: "Overdue, 9 days", tone: "danger" });
+    expect(loanStatus({ status: "payout_failed", days_overdue: 0 }).label).toBe("Payout failed");
+    expect(loanStatus({ status: "repaid", days_overdue: 0 }).label).toBe("Repaid");
     expect(paymentMethodLine(staffPayment({ msisdn: "**********111" }))).toBe("Mobile money from **********111");
     expect(paymentMethodLine(staffPayment({ method: "card", msisdn: "" }))).toBe("Card");
     expect(paymentMethodLine(staffPayment({ kind: "payout", msisdn: "" }), "**********456")).toBe("Mobile money to **********456");
@@ -103,23 +103,22 @@ describe("Loans: All loans", () => {
     const { container } = renderAs(<LoansView initial={view()} />, staffMe(["admin"]));
     const table = await screen.findByRole("table", { name: "All loans" });
     expect(within(table).getAllByRole("row")).toHaveLength(6);
-    expect(within(table).getByText("Late, 9 days")).toBeInTheDocument();
-    expect(within(table).getByText("Money not sent")).toBeInTheDocument();
-    expect(within(table).getByText("Paid off")).toBeInTheDocument();
+    expect(within(table).getByText("Overdue, 9 days")).toBeInTheDocument();
+    expect(within(table).getByText("Payout failed")).toBeInTheDocument();
+    expect(within(table).getByText("Repaid")).toBeInTheDocument();
     expect(await within(table).findByText("Sarah Namutebi")).toBeInTheDocument();
-    const glance = screen.getByRole("region", { name: "Loan book at a glance" });
-    expect(within(glance).getByText("Money not sent").closest("[data-slot=stat-card]")).toHaveTextContent("1");
-    expect(within(glance).queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "All loans" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Loan book" })).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 
-  it("filters by status through the backend (Late is active with days late) and keeps it in the address", async () => {
+  it("filters by status through the backend (Overdue is active with days late) and keeps it in the address", async () => {
     const user = userEvent.setup();
     stub(backend());
     renderAs(<LoansView initial={view()} />, staffMe(["auditor"]));
     await screen.findByRole("table", { name: "All loans" });
-    await user.click(screen.getByRole("button", { name: /^Late/ }));
-    const table = await screen.findByRole("table", { name: "Loans: Late" });
+    await user.click(screen.getByRole("button", { name: /^Overdue/ }));
+    const table = await screen.findByRole("table", { name: "Loans: Overdue" });
     await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(2));
     expect(calls("/api/loans").some((u) => u.includes("status=active"))).toBe(true);
     expect(router.replace).toHaveBeenLastCalledWith("/loans?status=overdue", { scroll: false });
@@ -129,7 +128,7 @@ describe("Loans: All loans", () => {
     stub((url) => (url.pathname === "/api/loans" ? jsonResponse(200, url.searchParams.get("status") ? [] : BOOK) : jsonResponse(200, customer())));
     renderAs(<LoansView initial={view({ status: "repaid" })} />, staffMe(["admin"]));
     expect(await screen.findByText("No loan has been paid off yet.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Paid off/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /^Repaid/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("finds loans by reference here and by customer name through the customer search", async () => {
@@ -180,7 +179,7 @@ describe("Loans: All loans", () => {
     renderAs(<LoansView initial={view()} />, staffMe(["admin"]));
     const table = await screen.findByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(11);
-    expect(screen.getByRole("heading", { level: 1, name: "Loans (30)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "30 loans" })).toBeInTheDocument();
     expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Go to last page" }));
     expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
@@ -248,7 +247,7 @@ describe("Loan detail", () => {
     stub((url) => (url.pathname === "/api/loans/loan-d" ? jsonResponse(200, detail) : jsonResponse(200, customer())));
     const { container } = renderAs(<LoanDetail loanId="loan-d" />, staffMe(["auditor"]));
     expect(await screen.findByRole("heading", { level: 1, name: "Loan loan-d" })).toBeInTheDocument();
-    expect(screen.getByText("Late, 9 days")).toBeInTheDocument();
+    expect(screen.getByText("Overdue, 9 days")).toBeInTheDocument();
     const figures = screen.getByRole("region", { name: "Loan figures" });
     expect(within(figures).getByRole("region", { name: "Still owed" })).toHaveTextContent("UGX 420,000");
     expect(figures).toHaveTextContent("Money sentUGX 490,000");

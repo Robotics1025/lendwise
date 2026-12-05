@@ -16,7 +16,7 @@ export function getPortfolio(): Promise<ApiResult<Portfolio>> {
 
 /** The figures to headline: UGX when present, otherwise the first currency. */
 export function primaryFigures(portfolio: Portfolio): PortfolioFigures | null {
-  return portfolio.currencies.find((c) => c.currency === "UGX") ?? portfolio.currencies[0] ?? null;
+  return (portfolio.currencies ?? []).find((c) => c.currency === "UGX") ?? portfolio.currencies?.[0] ?? null;
 }
 
 /** Loans waiting for money to go out, or whose payout failed: what operations should watch. */

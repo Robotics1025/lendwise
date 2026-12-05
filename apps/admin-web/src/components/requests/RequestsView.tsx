@@ -1,14 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import type { OriginationMetrics } from "@lendwise/api-types";
+import { CircleCheck, Clock, FileText } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { PageHeader } from "@/components/app/PageHeader";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { KpiCard } from "@/components/lw/kit";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { getMetrics } from "@/lib/client-api";
 import { can } from "@/lib/roles";
 import type { IdentityTab, QueueView } from "@/lib/views";
 
-import { badgeText, useNavCounts } from "../shell/NavCounts";
 import { useMe } from "../shell/MeContext";
 import { ApplicationList } from "./ApplicationList";
 import { IdentityList } from "./IdentityList";
@@ -22,7 +25,6 @@ export type RequestsTab = "applications" | "id-checks";
 export function RequestsView({ tab, view, idStatus }: { tab: RequestsTab; view: QueueView; idStatus: IdentityTab }) {
   const me = useMe();
   const router = useRouter();
-  const counts = useNavCounts();
   // The tab switches at once; the URL follows (and a new URL from outside wins).
   const [current, setCurrent] = useState(tab);
   const [fromUrl, setFromUrl] = useState(tab);
@@ -32,16 +34,15 @@ export function RequestsView({ tab, view, idStatus }: { tab: RequestsTab; view: 
   }
   const apps = can(me.roles, "applications");
   const ids = can(me.roles, "identityReviews");
-  const tabs = [
-    ...(apps ? [{ value: "applications" as const, label: "Loan applications", count: counts.openApplications ? badgeText(counts.openApplications) : null }] : []),
-    ...(ids
-      ? [{ value: "id-checks" as const, label: "ID checks", count: counts.pendingIdentities?.count ? badgeText(counts.pendingIdentities.count, counts.pendingIdentities.more) : null }]
-      : []),
-  ];
 
   return (
     <>
-      <PageHeader title="Requests" description="Loan applications and ID checks waiting for staff. Open one to review it and decide." />
+      {current === "applications" ? (
+        <PageHeader title="Loan applications" description="Review and manage customer loan requests." />
+      ) : (
+        <PageHeader title="Identity verification" description="Check customers' identity documents and record the outcome." />
+      )}
+      {current === "applications" && apps ? <ApplicationKpis /> : null}
       <Tabs
         value={current}
         onValueChange={(next) => {
@@ -50,21 +51,6 @@ export function RequestsView({ tab, view, idStatus }: { tab: RequestsTab; view: 
         }}
         className="gap-6"
       >
-        {tabs.length > 1 ? (
-          <TabsList className="h-11 max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] rounded-full bg-card p-1 shadow-soft ring-1 ring-border group-data-horizontal/tabs:h-11">
-            {tabs.map((t) => (
-              <TabsTrigger key={t.value} value={t.value} className="rounded-full px-4 data-active:bg-brand-deep data-active:text-brand-deep-foreground dark:data-active:bg-brand-deep dark:data-active:text-brand-deep-foreground">
-                {t.label}
-                {t.count ? (
-                  <span className="rounded-full bg-muted px-1.5 text-xs font-semibold tabular-nums text-muted-foreground">
-                    {t.count}
-                    <span className="sr-only"> waiting</span>
-                  </span>
-                ) : null}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        ) : null}
         {apps ? (
           <TabsContent value="applications">
             <ApplicationList key={view} view={view} />
@@ -77,5 +63,28 @@ export function RequestsView({ tab, view, idStatus }: { tab: RequestsTab; view: 
         ) : null}
       </Tabs>
     </>
+  );
+}
+
+/** "Open applications", "Delayed applications" and "Approval rate (30 days)" (Figma). */
+function ApplicationKpis() {
+  const [metrics, setMetrics] = useState<OriginationMetrics | null | "error">(null);
+  useEffect(() => {
+    let live = true;
+    void getMetrics().then((r) => {
+      if (live) setMetrics(r.ok ? r.data : "error");
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const m = metrics === "error" ? null : metrics;
+  const value = (pick: (d: OriginationMetrics) => string) => (metrics === "error" ? "—" : m ? pick(m) : null);
+  return (
+    <section aria-label="Application figures" className="mb-8 grid gap-6 md:grid-cols-3">
+      <KpiCard featured icon={FileText} label="Open applications" value={value((d) => String(d.open_applications))} />
+      <KpiCard icon={Clock} label="Delayed applications" value={value((d) => String(d.sla_breaches))} />
+      <KpiCard icon={CircleCheck} label="Approval rate (30 days)" value={value((d) => (d.approval_rate_30d === null ? "—" : `${Math.round(Number(d.approval_rate_30d))}%`))} />
+    </section>
   );
 }

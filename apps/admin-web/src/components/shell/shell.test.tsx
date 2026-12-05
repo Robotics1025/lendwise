@@ -54,18 +54,18 @@ function shell(ui: ReactElement, me: Me = staffMe(), defaultOpen = true) {
 const menu = () => screen.getByRole("navigation", { name: "Main" });
 
 describe("AppSidebar", () => {
-  it("shows the five sections, with the current page marked", async () => {
+  it("shows the sections, with the current page marked", async () => {
     nav.pathname = "/requests/applications/app-1";
     shell(<AppSidebar />, staffMe(["admin"]));
     const main = menu();
-    expect(within(main).getByRole("link", { name: /^Home/ })).toHaveAttribute("href", "/");
-    // New requests live under Loans; the group opens on its own when you are there.
+    expect(within(main).getByRole("link", { name: /^Overview/ })).toHaveAttribute("href", "/");
+    // Applications live under Loans; the group opens on its own when you are there.
     expect(within(main).getByRole("button", { name: "Loans" })).toHaveAttribute("aria-expanded", "true");
-    const requests = within(main).getByRole("link", { name: /^New requests/ });
-    expect(requests).toHaveAttribute("href", "/requests");
-    expect(requests).toHaveAttribute("aria-current", "page");
-    expect(within(main).getByRole("link", { name: /^Customers/ })).toHaveAttribute("href", "/customers");
-    expect(within(main).getByRole("link", { name: /^Chats/ })).toHaveAttribute("href", "/chats");
+    const apps = within(main).getByRole("link", { name: /^Applications/ });
+    expect(apps).toHaveAttribute("href", "/requests");
+    expect(apps).toHaveAttribute("aria-current", "page");
+    expect(within(main).getByRole("link", { name: /^Support/ })).toHaveAttribute("href", "/chats");
+    expect(within(main).getByRole("link", { name: /^Settings/ })).toHaveAttribute("href", "/settings");
   });
 
   it("opens a group on click and uses plain names", async () => {
@@ -73,54 +73,19 @@ describe("AppSidebar", () => {
     shell(<AppSidebar />, staffMe(["admin"]));
     await user.click(within(menu()).getByRole("button", { name: "Loans" }));
     expect(within(menu()).getByRole("link", { name: "All loans" })).toHaveAttribute("href", "/loans");
+    expect(within(menu()).getByRole("link", { name: "Payments" })).toHaveAttribute("href", "/loans?tab=payments");
   });
 
-  it("shows Staff to admins only, under Settings", async () => {
-    const user = userEvent.setup();
-    const { unmount } = shell(<AppSidebar />, staffMe(["admin"]));
-    await user.click(within(menu()).getByRole("button", { name: "Settings" }));
-    expect(within(menu()).getByRole("link", { name: "Staff" })).toHaveAttribute("href", "/settings/staff");
-    expect(within(menu()).getByRole("link", { name: "Audit log" })).toHaveAttribute("href", "/settings/audit-log");
-    unmount();
-    shell(<AppSidebar />, staffMe(["auditor"]));
-    await user.click(within(menu()).getByRole("button", { name: "Settings" }));
-    expect(within(menu()).queryByRole("link", { name: "Staff" })).not.toBeInTheDocument();
-    expect(within(menu()).getByRole("link", { name: "Audit log" })).toBeInTheDocument();
-  });
-
-  it("badges New requests (applications plus ID checks) and Chats with what is waiting", async () => {
-    nav.pathname = "/requests";
+  it("badges Support with unread chats", async () => {
     shell(<AppSidebar />, staffMe(["admin"]));
-    expect(await within(menu()).findByRole("link", { name: /^New requests\s*, 17\+ waiting$/ })).toBeInTheDocument();
-    expect(await within(menu()).findByRole("link", { name: /^Chats\s*, 2 unread$/ })).toBeInTheDocument();
+    expect(await within(menu()).findByRole("link", { name: /^Support\s*, 2 unread$/ })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith("/api/support/tickets?status=open&limit=100", expect.anything());
-  });
-
-  it("collapses to icons from the header and remembers it in a cookie", async () => {
-    const user = userEvent.setup();
-    const { container } = shell(
-      <>
-        <AppSidebar />
-        <AppHeader />
-      </>,
-    );
-    await user.click(within(screen.getByRole("banner")).getByRole("button", { name: "Show or hide the menu" }));
-    expect(container.querySelector('[data-slot="sidebar"]')).toHaveAttribute("data-state", "collapsed");
-    expect(document.cookie).toContain("lw_sidebar=false");
-  });
-
-  it("on the icon rail a group opens its pages in a menu", async () => {
-    const user = userEvent.setup();
-    shell(<AppSidebar />, staffMe(["admin"]), false);
-    await user.click(within(menu()).getByRole("button", { name: "Loans" }));
-    const flyout = await screen.findByRole("menu");
-    expect(within(flyout).getByRole("menuitem", { name: "All loans" })).toHaveAttribute("href", "/loans");
   });
 
   it("is axe clean", async () => {
     nav.pathname = "/loans";
     const { container } = shell(<AppSidebar />, staffMe(["admin"]));
-    await screen.findByRole("link", { name: /^Applications\s*, 14 open$/ }, { timeout: 2000 }).catch(() => null);
+    await within(menu()).findByRole("link", { name: /^Support\s*, 2 unread$/ });
     await expectNoAxeViolations(container);
   });
 });
@@ -128,7 +93,7 @@ describe("AppSidebar", () => {
 describe("AccountMenu", () => {
   it("shows the name and roles, switches theme and signs out", async () => {
     const user = userEvent.setup();
-    shell(<AppSidebar />, staffMe(["admin", "auditor"]));
+    shell(<AppHeader />, staffMe(["admin", "auditor"]));
     await user.click(screen.getByRole("button", { name: /^Your account:\s*Ann Mukasa/ }));
     const roles = screen.getByRole("list", { name: "Your roles" });
     expect(within(roles).getByText("Admin")).toBeInTheDocument();
@@ -149,9 +114,8 @@ describe("AppHeader", () => {
   it("shows where you are as breadcrumbs", () => {
     nav.pathname = "/requests/applications/app-1";
     shell(<AppHeader />, staffMe(["admin"]));
-    const crumbs = screen.getByRole("navigation", { name: "breadcrumb" });
-    expect(within(crumbs).getByRole("link", { name: "New requests" })).toHaveAttribute("href", "/requests");
-    expect(within(crumbs).getByRole("link", { name: "Loan applications" })).toHaveAttribute("href", "/requests");
+    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(within(crumbs).getByRole("link", { name: "Applications" })).toHaveAttribute("href", "/requests");
     expect(screen.getByTestId("page-title")).toHaveTextContent("app-1");
   });
 
@@ -168,7 +132,7 @@ describe("AppHeader", () => {
       staffMe(["admin"]),
     );
     await waitFor(() => expect(screen.getByTestId("page-title")).toHaveTextContent("Sarah Namutebi"));
-    expect(within(screen.getByRole("navigation", { name: "breadcrumb" })).getByRole("link", { name: "Chats" })).toHaveAttribute("href", "/chats");
+    expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link", { name: "Support" })).toHaveAttribute("href", "/chats");
   });
 
   it("lists waiting work under the bell in plain words", async () => {

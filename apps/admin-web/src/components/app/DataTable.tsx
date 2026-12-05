@@ -362,7 +362,7 @@ export function DataTable<T>({
   const tableEl = (
     <Table aria-busy={loading || undefined}>
       <TableCaption className="sr-only">{caption}</TableCaption>
-      <TableHeader className="bg-muted/60">
+      <TableHeader className="bg-background">
         {table.getHeaderGroups().map((group) => (
           <TableRow key={group.id} className="hover:bg-transparent">
             {group.headers.map((header) => {
@@ -372,7 +372,7 @@ export function DataTable<T>({
                 <TableHead
                   key={header.id}
                   aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : sortable ? "none" : undefined}
-                  className={cn("h-11 px-3 text-sm font-medium text-muted-foreground first:pl-4 last:pr-4", header.column.columnDef.meta?.className)}
+                  className={cn("h-[52px] px-4 text-sm font-semibold text-muted-foreground first:pl-6 last:pr-6", header.column.columnDef.meta?.className)}
                 >
                   {header.isPlaceholder ? null : sortable ? (
                     <ColumnHeader column={header.column} title={flexRender(header.column.columnDef.header, header.getContext())} />
@@ -425,7 +425,7 @@ export function DataTable<T>({
               className={cn((rowHref || onOpen) && "cursor-pointer")}
             >
               {row.getVisibleCells().map((cell) => (
-                <TableCell key={cell.id} className={cn("h-14 px-3 py-2.5 first:pl-4 last:pr-4", cell.column.columnDef.meta?.className)}>
+                <TableCell key={cell.id} className={cn("h-20 px-4 py-3 first:pl-6 last:pr-6", cell.column.columnDef.meta?.className)}>
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </TableCell>
               ))}
@@ -437,12 +437,12 @@ export function DataTable<T>({
   );
 
   return (
-    <section data-slot="data-table" aria-label={hasHeader ? undefined : caption} className={cn("grid min-w-0 gap-4", className)}>
+    <section data-slot="data-table" aria-label={hasHeader ? undefined : caption} className={cn("grid min-w-0 gap-5 rounded-2xl bg-card p-4 sm:p-6", className)}>
       {hasHeader ? (
         <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             {title !== undefined ? (
-              <TitleTag className={cn("font-bold tracking-tight text-foreground", split || TitleTag === "h1" ? "text-2xl" : "text-lg")}>
+              <TitleTag className={cn("text-foreground", split || TitleTag === "h1" ? "text-2xl font-bold" : "text-sm font-medium")}>
                 {title}
                 {count !== undefined && count !== null ? (
                   <>
@@ -463,18 +463,18 @@ export function DataTable<T>({
       {hasToolbar ? (
         <div role="search" aria-label={`Search and filter ${caption.toLowerCase()}`} className="flex flex-wrap items-center gap-2">
           {search ? (
-            <div className="relative w-full min-w-0 sm:w-72">
+            <div className="relative w-full min-w-0 sm:w-80">
               <label htmlFor={searchId} className="sr-only">
                 {search.label ?? search.placeholder}
               </label>
-              <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-foreground" />
               <Input
                 id={searchId}
                 type="search"
                 placeholder={search.placeholder}
                 value={searchValue}
                 onChange={(e) => (outsideSearch ? search.onChange?.(e.target.value) : table.setGlobalFilter(e.target.value))}
-                className="h-9 bg-card pl-8 shadow-none"
+                className="h-12 rounded-lg border-input bg-card pl-11 text-sm shadow-none"
               />
             </div>
           ) : null}
@@ -556,19 +556,6 @@ export function statusOptions(kind: StatusKind, only?: readonly string[]): { val
 }
 
 // Initials circles: a soft tint per person, picked from the name so a person keeps their colour.
-const AVATAR_TINTS = [
-  "bg-status-success-bg text-status-success",
-  "bg-status-info-bg text-status-info",
-  "bg-status-warning-bg text-status-warning",
-  "bg-status-neutral-bg text-status-neutral",
-  "bg-accent text-accent-foreground",
-];
-
-function tintFor(name: string): string {
-  let h = 0;
-  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return AVATAR_TINTS[h % AVATAR_TINTS.length]!;
-}
 
 export function initialsOf(name: string): string {
   return name
@@ -588,21 +575,21 @@ export function initialsOf(name: string): string {
 export function PersonCell({ name, detail, href, badge }: { name: string; detail?: ReactNode; href?: string; badge?: ReactNode }) {
   return (
     <span className="flex min-w-44 max-w-72 items-center gap-3">
-      <span aria-hidden="true" className={cn("flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold", tintFor(name))}>
+      <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#bebbff] text-xs font-semibold text-white">
         {initialsOf(name) || "?"}
       </span>
       <span className="grid min-w-0">
         <span className="flex min-w-0 items-center gap-2">
           {href ? (
-            <Link href={href} className="block min-w-0 truncate text-sm leading-6 font-semibold text-foreground underline-offset-4 hover:underline">
+            <Link href={href} className="block min-w-0 truncate text-sm leading-6 font-medium text-foreground underline-offset-4 hover:underline">
               {name}
             </Link>
           ) : (
-            <span className="truncate text-sm font-semibold text-foreground">{name}</span>
+            <span className="truncate text-sm font-medium text-foreground">{name}</span>
           )}
           {badge}
         </span>
-        {detail ? <span className="truncate text-[13px] text-muted-foreground">{detail}</span> : null}
+        {detail ? <span className="truncate text-xs text-muted-foreground">{detail}</span> : null}
       </span>
     </span>
   );

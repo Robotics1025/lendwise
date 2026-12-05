@@ -107,7 +107,7 @@ describe("Settings overview", () => {
     expect(screen.getByRole("heading", { name: /^Staff & access/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^Roles & permissions/ })).toBeInTheDocument();
     expect(await screen.findByText("Bob Okello")).toBeInTheDocument();
-    expect(settingsLinks()).toEqual(["/settings/limits", "/settings/audit-log", "/settings/reports"]);
+    expect(settingsLinks()).toEqual(["/settings/audit-log", "/settings/reports"]);
     await expectNoAxeViolations(container);
     vi.unstubAllGlobals();
   });

@@ -20,70 +20,70 @@
   /* LendWise app palette (app/lib/design/lw_colors.dart): purple #9135C7 / #612785, yellow
      #FFDA72, plum ink #211825. Layout language after the LoanProX reference (direction only):
      a near-white canvas, white cards with a hairline border, a filled purple current page. */
-  --background: #f6f8fc;
-  --foreground: #19223a;
+  --background: #f8f7fc;
+  --foreground: #333333;
   --card: #ffffff;
-  --card-foreground: #19223a;
+  --card-foreground: #333333;
   --popover: #ffffff;
-  --popover-foreground: #19223a;
-  --primary: #542bcf;
+  --popover-foreground: #333333;
+  --primary: #5954ff;
   --primary-foreground: #ffffff;
-  --secondary: #f4f6fa;
-  --secondary-foreground: #19223a;
-  --muted: #f3f5fa;
-  --muted-foreground: #596780;
-  --accent: #f0ebff;
-  --accent-foreground: #542bcf;
+  --secondary: #f8f7fc;
+  --secondary-foreground: #333333;
+  --muted: #f3f4f6;
+  --muted-foreground: #62626f;
+  --accent: #efedff;
+  --accent-foreground: #5954ff;
   --destructive: #c8102e;
-  --border: #dde3ee;
-  --input: #8f9ab0;
-  --ring: #542bcf;
-  --radius: 0.75rem;
+  --border: #e6e6ee;
+  --input: #cccccc;
+  --ring: #5954ff;
+  --radius: 1rem;
 
-  --brand-deep: #542bcf;
-  --brand-deep-2: #3b1452;
+  --brand-deep: #5954ff;
+  --brand-deep-2: #4944df;
   --brand-deep-foreground: #ffffff;
   --brand-yellow: #ffda72;
-  --link: #542bcf;
+  --link: #5954ff;
   /* Body copy, between foreground and muted (Figma #47536a). */
-  --text-body: #47536a;
+  --text-body: #62626f;
   --soft-shadow: 0 1px 2px rgb(25 34 58 / 0.04);
-  --primary-glow: 0 4px 12px rgb(84 43 207 / 0.25);
+  --primary-glow: 0 4px 12px rgb(89 84 255 / 0.25);
 
-  --status-success: #2f6b52;
-  --status-success-bg: #e8f4ee;
-  --status-warning: #754600;
-  --status-warning-bg: #fff0ca;
-  --status-danger: #c8102e;
-  --status-danger-bg: #fdecee;
+  --status-success: #16834a;
+  --status-success-bg: #eaf7ef;
+  --status-warning: #956400;
+  --status-warning-bg: #fff4d9;
+  --status-danger: #c62828;
+  --status-danger-bg: #fdecec;
   --status-info: #0369a1;
   --status-info-bg: #e5f4fb;
   --status-neutral: #596780;
   --status-neutral-bg: #f0f3f9;
 
-  --chart-1: #542bcf;
+  --chart-1: #5954ff;
   --chart-2: #10b981;
   --chart-3: #f59e0b;
   --chart-4: #06b6d4;
   --chart-5: #9a92a3;
-  --chart-muted: #e7dfff;
+  --chart-muted: #efedff;
 
   /* Icon tiles on stat cards (white glyph on a solid colour). */
-  --tile-purple: #542bcf;
+  --tile-purple: #5954ff;
   --tile-green: #10b981;
   --tile-teal: #14b8a6;
   --tile-amber: #f59e0b;
   --tile-sky: #0ea5e9;
   --tile-rose: #f43f5e;
 
-  --sidebar: #fcfcff;
-  --sidebar-foreground: #47536a;
-  --sidebar-primary: #f0ebff;
-  --sidebar-primary-foreground: #542bcf;
-  --sidebar-accent: #f4f6fa;
-  --sidebar-accent-foreground: #19223a;
-  --sidebar-border: #dde3ee;
-  --sidebar-ring: #542bcf;
+  --sidebar: #5954ff;
+  --sidebar-foreground: #bebbff;
+  --sidebar-primary: #4944df;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #4944df;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #6f6bff;
+  --sidebar-ring: #ffffff;
 }
 
 .dark {
@@ -142,8 +142,8 @@
 
 @theme inline {
   /* Fonts come from next/font (self-hosted at build) via a CSS variable set on <html>. */
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -349,8 +349,13 @@
 }
 
 @keyframes lw-shimmer {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 1; }
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 .tabular-nums {
   font-variant-numeric: tabular-nums;
@@ -492,35 +497,71 @@
 /* Subtle lift for interactive cards. */
 .lift {
   box-shadow: var(--card-glow);
-  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms ease;
+  transition:
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms ease;
 }
 .lift:hover {
   transform: translateY(-2px);
-  box-shadow: 0 2px 4px rgb(7 33 60 / 0.06), 0 16px 32px -14px rgb(7 33 60 / 0.25);
+  box-shadow:
+    0 2px 4px rgb(7 33 60 / 0.06),
+    0 16px 32px -14px rgb(7 33 60 / 0.25);
 }
 
 /* Success overlay (components/app/SuccessOverlay.tsx): the badge pops, the tick draws itself,
    a ring pulses out and a little confetti falls. Off for people who prefer reduced motion. */
 @keyframes lw-celebrate-pop {
-  0% { transform: scale(0.4); opacity: 0; }
-  60% { transform: scale(1.12); opacity: 1; }
-  100% { transform: scale(1); }
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 @keyframes lw-celebrate-draw {
-  to { stroke-dashoffset: 0; }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 @keyframes lw-celebrate-ring {
-  0% { transform: scale(0.8); opacity: 0.8; }
-  100% { transform: scale(1.9); opacity: 0; }
+  0% {
+    transform: scale(0.8);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
 }
 @keyframes lw-confetti-fall {
-  0% { transform: translate(0, -10px) rotate(0deg); opacity: 0; }
-  15% { opacity: 1; }
-  100% { transform: translate(var(--dx), 120px) rotate(320deg); opacity: 0; }
+  0% {
+    transform: translate(0, -10px) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), 120px) rotate(320deg);
+    opacity: 0;
+  }
 }
-.lw-celebrate-badge { animation: lw-celebrate-pop 520ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
-.lw-celebrate-tick { stroke-dasharray: 40; stroke-dashoffset: 40; animation: lw-celebrate-draw 420ms 320ms ease-out forwards; }
-.lw-celebrate-ring { animation: lw-celebrate-ring 1100ms 250ms ease-out both; }
+.lw-celebrate-badge {
+  animation: lw-celebrate-pop 520ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.lw-celebrate-tick {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: lw-celebrate-draw 420ms 320ms ease-out forwards;
+}
+.lw-celebrate-ring {
+  animation: lw-celebrate-ring 1100ms 250ms ease-out both;
+}
 .lw-confetti {
   position: absolute;
   top: 18px;
@@ -532,29 +573,107 @@
   --dx: calc((var(--i) - 4.5) * 9px);
   animation: lw-confetti-fall 1400ms calc(var(--i) * 45ms + 200ms) ease-in both;
 }
-.lw-confetti:nth-child(3n) { --color: #ffffff; }
-.lw-confetti:nth-child(3n + 1) { --color: #8ef0b8; }
+.lw-confetti:nth-child(3n) {
+  --color: #ffffff;
+}
+.lw-confetti:nth-child(3n + 1) {
+  --color: #8ef0b8;
+}
 @media (prefers-reduced-motion: reduce) {
-  .lw-celebrate-badge, .lw-celebrate-ring, .lw-confetti { animation: none; }
-  .lw-confetti, .lw-celebrate-ring { display: none; }
-  .lw-celebrate-tick { animation: none; stroke-dashoffset: 0; }
+  .lw-celebrate-badge,
+  .lw-celebrate-ring,
+  .lw-confetti {
+    animation: none;
+  }
+  .lw-confetti,
+  .lw-celebrate-ring {
+    display: none;
+  }
+  .lw-celebrate-tick {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
 }
 
 /* Motion after the reference: cards rise in one after another, the bell rings softly, AI-style
    sparkles twinkle. All of it stops for people who ask for reduced motion. */
-@keyframes lw-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-@keyframes lw-ping { 0% { transform: scale(1); opacity: 0.75; } 80%, 100% { transform: scale(2.4); opacity: 0; } }
-@keyframes lw-sparkle { 0%, 100% { transform: scale(1) rotate(0); opacity: 1; } 50% { transform: scale(1.15) rotate(12deg); opacity: 0.85; } }
-@keyframes lw-grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.lw-rise { animation: lw-rise 520ms cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
-.lw-ping { animation: lw-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite; }
-.lw-sparkle { animation: lw-sparkle 2.4s ease-in-out infinite; }
-.lw-grow-x { transform-origin: left; animation: lw-grow-x 900ms 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-.lw-card-hover { transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease; }
-.lw-card-hover:hover { transform: translateY(-2px); box-shadow: var(--soft-shadow); border-color: color-mix(in oklab, var(--primary) 25%, var(--border)); }
+@keyframes lw-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes lw-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  80%,
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+@keyframes lw-sparkle {
+  0%,
+  100% {
+    transform: scale(1) rotate(0);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.15) rotate(12deg);
+    opacity: 0.85;
+  }
+}
+@keyframes lw-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.lw-rise {
+  animation: lw-rise 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+.lw-ping {
+  animation: lw-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+.lw-sparkle {
+  animation: lw-sparkle 2.4s ease-in-out infinite;
+}
+.lw-grow-x {
+  transform-origin: left;
+  animation: lw-grow-x 900ms 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.lw-card-hover {
+  transition:
+    transform 200ms ease,
+    box-shadow 200ms ease,
+    border-color 200ms ease;
+}
+.lw-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--soft-shadow);
+  border-color: color-mix(in oklab, var(--primary) 25%, var(--border));
+}
 @media (prefers-reduced-motion: reduce) {
-  .lw-rise, .lw-ping, .lw-sparkle, .lw-grow-x { animation: none; }
-  .lw-card-hover, .lw-card-hover:hover { transition: none; transform: none; }
+  .lw-rise,
+  .lw-ping,
+  .lw-sparkle,
+  .lw-grow-x {
+    animation: none;
+  }
+  .lw-card-hover,
+  .lw-card-hover:hover {
+    transition: none;
+    transform: none;
+  }
 }
 
 /* Theme switch: the new theme grows as a circle from the moon/sun button (ThemeToggle). */
@@ -567,9 +686,15 @@
   animation: lw-theme-reveal 750ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 @keyframes lw-theme-reveal {
-  from { clip-path: circle(0% at var(--reveal-x, 100%) var(--reveal-y, 0%)); }
-  to { clip-path: circle(150% at var(--reveal-x, 100%) var(--reveal-y, 0%)); }
+  from {
+    clip-path: circle(0% at var(--reveal-x, 100%) var(--reveal-y, 0%));
+  }
+  to {
+    clip-path: circle(150% at var(--reveal-x, 100%) var(--reveal-y, 0%));
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-new(root) { animation: none; }
+  ::view-transition-new(root) {
+    animation: none;
+  }
 }

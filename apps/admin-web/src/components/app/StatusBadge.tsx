@@ -26,55 +26,58 @@ export const STATUS_LABELS: {
   ticket: Record<SupportTicketStatus, StatusStyle>;
 } = {
   application: {
-    submitted: { label: "New", tone: "info" },
-    in_review: { label: "Being reviewed", tone: "warning" },
-    approved: { label: "Approved", tone: "success" },
-    offer_accepted: { label: "Offer accepted", tone: "success" },
-    rejected: { label: "Turned down", tone: "danger" },
+    submitted: { label: "Pending review", tone: "info" },
+    in_review: { label: "Pending review", tone: "info" },
+    approved: { label: "Offer sent", tone: "warning" },
+    offer_accepted: { label: "Accepted", tone: "success" },
+    rejected: { label: "Rejected", tone: "danger" },
     offer_expired: { label: "Offer expired", tone: "neutral" },
   },
   identity: {
     not_started: { label: "Not started", tone: "neutral" },
     in_progress: { label: "Filling in", tone: "neutral" },
-    pending: { label: "To check", tone: "warning" },
+    pending: { label: "Pending", tone: "warning" },
     verified: { label: "Verified", tone: "success" },
     rejected: { label: "Rejected", tone: "danger" },
   },
   loan: {
-    awaiting_payout: { label: "Money being sent", tone: "info" },
-    payout_failed: { label: "Money not sent", tone: "danger" },
-    active: { label: "Repaying", tone: "success" },
-    repaid: { label: "Paid off", tone: "neutral" },
+    awaiting_payout: { label: "Awaiting payout", tone: "warning" },
+    payout_failed: { label: "Payout failed", tone: "danger" },
+    active: { label: "Active", tone: "success" },
+    repaid: { label: "Repaid", tone: "neutral" },
   },
   payment: {
     held: { label: "On hold", tone: "neutral" },
-    pending: { label: "In progress", tone: "info" },
-    succeeded: { label: "Done", tone: "success" },
+    pending: { label: "Pending", tone: "info" },
+    succeeded: { label: "Succeeded", tone: "success" },
     failed: { label: "Failed", tone: "danger" },
-    unknown: { label: "Needs checking", tone: "warning" },
+    unknown: { label: "Checking", tone: "warning" },
   },
   ticket: {
-    open: { label: "Waiting for us", tone: "warning" },
+    open: { label: "Open", tone: "info" },
     answered: { label: "Answered", tone: "info" },
-    closed: { label: "Closed", tone: "neutral" },
+    closed: { label: "Resolved", tone: "success" },
   },
 };
 
+// Figma "Application / Status" pill colours.
 const TONE_CLASS: Record<StatusTone, string> = {
-  success: "bg-status-success-bg text-status-success ring-status-success/25",
-  warning: "bg-status-warning-bg text-status-warning ring-status-warning/25",
-  danger: "bg-status-danger-bg text-status-danger ring-status-danger/25",
-  info: "bg-status-info-bg text-status-info ring-status-info/25",
-  neutral: "bg-status-neutral-bg text-status-neutral ring-status-neutral/25",
+  success: "bg-[#eaf7ef] text-[#16834a] dark:bg-status-success-bg dark:text-status-success",
+  warning: "bg-[#fff4d9] text-[#956400] dark:bg-status-warning-bg dark:text-status-warning",
+  danger: "bg-[#fdecec] text-[#c62828] dark:bg-status-danger-bg dark:text-status-danger",
+  info: "bg-[#efedff] text-[#5954ff] dark:bg-accent dark:text-accent-foreground",
+  neutral: "bg-[#f3f4f6] text-[#62626f] dark:bg-status-neutral-bg dark:text-status-neutral",
 };
 
 const DOT_CLASS: Record<StatusTone, string> = {
-  success: "bg-status-success",
-  warning: "bg-status-warning",
-  danger: "bg-status-danger",
-  info: "bg-status-info",
-  neutral: "bg-status-neutral",
+  success: "bg-[#16834a]",
+  warning: "bg-[#e0a100]",
+  danger: "bg-[#c62828]",
+  info: "bg-[#5954ff]",
+  neutral: "bg-[#9a9aa6]",
 };
+
+const PILL = "inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[0.5px] border-[#ccc] px-2.5 text-xs font-medium dark:border-transparent";
 
 /** The label and tone for a status, or the raw value in neutral if the backend sends a new one. */
 export function statusStyle(kind: StatusKind, status: string): StatusStyle {
@@ -104,21 +107,17 @@ export function StatusBadge(props: Props) {
   if (props.variant === "dot") {
     return (
       <span data-slot="status-badge" data-tone={tone} data-variant="dot" className={cn("inline-grid min-w-0 justify-items-start", props.className)}>
-        <span className="inline-flex items-center gap-2 whitespace-nowrap text-sm font-medium text-foreground">
+        <span className={cn(PILL, TONE_CLASS[tone])}>
           <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", DOT_CLASS[tone])} />
           {label}
         </span>
-        {props.sub ? <span className="pl-4 text-xs text-muted-foreground">{props.sub}</span> : null}
+        {props.sub ? <span className="mt-1 pl-1 text-xs text-muted-foreground">{props.sub}</span> : null}
       </span>
     );
   }
   return (
-    <span
-      data-slot="status-badge"
-      data-tone={tone}
-      className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-current/20 px-2.5 text-[0.7rem] font-semibold uppercase tracking-wide", TONE_CLASS[tone], props.className)}
-    >
-      <span aria-hidden="true" className={cn("size-1.5 rounded-full", DOT_CLASS[tone])} />
+    <span data-slot="status-badge" data-tone={tone} className={cn(PILL, TONE_CLASS[tone], props.className)}>
+      <span aria-hidden="true" className={cn("size-2 rounded-full", DOT_CLASS[tone])} />
       {label}
     </span>
   );

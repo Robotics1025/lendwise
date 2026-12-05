@@ -28,7 +28,7 @@ describe("CustomerList", () => {
     await within(table).findByText("Sarah Namutebi");
     expect(within(table).getAllByRole("row")).toHaveLength(3);
     expect(within(table).getByRole("button", { name: "Open menu for Sarah Namutebi" })).toBeInTheDocument();
-    expect(within(table).getByText("To check")).toBeInTheDocument();
+    expect(within(table).getByText("Pending")).toBeInTheDocument();
     expect(within(table).getAllByText("**********321").length).toBeGreaterThan(0);
     await expectNoAxeViolations(container);
   });

@@ -97,7 +97,7 @@ export const ConsoleSearch = forwardRef<{ focus: () => void }, { className?: str
       <label htmlFor={`${listId}-input`} className="sr-only">
         {canCustomers ? "Search customers, applications by id, or pages" : canApps ? "Search applications by id, or pages" : "Search pages"}
       </label>
-      <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-foreground" />
       <input
         ref={inputRef}
         id={`${listId}-input`}
@@ -120,9 +120,12 @@ export const ConsoleSearch = forwardRef<{ focus: () => void }, { className?: str
           void loadApplications();
         }}
         onKeyDown={onKeyDown}
-        className="h-9 w-full rounded-lg border border-border bg-card pl-9 pr-16 text-sm text-foreground shadow-xs outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground hover:border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 pointer-coarse:h-11 [&::-webkit-search-cancel-button]:hidden"
+        className="h-[42px] w-full rounded-full border border-input bg-card pl-11 pr-16 text-xs text-foreground shadow-xs outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground hover:border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 pointer-coarse:h-11 [&::-webkit-search-cancel-button]:hidden"
       />
-      <kbd aria-hidden="true" className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded border border-border bg-muted px-1.5 py-0.5 font-sans text-[0.7rem] font-medium text-muted-foreground sm:flex">
+      <kbd
+        aria-hidden="true"
+        className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded border border-border bg-muted px-1.5 py-0.5 font-sans text-[0.7rem] font-medium text-muted-foreground sm:flex"
+      >
         Ctrl K
       </kbd>
       <ul

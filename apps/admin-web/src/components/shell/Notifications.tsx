@@ -24,7 +24,9 @@ export function Notifications() {
     can(me.roles, "identityReviews") && ids > 0
       ? { href: "/requests?tab=id-checks&status=pending", icon: IdCard, count: ids, text: `${badgeText(ids, counts.pendingIdentities?.more)} ${plural(ids, "ID check", "ID checks")} to review` }
       : null,
-    can(me.roles, "applications") && late > 0 ? { href: "/requests?view=open", icon: Clock, count: late, text: `${late} ${plural(late, "application has", "applications have")} been waiting too long` } : null,
+    can(me.roles, "applications") && late > 0
+      ? { href: "/requests?view=open", icon: Clock, count: late, text: `${late} ${plural(late, "application has", "applications have")} been waiting too long` }
+      : null,
     canReadSupport(me.roles) && chats > 0 ? { href: "/chats?status=open", icon: MessagesSquare, count: chats, text: `${chats} ${plural(chats, "chat has", "chats have")} unread messages` } : null,
   ].filter((i) => i !== null);
   const total = items.reduce((sum, i) => sum + i.count, 0);
@@ -32,12 +34,12 @@ export function Notifications() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" className="relative size-10 rounded-full" aria-label={total > 0 ? `Notifications, ${total} need attention` : "Notifications"}>
-          <Bell aria-hidden="true" className="size-5" />
+        <Button variant="ghost" size="icon" className="relative size-10 rounded-full" aria-label={total > 0 ? `Notifications, ${total} need attention` : "Notifications"}>
+          <Bell aria-hidden="true" className="size-[26px]" strokeWidth={1.5} />
           {total > 0 ? (
             <span aria-hidden="true" className="absolute right-1.5 top-1.5 flex size-2.5">
-              <span className="lw-ping absolute inline-flex size-full rounded-full bg-status-danger" />
-              <span className="relative inline-flex size-2.5 rounded-full bg-status-danger ring-2 ring-card" />
+              <span className="lw-ping absolute inline-flex size-full rounded-full bg-[#ff4d6d]" />
+              <span className="relative inline-flex size-2.5 rounded-full bg-[#ff4d6d] ring-2 ring-card" />
             </span>
           ) : null}
         </Button>

@@ -38,13 +38,13 @@ export default async function ConsoleLayout({ children }: Readonly<{ children: R
     <MeProvider me={account.me}>
       <NavCountsProvider>
         {/* The sidebar's open state comes from its cookie, so the first paint has the right width. */}
-        <SidebarProvider defaultOpen={sidebarOpenFrom(cookieStore.get(SIDEBAR_COOKIE)?.value)}>
+        <SidebarProvider defaultOpen={sidebarOpenFrom(cookieStore.get(SIDEBAR_COOKIE)?.value)} style={{ "--sidebar-width": "280px" } as React.CSSProperties}>
           <AppSidebar />
           {/* The menu and the header stay put; only the page content scrolls (data-scroll-area). */}
-          <SidebarInset className="h-svh overflow-hidden">
+          <SidebarInset className="h-svh overflow-hidden bg-background">
             <AppHeader />
             <div data-scroll-area className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-smooth">
-              <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 outline-none md:px-6 lg:px-8 lg:pt-8">
+              <main id="main" tabIndex={-1} className="w-full max-w-[1288px] px-4 pb-10 pt-8 outline-none md:px-8 lg:px-16">
                 <MotionProvider>{children}</MotionProvider>
               </main>
             </div>

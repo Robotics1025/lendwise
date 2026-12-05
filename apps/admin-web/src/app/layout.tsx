@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import localFont from "next/font/local";
 
 import { Toaster } from "@/components/ui/sonner";
 import { SuccessOverlayHost } from "@/components/app/SuccessOverlay";
@@ -9,10 +9,16 @@ import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 import "./globals.css";
 
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-inter",
+// Poppins (SIL Open Font License), self-hosted so builds never fetch fonts.
+const poppins = localFont({
+  src: [
+    { path: "./fonts/poppins-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/poppins-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/poppins-600.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/poppins-700.woff2", weight: "700", style: "normal" },
+    { path: "./fonts/poppins-800.woff2", weight: "800", style: "normal" },
+  ],
+  variable: "--font-poppins",
   display: "swap",
 });
 
@@ -23,12 +29,12 @@ export const metadata: Metadata = {
 };
 
 // No maximum-scale: zoom is never disabled (WCAG 1.4.4).
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#612785" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#5954ff" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // suppressHydrationWarning: the theme script adds `dark` to <html> before React hydrates.
-    <html lang="en-UG" className={`${inter.variable} font-sans`} suppressHydrationWarning>
+    <html lang="en-UG" className={`${poppins.variable} font-sans`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>

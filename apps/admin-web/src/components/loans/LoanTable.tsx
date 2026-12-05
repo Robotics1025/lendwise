@@ -207,7 +207,9 @@ export function LoanTable({
   status,
   onStatus,
   canOpenCustomers,
+  tabs = true,
 }: {
+  tabs?: boolean;
   all: Load<LoanView[]>;
   onRetryAll: () => void;
   status: LoanFilter;
@@ -294,26 +296,30 @@ export function LoanTable({
   return (
     <div className="grid gap-3">
       <DataTable
-        title="Loans"
-        titleAs="h1"
-        description="Every loan after the customer accepts the offer: the money sent, what comes back, and who is late."
-        subheader={
-          <ChipTabs
-            label="Loan lists"
-            value={status}
-            onChange={onStatus}
-            tabs={[
-              { value: "all", label: "All", count: count("all") },
-              { value: "active", label: "Ongoing", count: count("active") },
-              { value: "new" as LoanFilter, label: "New requests", href: "/requests?view=open" },
-              { value: "awaiting_payout", label: "Waiting payout", count: count("awaiting_payout") },
-              { value: "payout_failed", label: "Money not sent", count: count("payout_failed") },
-              { value: "overdue", label: "Late", count: count("overdue") },
-              { value: "repaid", label: "Paid off", count: count("repaid") },
-            ]}
-          />
+        title={
+          load.kind === "loaded" && !searching
+            ? `${capped ? `${rows.length}+` : rows.length} ${status === "overdue" ? "overdue loans" : rows.length === 1 ? "loan" : "loans"}`
+            : status === "overdue"
+              ? "Overdue loans"
+              : "Loans"
         }
-        count={load.kind === "loaded" && !searching ? (capped ? `${rows.length}+` : rows.length) : undefined}
+        subheader={
+          tabs ? (
+            <ChipTabs
+              label="Loan lists"
+              value={status}
+              onChange={onStatus}
+              tabs={[
+                { value: "all", label: "All loans" },
+                { value: "active", label: "Active" },
+                { value: "overdue", label: "Overdue" },
+                { value: "repaid", label: "Repaid" },
+                { value: "awaiting_payout", label: "Awaiting payout" },
+                ...(count("payout_failed") ? [{ value: "payout_failed" as LoanFilter, label: "Payout failed", count: count("payout_failed") }] : []),
+              ]}
+            />
+          ) : undefined
+        }
         caption={status === "all" ? "All loans" : `Loans: ${LOAN_FILTER_WORDS[status]}`}
         columns={cols}
         data={rows}
@@ -322,7 +328,7 @@ export function LoanTable({
         error={load.kind === "error" ? load.error : null}
         onRetry={() => (query ? void fetchFiltered() : onRetryAll())}
         search={{
-          placeholder: "Search borrower, loan ID or phone…",
+          placeholder: "Search name or loan ID...",
           label: "Find a loan",
           value: search.text,
           onChange: (value) => setSearch({ text: value, state: value.trim().length >= 2 && canOpenCustomers ? "searching" : "done", loans: [], borrowers: 0, error: null }),

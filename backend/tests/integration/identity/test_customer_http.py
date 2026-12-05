@@ -96,3 +96,20 @@ def test_customer_and_audit_reads_refuse_borrowers_and_other_roles(client: TestC
     [loan] = client.get("/v1/loans", headers=OFFICER).json()
     customer = f"/v1/customers/{loan['borrower_id']}"
     assert client.get(customer, headers=borrower).status_code == 403
+
+
+def test_admins_record_activation_follow_ups_over_http(client: TestClient) -> None:
+    [loan] = client.get("/v1/loans", headers=OFFICER).json()
+    url = f"/v1/customers/{loan['borrower_id']}/activation-follow-up"
+    saved = client.put(url, json={"outcome": "contacted"}, headers=OFFICER)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["outcome"] == "contacted"
+    listed = client.get("/v1/customers/activation-follow-ups", headers=AUDITOR)
+    assert listed.status_code == 200 and listed.headers["cache-control"] == "no-store"
+    assert [(f["customer_id"], f["outcome"]) for f in listed.json()["items"]] == [
+        (loan["borrower_id"], "contacted")
+    ]
+    assert client.put(url, json={"outcome": "maybe"}, headers=OFFICER).status_code == 422
+    assert client.put(url, json={"outcome": "contacted"}, headers=AUDITOR).status_code == 403
+    borrower = borrower_headers(client)
+    assert client.get("/v1/customers/activation-follow-ups", headers=borrower).status_code == 403

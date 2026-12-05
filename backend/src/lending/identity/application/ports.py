@@ -253,6 +253,10 @@ class AuditLog(Protocol):
         """Committed entries (of one account, or all), newest first, with id below `before`."""
         ...
 
+    def latest_by_action(self, action: str) -> list[AuditRecord]:
+        """The newest committed entry with this action for each account, newest first."""
+        ...
+
 
 class DocumentStore(Protocol):
     """Opaque blob storage for ID images. Adapters are composed to encrypt at rest."""

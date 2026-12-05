@@ -169,3 +169,18 @@ export function decideDataRequest(id: string, body: { outcome: "completed" | "re
     body: JSON.stringify(body),
   });
 }
+
+export type ActivationOutcome = "contacted" | "no_answer" | "needs_help" | "declined";
+export type ActivationFollowUp = { customer_id: string; outcome: ActivationOutcome; recorded_at: string; recorded_by: string };
+
+export function listActivationFollowUps(): Promise<ApiResult<{ items: ActivationFollowUp[] }>> {
+  return request("/api/customers/activation-follow-ups");
+}
+
+export function recordActivationFollowUp(customerId: string, outcome: ActivationOutcome): Promise<ApiResult<ActivationFollowUp>> {
+  return request(`/api/customers/${enc(customerId)}/activation-follow-up`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({ outcome }),
+  });
+}

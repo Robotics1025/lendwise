@@ -8,33 +8,22 @@ import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Icon } from "@/components/ui/Icon";
 import { Button, PageHeading, Person, StatusPill, Tabs, type Pill } from "@/components/ui/kit";
 import { Modal } from "@/components/ui/Modal";
-import { toast } from "@/lib/alerts";
+import { alertDone, toast } from "@/lib/alerts";
 import { listApplications } from "@/lib/client-api";
 import { phoneText } from "@/lib/money";
+import { listActivationFollowUps, recordActivationFollowUp, type ActivationOutcome } from "@/lib/servicing-api";
 import { can } from "@/lib/roles";
 
 import { customerRef, useAllCustomers } from "./data";
 
-/**
- * Contact outcomes. The API has no store for activation follow-ups yet, so they are kept in this
- * browser only (see the note under the cards). Opt-outs are respected by hiding the Follow up button.
- */
-type Outcome = "contacted" | "no_answer" | "needs_help" | "declined";
+/** Contact outcomes, stored by the API so every staff member sees the same status. Opt-outs hide the Follow up button. */
+type Outcome = ActivationOutcome;
 const OUTCOMES: { value: Outcome; label: string }[] = [
   { value: "contacted", label: "Contacted" },
   { value: "no_answer", label: "No answer" },
   { value: "needs_help", label: "Needs onboarding assistance" },
   { value: "declined", label: "Not interested / opt out" },
 ];
-const STORE = "lw.activation.outcomes";
-const readOutcomes = (): Record<string, Outcome> => {
-  try {
-    return JSON.parse(localStorage.getItem(STORE) ?? "{}") as Record<string, Outcome>;
-  } catch {
-    return {};
-  }
-};
-
 type Stage = "not_contacted" | "contacted" | "declined";
 const stageOf = (o: Outcome | undefined): Stage => (!o || o === "no_answer" ? "not_contacted" : o === "declined" ? "declined" : "contacted");
 const stagePill = (s: Stage): Pill => (s === "contacted" ? { label: "Contacted", tone: "green" } : s === "declined" ? { label: "Declined", tone: "grey" } : { label: "Not contacted", tone: "amber" });
@@ -96,7 +85,9 @@ export function Activation() {
   const [now] = useState(() => Date.now());
 
   useEffect(() => {
-    setOutcomes(readOutcomes());
+    void listActivationFollowUps().then((r) => {
+      if (r.ok) setOutcomes(Object.fromEntries(r.data.items.map((f) => [f.customer_id, f.outcome])));
+    });
     void (async () => {
       const ids = new Set<string>();
       let cursor: string | null = null;
@@ -117,10 +108,13 @@ export function Activation() {
   const count = (s: Stage) => eligible.filter((c) => stageOf(outcomes[c.id]) === s).length;
   const ready = load.kind === "loaded" && applied !== null;
 
-  function save(c: CustomerSummary, o: Outcome) {
-    const next = { ...outcomes, [c.id]: o };
-    setOutcomes(next);
-    localStorage.setItem(STORE, JSON.stringify(next));
+  async function save(c: CustomerSummary, o: Outcome) {
+    const r = await recordActivationFollowUp(c.id, o);
+    if (!r.ok) {
+      void alertDone("Could not save", r.message, "error");
+      return;
+    }
+    setOutcomes((prev) => ({ ...prev, [c.id]: r.data.outcome }));
     setOpen(null);
     void toast("Outcome saved");
   }
@@ -215,7 +209,7 @@ export function Activation() {
         }}
         empty={{ icon: "user-add", title: "No customers awaiting a first loan", description: "Customers who joined 3+ days ago without a loan request appear here." }}
       />
-      {open ? <FollowUp c={open} onClose={() => setOpen(null)} onSave={(o) => save(open, o)} /> : null}
+      {open ? <FollowUp c={open} onClose={() => setOpen(null)} onSave={(o) => void save(open, o)} /> : null}
     </>
   );
 }

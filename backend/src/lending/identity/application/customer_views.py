@@ -243,3 +243,31 @@ class CustomerView:
 
     def to_dict(self) -> dict[str, Any]:
         return dict(to_primitive(self))
+
+
+@dataclass(frozen=True, slots=True)
+class FollowUpView:
+    customer_id: str
+    outcome: str
+    recorded_at: str
+    recorded_by: str
+
+    @classmethod
+    def of(cls, entry: AuditEntry) -> FollowUpView:
+        return cls(
+            customer_id=str(entry.account_id),
+            outcome=str(entry.detail.get("outcome", "")),
+            recorded_at=entry.occurred_at.isoformat(),
+            recorded_by=entry.actor_id,
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return dict(to_primitive(self))
+
+
+@dataclass(frozen=True, slots=True)
+class FollowUpList:
+    items: tuple[FollowUpView, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return dict(to_primitive(self))

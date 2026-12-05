@@ -221,9 +221,10 @@ def test_me_and_the_customer_view_carry_the_avatar_version(
     me: Actor,
     identity: IdentityService,
     identity_uow: Callable[[], UnitOfWork],
+    clock: FixedClock,
 ) -> None:
     officer = Actor("officer-1", frozenset({Role.ADMIN}))
-    customers = CustomerService(uow_factory=identity_uow)
+    customers = CustomerService(uow_factory=identity_uow, clock=clock)
     assert identity.me(me).avatar_version is None
     assert customers.get_customer(officer, me.id).avatar_version is None
     service.upload(me, image_bytes())

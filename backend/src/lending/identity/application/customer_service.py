@@ -19,15 +19,20 @@ from lending.identity.application.customer_views import (
     CustomerPage,
     CustomerSummaryView,
     CustomerView,
+    FollowUpList,
+    FollowUpView,
 )
-from lending.identity.application.ports import CustomerPosition, UnitOfWork
+from lending.identity.application.ports import AuditEntry, CustomerPosition, UnitOfWork
 from lending.identity.domain.account import BORROWER_ROLE, invite_codes
+from lending.identity.domain.activation import FOLLOW_UP_ACTION, parse_outcome
 from lending.identity.domain.customer_search import QUERY_MAX_LENGTH
 from lending.shared.application.errors import InvalidRequest, NotFound, PermissionDenied
+from lending.shared.application.ports import Clock
 from lending.shared.application.security import Actor, Role
 
 CUSTOMER_READERS = (Role.ADMIN, Role.AUDITOR)
 AUDIT_READERS = (Role.ADMIN, Role.AUDITOR)
+FOLLOW_UP_WRITERS = (Role.ADMIN,)
 FULL_NUMBER_READERS = (Role.ADMIN,)
 MAX_LIMIT = 100
 REFERRALS_SHOWN = 50
@@ -82,8 +87,41 @@ def decode_audit_cursor(cursor: str) -> int:
 
 
 class CustomerService:
-    def __init__(self, *, uow_factory: Callable[[], UnitOfWork]) -> None:
+    def __init__(self, *, uow_factory: Callable[[], UnitOfWork], clock: Clock) -> None:
         self._uow_factory = uow_factory
+        self._clock = clock
+
+    def record_follow_up(self, actor: Actor, customer_id: str, outcome: str) -> FollowUpView:
+        """Record how an activation call to a borrower went; the latest outcome is the status."""
+        _require_any(actor, FOLLOW_UP_WRITERS)
+        chosen = parse_outcome(outcome)
+        if chosen is None:
+            raise InvalidRequest(f"unknown follow-up outcome {outcome!r}")
+        try:
+            key = UUID(customer_id)
+        except ValueError:
+            raise NotFound(f"customer {customer_id} not found") from None
+        entry = AuditEntry(
+            occurred_at=self._clock.now(),
+            actor_id=actor.id,
+            action=FOLLOW_UP_ACTION,
+            account_id=key,
+            detail={"outcome": chosen.value},
+        )
+        with self._uow_factory() as uow:
+            account = uow.accounts.get(key)
+            if account is None or BORROWER_ROLE not in account.roles:
+                raise NotFound(f"customer {customer_id} not found")
+            uow.audit.append(entry)
+            uow.commit()
+        return FollowUpView.of(entry)
+
+    def follow_ups(self, actor: Actor) -> FollowUpList:
+        """The latest activation follow-up outcome of every borrower who has one."""
+        _require_any(actor, CUSTOMER_READERS)
+        with self._uow_factory() as uow:
+            rows = uow.audit.latest_by_action(FOLLOW_UP_ACTION)
+        return FollowUpList(items=tuple(FollowUpView.of(r.entry) for r in rows))
 
     def list_customers(
         self, actor: Actor, *, query: str | None = None, cursor: str | None = None, limit: int = 20

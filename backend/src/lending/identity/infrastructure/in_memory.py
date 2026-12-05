@@ -281,6 +281,13 @@ class _Audit:
         ]
         return records[::-1][:limit]
 
+    def latest_by_action(self, action: str) -> list[AuditRecord]:
+        latest: dict[UUID, AuditRecord] = {}
+        for position, entry in enumerate(self._uow.work.audit, start=1):
+            if entry.action == action:
+                latest[entry.account_id] = AuditRecord(position, entry)
+        return sorted(latest.values(), key=lambda r: r.id, reverse=True)
+
 
 class _PaymentMethods:
     def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:

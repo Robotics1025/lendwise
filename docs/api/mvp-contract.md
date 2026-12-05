@@ -328,6 +328,13 @@ role; phone numbers show their last three digits unless the reader has the `admi
   `Page<AuditLogEntry>` `{id, occurred_at, actor_id, action, account_id, detail}`, newest first
   (`limit` 1-100, default 50). Covers identity and staff-account actions. A non-UUID
   `account_id` or bad `cursor` is `422`.
+- `PUT /v1/customers/{id}/activation-follow-up` (admin) with `{outcome: "contacted" |
+  "no_answer" | "needs_help" | "declined"}` → `ActivationFollowUp` `{customer_id, outcome,
+  recorded_at, recorded_by}` (added 2026-12-05). Records how an activation call to a borrower
+  who has not asked for a loan went; it is written to the audit log as `activation.follow_up`
+  and never changes the account. Unknown outcomes `422`; staff accounts and unknown ids `404`.
+- `GET /v1/customers/activation-follow-ups` (admin, auditor) → `{items: ActivationFollowUp[]}`,
+  the latest outcome per borrower, newest first.
 
 `Loan` is `{id, borrower_id, product_id, status: "awaiting_payout" | "payout_failed" | "active" |
 "repaid", currency, principal, amount_received, fees, total_interest, total_repayable, paid,

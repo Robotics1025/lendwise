@@ -9,7 +9,7 @@ const PUBLIC = ["/signin", "/set-password"];
  * The (console) layout still validates the session with the backend on every request; this only
  * saves a round trip and tells the layout which page was asked for (for the `next` parameter).
  */
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (PUBLIC.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return NextResponse.next();
   const here = `${pathname}${search}`;

@@ -23,6 +23,7 @@ from lending.identity.domain.verification import (
 )
 from lending.shared.application.errors import InvalidRequest, NotFound, PermissionDenied
 from lending.shared.application.security import Actor, Role
+from tests.support import FixedClock
 
 T0 = datetime(2026, 10, 1, 8, 0, tzinfo=UTC)
 AMY = UUID("00000000-0000-4000-8000-0000000000a1")
@@ -104,7 +105,7 @@ def seed(uow_factory: Callable[[], UnitOfWork]) -> None:
 @pytest.fixture
 def service(identity_uow: Callable[[], UnitOfWork]) -> CustomerService:
     seed(identity_uow)
-    return CustomerService(uow_factory=identity_uow)
+    return CustomerService(uow_factory=identity_uow, clock=FixedClock(T0))
 
 
 def ids(page: object) -> list[str]:
@@ -215,3 +216,41 @@ def test_customer_reads_need_a_customer_reading_role(
 def test_the_audit_log_is_for_staff(service: CustomerService, actor: Actor) -> None:
     with pytest.raises(PermissionDenied):
         service.audit_log(actor)
+
+
+def test_activation_follow_ups_keep_the_latest_outcome_per_borrower(
+    service: CustomerService,
+) -> None:
+    assert service.follow_ups(AUDITOR).items == ()
+    service.record_follow_up(ADMIN, str(AMY), "no_answer")
+    service.record_follow_up(OPS, str(BOB), "needs_help")
+    latest = service.record_follow_up(ADMIN, str(AMY), "contacted")
+    assert (latest.customer_id, latest.outcome, latest.recorded_by) == (
+        str(AMY),
+        "contacted",
+        "admin-1",
+    )
+    outcomes = {f.customer_id: f.outcome for f in service.follow_ups(AUDITOR).items}
+    assert outcomes == {str(AMY): "contacted", str(BOB): "needs_help"}
+    history = service.audit_log(AUDITOR, account_id=str(AMY)).items
+    assert [e.action for e in history][:2] == ["activation.follow_up"] * 2
+
+
+def test_follow_ups_reject_unknown_outcomes_and_non_borrowers(service: CustomerService) -> None:
+    with pytest.raises(InvalidRequest):
+        service.record_follow_up(ADMIN, str(AMY), "maybe")
+    with pytest.raises(NotFound):
+        service.record_follow_up(ADMIN, str(STAFF), "contacted")
+    with pytest.raises(NotFound):
+        service.record_follow_up(ADMIN, "not-an-id", "contacted")
+
+
+@pytest.mark.parametrize("actor", [AUDITOR, BORROWER])
+def test_only_admins_record_follow_ups(service: CustomerService, actor: Actor) -> None:
+    with pytest.raises(PermissionDenied):
+        service.record_follow_up(actor, str(AMY), "contacted")
+
+
+def test_borrowers_cannot_read_follow_ups(service: CustomerService) -> None:
+    with pytest.raises(PermissionDenied):
+        service.follow_ups(BORROWER)

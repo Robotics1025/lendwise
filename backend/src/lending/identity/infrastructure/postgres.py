@@ -974,6 +974,17 @@ class _Audit(_Repo):
         rows = self._run(query.order_by(a.id.desc()).limit(limit))
         return [AuditRecord(r.id, _audit_entry(r)) for r in rows]
 
+    def latest_by_action(self, action: str) -> list[AuditRecord]:
+        a = audit_log.c
+        newest = (
+            select(func.max(a.id))
+            .where(a.action == action)
+            .group_by(a.account_id)
+            .scalar_subquery()
+        )
+        rows = self._run(select(audit_log).where(a.id.in_(newest)).order_by(a.id.desc()))
+        return [AuditRecord(r.id, _audit_entry(r)) for r in rows]
+
 
 def _audit_entry(r: Row[Any]) -> AuditEntry:
     return AuditEntry(

@@ -7,9 +7,16 @@ from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
 from lending.identity.application.customer_service import MAX_LIMIT, CustomerService
-from lending.identity.application.customer_views import AuditLogPage, CustomerPage, CustomerView
+from lending.identity.application.customer_views import (
+    AuditLogPage,
+    CustomerPage,
+    CustomerView,
+    FollowUpList,
+    FollowUpView,
+)
 from lending.identity.domain.customer_search import QUERY_MAX_LENGTH
 from lending.shared.application.security import Actor
 from lending.shared.presentation.auth import current_actor
@@ -28,7 +35,9 @@ def get_service(request: Request) -> CustomerService:
 Service = Annotated[CustomerService, Depends(get_service)]
 
 
-def render(body: CustomerPage | CustomerView | AuditLogPage) -> JSONResponse:
+def render(
+    body: CustomerPage | CustomerView | AuditLogPage | FollowUpList | FollowUpView,
+) -> JSONResponse:
     return JSONResponse(content=body.to_dict(), headers=NO_STORE)
 
 
@@ -41,6 +50,22 @@ def list_customers(
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 20,
 ) -> JSONResponse:
     return render(service.list_customers(actor, query=query, cursor=cursor, limit=limit))
+
+
+class FollowUpRequest(BaseModel):
+    outcome: str = Field(min_length=1, max_length=32)
+
+
+@router.get("/customers/activation-follow-ups", response_model=FollowUpList)
+def list_follow_ups(actor: CurrentActor, service: Service) -> JSONResponse:
+    return render(service.follow_ups(actor))
+
+
+@router.put("/customers/{customer_id}/activation-follow-up", response_model=FollowUpView)
+def record_follow_up(
+    customer_id: str, body: FollowUpRequest, actor: CurrentActor, service: Service
+) -> JSONResponse:
+    return render(service.record_follow_up(actor, customer_id, body.outcome))
 
 
 @router.get("/customers/{customer_id}", response_model=CustomerView)

@@ -1384,7 +1384,7 @@ def in_memory_identity_services(
         identity,
         identity_verification_service(uow_factory, clock, documents),
         staff_service(uow_factory, clock, email),
-        CustomerService(uow_factory=uow_factory),
+        CustomerService(uow_factory=uow_factory, clock=clock),
         avatar_service(uow_factory, clock, documents),
     )
 
@@ -1839,7 +1839,7 @@ def _compose(
         identity_service=identity,
         identity_verification_service=verification,
         staff_service=staff,
-        customer_service=CustomerService(uow_factory=identity_uow),
+        customer_service=CustomerService(uow_factory=identity_uow, clock=clock),
         avatar_service=avatar_service(identity_uow, clock, documents),
         credit_service=credit,
         servicing_service=servicing,

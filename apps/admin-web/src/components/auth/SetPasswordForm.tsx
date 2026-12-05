@@ -2,11 +2,11 @@
 
 import { useRef, useState } from "react";
 
+import { setFlash } from "@/lib/flash";
 import { navigateHard } from "@/lib/navigate";
 import { PASSWORD_MIN, confirmError, passwordError } from "@/lib/validation";
 
-import { Icon } from "../Icon";
-import { AuthField } from "./AuthField";
+import { AuthAlert, AuthButton, AuthField } from "./AuthField";
 
 type Problem = { kind: "expired" | "unavailable" } | { kind: "rejected"; detail?: string };
 
@@ -40,6 +40,7 @@ export function SetPasswordForm({ token }: { token: string }) {
         body: JSON.stringify({ token, password }),
       });
       if (response.ok) {
+        setFlash("password-set");
         navigateHard("/");
         return;
       }
@@ -67,22 +68,26 @@ export function SetPasswordForm({ token }: { token: string }) {
         onChange={(e) => setPassword(e.target.value)}
         error={passwordProblem}
       />
-      <AuthField ref={confirmRef} label="Confirm password" type="password" name="confirm-password" autoComplete="new-password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} error={confirmProblem} />
+      <AuthField
+        ref={confirmRef}
+        label="Confirm password"
+        type="password"
+        name="confirm-password"
+        autoComplete="new-password"
+        value={confirmation}
+        onChange={(e) => setConfirmation(e.target.value)}
+        error={confirmProblem}
+      />
       {problem ? (
-        <div role="alert" className="flex gap-2 rounded-button bg-danger-wash px-4 py-3 text-sm text-text">
-          <Icon name="circle-alert" size={18} className="mt-0.5 shrink-0 text-danger" />
-          <span>
-            {problem.kind === "expired"
-              ? "This invite link has expired or was already used. Ask a LendWise admin to send you a new invite."
-              : problem.kind === "rejected"
-                ? `That password wasn't accepted.${problem.detail ? ` ${problem.detail}` : ""}`
-                : "We couldn't save your password just now. Please try again in a moment."}
-          </span>
-        </div>
+        <AuthAlert>
+          {problem.kind === "expired"
+            ? "This invite link has expired or was already used. Ask a LendWise admin to send you a new invite."
+            : problem.kind === "rejected"
+              ? `That password wasn't accepted.${problem.detail ? ` ${problem.detail}` : ""}`
+              : "We couldn't save your password just now. Please try again in a moment."}
+        </AuthAlert>
       ) : null}
-      <button type="submit" className="btn-primary min-h-12 w-full" disabled={pending}>
-        {pending ? "Saving…" : "Set password and sign in"}
-      </button>
+      <AuthButton pending={pending}>{pending ? "Saving…" : "Set password and sign in"}</AuthButton>
     </form>
   );
 }

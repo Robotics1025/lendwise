@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-import { Icon } from "./Icon";
-
 /** localStorage key shared with the borrower portal so the choice carries across. */
 export const THEME_KEY = "lw-theme";
 
@@ -34,6 +32,8 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
   }
 
   const label = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
+  // Theme switch from the design (236:14286 light, 236:14289 dark): 44 px circle, green ring,
+  // Lucide moon in light mode and sun in dark mode. CSS picks the icon so it never flashes.
   return (
     <button
       type="button"
@@ -41,9 +41,10 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
       onClick={toggle}
       aria-label={label}
       title={label}
-      className={`inline-flex size-11 items-center justify-center rounded-button border border-white/30 text-white hover:border-white hover:bg-white/10 ${className}`}
+      className={`fw-theme-toggle relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[22px] ${className}`}
     >
-      <Icon name={theme === "dark" ? "sun" : "moon"} size={20} />
+      <img src="/images/figma/icon-moon.svg" alt="" width={24} height={24} className="fw-only-light" />
+      <img src="/images/figma/icon-sun.svg" alt="" width={24} height={24} className="fw-only-dark" />
     </button>
   );
 }

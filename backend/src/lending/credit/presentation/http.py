@@ -5,6 +5,7 @@ Translates requests to commands; holds no business rules. Writes need an `Idempo
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, Header, Request, status
@@ -45,9 +46,16 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
+PERCENT = r"^\d{1,3}(\.\d{1,4})?$"
+
+
 class LevelRequest(_Strict):
     level: int = Field(ge=1, le=50)
     limit: str = Field(pattern=AMOUNT)
+    # Loan pricing at this level (ADR 0032), in percent.
+    monthly_interest_rate: str | None = Field(default=None, pattern=PERCENT)
+    fee_percent: str | None = Field(default=None, pattern=PERCENT)
+    late_fee_percent: str | None = Field(default=None, pattern=PERCENT)
 
 
 class PolicyTermsRequest(_Strict):
@@ -56,12 +64,23 @@ class PolicyTermsRequest(_Strict):
     levels: list[LevelRequest] = Field(min_length=1, max_length=50)
     start_level: int = Field(ge=1, le=50)
     default_after_days: int = Field(ge=1, le=365)
+    min_amount: str | None = Field(default=None, pattern=AMOUNT)
 
     def to_input(self) -> PolicyTermsInput:
         return PolicyTermsInput(
-            levels=tuple(LevelInput(lv.level, lv.limit) for lv in self.levels),
+            levels=tuple(
+                LevelInput(
+                    lv.level,
+                    lv.limit,
+                    lv.monthly_interest_rate,
+                    lv.fee_percent,
+                    lv.late_fee_percent,
+                )
+                for lv in self.levels
+            ),
             start_level=self.start_level,
             default_after_days=self.default_after_days,
+            min_amount=self.min_amount,
         )
 
 
@@ -81,6 +100,59 @@ def _policy(view: LimitPolicyView, code: int = status.HTTP_200_OK) -> JSONRespon
 @me_router.get("/borrowing-limit", response_model=BorrowingLimitView)
 def my_borrowing_limit(actor: CurrentActor, service: Service) -> JSONResponse:
     return _limit(service.my_limit(actor))
+
+
+class LoanFeeView(BaseModel):
+    name: str
+    kind: str  # "percentage" of the amount, taken from the payout
+    value: str
+
+
+class LoanTermsView(BaseModel):
+    """What the signed-in borrower may borrow now and at what price (ADR 0032).
+
+    Apply with `product_id = terms_id` and `product_version = version`.
+    """
+
+    terms_id: str
+    version: int
+    level: int
+    currency: str
+    min_amount: str
+    max_amount: str
+    term_unit: str
+    allowed_terms: list[int]
+    repayment_style: str
+    monthly_interest_rate: str
+    interest_basis: str
+    fees: list[LoanFeeView]
+    # Percent of a missed weekly payment, charged once when it is missed (ADR 0033).
+    late_fee_percent: str
+    frozen: bool
+
+
+@me_router.get("/loan-terms", response_model=LoanTermsView)
+def my_loan_terms(actor: CurrentActor, service: Service) -> LoanTermsView:
+    facts = service.my_loan_terms(actor)
+    fee = facts.fee_percent
+    return LoanTermsView(
+        terms_id=facts.terms_id,
+        version=facts.policy_version,
+        level=facts.level,
+        currency=facts.currency,
+        min_amount=facts.min_amount,
+        max_amount=facts.max_amount,
+        term_unit="day",
+        allowed_terms=[7 * w for w in facts.weeks],
+        repayment_style="weekly_instalments",
+        monthly_interest_rate=facts.monthly_interest_rate,
+        interest_basis="flat",
+        fees=[]
+        if Decimal(fee) == 0
+        else [LoanFeeView(name="Processing fee", kind="percentage", value=fee)],
+        late_fee_percent=facts.late_fee_percent,
+        frozen=facts.frozen,
+    )
 
 
 @borrowers_router.get("/{borrower_id}/borrowing-limit", response_model=BorrowingLimitView)

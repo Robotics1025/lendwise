@@ -17,16 +17,21 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from lending.identity.application.errors import (
+    NIN_IN_USE_DETAIL,
     AccountRequired,
     DocumentUnreadable,
+    DuplicateDocument,
     FileTooLarge,
     IdentityIncompleteError,
     IdentityLockedError,
     ImageTooSmall,
+    NinGenderMismatch,
+    NinInUse,
     UnsupportedImage,
 )
 from lending.identity.application.ports import (
     AuditEntry,
+    CustomerPosition,
     DocumentStore,
     IdentityVerifier,
     ImageSanitizer,
@@ -36,16 +41,20 @@ from lending.identity.application.ports import (
 )
 from lending.identity.application.settings import KycSettings
 from lending.identity.application.verification_views import (
+    BorrowerContactFacts,
     BorrowerIdentityFacts,
     IdentityReviewPage,
     IdentityReviewView,
     IdentityView,
 )
 from lending.identity.domain.account import Account
-from lending.identity.domain.review_codes import ReviewCodeCatalog
+from lending.identity.domain.events import IdentityRejected, IdentityVerified
+from lending.identity.domain.review_codes import ReviewCode, ReviewCodeCatalog
 from lending.identity.domain.verification import (
     MAX_DOCUMENT_BYTES,
     MIN_SHORT_SIDE_PX,
+    PDF_KINDS,
+    ContentType,
     DocumentKind,
     IdentityDetails,
     IdentityDocument,
@@ -57,6 +66,7 @@ from lending.identity.domain.verification import (
     Review,
     ReviewOutcome,
     detect_image_type,
+    is_pdf,
 )
 from lending.shared.application.errors import (
     Conflict,
@@ -67,12 +77,22 @@ from lending.shared.application.errors import (
 )
 from lending.shared.application.ports import Clock, IdempotencyRecord, fingerprint
 from lending.shared.application.security import Actor, Role
+from lending.shared.domain.national_id import NIN_GENDER_MISMATCH, nin_matches_gender
 
 logger = logging.getLogger(__name__)
 
-REVIEWER_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.AUDITOR)
-DECIDER_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER)
+REVIEWER_ROLES = (Role.ADMIN, Role.AUDITOR)
+DECIDER_ROLES = (Role.ADMIN,)
 MAX_LIMIT = 100
+UNIQUE_IMAGE_KINDS = frozenset({DocumentKind.ID_FRONT, DocumentKind.ID_BACK, DocumentKind.SELFIE})
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentContent:
+    """A decrypted stored document and its media type (`image/jpeg` or `application/pdf`)."""
+
+    data: bytes
+    content_type: str
 
 
 def require_any_role(actor: Actor, roles: tuple[Role, ...]) -> None:
@@ -99,6 +119,23 @@ class DecideIdentity:
         )
 
 
+def decision_event(
+    account_id: UUID, outcome: ReviewOutcome, code: ReviewCode, decided_by: str, at: datetime
+) -> IdentityVerified | IdentityRejected:
+    """The published fact of a review decision: never the reviewer's note (ADR 0012)."""
+    if outcome is ReviewOutcome.VERIFY:
+        return IdentityVerified(
+            occurred_at=at, account_id=str(account_id), reason_code=code.code, decided_by=decided_by
+        )
+    return IdentityRejected(
+        occurred_at=at,
+        account_id=str(account_id),
+        reason_code=code.code,
+        reason_text=code.borrower_text,
+        decided_by=decided_by,
+    )
+
+
 def encode_cursor(position: ReviewPosition) -> str:
     raw = f"{position.submitted_at.isoformat()}|{position.account_id}"
     return base64.urlsafe_b64encode(raw.encode()).decode()
@@ -121,6 +158,18 @@ def _account_id(raw: str) -> UUID | None:
         return UUID(raw)
     except ValueError:
         return None
+
+
+_LAST_ID = UUID(int=(1 << 128) - 1)
+_SIGNUP_PAGE = 200
+_UNSUBMITTED = frozenset({IdentityStatus.NOT_STARTED, IdentityStatus.IN_PROGRESS})
+
+
+@dataclass(frozen=True, slots=True)
+class UnfinishedSignupFacts:
+    account_id: str
+    signed_up_at: datetime
+    name: str = ""  # the name they gave, or "" before they reached that step
 
 
 class IdentityVerificationService:
@@ -160,6 +209,14 @@ class IdentityVerificationService:
         )
         now = self._clock.now()
         details.check_age(now.astimezone(self._settings.timezone).date())
+        gender = None
+        with self._uow_factory() as uow:
+            account = self._borrower_account(uow, actor)
+            profile = None if account.onboarding is None else account.onboarding.profile
+            gender = None if profile is None else profile.gender
+        if gender is not None and not nin_matches_gender(details.nin, gender.value):
+            raise NinGenderMismatch(NIN_GENDER_MISMATCH, field="nin")
+        self._refuse_nin_in_use(actor, account.id, details)
         with self._uow_factory() as uow:
             account = self._borrower_account(uow, actor)
             verification, is_new = self._load_or_start(uow, account.id)
@@ -177,21 +234,36 @@ class IdentityVerificationService:
                 f"kind must be one of {[k.value for k in DocumentKind]}"
             ) from None
         if len(data) > MAX_DOCUMENT_BYTES:
-            raise FileTooLarge(f"images may be at most {MAX_DOCUMENT_BYTES} bytes")
-        image_type = detect_image_type(data)
-        if image_type is None:
-            raise UnsupportedImage("upload a JPEG, PNG or WebP image")
+            raise FileTooLarge(f"files may be at most {MAX_DOCUMENT_BYTES} bytes")
+        pdf_allowed = document_kind in PDF_KINDS
+        pdf = is_pdf(data)
+        image_type = None if pdf else detect_image_type(data)
+        if pdf and not pdf_allowed:
+            raise UnsupportedImage(f"{document_kind.value} must be a JPEG, PNG or WebP image")
+        if not pdf and image_type is None:
+            raise UnsupportedImage(
+                "upload a JPEG, PNG or WebP image" + (" or a PDF" if pdf_allowed else "")
+            )
         with self._uow_factory() as uow:
             # Fail fast before the expensive decode when the identity is locked.
             account = self._borrower_account(uow, actor)
             current = uow.verifications.get(account.id)
             if current is not None and not current.editable:
                 raise IdentityLockedError(f"identity is {current.status.value}; it is locked")
-        image = self._images.sanitize(data, image_type)
-        if min(image.width, image.height) < MIN_SHORT_SIDE_PX:
-            raise ImageTooSmall(
-                f"the short side of the image must be at least {MIN_SHORT_SIDE_PX} px"
-            )
+        stored: bytes
+        width: int | None
+        height: int | None
+        if image_type is None:
+            # A PDF is stored as sent (encrypted at rest); only staff with a decider role read it.
+            stored, width, height, content_type = data, None, None, ContentType.PDF
+        else:
+            image = self._images.sanitize(data, image_type)
+            if min(image.width, image.height) < MIN_SHORT_SIDE_PX:
+                raise ImageTooSmall(
+                    f"the short side of the image must be at least {MIN_SHORT_SIDE_PX} px"
+                )
+            stored, width, height = image.jpeg, image.width, image.height
+            content_type = ContentType.JPEG
 
         now = self._clock.now()
         key = f"{account.id}/{self._new_id()}"
@@ -199,15 +271,17 @@ class IdentityVerificationService:
             kind=document_kind,
             storage_key=key,
             uploaded_at=now,
-            size_bytes=len(image.jpeg),
-            width=image.width,
-            height=image.height,
-            sha256=hashlib.sha256(image.jpeg).hexdigest(),
+            size_bytes=len(stored),
+            width=width,
+            height=height,
+            sha256=hashlib.sha256(stored).hexdigest(),
+            content_type=content_type,
         )
-        self._documents.put(key, image.jpeg)
+        self._documents.put(key, stored)
         try:
             with self._uow_factory() as uow:
                 verification, is_new = self._load_or_start(uow, account.id)
+                self._refuse_duplicate(verification, document_kind, document.sha256)
                 previous = self._edit(lambda: verification.attach(document))
                 self._store(uow, verification, is_new)
                 uow.audit.append(
@@ -231,6 +305,11 @@ class IdentityVerificationService:
         now = self._clock.now()
         with self._uow_factory() as uow:
             account = self._borrower_account(uow, actor)
+            current = uow.verifications.get(account.id)
+        if current is not None and current.details is not None and current.editable:
+            self._refuse_nin_in_use(actor, account.id, current.details)
+        with self._uow_factory() as uow:
+            account = self._borrower_account(uow, actor)
             verification = uow.verifications.get(account.id) or IdentityVerification(account.id)
             also_missing = () if account.onboarding_completed else ("onboarding",)
             try:
@@ -242,6 +321,15 @@ class IdentityVerificationService:
             except IdentityLocked as error:
                 raise IdentityLockedError(str(error)) from None
             if not changed:
+                # Submitting again while pending re-checks only allowlisted test numbers
+                # (KYC_TEST_AUTO_APPROVE); nobody else's check is resent or charged twice.
+                listed = getattr(self._verifier, "lists", None)
+                if (
+                    verification.status is IdentityStatus.PENDING
+                    and callable(listed)
+                    and listed(account.login_phone)
+                ):
+                    return self._assess(account, verification)
                 return self._view(verification)
             uow.verifications.update(verification)
             uow.audit.append(AuditEntry(now, actor.id, "identity.submitted", account.id))
@@ -281,8 +369,8 @@ class IdentityVerificationService:
             account = self._account(uow, key)
             return IdentityReviewView.of(account, uow.verifications.get(key))
 
-    def read_document(self, actor: Actor, account_id: str, kind: str) -> bytes:
-        """The decrypted JPEG. The read is committed to the audit log before it is returned."""
+    def read_document(self, actor: Actor, account_id: str, kind: str) -> DocumentContent:
+        """The decrypted document. The read is committed to the audit log before it is returned."""
         require_any_role(actor, DECIDER_ROLES)
         key = self._known_account_id(account_id)
         try:
@@ -309,7 +397,7 @@ class IdentityVerificationService:
                 )
             )
             uow.commit()
-        return data
+        return DocumentContent(data=data, content_type=document.content_type.value)
 
     def decide(self, actor: Actor, command: DecideIdentity) -> IdentityReviewView:
         """Record a manual review decision. Only a pending identity can be decided."""
@@ -338,6 +426,7 @@ class IdentityVerificationService:
                 now = self._clock.now()
                 verification.decide(Review(outcome, code.code, command.note, actor.id, now))
                 uow.verifications.update(verification)
+                uow.outbox.append([decision_event(key, outcome, code, actor.id, now)])
                 uow.audit.append(
                     AuditEntry(
                         now,
@@ -385,7 +474,49 @@ class IdentityVerificationService:
             nin=None if details is None else details.nin,
             date_of_birth=None if details is None else details.date_of_birth.isoformat(),
             mobile_money_number=account.mobile_money_number,
+            sign_in_phone=account.login_phone,
+            payout_number=account.payout_number,
         )
+
+    def borrower_contact(self, account_id: str) -> BorrowerContactFacts | None:
+        """How to reach a borrower account; None for unknown ids and non-borrowers."""
+        key = _account_id(account_id)
+        if key is None:
+            return None
+        with self._uow_factory() as uow:
+            account = uow.accounts.get(key)
+        if account is None or Role.BORROWER.value not in account.roles:
+            return None
+        # Only an email the borrower proved; never the questionnaire's unverified one (ADR 0022).
+        email = account.email if account.email_verified else None
+        return BorrowerContactFacts(
+            account_id=str(key),
+            phone=account.login_phone or account.mobile_money_number,
+            email=email,
+            marketing_opt_in=account.marketing_opt_in,
+        )
+
+    def unfinished_signups(self, start: datetime, end: datetime) -> list[UnfinishedSignupFacts]:
+        """Borrowers who signed up in `[start, end)` and have never submitted their identity.
+
+        Read by the notifications context to remind them to finish (ADR 0012). Rejected
+        identities are left out: the rejection notice already told them what to fix.
+        """
+        found: list[UnfinishedSignupFacts] = []
+        before = CustomerPosition(end, _LAST_ID)
+        with self._uow_factory() as uow:
+            while True:
+                page = uow.accounts.search_borrowers(None, before, _SIGNUP_PAGE)
+                fresh = [a for a in page if a.created_at >= start]
+                statuses = uow.verifications.statuses([a.id for a in fresh])
+                found += [
+                    UnfinishedSignupFacts(str(a.id), a.created_at, a.display_name or "")
+                    for a in fresh
+                    if statuses.get(a.id, IdentityStatus.NOT_STARTED) in _UNSUBMITTED
+                ]
+                if len(page) < _SIGNUP_PAGE or len(fresh) < len(page):
+                    return found
+                before = CustomerPosition(page[-1].created_at, page[-1].id)
 
     # --- Internals -------------------------------------------------------------------------
 
@@ -408,6 +539,7 @@ class IdentityVerificationService:
                 nin=details.nin,
                 card_number=details.card_number,
                 date_of_birth=details.date_of_birth,
+                login_phone=account.login_phone,
             )
         )
         if assessment is None:
@@ -421,6 +553,7 @@ class IdentityVerificationService:
                 return self._view(current)
             current.decide(Review(assessment.outcome, code.code, assessment.note, reviewer, now))
             uow.verifications.update(current)
+            uow.outbox.append([decision_event(account.id, assessment.outcome, code, reviewer, now)])
             uow.audit.append(
                 AuditEntry(
                     now,
@@ -432,6 +565,44 @@ class IdentityVerificationService:
             )
             uow.commit()
         return self._view(current)
+
+    def _refuse_nin_in_use(self, actor: Actor, account_id: UUID, details: IdentityDetails) -> None:
+        """409 `nin_in_use` when another account's pending or verified identity has this NIN.
+
+        The refusal is written to the audit log (its own transaction) so staff can follow up.
+        """
+        with self._uow_factory() as uow:
+            other = uow.verifications.holder_of(
+                details.nin, details.card_number, excluding=account_id
+            )
+            if other is None:
+                return
+            uow.audit.append(
+                AuditEntry(
+                    self._clock.now(),
+                    actor.id,
+                    "identity.nin_in_use",
+                    account_id,
+                    {"other_account_id": str(other)},
+                )
+            )
+            uow.commit()
+        raise NinInUse(NIN_IN_USE_DETAIL, field="nin")
+
+    @staticmethod
+    def _refuse_duplicate(
+        verification: IdentityVerification | None, kind: DocumentKind, sha256: str
+    ) -> None:
+        """One image may not stand for two of id_front, id_back and selfie (ADR 0022)."""
+        if verification is None or kind not in UNIQUE_IMAGE_KINDS:
+            return
+        for other_kind, other in verification.documents.items():
+            if other_kind != kind and other_kind in UNIQUE_IMAGE_KINDS and other.sha256 == sha256:
+                raise DuplicateDocument(
+                    f"This photo is already your {other_kind.value.replace('_', ' ')}. "
+                    "Take a new photo.",
+                    field="file",
+                )
 
     @staticmethod
     def _edit[T](change: Callable[[], T]) -> T:

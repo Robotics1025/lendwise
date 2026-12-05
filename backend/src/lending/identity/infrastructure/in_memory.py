@@ -7,7 +7,7 @@ atomic and isolated (by serialising), and leaving without `commit()` changes not
 from __future__ import annotations
 
 import threading
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -15,11 +15,32 @@ from types import TracebackType
 from typing import Self
 from uuid import UUID
 
-from lending.identity.application.ports import AuditEntry, ReviewPosition, StaffPosition
-from lending.identity.domain.account import Account, Session, VerificationToken, with_used
-from lending.identity.domain.verification import IdentityStatus, IdentityVerification
+from lending.identity.application.ports import (
+    AuditEntry,
+    AuditRecord,
+    CustomerPosition,
+    ReviewPosition,
+    StaffPosition,
+)
+from lending.identity.domain.account import (
+    BORROWER_ROLE,
+    Account,
+    Session,
+    VerificationToken,
+    with_used,
+)
+from lending.identity.domain.avatar import Avatar
+from lending.identity.domain.customer_search import CustomerQuery
+from lending.identity.domain.payment_methods import PaymentMethod
+from lending.identity.domain.verification import (
+    SUBMITTED,
+    IdentityStatus,
+    IdentityVerification,
+)
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
+from lending.shared.domain.model import DomainEvent
+from lending.shared.infrastructure.outbox_feed import InMemoryOutboxFeed
 
 
 @dataclass
@@ -30,7 +51,10 @@ class _State:
     email_log: list[tuple[str, datetime]] = field(default_factory=list)
     verifications: dict[UUID, IdentityVerification] = field(default_factory=dict)
     audit: list[AuditEntry] = field(default_factory=list)
+    payment_methods: dict[UUID, PaymentMethod] = field(default_factory=dict)
+    avatars: dict[UUID, Avatar] = field(default_factory=dict)
     idempotency: dict[tuple[str, str], IdempotencyRecord] = field(default_factory=dict)
+    outbox: list[DomainEvent] = field(default_factory=list)
 
 
 class InMemoryIdentityStore:
@@ -40,6 +64,10 @@ class InMemoryIdentityStore:
 
     def unit_of_work(self) -> InMemoryIdentityUnitOfWork:
         return InMemoryIdentityUnitOfWork(self)
+
+    def outbox_feed(self) -> InMemoryOutboxFeed:
+        """Read-only access to committed identity events, for other contexts (ADR 0012)."""
+        return InMemoryOutboxFeed(lambda: self.state.outbox, self.lock)
 
 
 class _Accounts:
@@ -56,9 +84,17 @@ class _Accounts:
         accounts = self._uow.work.accounts.values()
         return next((a for a in accounts if a.google_subject == subject), None)
 
+    def get_by_login_phone(self, phone: str) -> Account | None:
+        accounts = self._uow.work.accounts.values()
+        return next((a for a in accounts if a.login_phone == phone), None)
+
     def add(self, account: Account) -> None:
-        if account.id in self._uow.work.accounts or self.get_by_email(account.email) is not None:
+        if account.id in self._uow.work.accounts or (
+            account.email is not None and self.get_by_email(account.email) is not None
+        ):
             raise Conflict("account already exists")
+        if account.login_phone and self.get_by_login_phone(account.login_phone):
+            raise Conflict("phone number already registered")
         if account.google_subject and self.get_by_google_subject(account.google_subject):
             raise Conflict("google account already linked")
         self._uow.work.accounts[account.id] = account
@@ -73,6 +109,11 @@ class _Accounts:
         if account is not None:
             account.last_sign_in_at = at
 
+    def list_referred(self, codes: Collection[str], limit: int) -> list[Account]:
+        wanted = set(codes)
+        found = [a for a in self._uow.work.accounts.values() if a.referral_code in wanted]
+        return sorted(found, key=lambda a: (a.created_at, a.id), reverse=True)[:limit]
+
     def list_staff(self, after: StaffPosition | None, limit: int) -> list[Account]:
         rows = sorted(
             (
@@ -83,6 +124,38 @@ class _Accounts:
             key=lambda pair: pair[0],
         )
         return [a for position, a in rows if after is None or position > after][:limit]
+
+    def search_borrowers(
+        self, query: str | None, before: CustomerPosition | None, limit: int
+    ) -> list[Account]:
+        wanted = CustomerQuery.parse(query)
+        verifications = self._uow.work.verifications
+        found = []
+        for account in self._uow.work.accounts.values():
+            if BORROWER_ROLE not in account.roles:
+                continue
+            position = CustomerPosition(account.created_at, account.id)
+            if before is not None and not position < before:
+                continue
+            if wanted is not None:
+                verification = verifications.get(account.id)
+                details = None if verification is None else verification.details
+                onboarding = account.onboarding
+                if not wanted.matches(
+                    name=account.display_name
+                    or (None if onboarding is None else onboarding.full_name),
+                    email=account.email,
+                    phones=(
+                        account.login_phone,
+                        account.phone_verified_number,
+                        account.mobile_money_number,
+                    ),
+                    nin=None if details is None else details.nin,
+                ):
+                    continue
+            found.append((position, account))
+        found.sort(key=lambda pair: pair[0], reverse=True)
+        return [account for _, account in found[:limit]]
 
 
 class _Tokens:
@@ -175,6 +248,19 @@ class _Verifications:
         )
         return [v for position, v in rows if after is None or position > after][:limit]
 
+    def statuses(self, account_ids: Collection[UUID]) -> dict[UUID, IdentityStatus]:
+        stored = self._uow.work.verifications
+        return {i: stored[i].status for i in account_ids if i in stored}
+
+    def holder_of(self, nin: str, card_number: str, *, excluding: UUID) -> UUID | None:
+        for account_id, other in self._uow.work.verifications.items():
+            details = other.details
+            if account_id == excluding or details is None or other.status not in SUBMITTED:
+                continue
+            if details.nin.upper() == nin.upper() or details.card_number == card_number:
+                return account_id
+        return None
+
 
 class _Audit:
     def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
@@ -185,6 +271,65 @@ class _Audit:
 
     def for_account(self, account_id: UUID) -> list[AuditEntry]:
         return [e for e in self._uow.work.audit if e.account_id == account_id]
+
+    def page(self, account_id: UUID | None, before: int | None, limit: int) -> list[AuditRecord]:
+        records = [
+            AuditRecord(position, entry)
+            for position, entry in enumerate(self._uow.work.audit, start=1)
+            if (account_id is None or entry.account_id == account_id)
+            and (before is None or position < before)
+        ]
+        return records[::-1][:limit]
+
+    def latest_by_action(self, action: str) -> list[AuditRecord]:
+        latest: dict[UUID, AuditRecord] = {}
+        for position, entry in enumerate(self._uow.work.audit, start=1):
+            if entry.action == action:
+                latest[entry.account_id] = AuditRecord(position, entry)
+        return sorted(latest.values(), key=lambda r: r.id, reverse=True)
+
+
+class _PaymentMethods:
+    def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
+        self._uow = uow
+
+    def for_account(self, account_id: UUID) -> list[PaymentMethod]:
+        mine = (m for m in self._uow.work.payment_methods.values() if m.account_id == account_id)
+        return sorted(mine, key=lambda m: (m.created_at, str(m.id)))
+
+    def add(self, method: PaymentMethod) -> None:
+        if method.id in self._uow.work.payment_methods or any(
+            m.msisdn == method.msisdn for m in self.for_account(method.account_id)
+        ):
+            raise Conflict("payment method already exists")
+        self._uow.work.payment_methods[method.id] = method
+
+    def remove(self, account_id: UUID, method_id: UUID) -> bool:
+        found = self._uow.work.payment_methods.get(method_id)
+        if found is None or found.account_id != account_id:
+            return False
+        del self._uow.work.payment_methods[method_id]
+        return True
+
+
+class _Avatars:
+    def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
+        self._uow = uow
+
+    def get(self, account_id: UUID) -> Avatar | None:
+        return self._uow.work.avatars.get(account_id)
+
+    def save(self, avatar: Avatar) -> None:
+        current = self._uow.work.avatars.get(avatar.account_id)
+        expected = 0 if current is None else current.version
+        if avatar.version != expected + 1:
+            raise Conflict("the profile photo changed since it was read")
+        if avatar.account_id not in self._uow.work.accounts:
+            raise Conflict("no such account")
+        self._uow.work.avatars[avatar.account_id] = avatar
+
+    def remove(self, account_id: UUID) -> Avatar | None:
+        return self._uow.work.avatars.pop(account_id, None)
 
 
 class _Idempotency:
@@ -200,6 +345,14 @@ class _Idempotency:
         self._uow.work.idempotency[(scope, key)] = record
 
 
+class _Outbox:
+    def __init__(self, uow: InMemoryIdentityUnitOfWork) -> None:
+        self._uow = uow
+
+    def append(self, events: Sequence[DomainEvent]) -> None:
+        self._uow.work.outbox.extend(events)
+
+
 class InMemoryIdentityUnitOfWork:
     def __init__(self, store: InMemoryIdentityStore) -> None:
         self._store = store
@@ -212,7 +365,14 @@ class InMemoryIdentityUnitOfWork:
         self._email_log = _EmailLog(self)
         self._verifications = _Verifications(self)
         self._audit = _Audit(self)
+        self._payment_methods = _PaymentMethods(self)
+        self._avatars = _Avatars(self)
         self._idempotency = _Idempotency(self)
+        self._outbox = _Outbox(self)
+
+    @property
+    def outbox(self) -> _Outbox:
+        return self._outbox
 
     @property
     def verifications(self) -> _Verifications:
@@ -221,6 +381,14 @@ class InMemoryIdentityUnitOfWork:
     @property
     def audit(self) -> _Audit:
         return self._audit
+
+    @property
+    def payment_methods(self) -> _PaymentMethods:
+        return self._payment_methods
+
+    @property
+    def avatars(self) -> _Avatars:
+        return self._avatars
 
     @property
     def idempotency(self) -> _Idempotency:

@@ -28,11 +28,11 @@ class ApplicantInput:
     the borrower's account (ADR 0006 decision 5).
     """
 
-    income_source: str
-    monthly_income: str
-    existing_loans: str
     purpose: str
-    weekly_affordable_repayment: str
+    income_source: str | None = None
+    monthly_income: str | None = None
+    existing_loans: str | None = None
+    weekly_affordable_repayment: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,13 +46,6 @@ class SubmitApplication(_Fingerprinted):
     term: int
     term_unit: str  # "day" or "month"
     applicant: ApplicantInput
-
-
-@dataclass(frozen=True, slots=True)
-class AssignApplication(_Fingerprinted):
-    idempotency_key: str
-    application_id: str
-    assignee_id: str
 
 
 @dataclass(frozen=True, slots=True)

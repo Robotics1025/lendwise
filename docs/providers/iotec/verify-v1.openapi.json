@@ -1,0 +1,4045 @@
+{
+  "openapi": "3.0.4",
+  "info": {
+    "title": "ioTec Verify API",
+    "description": "\n\n## Overview\n\nThe ioTec Verify API is your gateway to seamless interaction between your business operations and ioTec Verify. With this API, you can perform:\n\n- **Business Search & Verification**: Look up and verify business entities and their registration details\n- **AML Screening**: Perform Anti-Money Laundering checks for individuals and businesses against established sanction lists\n- **Phone Number Verification**: Validate registration details of phone numbers including their ownership\n- **Identity Verification**: Verify personal identity details with support for both single and bulk operations\n\nThis API reference documentation provides detailed information about available endpoints, request/response formats, and authentication requirements to help you successfully integrate ioTec Verify into your system.\n\n## Getting Started\n\nTo authenticate API requests, you need to include two headers: `Client-Id` and `X-Api-Key`.\n\n| Header | Type | Description | Example |\n|--------|------|-------------|------|\n| `Client-Id` | string | Provided on the ioTec Verify Portal | `94d1f525-4a70-4def-bdbe-43e43e770b2a` |\n| `X-Api-Key` | string | Generated on the ioTec Verify Portal | `IO-uLFhO1hPPJi9k2OFnbAWtyKvwgnAWWISP` |\n\nObtaining your credentials:\n\n1. **Log into the ioTec Verify Portal**\n   - Visit: [ioTec Verify](https://verify.iotec.io)\n   - Enter your login credentials\n\n2. **Navigate to API Settings**\n   - In the side navigation, locate the _Management_ section\n   - Click on _Settings_ under the Management section\n   - Once on the Settings page, click the _CONFIGURATION_ tab\n\n3. **Obtain Your Client ID**\n   - Your `Client-Id` is displayed in the _API Key_ category\n   - Copy this value\n\n4. **Generate New X-Api-Key**\n   - Click the **\"Generate New API Key\"** button from the _API Key_ category\n   - You'll receive a prompt to confirm the generation\n   - Click **\"Confirm\"** to generate your new API key\n\n5. **Secure Your Key**\n   - Copy the generated X-Api-Key\n   - Store it securely (it won't be shown again)\n\nYou will be required to use the `Client-Id` and `X-Api-Key` in the headers of all your API requests as shown below.\n\n```bash\ncurl -X GET \"https://verify-api.iotec.io/your-endpoint\" \\\n  -H \"Client-Id: your-client-id\" \\\n  -H \"X-Api-Key: your-generated-api-key\"\n```\n",
+    "contact": {
+      "name": "ioTec Support",
+      "email": "support@iotec.io"
+    },
+    "version": "v1"
+  },
+  "paths": {
+    "/api/aml-screening": {
+      "post": {
+        "tags": [
+          "AML Screening"
+        ],
+        "summary": "Perform AML screening for a person or business entity",
+        "description": "This endpoint initiates Anti-Money Laundering (AML) sanction screening for individuals and business entities. \nIt checks provided details against AML watchlists as well as Politically Exposed Persons (PEP) databases. \nThe screening process supports compliance with regulatory requirements and helps identify potential risks related to financial crime and illicit activities.",
+        "parameters": [
+          {
+            "name": "Client-Id",
+            "in": "header",
+            "description": "Client-Id will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "test-client"
+          },
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Api- Key will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "a-secure-test-api-key"
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AmlScreeningCreateModel"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AmlScreeningCreateModel"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/AmlScreeningCreateModel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmlScreeningViewModel"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmlScreeningViewModel"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmlScreeningViewModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/aml-screening/{requestId}": {
+      "get": {
+        "tags": [
+          "AML Screening"
+        ],
+        "summary": "Get AML screening request by requestId",
+        "description": "This endpoint is used to get the details of an AML screening request including the `status`.",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "description": "The unique identifier of the AML screening request you want to check. This is the `id` field from the response body returned when you initiated the request.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Client-Id",
+            "in": "header",
+            "description": "Client-Id will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "test-client"
+          },
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Api- Key will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "a-secure-test-api-key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmlScreeningViewModel"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmlScreeningViewModel"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmlScreeningViewModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/business-search": {
+      "post": {
+        "tags": [
+          "Business Search"
+        ],
+        "summary": "Perform a business search",
+        "description": "This initiates a business search allowing you to search for and verify business entities and their registration details.",
+        "parameters": [
+          {
+            "name": "Client-Id",
+            "in": "header",
+            "description": "Client-Id will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "test-client"
+          },
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Api- Key will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "a-secure-test-api-key"
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessSearchCreateModel"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessSearchCreateModel"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessSearchCreateModel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessSearchViewModel"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessSearchViewModel"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessSearchViewModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/business-search/{requestId}": {
+      "get": {
+        "tags": [
+          "Business Search"
+        ],
+        "summary": "Get request status",
+        "description": "This endpoint is used to get the details of a business search request including the `status`.\nYou can use this endpoint to check the progress or results of a previously initiated business search.",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "description": "The unique identifier of the business search request you want to check. This is the `id` field from the response body returned when you initiated the request.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Client-Id",
+            "in": "header",
+            "description": "Client-Id will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "test-client"
+          },
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Api- Key will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "a-secure-test-api-key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessSearchViewModel"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessSearchViewModel"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessSearchViewModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/face-match": {
+      "post": {
+        "tags": [
+          "Face Match"
+        ],
+        "summary": "Perform face match between two facial images",
+        "description": "Compares two facial images and determines whether they belong to the same person.",
+        "parameters": [
+          {
+            "name": "Client-Id",
+            "in": "header",
+            "description": "Client-Id will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "test-client"
+          },
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Api- Key will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "a-secure-test-api-key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "Photo1",
+                  "Photo2"
+                ],
+                "type": "object",
+                "properties": {
+                  "Photo1": {
+                    "type": "string",
+                    "description": "The first facial image to be used for face comparison. This image will be compared to `photo2`. \nMust be an image file (.jpg, .jpeg, .png, .webp, .heic) not exceeding 10 MB.",
+                    "format": "binary",
+                    "example": "my-first-photo.jpg"
+                  },
+                  "Photo2": {
+                    "type": "string",
+                    "description": "The second facial image to be used for face comparison. This image will be compared to `photo1`. \nMust be an image file (.jpg, .jpeg, .png, .webp, .heic) not exceeding 10 MB.",
+                    "format": "binary",
+                    "example": "my-second-photo.jpg"
+                  },
+                  "CustomerId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "RequestName": {
+                    "type": "string"
+                  },
+                  "IsBlocking": {
+                    "type": "boolean",
+                    "description": "Determines whether this request should be executed in the background asynchronously (`false`) or synchronously (`true`).",
+                    "example": false
+                  },
+                  "ReferenceId": {
+                    "type": "string",
+                    "description": "A reference to the request used by your external system for reconciliation purposes.",
+                    "example": "001"
+                  },
+                  "Name": {
+                    "type": "string"
+                  },
+                  "BulkId": {
+                    "type": "string",
+                    "description": "The unique identifier of the parent bulk request that this individual request belongs to.\nOnly provided when this request was created as part of a bulk request.",
+                    "format": "uuid",
+                    "example": "5e83b187-801e-410e-b76e-f491928547e0"
+                  }
+                }
+              },
+              "encoding": {
+                "Photo1": {
+                  "style": "form"
+                },
+                "Photo2": {
+                  "style": "form"
+                },
+                "CustomerId": {
+                  "style": "form"
+                },
+                "RequestName": {
+                  "style": "form"
+                },
+                "IsBlocking": {
+                  "style": "form"
+                },
+                "ReferenceId": {
+                  "style": "form"
+                },
+                "Name": {
+                  "style": "form"
+                },
+                "BulkId": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceMatchViewModel"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceMatchViewModel"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceMatchViewModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/face-match/{requestId}": {
+      "get": {
+        "tags": [
+          "Face Match"
+        ],
+        "summary": "Get face match request by requestId",
+        "description": "Retrieves the details and current status of a face match request.",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "description": "The unique identifier of the face match request. This is the `id` returned when the request was created.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Client-Id",
+            "in": "header",
+            "description": "Client-Id will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "test-client"
+          },
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Api- Key will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "a-secure-test-api-key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceMatchViewModel"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceMatchViewModel"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceMatchViewModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/face-match/pdf-to-image": {
+      "post": {
+        "tags": [
+          "Face Match"
+        ],
+        "parameters": [
+          {
+            "name": "Client-Id",
+            "in": "header",
+            "description": "Client-Id will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "test-client"
+          },
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Api- Key will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "a-secure-test-api-key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "File"
+                ],
+                "type": "object",
+                "properties": {
+                  "File": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              },
+              "encoding": {
+                "File": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/idv/verify-person-information": {
+      "post": {
+        "tags": [
+          "ID Verification"
+        ],
+        "summary": "Perform ID verification",
+        "description": "This endpoint initiates a verification request for a government issued ID. \nThis can be used to ensure the authenticity of an individual's personal information.",
+        "parameters": [
+          {
+            "name": "Client-Id",
+            "in": "header",
+            "description": "Client-Id will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "test-client"
+          },
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Api- Key will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "a-secure-test-api-key"
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyPersonInformationRequestModel"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyPersonInformationRequestModel"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyPersonInformationRequestModel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyPersonInformationViewModel"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyPersonInformationViewModel"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyPersonInformationViewModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/idv/verify-person-information/{requestId}": {
+      "get": {
+        "tags": [
+          "ID Verification"
+        ],
+        "summary": "Get ID verification request",
+        "description": "This endpoint is used to get the details of an ID Verification request including the `status`.",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "description": "The unique identifier of the ID Verification request you want to check. This is the `id` field from the response body returned when you initiated the request.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Client-Id",
+            "in": "header",
+            "description": "Client-Id will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "test-client"
+          },
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Api- Key will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "a-secure-test-api-key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyPersonInformationViewModel"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyPersonInformationViewModel"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyPersonInformationViewModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/idv/verify-person-information/process-ocr": {
+      "post": {
+        "tags": [
+          "ID Verification"
+        ],
+        "summary": "Processes ID Document Verification by uploading a National ID image.",
+        "description": "This endpoint accepts an uploaded ID document image and other required information via a form.\nThe document is processed using Optical Character Recognition (OCR) to extract relevant\nidentity data (e.g., name, ID number, date of birth).\n\nThe extracted data is then used to perform an ID verification request under the\nID Verification product.\n\n\n<b>Billing Notice:</b> Charges incurred from this endpoint are billed against the\n<b>ID Verification</b> product. OCR extraction and verification checks performed as part\nof this workflow are considered a single ID Verification product usage and are not billed\nas separate standalone products.",
+        "parameters": [
+          {
+            "name": "Client-Id",
+            "in": "header",
+            "description": "Client-Id will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "test-client"
+          },
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Api- Key will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "a-secure-test-api-key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "NationalIdImage"
+                ],
+                "type": "object",
+                "properties": {
+                  "NationalIdImage": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "RequestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              },
+              "encoding": {
+                "NationalIdImage": {
+                  "style": "form"
+                },
+                "RequestId": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrResponseModel"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrResponseModel"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrResponseModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/face-verification": {
+      "post": {
+        "tags": [
+          "Liveness Detection"
+        ],
+        "summary": "Perform a liveness detection",
+        "description": "This endpoint is used to initiate a  liveness detection request. \nOnce a request is made, an email will be sent to the provided email address consisting of a link to [ioTec Faces](https://faces.iotec.io/)\nwhere the liveness detection  process will be performed.",
+        "parameters": [
+          {
+            "name": "Client-Id",
+            "in": "header",
+            "description": "Client-Id will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "test-client"
+          },
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Api- Key will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "a-secure-test-api-key"
+          }
+        ],
+        "requestBody": {
+          "description": "The liveness detection creation model containing input data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FaceVerificationCreateModel"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FaceVerificationCreateModel"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/FaceVerificationCreateModel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceVerificationViewModel"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceVerificationViewModel"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceVerificationViewModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/face-verification/{requestId}": {
+      "get": {
+        "tags": [
+          "Liveness Detection"
+        ],
+        "summary": "Get a  liveness detection request",
+        "description": "This endpoint is used to get the details of a  liveness detection request including the `status`.",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "description": "The unique identifier of the liveness detection request you want to check. This is the `id` field from the response body returned when you initiated the request.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Client-Id",
+            "in": "header",
+            "description": "Client-Id will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "test-client"
+          },
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Api- Key will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "a-secure-test-api-key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceVerificationViewModel"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceVerificationViewModel"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceVerificationViewModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/face-verification/callback": {
+      "post": {
+        "tags": [
+          "Liveness Detection"
+        ],
+        "summary": "Handle consent callback",
+        "parameters": [
+          {
+            "name": "Client-Id",
+            "in": "header",
+            "description": "Client-Id will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "test-client"
+          },
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Api- Key will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "a-secure-test-api-key"
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacesCallBackStatus"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacesCallBackStatus"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacesCallBackStatus"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/verify-phone-number": {
+      "post": {
+        "tags": [
+          "Phone Number Verification"
+        ],
+        "summary": "Perform phone number verification",
+        "description": "This endpoint inititiates a request to verify a phone number. \nThis can be used to verify phone number ownership.",
+        "parameters": [
+          {
+            "name": "Client-Id",
+            "in": "header",
+            "description": "Client-Id will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "test-client"
+          },
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Api- Key will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "a-secure-test-api-key"
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneNumberVerificationCreateModel"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneNumberVerificationCreateModel"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneNumberVerificationCreateModel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneNumberVerificationViewModel"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneNumberVerificationViewModel"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneNumberVerificationViewModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/verify-phone-number/{requestId}": {
+      "get": {
+        "tags": [
+          "Phone Number Verification"
+        ],
+        "summary": "Get phone number verification request",
+        "description": "This endpoint is used to get the details of a phone verification request including the `status`.",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "description": "The unique identifier of the phone verification request you want to check. This is the `id` field from the response body returned when you initiated the request.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Client-Id",
+            "in": "header",
+            "description": "Client-Id will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "test-client"
+          },
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Api- Key will be provided by ioTec at integration",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "a-secure-test-api-key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneNumberVerificationViewModel"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneNumberVerificationViewModel"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneNumberVerificationViewModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Address": {
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string",
+            "description": "Country where the business entity is registered.",
+            "nullable": true,
+            "example": "Uganda"
+          },
+          "district": {
+            "type": "string",
+            "description": "District where the business entity is registered.",
+            "nullable": true,
+            "example": "Kampala"
+          },
+          "parish": {
+            "type": "string",
+            "description": "Parish where the business entity is registered.",
+            "nullable": true,
+            "example": "Kololo I"
+          },
+          "plot": {
+            "type": "string",
+            "description": "Plot number where the business entity is registered.",
+            "nullable": true,
+            "example": "1234"
+          },
+          "postalAddress": {
+            "type": "string",
+            "description": "Postal address where the business entity is registered.",
+            "nullable": true,
+            "example": "P.O. Box 1234, Kampala"
+          },
+          "region": {
+            "type": "string",
+            "description": "Region where the business entity is registered.",
+            "nullable": true,
+            "example": "Central Region"
+          },
+          "street": {
+            "type": "string",
+            "description": "Street where the business entity is registered.",
+            "nullable": true,
+            "example": "123 Main St"
+          },
+          "subCountry": {
+            "type": "string",
+            "description": "Sub-county where the business entity is registered.",
+            "nullable": true,
+            "example": "Central Division"
+          },
+          "village": {
+            "type": "string",
+            "description": "Village where the business entity is registered.",
+            "nullable": true,
+            "example": "Namirembe"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AmlScreeningCreateModel": {
+        "required": [
+          "category",
+          "names"
+        ],
+        "type": "object",
+        "properties": {
+          "referenceId": {
+            "type": "string",
+            "description": "A reference to the request used by your external system for reconciliation purposes.",
+            "nullable": true,
+            "example": "001"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "bulkId": {
+            "type": "string",
+            "description": "The unique identifier of the parent bulk request that this individual request belongs to.\nOnly provided when this request was created as part of a bulk request.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "isBlocking": {
+            "type": "boolean",
+            "description": "Determines whether this request should be executed in the background asynchronously (`false`) or synchronously (`true`).",
+            "example": false
+          },
+          "customerId": {
+            "type": "string",
+            "description": "The customer for whom this request is being made against.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "e2a40db2-ae14-491b-ae8e-f95f88ba6f2b"
+          },
+          "category": {
+            "$ref": "#/components/schemas/CustomerCategory"
+          },
+          "names": {
+            "minLength": 1,
+            "type": "string",
+            "description": "The name of the person or business entity to screen against sanctions lists.",
+            "example": "JOHN DOE"
+          },
+          "gender": {
+            "$ref": "#/components/schemas/CustomerGender"
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "description": "Date of birth to improve person screening accuracy. (only applicable when `category` is `Person`)",
+            "format": "date",
+            "nullable": true,
+            "example": "1951-05-30"
+          },
+          "fuzzySearch": {
+            "type": "integer",
+            "description": "This parameter defines if spelling differences need to be considered for the search string.\n\n1: Fuzzy search with distance 1 (e.g. Angela will also match for Angelo) for the `names` parameter.\n\n2: Fuzzy search with distance 2 (e.g. Angela will also match for Angale) for the `names` parameter.",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AmlScreeningStatus": {
+        "enum": [
+          "NoHits",
+          "HasHits",
+          "Failed"
+        ],
+        "type": "string"
+      },
+      "AmlScreeningViewModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "partnerId": {
+            "type": "string",
+            "description": "The unique identifier of the partner account making this request.",
+            "format": "uuid",
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "partner": {
+            "$ref": "#/components/schemas/ComboModel"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bulkId": {
+            "type": "string",
+            "description": "The unique identifier of the parent bulk request that this individual request belongs to.\nOnly provided when this request was created as part of a bulk request.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "customerId": {
+            "type": "string",
+            "description": "The customer for whom this request is being made against.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "e2a40db2-ae14-491b-ae8e-f95f88ba6f2b"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "runningBalance": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "processedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "attemptCount": {
+            "type": "integer",
+            "description": "Total number of times this request has been attempted.",
+            "format": "int32"
+          },
+          "channel": {
+            "type": "string",
+            "description": "The channel through which the request was made.",
+            "nullable": true,
+            "example": "ApiKey"
+          },
+          "requestedBy": {
+            "type": "string",
+            "description": "Identifier of the entity that initiated this request.",
+            "nullable": true
+          },
+          "requestedByData": {
+            "$ref": "#/components/schemas/ComboModel"
+          },
+          "referenceId": {
+            "type": "string",
+            "description": "A reference to the request used by your external system for reconciliation purposes.",
+            "nullable": true,
+            "example": "001"
+          },
+          "errorCode": {
+            "type": "string",
+            "description": "Error code returned when the request fails.",
+            "nullable": true
+          },
+          "errorMessage": {
+            "type": "string",
+            "description": "Detailed error message explaining what went wrong when the request fails.",
+            "nullable": true
+          },
+          "names": {
+            "type": "string",
+            "description": "The name of the person or business entity to screen against sanctions lists.",
+            "nullable": true,
+            "example": "JOHN DOE"
+          },
+          "fuzzySearch": {
+            "type": "integer",
+            "description": "This parameter defines if spelling differences need to be considered for the search string.\n\n1: Fuzzy search with distance 1 (e.g. Angela will also match for Angelo) for the `names` parameter.\n\n2: Fuzzy search with distance 2 (e.g. Angela will also match for Angale) for the `names` parameter.",
+            "format": "int32",
+            "nullable": true
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "description": "Date of birth to improve person screening accuracy. (only applicable when `category` is `Person`)",
+            "format": "date",
+            "nullable": true,
+            "example": "1951-05-30"
+          },
+          "gender": {
+            "$ref": "#/components/schemas/CustomerGender"
+          },
+          "includes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "verificationStatus": {
+            "$ref": "#/components/schemas/AmlScreeningStatus"
+          },
+          "totalHits": {
+            "type": "integer",
+            "description": "Total number of potential matches found across all sanctions lists.",
+            "format": "int32",
+            "nullable": true,
+            "example": 2
+          },
+          "timestamp": {
+            "type": "string",
+            "description": "Timestamp indicating when the screening process completed successfully.",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2023-05-28T08:26:13Z"
+          },
+          "category": {
+            "$ref": "#/components/schemas/CustomerCategory"
+          },
+          "individualRecords": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IndividualFoundRecord"
+            },
+            "nullable": true
+          },
+          "entityRecords": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntityFoundRecord"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "BaseResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": { },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "BusinessSearchCategory": {
+        "enum": [
+          "FullEntity",
+          "BasicEntity"
+        ],
+        "type": "string"
+      },
+      "BusinessSearchCreateModel": {
+        "required": [
+          "businessRegistrationNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "referenceId": {
+            "type": "string",
+            "description": "A reference to the request used by your external system for reconciliation purposes.",
+            "nullable": true,
+            "example": "001"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "bulkId": {
+            "type": "string",
+            "description": "The unique identifier of the parent bulk request that this individual request belongs to.\nOnly provided when this request was created as part of a bulk request.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "isBlocking": {
+            "type": "boolean",
+            "description": "Determines whether this request should be executed in the background asynchronously (`false`) or synchronously (`true`).",
+            "example": false
+          },
+          "customerId": {
+            "type": "string",
+            "description": "The customer for whom this request is being made against.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "e2a40db2-ae14-491b-ae8e-f95f88ba6f2b"
+          },
+          "category": {
+            "$ref": "#/components/schemas/BusinessSearchCategory"
+          },
+          "companyCategory": {
+            "$ref": "#/components/schemas/CompanyCustomerCategory"
+          },
+          "businessRegistrationNumber": {
+            "minLength": 1,
+            "type": "string",
+            "description": "Business registration number used to identify and verify the company",
+            "example": "123456789"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BusinessSearchStatus": {
+        "enum": [
+          "NotFound",
+          "Incorporated",
+          "Dissolved",
+          "Error",
+          "OutdatedData",
+          "InProgress",
+          "Failed"
+        ],
+        "type": "string"
+      },
+      "BusinessSearchViewModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "partnerId": {
+            "type": "string",
+            "description": "The unique identifier of the partner account making this request.",
+            "format": "uuid",
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "partner": {
+            "$ref": "#/components/schemas/ComboModel"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bulkId": {
+            "type": "string",
+            "description": "The unique identifier of the parent bulk request that this individual request belongs to.\nOnly provided when this request was created as part of a bulk request.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "customerId": {
+            "type": "string",
+            "description": "The customer for whom this request is being made against.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "e2a40db2-ae14-491b-ae8e-f95f88ba6f2b"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "runningBalance": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "processedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "attemptCount": {
+            "type": "integer",
+            "description": "Total number of times this request has been attempted.",
+            "format": "int32"
+          },
+          "channel": {
+            "type": "string",
+            "description": "The channel through which the request was made.",
+            "nullable": true,
+            "example": "ApiKey"
+          },
+          "requestedBy": {
+            "type": "string",
+            "description": "Identifier of the entity that initiated this request.",
+            "nullable": true
+          },
+          "requestedByData": {
+            "$ref": "#/components/schemas/ComboModel"
+          },
+          "referenceId": {
+            "type": "string",
+            "description": "A reference to the request used by your external system for reconciliation purposes.",
+            "nullable": true,
+            "example": "001"
+          },
+          "errorCode": {
+            "type": "string",
+            "description": "Error code returned when the request fails.",
+            "nullable": true
+          },
+          "errorMessage": {
+            "type": "string",
+            "description": "Detailed error message explaining what went wrong when the request fails.",
+            "nullable": true
+          },
+          "category": {
+            "$ref": "#/components/schemas/BusinessSearchCategory"
+          },
+          "businessRegistrationNumber": {
+            "type": "string",
+            "description": "Business registration number used to identify and verify the company.",
+            "nullable": true,
+            "example": "123456789"
+          },
+          "subType": {
+            "type": "string",
+            "description": "The sub-type of the business entity.",
+            "nullable": true,
+            "example": "PUBLIC COMPANY"
+          },
+          "registrationStatus": {
+            "type": "string",
+            "description": "Status of the business entity's registration.",
+            "nullable": true,
+            "example": "Registered"
+          },
+          "entityName": {
+            "type": "string",
+            "description": "Name of the business entity.",
+            "nullable": true,
+            "example": "IOTEC LTD"
+          },
+          "dissolutionDate": {
+            "type": "string",
+            "description": "Date when the business entity was dissolved.",
+            "nullable": true,
+            "example": "2024-08-02"
+          },
+          "incorporationDate": {
+            "type": "string",
+            "description": "Date when the business entity was incorporated.",
+            "nullable": true,
+            "example": "2024-05-02"
+          },
+          "registrationDate": {
+            "type": "string",
+            "description": "Registration date of the business entity.",
+            "nullable": true,
+            "example": "2022-08-02"
+          },
+          "transactionReference": {
+            "type": "string",
+            "description": "Unique reference value generated by the \nURSB verification system to identify and track the request.",
+            "nullable": true,
+            "example": "78821356"
+          },
+          "searchStatus": {
+            "$ref": "#/components/schemas/BusinessSearchStatus"
+          },
+          "responseData": {
+            "$ref": "#/components/schemas/UrsbEntityFullResponseData"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CaptureMethod": {
+        "enum": [
+          "FormDataCapture",
+          "ImageUpload"
+        ],
+        "type": "string",
+        "description": "Specifies the method used to capture the data."
+      },
+      "ComboModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "CompanyCustomerCategory": {
+        "enum": [
+          "PrivateLimited",
+          "PublicLimited",
+          "SoleProprietorship",
+          "Partnership",
+          "Other"
+        ],
+        "type": "string"
+      },
+      "Corporate": {
+        "type": "object",
+        "properties": {
+          "businessRegistrationNumber": {
+            "type": "string",
+            "description": "Business registration number of the entity.",
+            "nullable": true,
+            "example": "123456789"
+          },
+          "companyType": {
+            "type": "string",
+            "nullable": true
+          },
+          "dateOfIncorporation": {
+            "type": "string",
+            "description": "Date when the entity was incorporated.",
+            "nullable": true,
+            "example": "2024-05-02"
+          },
+          "entityName": {
+            "type": "string",
+            "description": "Name of the entity.",
+            "nullable": true,
+            "example": "IOTEC LTD"
+          },
+          "officialEmail": {
+            "type": "string",
+            "description": "Official email address of the entity.",
+            "nullable": true,
+            "example": "info@iotec.com"
+          },
+          "officialTelephoneNumber": {
+            "type": "string",
+            "description": "Official telephone number of the entity.",
+            "nullable": true,
+            "example": "256778612590"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CustomerCategory": {
+        "enum": [
+          "Person",
+          "Company"
+        ],
+        "type": "string"
+      },
+      "CustomerGender": {
+        "enum": [
+          "Female",
+          "Male"
+        ],
+        "type": "string"
+      },
+      "DilisenseSource": {
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "link": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "countryName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "Director": {
+        "type": "object",
+        "properties": {
+          "corporate": {
+            "$ref": "#/components/schemas/Corporate"
+          },
+          "individual": {
+            "$ref": "#/components/schemas/Individual"
+          },
+          "type": {
+            "type": "string",
+            "description": "Type of the director.",
+            "nullable": true,
+            "example": "INDIVIDUAL"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DocViewModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "description": "The system-generated name of the stored document (often a unique identifier or hash).",
+            "nullable": true,
+            "example": "face_image_12345.jpg"
+          },
+          "contentType": {
+            "type": "string",
+            "description": "The MIME type of the document, describing its format.",
+            "nullable": true,
+            "example": "image/jpeg"
+          },
+          "originalName": {
+            "type": "string",
+            "description": "The original file name of the document at the time it was uploaded.",
+            "nullable": true,
+            "example": "passport_photo.jpg"
+          },
+          "description": {
+            "type": "string",
+            "description": "A human-readable description of the document, \ntypically added to provide context for its use.",
+            "nullable": true,
+            "example": "First face photo for face matching"
+          },
+          "size": {
+            "type": "string",
+            "description": "The size of the document, usually expressed in bytes\nor a formatted string.",
+            "nullable": true
+          },
+          "partnerId": {
+            "type": "string",
+            "description": "The unique identifier of the partner account making this request.",
+            "format": "uuid",
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Represents a document (such as an uploaded image, PDF, or other file) \nstored and linked to a verification process."
+      },
+      "EntityFoundRecord": {
+        "type": "object",
+        "properties": {
+          "sourceType": {
+            "type": "string",
+            "description": "Classification of the source database.",
+            "nullable": true
+          },
+          "entityType": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "Unique identifier of the source database or watchlist containing this record.",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the entity as recorded in the database.",
+            "nullable": true
+          },
+          "aliasNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "address": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Address information associated with the business entity.",
+            "nullable": true
+          },
+          "sanctionDetails": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "listDate": {
+            "type": "string",
+            "description": "Timestamp indicating when this record was added to the screening database.",
+            "nullable": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/DilisenseSource"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FaceMatchStatus": {
+        "enum": [
+          "Pending",
+          "Processing",
+          "Success",
+          "Failed"
+        ],
+        "type": "string"
+      },
+      "FaceMatchViewModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "partnerId": {
+            "type": "string",
+            "description": "The unique identifier of the partner account making this request.",
+            "format": "uuid",
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "partner": {
+            "$ref": "#/components/schemas/ComboModel"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "runningBalance": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "processedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "attemptCount": {
+            "type": "integer",
+            "description": "Total number of times this request has been attempted.",
+            "format": "int32"
+          },
+          "channel": {
+            "type": "string",
+            "description": "The channel through which the request was made.",
+            "nullable": true,
+            "example": "ApiKey"
+          },
+          "requestedBy": {
+            "type": "string",
+            "description": "Identifier of the entity that initiated this request.",
+            "nullable": true
+          },
+          "requestedByData": {
+            "$ref": "#/components/schemas/ComboModel"
+          },
+          "referenceId": {
+            "type": "string",
+            "description": "A reference to the request used by your external system for reconciliation purposes.",
+            "nullable": true,
+            "example": "001"
+          },
+          "errorCode": {
+            "type": "string",
+            "description": "Error code returned when the request fails.",
+            "nullable": true
+          },
+          "errorMessage": {
+            "type": "string",
+            "description": "Detailed error message explaining what went wrong when the request fails.",
+            "nullable": true
+          },
+          "image1Id": {
+            "type": "string",
+            "description": "This is the unique identifier of the first facial image (`photo1`) that was uploaded\nwhen performing the face match request",
+            "format": "uuid",
+            "example": "f47ac10b-58cc-4372-a567-0e02b2c3d479"
+          },
+          "image1": {
+            "$ref": "#/components/schemas/DocViewModel"
+          },
+          "image2Id": {
+            "type": "string",
+            "description": "This is the unique identifier of the second facial image (`photo2`) that was uploaded\nwhen performing the face match request",
+            "format": "uuid",
+            "example": "9c6f4c7b-1b1e-4cf6-8b2d-2e66a9b63c77"
+          },
+          "image2": {
+            "$ref": "#/components/schemas/DocViewModel"
+          },
+          "faceMatchStatus": {
+            "$ref": "#/components/schemas/FaceMatchStatus"
+          },
+          "confidence": {
+            "type": "number",
+            "description": "Confidence score returned by the face recognition service (0.0–1.0).",
+            "format": "double",
+            "example": 0.873
+          },
+          "requestNumber": {
+            "type": "string",
+            "description": "Request Number to identify this request",
+            "nullable": true,
+            "example": "0.873"
+          },
+          "requestName": {
+            "type": "string",
+            "description": "Request Name",
+            "nullable": true,
+            "example": "John Doe"
+          },
+          "isIdentical": {
+            "type": "boolean",
+            "description": "Indicates whether the two faces are considered identical.",
+            "example": true
+          },
+          "rawResponseData": {
+            "type": "string",
+            "description": "Raw JSON response from the external face recognition service, useful for troubleshooting.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Represents the response of a face matching request, including references to uploaded images,\nthe verification result, and any status or diagnostic information."
+      },
+      "FaceVerificationCreateModel": {
+        "required": [
+          "narration"
+        ],
+        "type": "object",
+        "properties": {
+          "referenceId": {
+            "type": "string",
+            "description": "A reference to the request used by your external system for reconciliation purposes.",
+            "nullable": true,
+            "example": "001"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "bulkId": {
+            "type": "string",
+            "description": "The unique identifier of the parent bulk request that this individual request belongs to.\nOnly provided when this request was created as part of a bulk request.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "isBlocking": {
+            "type": "boolean",
+            "description": "Determines whether this request should be executed in the background asynchronously (`false`) or synchronously (`true`).",
+            "example": false
+          },
+          "customerId": {
+            "type": "string",
+            "description": "The customer for whom this request is being made against.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "e2a40db2-ae14-491b-ae8e-f95f88ba6f2b"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "description": "The phone number of the person to be verified.",
+            "nullable": true,
+            "example": "0712345678"
+          },
+          "email": {
+            "type": "string",
+            "description": "The email address of the person to be verified.\nAn email will be sent to this email address consisting of a link to [ioTec Faces](https://faces.iotec.io/).",
+            "nullable": true,
+            "example": "johndoe@gmail.com"
+          },
+          "requestName": {
+            "type": "string",
+            "description": "The name of the person to be verified.",
+            "nullable": true,
+            "example": "John Doe"
+          },
+          "narration": {
+            "type": "string",
+            "description": "A description refering to this request.",
+            "nullable": true,
+            "example": "Test Face Verification"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FaceVerificationStatus": {
+        "enum": [
+          "Pending",
+          "Verified",
+          "Failed",
+          "Processing"
+        ],
+        "type": "string"
+      },
+      "FaceVerificationViewModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "partnerId": {
+            "type": "string",
+            "description": "The unique identifier of the partner account making this request.",
+            "format": "uuid",
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "partner": {
+            "$ref": "#/components/schemas/ComboModel"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bulkId": {
+            "type": "string",
+            "description": "The unique identifier of the parent bulk request that this individual request belongs to.\nOnly provided when this request was created as part of a bulk request.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "customerId": {
+            "type": "string",
+            "description": "The customer for whom this request is being made against.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "e2a40db2-ae14-491b-ae8e-f95f88ba6f2b"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "runningBalance": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "processedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "attemptCount": {
+            "type": "integer",
+            "description": "Total number of times this request has been attempted.",
+            "format": "int32"
+          },
+          "channel": {
+            "type": "string",
+            "description": "The channel through which the request was made.",
+            "nullable": true,
+            "example": "ApiKey"
+          },
+          "requestedBy": {
+            "type": "string",
+            "description": "Identifier of the entity that initiated this request.",
+            "nullable": true
+          },
+          "requestedByData": {
+            "$ref": "#/components/schemas/ComboModel"
+          },
+          "referenceId": {
+            "type": "string",
+            "description": "A reference to the request used by your external system for reconciliation purposes.",
+            "nullable": true,
+            "example": "001"
+          },
+          "errorCode": {
+            "type": "string",
+            "description": "Error code returned when the request fails.",
+            "nullable": true
+          },
+          "errorMessage": {
+            "type": "string",
+            "description": "Detailed error message explaining what went wrong when the request fails.",
+            "nullable": true
+          },
+          "phoneNumber": {
+            "type": "string",
+            "description": "The phone number of the person to be verified.",
+            "nullable": true,
+            "example": "0712345678"
+          },
+          "email": {
+            "type": "string",
+            "description": "The email address of the person to be verified.\nAn email will be sent to this email address consisting of a link to [ioTec Faces](https://faces.iotec.io/).",
+            "nullable": true,
+            "example": "johndoe@gmail.com"
+          },
+          "requestName": {
+            "type": "string",
+            "description": "The name of the person to be verified.",
+            "nullable": true,
+            "example": "John Doe"
+          },
+          "reference": {
+            "type": "string",
+            "description": "A reference to the request used by your external system for reconciliation purposes.",
+            "nullable": true,
+            "example": "18bd3f4c-c19b-4g9e-9919-38b68b1gf0k4"
+          },
+          "narration": {
+            "type": "string",
+            "description": "A description refering to this request.",
+            "nullable": true,
+            "example": "Test Face Verification"
+          },
+          "verificationId": {
+            "type": "string",
+            "description": "The unique identifier returned by [ioTec Faces](https://faces.iotec.io/) for this verification request.",
+            "nullable": true,
+            "example": "j921c1rbdgl4fub6kz8394h8597lxhmm"
+          },
+          "verificationUrl": {
+            "type": "string",
+            "description": "The link to [ioTec Faces](https://faces.iotec.io/) where the Face Verification process will be performed.",
+            "nullable": true,
+            "example": "https://faces-staging.iotec.io/auth?token=enJkbrGciOjJIUzI1SiJ9"
+          },
+          "faceVerificationStatus": {
+            "$ref": "#/components/schemas/FaceVerificationStatus"
+          },
+          "statusCode": {
+            "type": "string",
+            "description": "The status code of the Face Verification request.",
+            "nullable": true
+          },
+          "statusMessage": {
+            "type": "string",
+            "description": "The human-readable message asssociated with the status code.",
+            "nullable": true
+          },
+          "rawResponseData": {
+            "type": "string",
+            "description": "The complete raw JSON response data from the Face Verification request.",
+            "nullable": true
+          },
+          "nationalIdData": {
+            "$ref": "#/components/schemas/FacesNationalId"
+          },
+          "profileImageUrl": {
+            "type": "string",
+            "description": "The facial image URL of the individual to be verified captured by [ioTec Faces](https://faces.iotec.io/).",
+            "nullable": true,
+            "example": "https://url-to-profile-image"
+          },
+          "nationalIdImageUrl": {
+            "type": "string",
+            "description": "The URL of the National ID card image uploaded by the individual to be verified.",
+            "nullable": true,
+            "example": "https://url-to-nationalID-image"
+          },
+          "niraRetryCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "niraMatchingStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "niraCardStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "niraTransactionStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "niraTransactionDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "niraErrorCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "niraErrorMessage": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "FacesCallBackStatus": {
+        "required": [
+          "id",
+          "reference",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "reference": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FacesNationalId": {
+        "type": "object",
+        "properties": {
+          "firstName": {
+            "maxLength": 100,
+            "type": "string",
+            "description": "The first name of the individual to be verified. \nThis is extracted from the _GIVEN NAME_ field on the National ID card image uploaded by the individual to be verified.",
+            "nullable": true,
+            "example": "JOHN"
+          },
+          "lastName": {
+            "maxLength": 100,
+            "type": "string",
+            "description": "The last name of the individual to be verified. \nThis is extracted from the _SURNAME_ field on the National ID card image uploaded by the individual to be verified.",
+            "nullable": true,
+            "example": "DOE"
+          },
+          "nin": {
+            "maxLength": 50,
+            "type": "string",
+            "description": "The National Identification Number (NIN) of the National ID card owned by the individual to be verified.\nThis is extracted from the _NIN_ field on the National ID card image uploaded by the individual to be verified.",
+            "nullable": true,
+            "example": "CM12345678Y3NA"
+          },
+          "cardNumber": {
+            "maxLength": 50,
+            "type": "string",
+            "description": "The card number of the National ID card owned by the individual to be verified.\nThis is extracted from the _CARD NO._ field on the national ID card image uploaded by the individual to be verified.",
+            "nullable": true,
+            "example": "012345678"
+          },
+          "dateOfBirth": {
+            "maxLength": 50,
+            "type": "string",
+            "description": "The date of birth of the individual to be verified. \nThis is extracted from the _DATE OF BIRTH_ field on the national ID card image uploaded by the individual to be verified.",
+            "nullable": true,
+            "example": "06.07.1989"
+          },
+          "dateOfExpiration": {
+            "maxLength": 50,
+            "type": "string",
+            "description": "The date of expiration of the National ID card owned by the individual to be verified. \nThis is extracted from the _DATE OF EXPIRY_ field on the national ID card image uploaded by the individual to be verified.",
+            "nullable": true,
+            "example": "06.02.2029"
+          },
+          "gender": {
+            "maxLength": 50,
+            "type": "string",
+            "description": "The gender of the individual to be verified. \nThis is extracted from the _SEX_ field on the national ID card image uploaded by the individual to be verified.",
+            "nullable": true,
+            "example": "M"
+          },
+          "nationality": {
+            "maxLength": 50,
+            "type": "string",
+            "description": "The nationality of the individual to be verified. \nThis is extracted from the _NATIONALITY_ field on the national ID card image uploaded by the individual to be verified.",
+            "nullable": true,
+            "example": "UGA"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Individual": {
+        "type": "object",
+        "properties": {
+          "givenName": {
+            "type": "string",
+            "description": "Given name of the individual.",
+            "nullable": true,
+            "example": "John"
+          },
+          "idNumber": {
+            "type": "string",
+            "description": "Identification number of the individual.",
+            "nullable": true,
+            "example": "12345678"
+          },
+          "idType": {
+            "type": "string",
+            "description": "Type of identification used by the individual.",
+            "nullable": true,
+            "example": "National ID"
+          },
+          "middleName": {
+            "type": "string",
+            "description": "Middle name of the individual.",
+            "nullable": true,
+            "example": "Michael"
+          },
+          "surname": {
+            "type": "string",
+            "description": "Surname of the individual.",
+            "nullable": true,
+            "example": "Doe"
+          }
+        },
+        "additionalProperties": false
+      },
+      "IndividualFoundRecord": {
+        "type": "object",
+        "properties": {
+          "entityType": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "description": "Full name of the individual as recorded in the database.",
+            "nullable": true
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "Unique identifier of the source database or watchlist containing this record",
+            "nullable": true
+          },
+          "aliasNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "dateOfBirth": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Date of birth information associated with the individual.",
+            "nullable": true
+          },
+          "citizenship": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Countries of citizenship or nationality associated with the individual.",
+            "nullable": true
+          },
+          "occupations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Professional roles or job titles held by the individual.",
+            "nullable": true
+          },
+          "politicalParties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Political parties or political organizations the individual is affiliated with.",
+            "nullable": true
+          },
+          "sourceType": {
+            "type": "string",
+            "description": "Classification of the source database.",
+            "nullable": true
+          },
+          "pepType": {
+            "type": "string",
+            "nullable": true
+          },
+          "listDate": {
+            "type": "string",
+            "description": "Timestamp indicating when this record was added to the screening database.",
+            "nullable": true
+          },
+          "gender": {
+            "type": "string",
+            "description": "Gender of the individual as recorded in the database.",
+            "nullable": true
+          },
+          "description": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "givenNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Given names of the individual as recorded in the database.",
+            "nullable": true
+          },
+          "placeOfBirth": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Birth place information including cities, states, and countries.",
+            "nullable": true
+          },
+          "spouse": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of spouses or marriage partners associated with the individual.",
+            "nullable": true
+          },
+          "siblings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sibling information including names of brothers and sisters.",
+            "nullable": true
+          },
+          "parents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of parents or parental figures associated with the individual.",
+            "nullable": true
+          },
+          "lastNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Surnames or last names of the individual as recorded in the database.",
+            "nullable": true
+          },
+          "aliasGivenNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "citizenshipRemarks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "sanctionDetails": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "otherInformation": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Additional details and case information about the individual.",
+            "nullable": true
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "Related web links and URLs providing information about the individual.",
+            "nullable": true
+          },
+          "address": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Address information associated with the individual.",
+            "nullable": true
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/DilisenseSource"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NotFoundResult": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OcrResponseModel": {
+        "required": [
+          "message",
+          "success"
+        ],
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "Indicates whether the OCR operation completed successfully."
+          },
+          "message": {
+            "type": "string",
+            "description": "Provides a descriptive message about the OCR result,\ntypically used for error or status reporting.",
+            "nullable": true
+          },
+          "surname": {
+            "type": "string",
+            "description": "The extracted surname of the document holder.",
+            "nullable": true
+          },
+          "requestId": {
+            "type": "string",
+            "description": "The unique request identifier associated with the OCR operation.",
+            "nullable": true
+          },
+          "givenName": {
+            "type": "string",
+            "description": "The extracted given name(s) of the document holder.",
+            "nullable": true
+          },
+          "otherName": {
+            "type": "string",
+            "nullable": true
+          },
+          "nationalId": {
+            "type": "string",
+            "description": "The extracted national ID number.",
+            "nullable": true
+          },
+          "documentId": {
+            "type": "string",
+            "description": "The extracted document ID or card number.",
+            "nullable": true
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "description": "The extracted date of birth from the ID document.",
+            "nullable": true
+          },
+          "dateOfExpiration": {
+            "type": "string",
+            "description": "The extracted expiration date of the ID document.",
+            "nullable": true
+          },
+          "dateOfIssue": {
+            "type": "string",
+            "description": "The extracted issuance date of the ID document.",
+            "nullable": true
+          },
+          "gender": {
+            "type": "string",
+            "description": "The extracted gender of the document holder.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Represents the result of an OCR extraction performed on a national ID document.\nContains the processing status, diagnostic message, and all personal details\nsuccessfully parsed from the uploaded image."
+      },
+      "OkResult": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PhoneNumberVerificationCreateModel": {
+        "required": [
+          "phoneNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "referenceId": {
+            "type": "string",
+            "description": "A reference to the request used by your external system for reconciliation purposes.",
+            "nullable": true,
+            "example": "001"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "bulkId": {
+            "type": "string",
+            "description": "The unique identifier of the parent bulk request that this individual request belongs to.\nOnly provided when this request was created as part of a bulk request.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "isBlocking": {
+            "type": "boolean",
+            "description": "Determines whether this request should be executed in the background asynchronously (`false`) or synchronously (`true`).",
+            "example": false
+          },
+          "customerId": {
+            "type": "string",
+            "description": "The customer for whom this request is being made against.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "e2a40db2-ae14-491b-ae8e-f95f88ba6f2b"
+          },
+          "phoneNumber": {
+            "minLength": 1,
+            "type": "string",
+            "description": "The phone number to be verified.",
+            "example": "0701234567"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PhoneNumberVerificationStatus": {
+        "enum": [
+          "Pending",
+          "Success",
+          "Failed",
+          "NotFound",
+          "Barred"
+        ],
+        "type": "string"
+      },
+      "PhoneNumberVerificationViewModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "partnerId": {
+            "type": "string",
+            "description": "The unique identifier of the partner account making this request.",
+            "format": "uuid",
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "partner": {
+            "$ref": "#/components/schemas/ComboModel"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bulkId": {
+            "type": "string",
+            "description": "The unique identifier of the parent bulk request that this individual request belongs to.\nOnly provided when this request was created as part of a bulk request.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "customerId": {
+            "type": "string",
+            "description": "The customer for whom this request is being made against.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "e2a40db2-ae14-491b-ae8e-f95f88ba6f2b"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "runningBalance": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "processedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "attemptCount": {
+            "type": "integer",
+            "description": "Total number of times this request has been attempted.",
+            "format": "int32"
+          },
+          "channel": {
+            "type": "string",
+            "description": "The channel through which the request was made.",
+            "nullable": true,
+            "example": "ApiKey"
+          },
+          "requestedBy": {
+            "type": "string",
+            "description": "Identifier of the entity that initiated this request.",
+            "nullable": true
+          },
+          "requestedByData": {
+            "$ref": "#/components/schemas/ComboModel"
+          },
+          "referenceId": {
+            "type": "string",
+            "description": "A reference to the request used by your external system for reconciliation purposes.",
+            "nullable": true,
+            "example": "001"
+          },
+          "errorCode": {
+            "type": "string",
+            "description": "Error code returned when the request fails.",
+            "nullable": true
+          },
+          "errorMessage": {
+            "type": "string",
+            "description": "Detailed error message explaining what went wrong when the request fails.",
+            "nullable": true
+          },
+          "phoneNumber": {
+            "type": "string",
+            "description": "The phone number to be verified.",
+            "nullable": true,
+            "example": "256701234567"
+          },
+          "registeredName": {
+            "type": "string",
+            "description": "The name registered against the provided phone number.",
+            "nullable": true,
+            "example": "JOHN DOE"
+          },
+          "network": {
+            "type": "string",
+            "description": "The network under which the provided phone number is registered.",
+            "nullable": true,
+            "example": "Mtn"
+          },
+          "verificationStatus": {
+            "$ref": "#/components/schemas/PhoneNumberVerificationStatus"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RequestStatus": {
+        "enum": [
+          "Pending",
+          "Processing",
+          "Completed",
+          "Failed",
+          "Expired",
+          "Cancelled"
+        ],
+        "type": "string"
+      },
+      "Shareholder": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "Currency of the shares owned by the shareholder.",
+            "nullable": true
+          },
+          "givenName": {
+            "type": "string",
+            "description": "Given name of the individual.",
+            "nullable": true,
+            "example": "John"
+          },
+          "legalName": {
+            "type": "string",
+            "description": "Legal name of the individual.",
+            "nullable": true,
+            "example": "John Doe"
+          },
+          "middleName": {
+            "type": "string",
+            "description": "Middle name of the individual.",
+            "nullable": true,
+            "example": "Michael"
+          },
+          "numberOfShares": {
+            "type": "string",
+            "description": "Number of shares owned by the shareholder.",
+            "nullable": true,
+            "example": "2"
+          },
+          "shareholding": {
+            "type": "string",
+            "nullable": true
+          },
+          "surname": {
+            "type": "string",
+            "description": "Surname of the shareholder.",
+            "nullable": true,
+            "example": "Doe"
+          },
+          "type": {
+            "type": "string",
+            "description": "Type of shareholder.",
+            "nullable": true,
+            "example": "INDIVIDUAL"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Shares": {
+        "type": "object",
+        "properties": {
+          "numberOfOrdinaryShares": {
+            "type": "string",
+            "nullable": true
+          },
+          "numberOfPreferentialShares": {
+            "type": "string",
+            "nullable": true
+          },
+          "numberOfShares": {
+            "type": "string",
+            "nullable": true
+          },
+          "numberOfUnallotedShares": {
+            "type": "string",
+            "nullable": true
+          },
+          "shareCapital": {
+            "type": "string",
+            "nullable": true
+          },
+          "sharePrice": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "UnauthorizedResult": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UrsbEntityFullResponseData": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "businessRegistrationNumber": {
+            "type": "string",
+            "description": "Business registration number of the business entity.",
+            "nullable": true,
+            "example": "123456789"
+          },
+          "directors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Director"
+            },
+            "nullable": true
+          },
+          "dissolutionDate": {
+            "type": "string",
+            "description": "Date when the business entity was dissolved.",
+            "nullable": true,
+            "example": "2024-08-02"
+          },
+          "entityName": {
+            "type": "string",
+            "description": "Name of the business entity.",
+            "nullable": true,
+            "example": "IOTEC LTD"
+          },
+          "incorporatedIn": {
+            "type": "string",
+            "nullable": true
+          },
+          "incorporationDate": {
+            "type": "string",
+            "description": "Date when the business entity was incorporated.",
+            "nullable": true,
+            "example": "2024-05-02"
+          },
+          "natureOfBusiness": {
+            "type": "string",
+            "description": "Nature of the business entity.",
+            "nullable": true,
+            "example": "Software development"
+          },
+          "numberOfDirectors": {
+            "type": "integer",
+            "description": "Number of directors in the business entity.",
+            "format": "int64",
+            "nullable": true,
+            "example": 3
+          },
+          "numberOfShareholders": {
+            "type": "integer",
+            "description": "Number of shareholders in the business entity.",
+            "format": "int64",
+            "nullable": true,
+            "example": 3
+          },
+          "numberOfSubscribers": {
+            "type": "integer",
+            "description": "Number of subscribers in the business entity.",
+            "format": "int64",
+            "nullable": true,
+            "example": 3
+          },
+          "officialEmail": {
+            "type": "string",
+            "description": "Official email address of the business entity.",
+            "nullable": true,
+            "example": "info@iotec.com"
+          },
+          "officialTelephoneNumber": {
+            "type": "string",
+            "description": "Official telephone number of the business entity.",
+            "nullable": true,
+            "example": "256778612590"
+          },
+          "registrationDate": {
+            "type": "string",
+            "description": "Date when the business entity was registered.",
+            "nullable": true,
+            "example": "2024-08-01"
+          },
+          "registrationStatus": {
+            "type": "string",
+            "description": "Status of the business entity's registration.",
+            "nullable": true,
+            "example": "Registered"
+          },
+          "secretary": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Director"
+            },
+            "nullable": true
+          },
+          "shareCapital": {
+            "type": "string",
+            "nullable": true
+          },
+          "shareholders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Shareholder"
+            },
+            "nullable": true
+          },
+          "shares": {
+            "$ref": "#/components/schemas/Shares"
+          },
+          "subType": {
+            "type": "string",
+            "description": "The sub-type of the business entity.",
+            "nullable": true,
+            "example": "PUBLIC COMPANY"
+          },
+          "subscribers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Director"
+            },
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "description": "The type of the business entity.",
+            "nullable": true,
+            "example": "COMPANY"
+          }
+        },
+        "additionalProperties": false
+      },
+      "VerifyPersonInformationRequestModel": {
+        "type": "object",
+        "properties": {
+          "referenceId": {
+            "type": "string",
+            "description": "A reference to the request used by your external system for reconciliation purposes.",
+            "nullable": true,
+            "example": "001"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "bulkId": {
+            "type": "string",
+            "description": "The unique identifier of the parent bulk request that this individual request belongs to.\nOnly provided when this request was created as part of a bulk request.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "isBlocking": {
+            "type": "boolean",
+            "description": "Determines whether this request should be executed in the background asynchronously (`false`) or synchronously (`true`).",
+            "example": false
+          },
+          "customerId": {
+            "type": "string",
+            "description": "The customer for whom this request is being made against.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "e2a40db2-ae14-491b-ae8e-f95f88ba6f2b"
+          },
+          "nationalId": {
+            "type": "string",
+            "description": "The National Identification Number (NIN) of the National ID card owned by the individual to be verified.",
+            "nullable": true,
+            "example": "CM12345678Y3NA"
+          },
+          "documentId": {
+            "type": "string",
+            "description": "The document/card number of the National ID card owned by the individual to be verified.",
+            "nullable": true,
+            "example": "012345678"
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "description": "Date of birth of the individual to be verified.",
+            "nullable": true,
+            "example": "1951-05-30"
+          },
+          "dateOfExpiration": {
+            "type": "string",
+            "description": "Date of birth of expiriation of the card.",
+            "nullable": true,
+            "example": "1951-05-30"
+          },
+          "surname": {
+            "type": "string",
+            "description": "Surname of the individual to be verified.",
+            "nullable": true,
+            "example": "DOE"
+          },
+          "givenNames": {
+            "type": "string",
+            "description": "Given names of the individual to be verified.",
+            "nullable": true,
+            "example": "JOHN"
+          },
+          "gender": {
+            "type": "string",
+            "nullable": true
+          },
+          "captureMethod": {
+            "$ref": "#/components/schemas/CaptureMethod"
+          },
+          "ocrId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "VerifyPersonInformationViewModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "partnerId": {
+            "type": "string",
+            "description": "The unique identifier of the partner account making this request.",
+            "format": "uuid",
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "partner": {
+            "$ref": "#/components/schemas/ComboModel"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bulkId": {
+            "type": "string",
+            "description": "The unique identifier of the parent bulk request that this individual request belongs to.\nOnly provided when this request was created as part of a bulk request.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "5e83b187-801e-410e-b76e-f491928547e0"
+          },
+          "customerId": {
+            "type": "string",
+            "description": "The customer for whom this request is being made against.",
+            "format": "uuid",
+            "nullable": true,
+            "example": "e2a40db2-ae14-491b-ae8e-f95f88ba6f2b"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "runningBalance": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "processedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "attemptCount": {
+            "type": "integer",
+            "description": "Total number of times this request has been attempted.",
+            "format": "int32"
+          },
+          "channel": {
+            "type": "string",
+            "description": "The channel through which the request was made.",
+            "nullable": true,
+            "example": "ApiKey"
+          },
+          "requestedBy": {
+            "type": "string",
+            "description": "Identifier of the entity that initiated this request.",
+            "nullable": true
+          },
+          "requestedByData": {
+            "$ref": "#/components/schemas/ComboModel"
+          },
+          "referenceId": {
+            "type": "string",
+            "description": "A reference to the request used by your external system for reconciliation purposes.",
+            "nullable": true,
+            "example": "001"
+          },
+          "errorCode": {
+            "type": "string",
+            "description": "Error code returned when the request fails.",
+            "nullable": true
+          },
+          "errorMessage": {
+            "type": "string",
+            "description": "Detailed error message explaining what went wrong when the request fails.",
+            "nullable": true
+          },
+          "nationalId": {
+            "type": "string",
+            "description": "The National Identification Number (NIN) of the National ID Card owned by the individual to be verified.",
+            "nullable": true,
+            "example": "CM12345678Y3NA"
+          },
+          "documentId": {
+            "type": "string",
+            "description": "The document/card number of the National ID Card owned by the individual to be verified.",
+            "nullable": true,
+            "example": "012345678"
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "description": "Date of birth of the individual to be verified.",
+            "nullable": true,
+            "example": "1951-05-30"
+          },
+          "surname": {
+            "type": "string",
+            "description": "Surname of the individual to be verified.",
+            "nullable": true,
+            "example": "DOE"
+          },
+          "givenNames": {
+            "type": "string",
+            "description": "Given names of the individual to be verified.",
+            "nullable": true,
+            "example": "JOHN"
+          },
+          "otherNames": {
+            "type": "string",
+            "description": "Other names of the individual to be verified.",
+            "nullable": true,
+            "example": "JUNIOR"
+          },
+          "dateOfExpiration": {
+            "type": "string",
+            "description": "The expiration date of the identity document in YYYY-MM-DD format.",
+            "nullable": true,
+            "example": "2030-12-31"
+          },
+          "gender": {
+            "type": "string",
+            "nullable": true
+          },
+          "captureMethod": {
+            "$ref": "#/components/schemas/CaptureMethod"
+          },
+          "multiRequestId": {
+            "type": "string",
+            "description": "The unique identifier used to group verification permutations produced from a single request.",
+            "format": "uuid",
+            "example": "c541eb61-ccac-4c121b626-5792a4d138c4"
+          },
+          "permutation": {
+            "type": "integer",
+            "description": "Numeric index identifying which verification permutation this response represents.",
+            "format": "int32",
+            "example": 2
+          },
+          "matchingStatus": {
+            "type": "string",
+            "description": "Indicates whether the provided personal information matches the data stored on the National ID card.",
+            "nullable": true,
+            "example": "true"
+          },
+          "cardStatus": {
+            "type": "string",
+            "description": "Indicates the current validity status of the National ID card.",
+            "nullable": true,
+            "example": "Valid"
+          },
+          "transactionStatus": {
+            "type": "string",
+            "description": "Indicates the status of the verification transaction.",
+            "nullable": true,
+            "example": "Ok"
+          },
+          "document": {
+            "$ref": "#/components/schemas/DocViewModel"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "AML Screening"
+    },
+    {
+      "name": "Business Search"
+    },
+    {
+      "name": "Face Match"
+    },
+    {
+      "name": "ID Verification"
+    },
+    {
+      "name": "Liveness Detection"
+    },
+    {
+      "name": "Phone Number Verification"
+    }
+  ]
+}

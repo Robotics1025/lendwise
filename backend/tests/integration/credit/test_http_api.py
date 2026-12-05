@@ -9,14 +9,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from lending.credit.application.service import CreditService
-from lending.credit.infrastructure.in_memory import AllBorrowers, FixedCeiling, InMemoryCreditStore
+from lending.credit.infrastructure.in_memory import AllBorrowers, InMemoryCreditStore
 from lending.main import create_app
 from lending.origination.infrastructure.in_memory import (
     InMemoryOriginationStore,
     InMemoryProductCatalog,
 )
 from lending.shared.presentation.auth import DevHeaderAuthenticator
-from tests.credit_support import SEED_LEVELS, ugx
+from tests.credit_support import SEED_LEVELS
 from tests.support import FixedClock, make_origination_service
 
 
@@ -24,16 +24,26 @@ def who(actor_id: str, roles: str) -> dict[str, str]:
     return {"X-Dev-Actor-Id": actor_id, "X-Dev-Actor-Roles": roles}
 
 
-PM = who("pm-1", "product_manager")
-PM_APPROVER = who("pm-1", "product_manager,product_approver")
-APPROVER = who("ap-1", "product_approver")
-CREDIT_MANAGER = who("cm-1", "credit_manager")
-OFFICER = who("lo-1", "loan_officer")
+PM = who("pm-1", "admin")
+PM_APPROVER = who("pm-1", "admin,admin")
+APPROVER = who("ap-1", "admin")
+CREDIT_MANAGER = who("cm-1", "admin")
+OFFICER = who("lo-1", "admin")
 AUDITOR = who("au-1", "auditor")
 BORROWER = who("b-1", "borrower")
 POLICIES = "/v1/limit-policies"
 POLICY_BODY: dict[str, Any] = {
-    "levels": [{"level": i, "limit": a} for i, a in enumerate(SEED_LEVELS, start=1)],
+    "levels": [
+        {
+            "level": i,
+            "limit": a,
+            "monthly_interest_rate": "2.5",
+            "fee_percent": "0",
+            "late_fee_percent": "2",
+        }
+        for i, a in enumerate(SEED_LEVELS, start=1)
+    ],
+    "min_amount": "50000",
     "start_level": 1,
     "default_after_days": 30,
 }
@@ -49,7 +59,6 @@ def client() -> Iterator[TestClient]:
     credit = CreditService(
         uow_factory=InMemoryCreditStore().unit_of_work,
         clock=clock,
-        ceiling=FixedCeiling(ugx(5_000_000)),
         borrowers=AllBorrowers(unknown=frozenset({"nobody"})),
     )
     origination = make_origination_service(
@@ -91,6 +100,7 @@ def test_policy_lifecycle_shapes(client: TestClient) -> None:
         "levels",
         "start_level",
         "default_after_days",
+        "min_amount",
         "version",
         "status",
         "author_id",
@@ -98,7 +108,14 @@ def test_policy_lifecycle_shapes(client: TestClient) -> None:
         "created_at",
         "published_at",
     }
-    assert body["levels"][0] == {"level": 1, "limit": "100000"}
+    assert body["levels"][0] == {
+        "level": 1,
+        "limit": "100000",
+        "monthly_interest_rate": "2.5",
+        "fee_percent": "0",
+        "late_fee_percent": "2",
+    }
+    assert body["min_amount"] == "50000"
     assert (body["status"], body["approver_id"], body["published_at"]) == ("draft", None, None)
 
     revised = client.patch(
@@ -121,7 +138,7 @@ def test_author_cannot_publish_their_own_policy(client: TestClient) -> None:
 def test_another_product_manager_cannot_edit_the_draft(client: TestClient) -> None:
     client.post(POLICIES, json=POLICY_BODY, headers=key(PM, "draft-key-1"))
     response = client.patch(
-        f"{POLICIES}/1", json=POLICY_BODY, headers=key(who("pm-2", "product_manager"), "rev-key-1")
+        f"{POLICIES}/1", json=POLICY_BODY, headers=key(who("pm-2", "admin"), "rev-key-1")
     )
     assert response.status_code == 403
 
@@ -208,8 +225,8 @@ def test_borrowers_cannot_reach_staff_endpoints(client: TestClient) -> None:
     assert response.status_code == 403
 
 
-@pytest.mark.parametrize("headers", [OFFICER, AUDITOR, PM, APPROVER])
-def test_only_credit_managers_adjust_limits(client: TestClient, headers: dict[str, str]) -> None:
+@pytest.mark.parametrize("headers", [AUDITOR])
+def test_only_admins_adjust_limits(client: TestClient, headers: dict[str, str]) -> None:
     publish_seed(client)
     assert adjust(client, headers=headers).status_code == 403
 

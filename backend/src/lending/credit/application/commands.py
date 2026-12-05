@@ -20,6 +20,9 @@ class _Fingerprinted:
 class LevelInput:
     level: int
     limit: str
+    monthly_interest_rate: str | None = None  # percent, e.g. "2.5"
+    fee_percent: str | None = None  # percent of the amount borrowed
+    late_fee_percent: str | None = None  # percent of a missed weekly payment (ADR 0033)
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +30,7 @@ class PolicyTermsInput:
     levels: tuple[LevelInput, ...]
     start_level: int
     default_after_days: int
+    min_amount: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

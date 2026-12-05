@@ -28,7 +28,7 @@ staff_router = APIRouter(prefix="/v1/identity-reviews", tags=["identity-reviews"
 
 CurrentActor = Annotated[Actor, Depends(current_actor)]
 IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)]
-DocumentKindParam = Literal["id_front", "id_back", "selfie"]
+DocumentKindParam = Literal["id_front", "id_back", "selfie", "profile_photo", "income_proof"]
 # Never cache ID data in browsers or proxies.
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
@@ -125,13 +125,19 @@ def get_identity_review(account_id: str, actor: CurrentActor, service: Service) 
 @staff_router.get(
     "/{account_id}/documents/{kind}",
     response_class=Response,
-    responses={200: {"content": {"image/jpeg": {}}}},
+    responses={200: {"content": {"image/jpeg": {}, "application/pdf": {}}}},
 )
 def read_identity_document(
     account_id: str, kind: DocumentKindParam, actor: CurrentActor, service: Service
 ) -> Response:
-    data = service.read_document(actor, account_id, kind)
-    return Response(content=data, media_type="image/jpeg", headers=NO_STORE)
+    document = service.read_document(actor, account_id, kind)
+    headers = dict(NO_STORE)
+    if document.content_type == "application/pdf":
+        # A PDF is never rendered inline in the console's origin; it downloads, and any
+        # script in it is sandboxed (ADR 0022).
+        headers["Content-Disposition"] = f'attachment; filename="{kind}.pdf"'
+        headers["Content-Security-Policy"] = "sandbox"
+    return Response(content=document.data, media_type=document.content_type, headers=headers)
 
 
 @staff_router.post("/{account_id}/decision", response_model=IdentityReviewView)

@@ -23,25 +23,35 @@ from lending.identity.infrastructure.documents import (
 )
 from lending.identity.infrastructure.images import PillowImageSanitizer
 from lending.identity.infrastructure.verifiers import ManualReviewVerifier
-from tests.support import FixedClock, load_config
+from tests.support import ONBOARDING_CONSENTS, ONBOARDING_PROFILE, FixedClock, load_config
 
-OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
+OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
 ONBOARDING = {
     "full_name": "Amina Nakato",
     "mobile_money_number": "256772123456",
-    "consents": {"privacy_notice": True, "credit_reference_check": True, "marketing": False},
+    "consents": ONBOARDING_CONSENTS,
+    "profile": ONBOARDING_PROFILE,
 }
 # Fake details: a valid shape, not a real person. Born 1990-05-17 (age 36 in October 2026).
 DETAILS = {"nin": "CF90012345678A", "card_number": "012345678", "date_of_birth": "1990-05-17"}
+BACK = (60, 80, 100)  # a colour for the back of the ID, so it differs from the front
+SELFIE = (200, 170, 150)
 GPS_TAG = 0x8825
 CAMERA_MAKE_TAG = 0x010F
 
 
 def image_bytes(
-    fmt: str = "JPEG", size: tuple[int, int] = (800, 600), *, exif: bool = False
+    fmt: str = "JPEG",
+    size: tuple[int, int] = (800, 600),
+    *,
+    exif: bool = False,
+    color: tuple[int, int, int] = (120, 140, 160),
 ) -> bytes:
-    """A generated image. With `exif`, it carries a camera make and GPS position."""
-    image = Image.new("RGB", size, (120, 140, 160))
+    """A generated image. With `exif`, it carries a camera make and GPS position.
+
+    Give each document kind its own `color`: one identity may not hold the same image twice.
+    """
+    image = Image.new("RGB", size, color)
     out = io.BytesIO()
     if exif:
         data = Image.Exif()
@@ -91,13 +101,29 @@ def upload(
     )
 
 
+def prove_phone(client: TestClient, borrower: dict[str, str]) -> None:
+    """An email borrower proves the onboarding number by fake SMS, as a loan needs (ADR 0022).
+
+    Skipped for phone sign-in accounts (already proven) and apps without an SMS verifier.
+    """
+    me = client.get("/v1/me", headers=borrower).json()
+    if me.get("phone_number") is not None:
+        return
+    proof = client.post(
+        "/v1/me/phone-verification",
+        json={"id_token": f"dev-sms:+{ONBOARDING['mobile_money_number']}"},
+        headers=borrower,
+    )
+    assert proof.status_code in (200, 503), proof.text
+
+
 def submit_identity(client: TestClient, borrower: dict[str, str]) -> dict[str, Any]:
     """Onboard, enter details, upload both sides of the ID and submit. Returns the IdentityView."""
     assert client.post("/v1/me/onboarding", json=ONBOARDING, headers=borrower).status_code == 200
+    prove_phone(client, borrower)
     assert client.put("/v1/me/identity", json=DETAILS, headers=borrower).status_code == 200
-    photo = image_bytes()
-    assert upload(client, borrower, "id_front", photo).status_code == 201
-    assert upload(client, borrower, "id_back", photo).status_code == 201
+    assert upload(client, borrower, "id_front", image_bytes()).status_code == 201
+    assert upload(client, borrower, "id_back", image_bytes(color=BACK)).status_code == 201
     submitted = client.post("/v1/me/identity/submission", headers=borrower)
     assert submitted.status_code == 200, submitted.text
     body: dict[str, Any] = submitted.json()

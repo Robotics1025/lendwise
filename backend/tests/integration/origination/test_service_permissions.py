@@ -32,7 +32,7 @@ def test_borrower_cannot_decide(
 
 
 def test_officer_who_is_also_the_applicant_cannot_decide(service: OriginationService) -> None:
-    dual = Actor("staff-7", frozenset({Role.BORROWER, Role.LOAN_OFFICER}))
+    dual = Actor("staff-7", frozenset({Role.BORROWER, Role.ADMIN}))
     app = service.submit(dual, submit_cmd(borrower_id="staff-7"))
     with pytest.raises(Exception, match="own application"):
         service.decide(dual, decide_cmd(app.id))

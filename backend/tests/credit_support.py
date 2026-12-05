@@ -25,10 +25,17 @@ def ladder(
 
 
 def terms_input(
-    amounts: tuple[str, ...] = SEED_LEVELS, start_level: int = 1, default_after_days: int = 30
+    amounts: tuple[str, ...] = SEED_LEVELS,
+    start_level: int = 1,
+    default_after_days: int = 30,
+    rate: str = "2.5",
+    fee: str = "0",
+    min_amount: str = "50000",
 ) -> PolicyTermsInput:
+    """Priced levels (ADR 0032): every level at `rate` % a month and `fee` %."""
     return PolicyTermsInput(
-        levels=tuple(LevelInput(i, a) for i, a in enumerate(amounts, start=1)),
+        levels=tuple(LevelInput(i, a, rate, fee) for i, a in enumerate(amounts, start=1)),
         start_level=start_level,
         default_after_days=default_after_days,
+        min_amount=min_amount,
     )

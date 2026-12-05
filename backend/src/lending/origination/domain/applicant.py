@@ -9,39 +9,32 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
-from enum import StrEnum
+from decimal import Decimal
 
 from lending.origination.domain.product_terms import InvalidApplication
+from lending.shared.domain.income import IncomeSource as IncomeSource
+from lending.shared.domain.income import parse_income_source
 from lending.shared.domain.model import DomainError
 from lending.shared.domain.money import Money
+from lending.shared.domain.national_id import NIN, NIN_RULE
+from lending.shared.domain.text import InvalidText, clean_text
 
-NIN = re.compile(r"[A-Z]{2}[0-9A-Z]{12}")
 UGANDA_MSISDN = re.compile(r"2567[0-9]{8}")
 DECIMAL = re.compile(r"\d{1,18}(\.\d{1,4})?")
 MIN_AGE, MAX_AGE = 18, 75
 PURPOSE_LENGTH = (3, 200)
-FIELDS = (
-    "nin",
-    "date_of_birth",
-    "mobile_money_number",
-    "income_source",
-    "monthly_income",
-    "existing_loans",
-    "purpose",
-    "weekly_affordable_repayment",
-)
+FIELDS = ("nin", "date_of_birth", "mobile_money_number", "purpose")
+# Optional since ADR 0014: the app asks only for the purpose. None means "not asked".
+OPTIONAL_MONEY = ("monthly_income", "existing_loans", "weekly_affordable_repayment")
 
 
-class IncomeSource(StrEnum):
-    SALARIED = "salaried"
-    BUSINESS = "business"
-    FARMING = "farming"
-    CASUAL = "casual"
-    OTHER = "other"
+# Highest declared monthly income, other-loan repayments or weekly repayment: a sanity limit
+# against typing errors (one billion shillings), not lending policy.
+MAX_DECLARED_AMOUNT = Decimal(1_000_000_000)
 
 
 def _invalid(field: str, rule: str) -> InvalidApplication:
-    return InvalidApplication(f"applicant.{field} {rule}")
+    return InvalidApplication(f"applicant.{field} {rule}", field=f"applicant.{field}")
 
 
 def _text(field: str, raw: object) -> str:
@@ -52,7 +45,7 @@ def _text(field: str, raw: object) -> str:
 
 def _income_source(raw: object) -> IncomeSource:
     try:
-        return IncomeSource(_text("income_source", raw))
+        return parse_income_source(_text("income_source", raw))
     except ValueError:
         raise _invalid(
             "income_source", f"must be one of {[s.value for s in IncomeSource]}"
@@ -68,20 +61,25 @@ def _money(field: str, raw: object, currency: str) -> Money:
         raise _invalid(field, f"must be a whole amount in {currency}") from None
 
 
+def _optional_money(field: str, fields: Mapping[str, object], currency: str) -> Money | None:
+    raw = fields.get(field)
+    return None if raw is None else _money(field, raw, currency)
+
+
 @dataclass(frozen=True, slots=True)
 class ApplicantProfile:
     nin: str
     date_of_birth: date
     mobile_money_number: str
-    income_source: IncomeSource
-    monthly_income: Money
-    existing_loans: Money
+    income_source: IncomeSource | None
+    monthly_income: Money | None
+    existing_loans: Money | None
     purpose: str
-    weekly_affordable_repayment: Money
+    weekly_affordable_repayment: Money | None
 
     def __post_init__(self) -> None:
         if not isinstance(self.nin, str) or not NIN.fullmatch(self.nin):
-            raise _invalid("nin", "must be 2 capital letters followed by 12 letters or digits")
+            raise _invalid("nin", NIN_RULE)
         if not isinstance(self.date_of_birth, date):
             raise _invalid("date_of_birth", "must be a date")
         if not isinstance(self.mobile_money_number, str) or not UGANDA_MSISDN.fullmatch(
@@ -90,19 +88,26 @@ class ApplicantProfile:
             raise _invalid(
                 "mobile_money_number", "must be a Uganda mobile number like 2567XXXXXXXX"
             )
-        try:
-            object.__setattr__(self, "income_source", IncomeSource(self.income_source))
-        except ValueError:
-            raise _invalid(
-                "income_source", f"must be one of {[s.value for s in IncomeSource]}"
-            ) from None
-        for field in ("monthly_income", "existing_loans", "weekly_affordable_repayment"):
+        if self.income_source is not None:
+            try:
+                object.__setattr__(self, "income_source", parse_income_source(self.income_source))
+            except ValueError:
+                raise _invalid(
+                    "income_source", f"must be one of {[s.value for s in IncomeSource]}"
+                ) from None
+        for field in OPTIONAL_MONEY:
             value = getattr(self, field)
-            if not isinstance(value, Money) or value.amount < 0:
+            if value is not None and (not isinstance(value, Money) or value.amount < 0):
                 raise _invalid(field, "must be a non-negative amount")
-        purpose = self.purpose.strip() if isinstance(self.purpose, str) else ""
-        if not PURPOSE_LENGTH[0] <= len(purpose) <= PURPOSE_LENGTH[1]:
-            raise _invalid("purpose", "must be 3 to 200 characters")
+            if value is not None and value.amount > MAX_DECLARED_AMOUNT:
+                raise _invalid(
+                    field, f"must be at most {MAX_DECLARED_AMOUNT:,} (check for extra zeros)"
+                )
+        low, high = PURPOSE_LENGTH
+        try:
+            purpose = clean_text(self.purpose, field="applicant.purpose", low=low, high=high)
+        except InvalidText:
+            raise _invalid("purpose", f"must be {low} to {high} characters of plain text") from None
         object.__setattr__(self, "purpose", purpose)
 
     @classmethod
@@ -122,12 +127,16 @@ class ApplicantProfile:
             nin=_text("nin", fields["nin"]),
             date_of_birth=dob,
             mobile_money_number=_text("mobile_money_number", fields["mobile_money_number"]),
-            income_source=_income_source(fields["income_source"]),
-            monthly_income=_money("monthly_income", fields["monthly_income"], currency),
-            existing_loans=_money("existing_loans", fields["existing_loans"], currency),
+            income_source=(
+                None
+                if fields.get("income_source") is None
+                else _income_source(fields["income_source"])
+            ),
+            monthly_income=_optional_money("monthly_income", fields, currency),
+            existing_loans=_optional_money("existing_loans", fields, currency),
             purpose=_text("purpose", fields["purpose"]),
-            weekly_affordable_repayment=_money(
-                "weekly_affordable_repayment", fields["weekly_affordable_repayment"], currency
+            weekly_affordable_repayment=_optional_money(
+                "weekly_affordable_repayment", fields, currency
             ),
         )
 

@@ -45,8 +45,37 @@ class BorrowingFrozen(CodedError):
     error_code = "borrowing_frozen"
 
 
+class LimitCurrencyMismatch(CodedError):
+    """The borrower's limit is in another currency than the loan; it cannot be compared."""
+
+    status_code = 409
+    error_code = "limit_currency_mismatch"
+
+
+class PricingChanged(CodedError):
+    """The borrower applied with the price of a level that is not theirs now (ADR 0032): their
+    level moved, or a new pricing version was published. The app reloads the terms."""
+
+    status_code = 409
+    error_code = "pricing_changed"
+
+
 class LimitsUnavailable(CodedError):
     """No limit policy is in force, so no application can be checked against a limit."""
 
     status_code = 503
     error_code = "limit_policy_missing"
+
+
+class PhoneNotVerified(CodedError):
+    """An email account has not proven the phone its loan would be paid to (ADR 0022)."""
+
+    status_code = 409
+    error_code = "phone_not_verified"
+
+
+class LoanInProgress(CodedError):
+    """One loan at a time: an application is in progress or a loan is not repaid (ADR 0018)."""
+
+    status_code = 409
+    error_code = "loan_in_progress"

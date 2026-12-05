@@ -1,0 +1,19 @@
+# Only pyproject.toml, uv.lock, src/, config/, migrations/, alembic.ini and the entrypoint are needed.
+**/__pycache__
+**/*.py[cod]
+.venv
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.hypothesis
+.coverage
+htmlcov
+dist
+build
+tests
+# Secrets and local data never enter the image.
+.env
+.env.*
+.kyc-store
+supabase
+.gcloudignore

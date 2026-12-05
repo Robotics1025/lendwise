@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 
@@ -13,58 +15,208 @@ from lending.identity.application.errors import (
     GoogleNotConfigured,
     InvalidCredentials,
     InvalidGoogleToken,
+    InvalidOrExpiredCode,
     InvalidOrExpiredToken,
     InvalidSession,
+    PasswordAlreadySetError,
 )
-from lending.identity.application.ports import GoogleIdentity
+from lending.identity.application.ports import GoogleIdentity, UnitOfWork
 from lending.identity.application.service import IdentityService
-from lending.identity.domain.account import InvalidAccount
+from lending.identity.application.staff_service import StaffService
+from lending.identity.application.views import SessionView
+from lending.identity.domain.account import Account, InvalidAccount
 from lending.identity.infrastructure.mail import InMemoryEmailSender
 from lending.shared.application.security import Actor, Role
-from tests.support import FixedClock
+from tests.support import ONBOARDING_CONSENTS, ONBOARDING_PROFILE, SUBMITTED_AT, FixedClock
 
-from .conftest import PASSWORD, FakeGoogle, last_link_token
+from .conftest import (
+    CODE,
+    PASSWORD,
+    FakeGoogle,
+    fast_hasher,
+    last_code,
+    last_link_token,
+    sign_up,
+)
 
 TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]{16,256}")
 
 
 def verified(identity: IdentityService, mailbox: InMemoryEmailSender, email: str) -> str:
-    identity.signup(email, PASSWORD)
-    return identity.verify_email(last_link_token(mailbox)).token
+    """A borrower who finished all three sign-up steps. Returns their session token."""
+    return sign_up(identity, mailbox, email).token
 
 
-# --- Sign-up and verification --------------------------------------------------------------
+def code_actor(identity: IdentityService, session: SessionView) -> Actor:
+    actor = identity.resolve(session.token)
+    assert actor is not None
+    return actor
 
 
-def test_signup_sends_a_single_use_verification_link_to_the_portal(
-    identity: IdentityService, mailbox: InMemoryEmailSender
+# --- Sign-up: email, code, password --------------------------------------------------------
+
+
+def test_signup_emails_a_6_digit_code_and_a_link_and_stores_neither(
+    identity: IdentityService,
+    mailbox: InMemoryEmailSender,
+    identity_uow: Callable[[], UnitOfWork],
 ) -> None:
-    identity.signup("  Amina@Example.com ", PASSWORD)
+    identity.signup("  Amina@Example.com ")
 
     [message] = mailbox.sent
     assert message.to == "amina@example.com"
+    code = last_code(mailbox)
+    assert re.fullmatch(r"[0-9]{6}", code) and code in message.subject
     assert "http://portal.test/verify-email?token=" in message.body
-    session = identity.verify_email(last_link_token(mailbox))
+    with identity_uow() as uow:
+        account = uow.accounts.get_by_email("amina@example.com")
+    assert account is not None and account.email_code is not None
+    assert (account.email_verified, account.password_hash) == (False, None)
+    assert code not in account.email_code.code_digest
+    assert account.email_code.expires_at == account.email_code.issued_at + timedelta(minutes=15)
+    assert account.email_code.attempts == 0
+
+
+def test_the_code_signs_in_and_works_once(
+    identity: IdentityService, mailbox: InMemoryEmailSender
+) -> None:
+    identity.signup("amina@example.com")
+    code = last_code(mailbox)
+
+    session = identity.verify_email_code("AMINA@example.com", code)
+
     assert TOKEN_FORMAT.fullmatch(session.token)
     assert session.me.email_verified and session.me.roles == ("borrower",)
-    assert session.me.onboarding_completed is False
+    assert identity.me(code_actor(identity, session)) == session.me
+    with pytest.raises(InvalidOrExpiredCode, match=r"^That code is wrong or has expired\.$"):
+        identity.verify_email_code("amina@example.com", code)
+    # The emailed link was spent with it.
     with pytest.raises(InvalidOrExpiredToken):
         identity.verify_email(last_link_token(mailbox))
 
 
-def test_verification_link_expires_after_24_hours(
+def test_the_link_still_verifies_and_retires_the_code(
+    identity: IdentityService, mailbox: InMemoryEmailSender
+) -> None:
+    identity.signup("amina@example.com")
+    code = last_code(mailbox)
+    session = identity.verify_email(last_link_token(mailbox))
+    assert session.me.email_verified
+    with pytest.raises(InvalidOrExpiredCode):
+        identity.verify_email_code("amina@example.com", code)
+    with pytest.raises(InvalidOrExpiredToken):
+        identity.verify_email(last_link_token(mailbox))
+
+
+def test_the_code_expires_after_15_minutes(
     identity: IdentityService, mailbox: InMemoryEmailSender, clock: FixedClock
 ) -> None:
-    identity.signup("amina@example.com", PASSWORD)
-    clock.current += timedelta(hours=24)
-    with pytest.raises(InvalidOrExpiredToken):
-        identity.verify_email(last_link_token(mailbox))
+    identity.signup("amina@example.com")
+    clock.current += timedelta(minutes=15)
+    with pytest.raises(InvalidOrExpiredCode):
+        identity.verify_email_code("amina@example.com", last_code(mailbox))
 
 
-@pytest.mark.parametrize("token", ["unknown-token-value-123", ""])
-def test_unknown_token_is_invalid(identity: IdentityService, token: str) -> None:
-    with pytest.raises(InvalidOrExpiredToken):
-        identity.verify_email(token)
+def wrong(code: str) -> str:
+    return f"{(int(code) + 1) % 1_000_000:06d}"
+
+
+def test_five_wrong_guesses_kill_the_code(
+    identity: IdentityService, mailbox: InMemoryEmailSender, clock: FixedClock
+) -> None:
+    identity.signup("amina@example.com")
+    code = last_code(mailbox)
+    for _ in range(5):
+        with pytest.raises(InvalidOrExpiredCode):
+            identity.verify_email_code("amina@example.com", wrong(code))
+    with pytest.raises(InvalidOrExpiredCode):
+        identity.verify_email_code("amina@example.com", code)
+
+    # A resend (after the 60 s cooldown) issues a fresh, working code.
+    clock.current += timedelta(seconds=60)
+    identity.resend_verification("amina@example.com")
+    assert identity.verify_email_code("amina@example.com", last_code(mailbox)).me.email_verified
+
+
+def test_four_wrong_guesses_still_allow_the_right_code(
+    identity: IdentityService, mailbox: InMemoryEmailSender
+) -> None:
+    identity.signup("amina@example.com")
+    code = last_code(mailbox)
+    for _ in range(4):
+        with pytest.raises(InvalidOrExpiredCode):
+            identity.verify_email_code("amina@example.com", wrong(code))
+    assert identity.verify_email_code("amina@example.com", code).me.email_verified
+
+
+@pytest.mark.parametrize(
+    ("email", "code"),
+    [
+        ("nobody@example.com", "123456"),
+        ("not an email", "123456"),
+        ("amina@example.com", "12345"),
+        ("amina@example.com", "12345a"),
+    ],
+)
+def test_unknown_emails_and_malformed_codes_get_the_same_error(
+    identity: IdentityService, mailbox: InMemoryEmailSender, email: str, code: str
+) -> None:
+    identity.signup("amina@example.com")
+    with pytest.raises(InvalidOrExpiredCode, match=r"^That code is wrong or has expired\.$"):
+        identity.verify_email_code(email, code)
+
+
+def test_a_staff_account_never_gets_or_redeems_a_code(
+    identity: IdentityService, staff: StaffService, mailbox: InMemoryEmailSender
+) -> None:
+    staff.invite_from_cli(email="root@lendwise.test", full_name="Root Admin", roles=["admin"])
+    sent = len(mailbox.sent)
+    identity.signup("root@lendwise.test")
+    identity.resend_verification("root@lendwise.test")
+    assert len(mailbox.sent) == sent
+    with pytest.raises(InvalidOrExpiredCode):
+        identity.verify_email_code("root@lendwise.test", "123456")
+
+
+def test_resend_replaces_the_code(
+    identity: IdentityService, mailbox: InMemoryEmailSender, clock: FixedClock
+) -> None:
+    identity.signup("amina@example.com")
+    first = last_code(mailbox)
+    clock.current += timedelta(seconds=60)
+    identity.resend_verification("amina@example.com")
+    second = last_code(mailbox)
+    if first != second:  # a 1-in-a-million collision would make this check meaningless
+        with pytest.raises(InvalidOrExpiredCode):
+            identity.verify_email_code("amina@example.com", first)
+    assert identity.verify_email_code("amina@example.com", second).me.email_verified
+
+
+def test_resend_waits_60_seconds_between_codes(
+    identity: IdentityService, mailbox: InMemoryEmailSender, clock: FixedClock
+) -> None:
+    identity.signup("amina@example.com")
+    identity.resend_verification("amina@example.com")
+    clock.current += timedelta(seconds=59)
+    identity.resend_verification("amina@example.com")
+    assert len(mailbox.sent) == 1
+    clock.current += timedelta(seconds=1)
+    identity.resend_verification("amina@example.com")
+    assert len(mailbox.sent) == 2
+
+
+def test_verification_emails_are_limited_to_3_an_hour(
+    identity: IdentityService, mailbox: InMemoryEmailSender, clock: FixedClock
+) -> None:
+    identity.signup("amina@example.com")
+    for _ in range(5):
+        clock.current += timedelta(minutes=1)
+        identity.resend_verification("amina@example.com")
+    assert len(mailbox.sent) == 3
+
+    clock.current += timedelta(hours=1)
+    identity.resend_verification("AMINA@example.com")
+    assert len(mailbox.sent) == 4
 
 
 def test_signup_does_not_reveal_existing_accounts(
@@ -73,58 +225,96 @@ def test_signup_does_not_reveal_existing_accounts(
     verified(identity, mailbox, "amina@example.com")
 
     # Same (empty) answer; the owner is told they already have an account.
-    assert identity.signup("amina@example.com", "another long password") is None
+    assert identity.signup("amina@example.com") is None
     assert mailbox.sent[-1].subject == "You already have an account"
     assert "verify-email" not in mailbox.sent[-1].body
-    # The password was not changed by the second sign-up.
-    with pytest.raises(InvalidCredentials):
-        identity.login("amina@example.com", "another long password")
+    assert not CODE.findall(mailbox.sent[-1].body)
     assert identity.login("amina@example.com", PASSWORD).me.email == "amina@example.com"
 
 
-def test_signup_again_before_verifying_resends_and_keeps_the_first_password(
+def test_signup_again_before_verifying_sends_a_fresh_code(
     identity: IdentityService, mailbox: InMemoryEmailSender
 ) -> None:
-    identity.signup("amina@example.com", PASSWORD)
+    identity.signup("amina@example.com")
     first_token = last_link_token(mailbox)
-    identity.signup("amina@example.com", "attacker chosen password")
+    identity.signup("amina@example.com")
 
+    assert len(mailbox.sent) == 2
     with pytest.raises(InvalidOrExpiredToken):  # replaced by the newer link
         identity.verify_email(first_token)
-    identity.verify_email(last_link_token(mailbox))
-    with pytest.raises(InvalidCredentials):
-        identity.login("amina@example.com", "attacker chosen password")
-    identity.login("amina@example.com", PASSWORD)
+    assert identity.verify_email_code("amina@example.com", last_code(mailbox)).me.email_verified
 
 
-@pytest.mark.parametrize("password", ["p" * 9, "p" * 129])
-def test_password_length_bounds(identity: IdentityService, password: str) -> None:
-    with pytest.raises(InvalidAccount, match="10 to 128"):
-        identity.signup("amina@example.com", password)
-
-
-def test_verification_emails_are_limited_to_3_an_hour(
-    identity: IdentityService, mailbox: InMemoryEmailSender, clock: FixedClock
-) -> None:
-    identity.signup("amina@example.com", PASSWORD)
-    for _ in range(5):
-        identity.resend_verification("amina@example.com")
-    assert len(mailbox.sent) == 3
-
-    clock.current += timedelta(hours=1, seconds=1)
-    identity.resend_verification("AMINA@example.com")
-    assert len(mailbox.sent) == 4
-
-
-def test_resend_is_silent_for_unknown_or_verified_addresses(
+def test_signup_after_an_abandoned_password_step_sends_a_new_code(
     identity: IdentityService, mailbox: InMemoryEmailSender
+) -> None:
+    identity.signup("amina@example.com")
+    identity.verify_email_code("amina@example.com", last_code(mailbox))  # never set a password
+
+    identity.signup("amina@example.com")
+    assert mailbox.sent[-1].subject.startswith("Your verification code")
+    session = identity.verify_email_code("amina@example.com", last_code(mailbox))
+    me = identity.set_first_password(code_actor(identity, session), PASSWORD)
+    assert me.email == "amina@example.com"
+    assert identity.login("amina@example.com", PASSWORD).me.id == me.id
+
+
+def test_resend_is_silent_for_unknown_or_finished_addresses(
+    identity: IdentityService, mailbox: InMemoryEmailSender, clock: FixedClock
 ) -> None:
     verified(identity, mailbox, "amina@example.com")
     sent = len(mailbox.sent)
+    clock.current += timedelta(minutes=5)
     identity.resend_verification("amina@example.com")
     identity.resend_verification("nobody@example.com")
     identity.resend_verification("not an email")
     assert len(mailbox.sent) == sent
+
+
+# --- Step 3: the first password -------------------------------------------------------------
+
+
+def test_the_first_password_is_set_once(
+    identity: IdentityService, mailbox: InMemoryEmailSender
+) -> None:
+    identity.signup("amina@example.com")
+    actor = code_actor(
+        identity, identity.verify_email_code("amina@example.com", last_code(mailbox))
+    )
+
+    identity.set_first_password(actor, PASSWORD)
+
+    with pytest.raises(PasswordAlreadySetError):
+        identity.set_first_password(actor, "another long password")
+    with pytest.raises(InvalidCredentials):
+        identity.login("amina@example.com", "another long password")
+    identity.login("amina@example.com", PASSWORD)
+
+
+@pytest.mark.parametrize("password", ["p" * 9, "p" * 129])
+def test_password_length_bounds(
+    identity: IdentityService, mailbox: InMemoryEmailSender, password: str
+) -> None:
+    identity.signup("amina@example.com")
+    actor = code_actor(
+        identity, identity.verify_email_code("amina@example.com", last_code(mailbox))
+    )
+    with pytest.raises(InvalidAccount, match="10 to 128"):
+        identity.set_first_password(actor, password)
+
+
+def test_a_google_account_without_a_password_may_set_one(
+    identity: IdentityService, google: FakeGoogle
+) -> None:
+    google.identities["tok"] = google_identity()
+    session = identity.google_sign_in("tok")
+    identity.set_first_password(code_actor(identity, session), PASSWORD)
+    assert identity.login("amina@example.com", PASSWORD).me.id == session.me.id
+
+
+def test_dev_header_actors_cannot_set_a_password(identity: IdentityService) -> None:
+    with pytest.raises(AccountRequired):
+        identity.set_first_password(Actor("officer-1", frozenset({Role.ADMIN})), PASSWORD)
 
 
 # --- Login ---------------------------------------------------------------------------------
@@ -146,10 +336,33 @@ def test_wrong_password_and_unknown_email_get_the_same_error(
     assert len(set(errors)) == 1
 
 
-def test_unverified_account_gets_403_only_with_the_right_password(
-    identity: IdentityService,
+def test_an_account_without_a_password_gets_the_generic_error(
+    identity: IdentityService, mailbox: InMemoryEmailSender
 ) -> None:
-    identity.signup("amina@example.com", PASSWORD)
+    identity.signup("amina@example.com")  # step 1 only
+    with pytest.raises(InvalidCredentials, match="email or password is incorrect"):
+        identity.login("amina@example.com", PASSWORD)
+    identity.verify_email_code("amina@example.com", last_code(mailbox))  # step 2, no password
+    with pytest.raises(InvalidCredentials, match="email or password is incorrect"):
+        identity.login("amina@example.com", PASSWORD)
+
+
+def test_a_legacy_unverified_account_gets_403_only_with_the_right_password(
+    identity: IdentityService, identity_uow: Callable[[], UnitOfWork]
+) -> None:
+    """Accounts that chose a password at sign-up before the code flow existed."""
+    with identity_uow() as uow:
+        uow.accounts.add(
+            Account(
+                id=uuid4(),
+                email="amina@example.com",
+                email_verified=False,
+                roles=frozenset({"borrower"}),
+                created_at=SUBMITTED_AT,
+                password_hash=fast_hasher().hash(PASSWORD),
+            )
+        )
+        uow.commit()
     with pytest.raises(InvalidCredentials):
         identity.login("amina@example.com", "wrong password!!")
     with pytest.raises(EmailNotVerified):
@@ -222,17 +435,17 @@ def test_google_links_to_an_existing_verified_account(
     identity.login("amina@example.com", PASSWORD)  # the password still works
 
 
-def test_google_on_an_unverified_account_drops_the_unproven_password(
+def test_google_verifies_an_account_stuck_at_the_code_step(
     identity: IdentityService, google: FakeGoogle
 ) -> None:
-    identity.signup("amina@example.com", PASSWORD)  # maybe not the owner of the address
+    identity.signup("amina@example.com")  # maybe not the owner of the address
     google.identities["tok"] = google_identity()
 
     session = identity.google_sign_in("tok")
 
     assert session.me.email_verified
-    with pytest.raises(InvalidCredentials):
-        identity.login("amina@example.com", PASSWORD)
+    identity.set_first_password(code_actor(identity, session), PASSWORD)
+    assert identity.login("amina@example.com", PASSWORD).me.id == session.me.id
 
 
 def test_google_rejects_unverified_email_and_bad_tokens(
@@ -274,7 +487,7 @@ def test_google_not_configured(
 
 # --- Me and onboarding ---------------------------------------------------------------------
 
-CONSENTS = {"privacy_notice": True, "credit_reference_check": True, "marketing": False}
+CONSENTS = ONBOARDING_CONSENTS
 
 
 def test_onboarding_completes_the_profile(
@@ -284,7 +497,11 @@ def test_onboarding_completes_the_profile(
     assert actor is not None
 
     me = identity.complete_onboarding(
-        actor, full_name="Amina Nakato", mobile_money_number="256772123456", consents=CONSENTS
+        actor,
+        full_name="Amina Nakato",
+        mobile_money_number="256772123456",
+        consents=CONSENTS,
+        profile=ONBOARDING_PROFILE,
     )
 
     assert (me.onboarding_completed, me.display_name, me.mobile_money_number) == (
@@ -298,9 +515,13 @@ def test_onboarding_completes_the_profile(
 def test_staff_dev_actor_gets_a_me_without_account_and_cannot_onboard(
     identity: IdentityService,
 ) -> None:
-    officer = Actor("officer-1", frozenset({Role.LOAN_OFFICER}))
+    officer = Actor("officer-1", frozenset({Role.ADMIN}))
     assert identity.me(officer).id == "officer-1"
     with pytest.raises(AccountRequired):
         identity.complete_onboarding(
-            officer, full_name="Officer", mobile_money_number="256772123456", consents=CONSENTS
+            officer,
+            full_name="Officer",
+            mobile_money_number="256772123456",
+            consents=CONSENTS,
+            profile=ONBOARDING_PROFILE,
         )

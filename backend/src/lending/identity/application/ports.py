@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from types import TracebackType
@@ -10,13 +10,16 @@ from typing import Protocol, Self
 from uuid import UUID
 
 from lending.identity.domain.account import Account, Session, VerificationToken
+from lending.identity.domain.avatar import Avatar
+from lending.identity.domain.payment_methods import PaymentMethod
+from lending.identity.domain.registry_review import RegistryAnswer
 from lending.identity.domain.verification import (
     IdentityStatus,
     IdentityVerification,
     ImageType,
     ReviewOutcome,
 )
-from lending.shared.application.ports import IdempotencyStore
+from lending.shared.application.ports import IdempotencyStore, Outbox
 
 
 class PasswordHasher(Protocol):
@@ -41,6 +44,16 @@ class GoogleIdentity:
     name: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class PhoneIdentity:
+    subject: str
+    phone_number: str
+
+
+class PhoneTokenVerifier(Protocol):
+    def verify(self, id_token: str) -> PhoneIdentity: ...
+
+
 class GoogleTokenVerifier(Protocol):
     def verify(self, id_token: str) -> GoogleIdentity:
         """Raise `InvalidGoogleToken` unless the token is genuine, current and for this app."""
@@ -55,12 +68,24 @@ class StaffPosition:
     account_id: UUID
 
 
+@dataclass(frozen=True, slots=True, order=True)
+class CustomerPosition:
+    """Where a customer page ends: newest account first, ties broken by account id."""
+
+    created_at: datetime
+    account_id: UUID
+
+
 class Accounts(Protocol):
     def get(self, account_id: UUID) -> Account | None: ...
 
     def get_by_email(self, email: str) -> Account | None: ...
 
     def get_by_google_subject(self, subject: str) -> Account | None: ...
+
+    def get_by_login_phone(self, phone: str) -> Account | None:
+        """The account with this number, locked until commit so PIN guesses are counted in turn."""
+        ...
 
     def add(self, account: Account) -> None: ...
 
@@ -72,8 +97,23 @@ class Accounts(Protocol):
         """Store `last_sign_in_at` without a version bump, so parallel sign-ins never conflict."""
         ...
 
+    def list_referred(self, codes: Collection[str], limit: int) -> list[Account]:
+        """Accounts that signed up with one of `codes`, newest first."""
+        ...
+
     def list_staff(self, after: StaffPosition | None, limit: int) -> list[Account]:
         """Accounts holding a staff role, after `after`, oldest first."""
+        ...
+
+    def search_borrowers(
+        self, query: str | None, before: CustomerPosition | None, limit: int
+    ) -> list[Account]:
+        """Borrower accounts, newest first, strictly before `before`.
+
+        A `query` matches, case-insensitively, part of the name or email; part of the sign-in or
+        mobile money number when it has three or more digits (typed as 07..., 256... or +256...);
+        or the end of the National ID number (NIN) when it has four or more characters.
+        """
         ...
 
 
@@ -111,6 +151,42 @@ class EmailLog(Protocol):
     def add(self, email: str, at: datetime) -> None: ...
 
 
+class PaymentMethods(Protocol):
+    """Numbers borrowers added to repay from (ADR 0015)."""
+
+    def for_account(self, account_id: UUID) -> list[PaymentMethod]:
+        """The account's added numbers, oldest first.
+
+        Locks the account's numbers until commit, so concurrent adds are counted in turn.
+        """
+        ...
+
+    def add(self, method: PaymentMethod) -> None:
+        """Store a new number; `Conflict` if the account already has it."""
+        ...
+
+    def remove(self, account_id: UUID, method_id: UUID) -> bool:
+        """Delete one of the account's numbers; False if it has no such number."""
+        ...
+
+
+class Avatars(Protocol):
+    """The borrower's chosen profile photo metadata (ADR 0021); the image is a stored blob."""
+
+    def get(self, account_id: UUID) -> Avatar | None: ...
+
+    def save(self, avatar: Avatar) -> None:
+        """Store a first avatar (version 1) or replace version `avatar.version - 1`.
+
+        Fails with `Conflict` at commit (or sooner) if another write got there first.
+        """
+        ...
+
+    def remove(self, account_id: UUID) -> Avatar | None:
+        """Delete the account's avatar metadata; the removed avatar, or None if it had none."""
+        ...
+
+
 # --- Identity verification ----------------------------------------------------------------
 
 
@@ -137,6 +213,15 @@ class IdentityVerifications(Protocol):
         """Identities with a submission in one of `statuses`, after `after`, oldest first."""
         ...
 
+    def statuses(self, account_ids: Collection[UUID]) -> dict[UUID, IdentityStatus]:
+        """The identity status of each account that has a verification record."""
+        ...
+
+    def holder_of(self, nin: str, card_number: str, *, excluding: UUID) -> UUID | None:
+        """Another account whose pending or verified identity has this NIN (any case) or card
+        number (ADR 0022). The database enforces the same with partial unique indexes."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class AuditEntry:
@@ -149,11 +234,27 @@ class AuditEntry:
     detail: Mapping[str, str] = field(default_factory=dict)
 
 
+@dataclass(frozen=True, slots=True)
+class AuditRecord:
+    """A committed audit entry and its position in the log (higher is later)."""
+
+    id: int
+    entry: AuditEntry
+
+
 class AuditLog(Protocol):
     def append(self, entry: AuditEntry) -> None: ...
 
     def for_account(self, account_id: UUID) -> list[AuditEntry]:
         """Committed entries for one account, oldest first."""
+        ...
+
+    def page(self, account_id: UUID | None, before: int | None, limit: int) -> list[AuditRecord]:
+        """Committed entries (of one account, or all), newest first, with id below `before`."""
+        ...
+
+    def latest_by_action(self, action: str) -> list[AuditRecord]:
+        """The newest committed entry with this action for each account, newest first."""
         ...
 
 
@@ -186,6 +287,13 @@ class ImageSanitizer(Protocol):
         """
         ...
 
+    def square(self, data: bytes, image_type: ImageType) -> SanitizedImage:
+        """Like `sanitize`, then centre-cropped to the avatar square (ADR 0021).
+
+        Raises `UnsupportedImage` as `sanitize` does and `ImageTooSmall` below the minimum.
+        """
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class SubmittedIdentity:
@@ -194,6 +302,7 @@ class SubmittedIdentity:
     nin: str
     card_number: str
     date_of_birth: date
+    login_phone: str | None = None  # +256…, the SMS-proven sign-in number
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,6 +311,29 @@ class Assessment:
     reason_code: str
     note: str
     verifier: str  # recorded as `decided_by` = "verifier:<name>"
+
+
+@dataclass(frozen=True, slots=True)
+class RegistryQuery:
+    """What a borrower submitted, as the national ID registry is asked about it."""
+
+    reference: str  # our id for the check, kept by the provider for reconciliation
+    nin: str
+    card_number: str
+    date_of_birth: date
+    full_name: str | None
+
+
+class RegistryUnavailable(Exception):
+    """The registry gave no usable answer (timeout, outage, no credit); staff decide instead."""
+
+
+class NationalIdRegistry(Protocol):
+    """Checks submitted details against the national ID register (NIRA), through a provider."""
+
+    def check(self, query: RegistryQuery) -> RegistryAnswer:
+        """The registry's answer; raises `RegistryUnavailable` when there is none."""
+        ...
 
 
 class IdentityVerifier(Protocol):
@@ -234,7 +366,18 @@ class UnitOfWork(Protocol):
     def audit(self) -> AuditLog: ...
 
     @property
+    def payment_methods(self) -> PaymentMethods: ...
+
+    @property
+    def avatars(self) -> Avatars: ...
+
+    @property
     def idempotency(self) -> IdempotencyStore: ...
+
+    @property
+    def outbox(self) -> Outbox:
+        """Events committed with the change that caused them (ADR 0003, ADR 0012)."""
+        ...
 
     def __enter__(self) -> Self: ...
 

@@ -27,7 +27,7 @@ from lending.identity.application.verification_service import (
     DecideIdentity,
     IdentityVerificationService,
 )
-from lending.identity.domain.account import Account
+from lending.identity.domain.account import Account, BorrowerProfile
 from lending.identity.domain.verification import InvalidIdentity, ReviewOutcome
 from lending.identity.infrastructure.documents import InMemoryDocumentStore
 from lending.identity.infrastructure.images import PillowImageSanitizer
@@ -39,20 +39,24 @@ from lending.shared.application.errors import (
 )
 from lending.shared.application.security import Actor, Role
 from lending.shared.domain.model import StateConflict
-from tests.support import FixedClock, load_config
+from tests.support import ONBOARDING_CONSENTS, ONBOARDING_PROFILE, FixedClock, load_config
 from tests.support_kyc import (
+    BACK,
     DETAILS,
+    SELFIE,
     encrypted_memory_store,
     image_bytes,
     make_verification_service,
     review_codes,
 )
 
-OFFICER = Actor("officer-1", frozenset({Role.LOAN_OFFICER}))
-MANAGER = Actor("manager-1", frozenset({Role.CREDIT_MANAGER}))
+OFFICER = Actor("officer-1", frozenset({Role.ADMIN}))
+MANAGER = Actor("manager-1", frozenset({Role.ADMIN}))
 AUDITOR = Actor("auditor-1", frozenset({Role.AUDITOR}))
 PHOTO = image_bytes()
-CONSENTS = {"privacy_notice": True, "credit_reference_check": True, "marketing": False}
+BACK_PHOTO = image_bytes(color=BACK)
+SELFIE_PHOTO = image_bytes(color=SELFIE)
+CONSENTS = ONBOARDING_CONSENTS
 
 
 def new_borrower(
@@ -75,6 +79,7 @@ def new_borrower(
             mobile_money_number="256772123456",
             consents=CONSENTS,
             notice_versions=load_config("consents.json")["notices"],
+            profile=BorrowerProfile.parse(ONBOARDING_PROFILE),
             at=clock.now(),
         )
     with uow_factory() as uow:
@@ -104,14 +109,23 @@ def borrower(identity_uow: Callable[[], UnitOfWork], clock: FixedClock) -> Actor
     return new_borrower(identity_uow, clock)
 
 
-def fill(kyc: IdentityVerificationService, borrower: Actor) -> None:
-    kyc.save_details(borrower, **DETAILS)
+def unique_details(n: int) -> dict[str, str]:
+    """Fake details for the n-th borrower: one NIN and card per account (ADR 0022)."""
+    return {**DETAILS, "nin": f"CF900123456{n:02d}A", "card_number": f"1{n:08d}"}
+
+
+def fill(
+    kyc: IdentityVerificationService, borrower: Actor, details: dict[str, str] = DETAILS
+) -> None:
+    kyc.save_details(borrower, **details)
     kyc.upload_document(borrower, kind="id_front", data=PHOTO)
-    kyc.upload_document(borrower, kind="id_back", data=PHOTO)
+    kyc.upload_document(borrower, kind="id_back", data=BACK_PHOTO)
 
 
-def submitted(kyc: IdentityVerificationService, borrower: Actor) -> None:
-    fill(kyc, borrower)
+def submitted(
+    kyc: IdentityVerificationService, borrower: Actor, details: dict[str, str] = DETAILS
+) -> None:
+    fill(kyc, borrower, details)
     assert kyc.submit(borrower).status == "pending"
 
 
@@ -166,7 +180,7 @@ def test_details_then_documents_then_submission(
         "1990-05-17",
     )
     kyc.upload_document(borrower, kind="id_front", data=PHOTO)
-    view = kyc.upload_document(borrower, kind="id_back", data=image_bytes("PNG"))
+    view = kyc.upload_document(borrower, kind="id_back", data=image_bytes("PNG", color=BACK))
     assert [d.kind for d in view.documents] == ["id_front", "id_back"]
     assert view.documents[0].uploaded_at == clock.now().isoformat()
 
@@ -183,7 +197,7 @@ def test_submission_lists_what_is_missing(
     kyc: IdentityVerificationService, identity_uow: Callable[[], UnitOfWork], clock: FixedClock
 ) -> None:
     not_onboarded = new_borrower(identity_uow, clock, "late@example.com", onboard=False)
-    kyc.upload_document(not_onboarded, kind="id_back", data=PHOTO)
+    kyc.upload_document(not_onboarded, kind="id_back", data=BACK_PHOTO)
     with pytest.raises(IdentityIncompleteError) as error:
         kyc.submit(not_onboarded)
     assert error.value.missing == ("details", "id_front", "onboarding")
@@ -199,7 +213,7 @@ def test_selfie_required_by_configuration(
     with pytest.raises(IdentityIncompleteError) as error:
         kyc.submit(borrower)
     assert error.value.missing == ("selfie",)
-    kyc.upload_document(borrower, kind="selfie", data=PHOTO)
+    kyc.upload_document(borrower, kind="selfie", data=SELFIE_PHOTO)
     assert kyc.submit(borrower).status == "pending"
 
 
@@ -249,7 +263,8 @@ def test_png_disguised_as_jpeg_is_detected_by_its_bytes(
     view = kyc.upload_document(borrower, kind="id_front", data=image_bytes("PNG"))
     assert [d.kind for d in view.documents] == ["id_front"]
     stored = kyc.read_document(OFFICER, borrower.id, "id_front")
-    assert stored.startswith(b"\xff\xd8\xff")  # stored as a re-encoded JPEG
+    assert stored.content_type == "image/jpeg"
+    assert stored.data.startswith(b"\xff\xd8\xff")  # stored as a re-encoded JPEG
 
 
 @pytest.mark.parametrize(
@@ -277,8 +292,52 @@ def test_images_are_stored_encrypted_without_metadata(
 
     [ciphertext] = raw_store.blobs.values()
     assert not ciphertext.startswith(b"\xff\xd8") and b"TestCam" not in ciphertext
-    plain = kyc.read_document(OFFICER, borrower.id, "id_front")
+    plain = kyc.read_document(OFFICER, borrower.id, "id_front").data
     assert b"TestCam" not in plain and b"Exif" not in plain
+
+
+PDF = b"%PDF-1.4\n%fake payslip, not a real document\n%%EOF\n"
+
+
+def test_an_income_proof_pdf_is_stored_encrypted_as_sent(
+    kyc: IdentityVerificationService, borrower: Actor, raw_store: InMemoryDocumentStore
+) -> None:
+    view = kyc.upload_document(borrower, kind="income_proof", data=PDF)
+    assert [(d.kind, d.content_type) for d in view.documents] == [
+        ("income_proof", "application/pdf")
+    ]
+    [ciphertext] = raw_store.blobs.values()
+    assert b"payslip" not in ciphertext
+    stored = kyc.read_document(OFFICER, borrower.id, "income_proof")
+    assert (stored.data, stored.content_type) == (PDF, "application/pdf")
+
+
+@pytest.mark.parametrize("kind", ["id_front", "id_back", "selfie", "profile_photo"])
+def test_only_income_proof_may_be_a_pdf(
+    kyc: IdentityVerificationService, borrower: Actor, kind: str
+) -> None:
+    with pytest.raises(UnsupportedImage, match="must be a JPEG, PNG or WebP image"):
+        kyc.upload_document(borrower, kind=kind, data=PDF)
+
+
+def test_a_profile_photo_follows_the_image_rules(
+    kyc: IdentityVerificationService, borrower: Actor
+) -> None:
+    with pytest.raises(ImageTooSmall):
+        kyc.upload_document(borrower, kind="profile_photo", data=image_bytes(size=(500, 500)))
+    view = kyc.upload_document(borrower, kind="profile_photo", data=image_bytes(exif=True))
+    assert [(d.kind, d.content_type) for d in view.documents] == [("profile_photo", "image/jpeg")]
+    stored = kyc.read_document(OFFICER, borrower.id, "profile_photo")
+    assert b"TestCam" not in stored.data
+
+
+def test_replacing_a_pdf_income_proof_with_a_photo(
+    kyc: IdentityVerificationService, borrower: Actor, raw_store: InMemoryDocumentStore
+) -> None:
+    kyc.upload_document(borrower, kind="income_proof", data=PDF)
+    kyc.upload_document(borrower, kind="income_proof", data=PHOTO)
+    assert len(raw_store.blobs) == 1
+    assert kyc.read_document(OFFICER, borrower.id, "income_proof").content_type == "image/jpeg"
 
 
 def test_replacing_a_document_deletes_the_old_blob(
@@ -467,7 +526,7 @@ def test_staff_cannot_review_their_own_identity(
     kyc: IdentityVerificationService, borrower: Actor
 ) -> None:
     submitted(kyc, borrower)
-    both = Actor(borrower.id, frozenset({Role.BORROWER, Role.LOAN_OFFICER}))
+    both = Actor(borrower.id, frozenset({Role.BORROWER, Role.ADMIN}))
     with pytest.raises(PermissionDenied):
         decide(kyc, borrower, actor=both)
 
@@ -476,9 +535,6 @@ def test_staff_cannot_review_their_own_identity(
     "actor",
     [
         Actor("b", frozenset({Role.BORROWER})),
-        Actor("p", frozenset({Role.PRODUCT_MANAGER})),
-        Actor("o", frozenset({Role.OPERATIONS})),
-        Actor("a", frozenset({Role.ADMIN})),
     ],
     ids=lambda a: next(iter(a.roles)).value,
 )
@@ -513,7 +569,7 @@ def test_queue_is_oldest_first_and_pages(
     borrowers = []
     for n in range(3):
         person = new_borrower(identity_uow, clock, f"b{n}@example.com")
-        submitted(kyc, person)
+        submitted(kyc, person, unique_details(n))
         borrowers.append(person.id)
         clock.current += timedelta(minutes=5)
     new_borrower(identity_uow, clock, "idle@example.com")  # never submitted: not listed

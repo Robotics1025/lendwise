@@ -18,6 +18,10 @@ FEE_KINDS = ("fixed", "percentage")
 TERM_UNITS = ("day", "month")
 # Day products are repaid in one payment; month products in monthly instalments (ADR 0007).
 STYLE_FOR_UNIT = {"day": "single", "month": "monthly_instalments"}
+STYLES_FOR_UNIT = {
+    "day": frozenset({"single", "weekly_instalments"}),
+    "month": frozenset({"monthly_instalments"}),
+}
 
 
 class InvalidApplication(DomainError):
@@ -84,7 +88,7 @@ class ProductTerms:
             raise DomainError("allowed terms must be positive and strictly ascending")
         object.__setattr__(self, "allowed_terms", terms)
         style = self.repayment_style or STYLE_FOR_UNIT[self.term_unit]
-        if style != STYLE_FOR_UNIT[self.term_unit]:
+        if style not in STYLES_FOR_UNIT[self.term_unit]:
             raise DomainError(f"{self.term_unit} products cannot be repaid as {style}")
         object.__setattr__(self, "repayment_style", style)
         _percentage(self.monthly_interest_rate, "monthly interest rate")

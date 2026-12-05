@@ -1,0 +1,64 @@
+name: Deploy
+
+# Ships main to Google Cloud Run once CI has passed on it (ADR 0020). Authenticates with
+# Workload Identity Federation: no Google key is stored in GitHub.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  PROJECT: lend-514711
+  REGION: africa-south1
+  REGISTRY: africa-south1-docker.pkg.dev/lend-514711/lendwise
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api
+            service: lendwise-api
+            context: backend
+            dockerfile: backend/Dockerfile
+          - name: admin
+            service: lendwise-admin
+            context: .
+            dockerfile: apps/admin-web/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/500410976681/locations/global/workloadIdentityPools/github/providers/github
+          service_account: github-deployer@lend-514711.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push the image
+        run: |
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          IMAGE="${REGISTRY}/${{ matrix.name }}:$(git rev-parse --short=7 HEAD)"
+          docker build -f "${{ matrix.dockerfile }}" -t "$IMAGE" "${{ matrix.context }}"
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Deploy to Cloud Run
+        run: gcloud run deploy "${{ matrix.service }}" --project "$PROJECT" --region "$REGION" --image "$IMAGE" --quiet

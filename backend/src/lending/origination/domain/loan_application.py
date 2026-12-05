@@ -2,9 +2,11 @@
 
 Lifecycle:
 
-    submitted -> in_review (assigned) -> approved (offer issued) -> offer_accepted
+    submitted -> approved (offer issued) -> offer_accepted
                                                                  -> offer_expired
-    submitted | in_review -> rejected
+    submitted -> rejected
+
+`in_review` is kept only for applications stored before ADR 0035 removed assignment.
 
 Applications stored before migration 0002 may lack a profile, reason codes or an offer; the
 reconstitution constructor accepts that history, while every command enforces today's rules.
@@ -14,13 +16,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from uuid import UUID
 
 from lending.origination.domain.applicant import ApplicantProfile
 from lending.origination.domain.events import (
-    ApplicationAssigned,
     ApplicationRejected,
     ApplicationSubmitted,
     LoanApproved,
@@ -43,6 +44,7 @@ from lending.origination.domain.product_terms import (
 )
 from lending.origination.domain.quote import Quote
 from lending.origination.domain.reason_codes import check_code_count
+from lending.shared.domain.calendar import kampala_date
 from lending.shared.domain.model import AggregateRoot, DomainError, StateConflict, require_utc
 from lending.shared.domain.money import Money
 
@@ -118,7 +120,6 @@ class LoanApplication(AggregateRoot):
         status: ApplicationStatus,
         decision: Decision | None,
         applicant: ApplicantProfile | None = None,
-        assignee_id: str | None = None,
         offer: Offer | None = None,
         acceptance: Acceptance | None = None,
         version: int = 0,
@@ -132,8 +133,6 @@ class LoanApplication(AggregateRoot):
             raise DomainError(f"status {status.value} is inconsistent with its decision record")
         if decision is not None and status not in _STATUSES_BY_OUTCOME[decision.outcome]:
             raise DomainError(f"status {status.value} contradicts decision {decision.outcome}")
-        if status is ApplicationStatus.IN_REVIEW and not assignee_id:
-            raise DomainError("an application in review needs an assignee")
         if offer is not None and (decision is None or decision.outcome is DecisionOutcome.REJECT):
             raise DomainError("only an approved application carries an offer")
         if (
@@ -157,7 +156,6 @@ class LoanApplication(AggregateRoot):
         self._status = status
         self._decision = decision
         self._applicant = applicant
-        self._assignee_id = assignee_id
         self._offer = offer
         self._acceptance = acceptance
         # Optimistic concurrency token, managed by the persistence adapter.
@@ -176,7 +174,9 @@ class LoanApplication(AggregateRoot):
         submitted_at: datetime,
         applicant: ApplicantProfile,
         sla_due_at: datetime,
+        submitted_on: date | None = None,
     ) -> LoanApplication:
+        """`submitted_on` is the local calendar date of `submitted_at` (Kampala by default)."""
         if not borrower_id:
             raise InvalidApplication("borrower is required")
         if not isinstance(applicant, ApplicantProfile):
@@ -186,7 +186,7 @@ class LoanApplication(AggregateRoot):
         if sla_due_at < submitted_at:
             raise InvalidApplication("the review deadline cannot predate the submission")
         ensure_within_terms(terms, amount, term, term_unit)
-        applicant.check_age(submitted_at.date())
+        applicant.check_age(submitted_on or kampala_date(submitted_at))
 
         application = cls(
             id=id,
@@ -217,30 +217,6 @@ class LoanApplication(AggregateRoot):
         return application
 
     # --- Commands ------------------------------------------------------------------------
-
-    def assign(self, assignee_id: str, *, at: datetime, assigned_by: str) -> None:
-        """Start (or hand over) the review. Review time counts from the first assignment."""
-        at = require_utc(at, "assigned_at")
-        if self._status not in OPEN_STATUSES:
-            raise StateConflict(f"application {self._id} is already {self._status.value}")
-        if not assignee_id or not assignee_id.strip() or not assigned_by:
-            raise InvalidApplication("assignee and assigning actor are required")
-        if assignee_id == self._borrower_id:
-            raise SelfDecisionNotAllowed("an applicant cannot review their own application")
-        if at < self._submitted_at:
-            raise InvalidApplication("an assignment cannot predate the submission")
-        previous = self._assignee_id
-        self._assignee_id = assignee_id
-        self._status = ApplicationStatus.IN_REVIEW
-        self._record(
-            ApplicationAssigned(
-                occurred_at=at,
-                application_id=self._id,
-                assignee_id=assignee_id,
-                assigned_by=assigned_by,
-                previous_assignee_id=previous,
-            )
-        )
 
     def approve(
         self,
@@ -408,10 +384,6 @@ class LoanApplication(AggregateRoot):
     @property
     def applicant(self) -> ApplicantProfile | None:
         return self._applicant
-
-    @property
-    def assignee_id(self) -> str | None:
-        return self._assignee_id
 
     @property
     def offer(self) -> Offer | None:

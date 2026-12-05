@@ -60,6 +60,7 @@ from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
 from lending.shared.domain.model import DomainEvent
 from lending.shared.domain.money import Money
+from lending.shared.infrastructure.outbox_feed import PostgresOutboxFeed
 
 SCHEMA = "credit"
 UNIQUE_VIOLATION = "23505"
@@ -86,6 +87,8 @@ limit_policy_versions = Table(
     Column("levels", JSONB, nullable=False),
     Column("start_level", Integer, nullable=False),
     Column("default_after_days", Integer, nullable=False),
+    # The smallest loan (ADR 0032); NULL on versions written before pricing moved onto levels.
+    Column("min_amount", Numeric(18, 4), nullable=True),
     Column("status", String(16), nullable=False),
     Column("author_id", Text, nullable=False),
     Column("approver_id", Text, nullable=True),
@@ -207,7 +210,21 @@ def _opt_utc(value: datetime | None) -> datetime | None:
 
 
 def _levels_json(terms: LimitPolicyTerms) -> list[dict[str, Any]]:
-    return [{"level": lv.level, "limit": f"{lv.limit.amount:f}"} for lv in terms.levels]
+    out: list[dict[str, Any]] = []
+    for lv in terms.levels:
+        item: dict[str, Any] = {"level": lv.level, "limit": f"{lv.limit.amount:f}"}
+        if lv.monthly_interest_rate is not None:
+            item["monthly_interest_rate"] = f"{lv.monthly_interest_rate:f}"
+        if lv.fee_percent is not None:
+            item["fee_percent"] = f"{lv.fee_percent:f}"
+        if lv.late_fee_percent is not None:
+            item["late_fee_percent"] = f"{lv.late_fee_percent:f}"
+        out.append(item)
+    return out
+
+
+def _pct(value: object) -> Decimal | None:
+    return None if value is None else Decimal(str(value))
 
 
 def _version_from(m: RowMapping) -> PolicyVersion:
@@ -215,10 +232,20 @@ def _version_from(m: RowMapping) -> PolicyVersion:
         number=m["number"],
         terms=LimitPolicyTerms(
             levels=tuple(
-                LimitLevel(item["level"], Money.of(item["limit"], "UGX")) for item in m["levels"]
+                LimitLevel(
+                    item["level"],
+                    Money.of(item["limit"], "UGX"),
+                    _pct(item.get("monthly_interest_rate")),
+                    _pct(item.get("fee_percent")),
+                    _pct(item.get("late_fee_percent")),
+                )
+                for item in m["levels"]
             ),
             start_level=m["start_level"],
             default_after_days=m["default_after_days"],
+            min_amount=None
+            if m["min_amount"] is None
+            else Money.of(Decimal(m["min_amount"]).normalize(), "UGX"),
         ),
         status=PolicyStatus(m["status"]),
         author_id=m["author_id"],
@@ -236,6 +263,7 @@ def _version_row(v: PolicyVersion) -> dict[str, Any]:
         "levels": _levels_json(v.terms),
         "start_level": v.terms.start_level,
         "default_after_days": v.terms.default_after_days,
+        "min_amount": None if v.terms.min_amount is None else v.terms.min_amount.amount,
         "status": v.status.value,
         "author_id": v.author_id,
         "approver_id": v.approver_id,
@@ -278,6 +306,10 @@ class PostgresCreditStore:
 
     def unit_of_work(self) -> PostgresUnitOfWork:
         return PostgresUnitOfWork(self.engine)
+
+    def outbox_feed(self) -> PostgresOutboxFeed:
+        """Read-only access to committed events, for other contexts (ADR 0012)."""
+        return PostgresOutboxFeed(self.engine, outbox, "id")
 
 
 class _Session:

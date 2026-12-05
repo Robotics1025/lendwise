@@ -12,13 +12,10 @@ class Role(StrEnum):
     """Mirrors the `Role` union in packages/api-types; adding one is a contract change."""
 
     BORROWER = "borrower"
-    LOAN_OFFICER = "loan_officer"
-    CREDIT_MANAGER = "credit_manager"
-    PRODUCT_MANAGER = "product_manager"
-    PRODUCT_APPROVER = "product_approver"
-    OPERATIONS = "operations"
-    AUDITOR = "auditor"
+    # Runs the console: every staff action (ADR 0035).
     ADMIN = "admin"
+    # Looks only: reads everything staff can read, changes nothing.
+    AUDITOR = "auditor"
 
 
 @dataclass(frozen=True, slots=True)

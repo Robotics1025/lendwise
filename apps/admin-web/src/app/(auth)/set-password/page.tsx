@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { AuthCard } from "@/components/auth/AuthCard";
+import { AuthShell } from "@/components/auth/AuthShell";
 import { SetPasswordForm } from "@/components/auth/SetPasswordForm";
-import { Icon } from "@/components/Icon";
+import { AuthAlert } from "@/components/auth/AuthField";
 
 export const metadata: Metadata = { title: "Choose your password" };
 export const dynamic = "force-dynamic";
@@ -17,28 +17,19 @@ export default async function SetPasswordPage({ searchParams }: { searchParams: 
   const raw = (await searchParams).token;
   const token = typeof raw === "string" && TOKEN.test(raw) ? raw : null;
   return (
-    <AuthCard
-      heading="Choose your password"
+    <AuthShell
+      title="Choose your password"
+      description={token ? "You were invited to the LendWise staff console. Set a password to finish." : undefined}
       footer={
         <p>
           Already set up?{" "}
-          <Link href="/signin" className="link">
+          <Link href="/signin" className="font-medium text-brand underline underline-offset-4 hover:no-underline">
             Sign in
           </Link>
         </p>
       }
     >
-      {token ? (
-        <>
-          <p className="mb-5 text-center text-sm text-text-muted">You were invited to the LendWise staff console. Set a password to finish.</p>
-          <SetPasswordForm token={token} />
-        </>
-      ) : (
-        <div role="alert" className="mt-4 flex gap-2 rounded-[6px] bg-danger-wash px-4 py-3 text-sm text-text">
-          <Icon name="circle-alert" size={18} className="mt-0.5 shrink-0 text-danger" />
-          <span>This link is incomplete. Open the invite link from your email again, or ask a LendWise admin for a new invite.</span>
-        </div>
-      )}
-    </AuthCard>
+      {token ? <SetPasswordForm token={token} /> : <AuthAlert>This link is incomplete. Open the invite link from your email again, or ask a LendWise admin for a new invite.</AuthAlert>}
+    </AuthShell>
   );
 }

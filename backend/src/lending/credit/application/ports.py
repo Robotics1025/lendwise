@@ -8,7 +8,6 @@ from typing import Protocol, Self
 from lending.credit.domain.ladder import BorrowerLimit
 from lending.credit.domain.policy import LimitPolicy
 from lending.shared.application.ports import IdempotencyStore, Outbox
-from lending.shared.domain.money import Money
 
 
 class LimitPolicyRepository(Protocol):
@@ -60,12 +59,6 @@ class UnitOfWork(Protocol):
     ) -> None: ...
 
     def commit(self) -> None: ...
-
-
-class ProductCeiling(Protocol):
-    """The highest maximum amount of any product open for applications (loan products)."""
-
-    def highest_maximum(self) -> Money | None: ...
 
 
 class BorrowerDirectory(Protocol):

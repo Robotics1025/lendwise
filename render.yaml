@@ -83,48 +83,12 @@ services:
         value: "1"
       - key: BACKEND_URL # https://lendwise-api-xxxx.onrender.com (runtime)
         sync: false
-      - key: BORROWER_PORTAL_URL # the portal's URL, for Sign in / Apply links (runtime)
-        sync: false
       # Build-time. Leave EMPTY for the real launch: the build then fails while [TBC] legal
       # placeholders remain. Set to 1 only for a private preview.
       - key: LENDWISE_ALLOW_PLACEHOLDERS
         sync: false
 
   # --- Borrower portal (Next.js) -------------------------------------------------------------
-  - type: web
-    name: lendwise-portal
-    runtime: node
-    plan: free
-    region: frankfurt
-    buildCommand: npm ci && npm run build --workspace borrower-web
-    startCommand: cd apps/borrower-web && npx next start --port $PORT
-    healthCheckPath: /signin
-    buildFilter:
-      paths:
-        - apps/borrower-web/**
-        - packages/**
-        - package.json
-        - package-lock.json
-    envVars:
-      - key: NODE_VERSION
-        value: "22"
-      - key: NEXT_TELEMETRY_DISABLED
-        value: "1"
-      - key: BACKEND_URL # runtime
-        sync: false
-      - key: WEBSITE_URL # the public site's URL, for the logo link (runtime)
-        sync: false
-      # Build-time: compiled into the browser bundle, so a change needs a redeploy.
-      # Firebase console > Project settings > Your apps > Web app config. Public by design.
-      - key: NEXT_PUBLIC_FIREBASE_API_KEY
-        sync: false
-      - key: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
-        sync: false
-      - key: NEXT_PUBLIC_FIREBASE_PROJECT_ID
-        sync: false
-      - key: NEXT_PUBLIC_FIREBASE_APP_ID
-        sync: false
-
   # --- Staff console (Next.js) ---------------------------------------------------------------
   - type: web
     name: lendwise-admin

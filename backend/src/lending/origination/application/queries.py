@@ -26,7 +26,6 @@ MAX_LIMIT = 100
 class ApplicationFilter:
     borrower_id: str | None = None
     statuses: tuple[str, ...] = ()  # any of these; empty means all
-    assignee_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -98,11 +97,6 @@ def activity_item(event: RecordedEvent) -> ActivityItemView:
         case "ApplicationSubmitted":
             actor = p["borrower_id"]
             summary = f"Submitted by {actor}: {_amount(p['amount'])} over {_term(p)}"
-        case "ApplicationAssigned":
-            actor = p["assigned_by"]
-            summary = f"Assigned to {p['assignee_id']} by {actor}"
-            if p.get("previous_assignee_id"):
-                summary += f" (was {p['previous_assignee_id']})"
         case "LoanApproved":
             actor = p["actor_id"]
             summary = f"Approved by {actor}{_codes(p)}"

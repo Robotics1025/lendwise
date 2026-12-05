@@ -26,7 +26,7 @@ BASE = "/v1/loan-applications"
 
 BORROWER = {"X-Dev-Actor-Id": "borrower-1", "X-Dev-Actor-Roles": "borrower"}
 OTHER_BORROWER = {"X-Dev-Actor-Id": "borrower-2", "X-Dev-Actor-Roles": "borrower"}
-OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
+OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
 
 
 APPLICANT = {
@@ -318,32 +318,42 @@ def test_dev_app_refuses_to_start_outside_development(monkeypatch: pytest.Monkey
         create_dev_app()
 
 
+# The dev app seeds placeholder levels; a new borrower is on level 1 (ADR 0032).
+DEV_PRODUCT: dict[str, Any] = {"product_id": "level-1", "term": 28, "term_unit": "day"}
+
+
 def test_dev_app_starts_in_development(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("LENDING_ENV", "development")
     monkeypatch.setenv("KYC_STORAGE_DIR", str(tmp_path))
+    monkeypatch.setenv("LENDING_FAKE_SMS", "1")  # email borrowers prove their phone (ADR 0022)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("SMTP_PASSWORD", raising=False)
     with TestClient(create_dev_app()) as dev_client:
         # Borrowers must use an account session; staff still use dev headers.
-        assert submit(dev_client).status_code == 401
+        assert submit(dev_client, **DEV_PRODUCT).status_code == 401
         borrower = sign_up_and_in(dev_client, caplog)
-        assert submit(dev_client, headers=borrower).json()["error"] == "identity_not_submitted"
+        assert (
+            submit(dev_client, headers=borrower, **DEV_PRODUCT).json()["error"]
+            == "identity_not_submitted"
+        )
         submit_identity(dev_client, borrower)
         # The seeded placeholder policy starts every borrower at UGX 100,000 (ADR 0007).
-        above = submit(dev_client, headers=borrower)
+        above = submit(dev_client, headers=borrower, **DEV_PRODUCT)
         assert above.status_code == 422
         assert above.json()["error"] == "amount_above_limit"
         assert above.json()["limit"] == "100000"
-        within = submit(dev_client, "submit-key-0002", headers=borrower, amount="100000")
+        within = submit(
+            dev_client, "submit-key-0002", headers=borrower, amount="100000", **DEV_PRODUCT
+        )
         app_id = within.json()["id"]
         assert dev_client.get(f"{BASE}/{app_id}", headers=OFFICER).status_code == 200
 
 
 # --- Lifecycle over HTTP (Task B4) --------------------------------------------------------
 
-MANAGER = {"X-Dev-Actor-Id": "manager-1", "X-Dev-Actor-Roles": "credit_manager"}
+MANAGER = {"X-Dev-Actor-Id": "manager-1", "X-Dev-Actor-Roles": "admin"}
 
 
 def accept(client: TestClient, app_id: str, body: dict[str, Any], key: str = "accept-key-1") -> Any:
@@ -379,32 +389,24 @@ def test_identity_fields_cannot_be_typed_in(client: TestClient, field: str) -> N
     assert response.status_code == 422
 
 
+def test_purpose_alone_is_enough_to_apply(client: TestClient) -> None:
+    """The app asks only why the borrower wants the loan (ADR 0014); income answers are optional."""
+    response = submit(client, applicant={"purpose": "business"})
+    assert response.status_code == 201, response.text
+    staff = client.get(f"{BASE}/{response.json()['id']}", headers=OFFICER).json()
+    applicant = staff["applicant"]
+    assert applicant["purpose"] == "business"
+    for field in (
+        "income_source",
+        "monthly_income",
+        "existing_loans",
+        "weekly_affordable_repayment",
+    ):
+        assert applicant[field] is None
+
+
 def test_numeric_profile_income_is_rejected(client: TestClient) -> None:
     assert submit(client, applicant={**APPLICANT, "monthly_income": 1500000}).status_code == 422
-
-
-def test_assignment_endpoint(client: TestClient) -> None:
-    app_id = submit(client).json()["id"]
-
-    own = client.post(
-        f"{BASE}/{app_id}/assignment",
-        json={"assignee_id": "officer-1"},
-        headers=with_key(OFFICER, "assign-key-1"),
-    )
-    other = client.post(
-        f"{BASE}/{app_id}/assignment",
-        json={"assignee_id": "officer-9"},
-        headers=with_key(OFFICER, "assign-key-2"),
-    )
-    by_manager = client.post(
-        f"{BASE}/{app_id}/assignment",
-        json={"assignee_id": "officer-9"},
-        headers=with_key(MANAGER, "assign-key-3"),
-    )
-
-    assert (own.status_code, own.json()["status"]) == (200, "in_review")
-    assert other.status_code == 403
-    assert (by_manager.status_code, by_manager.json()["assignee_id"]) == (200, "officer-9")
 
 
 @pytest.mark.parametrize("codes", [[], ["R01", "R02", "R03", "R04", "R05"]])
@@ -446,7 +448,6 @@ def test_borrower_get_omits_staff_fields(client: TestClient) -> None:
         "status",
         "submitted_at",
         "sla_due_at",
-        "assignee_id",
         "applicant",
         "decision",
         "offer",

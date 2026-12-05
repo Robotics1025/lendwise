@@ -62,6 +62,18 @@ def test_selfie_requirement(
     assert kyc_settings().require_selfie is expected
 
 
+@pytest.mark.parametrize(("raw", "expected"), [(None, True), ("false", False), ("true", True)])
+def test_production_requires_a_selfie_unless_switched_off(
+    monkeypatch: pytest.MonkeyPatch, raw: str | None, expected: bool
+) -> None:
+    """ADR 0022: the production app passes `selfie_by_default=True`."""
+    if raw is None:
+        monkeypatch.delenv("KYC_REQUIRE_SELFIE", raising=False)
+    else:
+        monkeypatch.setenv("KYC_REQUIRE_SELFIE", raw)
+    assert kyc_settings(selfie_by_default=True).require_selfie is expected
+
+
 def test_demo_seed_borrower_is_verified_and_images_are_encrypted_on_disk(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -80,5 +92,5 @@ def test_demo_seed_borrower_is_verified_and_images_are_encrypted_on_disk(
     assert (review.json()["status"], review.json()["reason_code"]) == ("verified", "ID_OK")
     assert image.content.startswith(b"\xff\xd8\xff")
     files = [p for p in tmp_path.rglob("*") if p.is_file()]
-    assert len(files) == 2
+    assert len(files) == 3  # ID front, ID back and selfie, each a different image
     assert all(not f.read_bytes().startswith(b"\xff\xd8") for f in files)

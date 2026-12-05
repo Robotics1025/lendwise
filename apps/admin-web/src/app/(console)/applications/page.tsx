@@ -1,17 +1,10 @@
 import type { Metadata } from "next";
 
-import { ApplicationQueue } from "@/components/queue/ApplicationQueue";
-import { NoAccess } from "@/components/StateViews";
-import { can } from "@/lib/roles";
-import { currentMe } from "@/lib/server/page";
-import { QUEUE_VIEWS, isOneOf } from "@/lib/views";
+import { Applications } from "@/components/applications/Applications";
 
-export const metadata: Metadata = { title: "Applications" };
+export const metadata: Metadata = { title: "Loan applications" };
 
-export default async function ApplicationsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const me = await currentMe();
-  if (!can(me.roles, "applications")) return <NoAccess area="Applications" />;
-  const raw = (await searchParams).view;
-  const view = isOneOf(QUEUE_VIEWS, raw) ? raw : "open";
-  return <ApplicationQueue view={view} />;
+export default async function ApplicationsPage({ searchParams }: { searchParams: Promise<{ open?: string; delayed?: string }> }) {
+  const q = await searchParams;
+  return <Applications openId={typeof q.open === "string" ? q.open : undefined} delayed={q.delayed === "1"} />;
 }

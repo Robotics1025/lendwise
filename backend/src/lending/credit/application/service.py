@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 
 from lending.credit.application.commands import (
     AdjustLimit,
@@ -13,17 +14,19 @@ from lending.credit.application.commands import (
     PublishPolicy,
     RevisePolicy,
 )
-from lending.credit.application.contracts import BorrowerLimitFacts
+from lending.credit.application.contracts import BorrowerLimitFacts, LoanTermsFacts
 from lending.credit.application.errors import NoLimitPolicy
-from lending.credit.application.ports import BorrowerDirectory, ProductCeiling, UnitOfWork
+from lending.credit.application.ports import BorrowerDirectory, UnitOfWork
 from lending.credit.application.views import BorrowingLimitView, LimitPolicyView
 from lending.credit.domain.ladder import BorrowerLimit, InvalidLimit, LoanClosed
 from lending.credit.domain.policy import (
+    LOAN_WEEKS,
     POLICY_CURRENCY,
     LimitLevel,
     LimitPolicy,
     LimitPolicyTerms,
     NotTheAuthor,
+    PolicyStatus,
     PolicyVersion,
 )
 from lending.shared.application.errors import (
@@ -37,8 +40,11 @@ from lending.shared.application.security import Actor, Role, require_role
 from lending.shared.domain.model import DomainEvent
 from lending.shared.domain.money import InvalidMoney, Money
 
-POLICY_READERS = (Role.PRODUCT_MANAGER, Role.PRODUCT_APPROVER, Role.CREDIT_MANAGER, Role.AUDITOR)
-LIMIT_READERS = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.AUDITOR)
+# Legal cap on the monthly interest rate in percent (Tier 4 lenders; env INTEREST_CAP_MONTHLY).
+DEFAULT_INTEREST_CAP_MONTHLY = Decimal("2.8")
+
+POLICY_READERS = (Role.ADMIN, Role.AUDITOR)
+LIMIT_READERS = (Role.ADMIN, Role.AUDITOR)
 
 
 def _require_any(actor: Actor, roles: tuple[Role, ...]) -> None:
@@ -59,13 +65,13 @@ class CreditService:
         *,
         uow_factory: Callable[[], UnitOfWork],
         clock: Clock,
-        ceiling: ProductCeiling,
         borrowers: BorrowerDirectory,
+        interest_cap: Decimal = DEFAULT_INTEREST_CAP_MONTHLY,
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
-        self._ceiling = ceiling
         self._borrowers = borrowers
+        self._interest_cap = interest_cap
 
     # --- Limit policies ------------------------------------------------------------------
 
@@ -76,10 +82,10 @@ class CreditService:
         return [] if policy is None else [LimitPolicyView.of(v) for v in policy.versions]
 
     def draft_policy(self, actor: Actor, command: DraftPolicy) -> LimitPolicyView:
-        require_role(actor, Role.PRODUCT_MANAGER)
+        require_role(actor, Role.ADMIN)
 
         def attempt(uow: UnitOfWork) -> _Outcome:
-            terms = to_policy_terms(command.terms)
+            terms = self._priced_terms(command.terms)
             policy = uow.policies.get() or LimitPolicy()
             draft = policy.draft(terms, author_id=actor.id, at=self._clock.now())
             uow.policies.save(policy)
@@ -95,10 +101,10 @@ class CreditService:
 
     def revise_policy(self, actor: Actor, command: RevisePolicy) -> LimitPolicyView:
         """Only the author edits their draft."""
-        require_role(actor, Role.PRODUCT_MANAGER)
+        require_role(actor, Role.ADMIN)
 
         def attempt(uow: UnitOfWork) -> _Outcome:
-            terms = to_policy_terms(command.terms)
+            terms = self._priced_terms(command.terms)
             policy = self._policy(uow, command.version)
             try:
                 revised = policy.revise(
@@ -120,10 +126,13 @@ class CreditService:
     def publish_policy(self, actor: Actor, command: PublishPolicy) -> LimitPolicyView:
         """Maker-checker publication. Retires the previous version, and every borrower keeps
         their level index, priced by the new ladder (a `policy_change` history entry each)."""
-        require_role(actor, Role.PRODUCT_APPROVER)
+        require_role(actor, Role.ADMIN)
 
         def attempt(uow: UnitOfWork) -> _Outcome:
             policy = self._policy(uow, command.version)
+            draft = policy.find(command.version)
+            if draft is not None and draft.status is PolicyStatus.DRAFT:
+                self._check_pricing(draft.terms)
             now = self._clock.now()
             published, retired = policy.publish(command.version, approver_id=actor.id, at=now)
             uow.policies.save(policy)
@@ -164,17 +173,15 @@ class CreditService:
         return self._view(borrower_id, staff=True)
 
     def adjust_limit(self, actor: Actor, command: AdjustLimit) -> BorrowingLimitView:
-        """A credit manager sets a borrower's limit by hand; audited in the history."""
-        require_role(actor, Role.CREDIT_MANAGER)
+        """An admin sets a borrower's limit by hand; audited in the history."""
+        require_role(actor, Role.ADMIN)
         self._require_borrower(command.borrower_id)
         if command.borrower_id == actor.id:
             raise PermissionDenied("staff cannot set their own borrowing limit")
 
         def attempt(uow: UnitOfWork) -> _Outcome:
             version = self._in_force(uow)
-            ceiling = self._ceiling.highest_maximum()
-            if ceiling is None:
-                raise InvalidLimit("no product is open for applications, so there is no ceiling")
+            ceiling = version.terms.levels[-1].limit
             try:
                 limit = Money.of(command.limit, POLICY_CURRENCY)
             except InvalidMoney as error:
@@ -225,7 +232,69 @@ class CreditService:
             frozen=view.status == "frozen",
         )
 
+    def my_loan_terms(self, actor: Actor) -> LoanTermsFacts:
+        """The signed-in borrower's price and limit now; 503 when no priced levels are live."""
+        require_role(actor, Role.BORROWER)
+        facts = self.loan_terms(actor.id)
+        if facts is None:
+            raise NoLimitPolicy("loan prices are not set yet")
+        return facts
+
+    def loan_terms(self, borrower_id: str) -> LoanTermsFacts | None:
+        """Published contract for origination (ADR 0032): what this borrower may borrow now and
+        at what price, from their level in the policy in force. None when no priced policy is in
+        force."""
+        with self._uow_factory() as uow:
+            policy = uow.policies.get()
+            in_force = policy.in_force if policy is not None else None
+            record = uow.limits.get(borrower_id)
+        if in_force is None or not in_force.terms.priced:
+            return None
+        terms = in_force.terms
+        level = terms.clamp(record.level if record is not None else terms.start_level)
+        limit = record.limit(terms) if record is not None else terms.start_limit
+        return _facts(in_force, level, limit, frozen=record is not None and record.frozen)
+
+    def late_fee_percent(self, level: int) -> Decimal:
+        """The late fee of `level` in the levels in force (ADR 0033); 0 when none is set."""
+        with self._uow_factory() as uow:
+            policy = uow.policies.get()
+        in_force = policy.in_force if policy is not None else None
+        if in_force is None:
+            return Decimal(0)
+        return in_force.terms.level(level).late_fee_percent or Decimal(0)
+
+    def terms_at(self, version: int, level: int) -> LoanTermsFacts | None:
+        """The price of one level in one published or retired version (for quotes under it)."""
+        with self._uow_factory() as uow:
+            policy = uow.policies.get()
+        found = policy.find(version) if policy is not None else None
+        if found is None or found.status is PolicyStatus.DRAFT or not found.terms.priced:
+            return None
+        if not 1 <= level <= found.terms.top_level:
+            return None
+        # The borrower's own limit is checked separately; a manual limit may exceed the level's.
+        return _facts(found, level, found.terms.levels[-1].limit, frozen=False)
+
     # --- Internals -----------------------------------------------------------------------
+
+    def _priced_terms(self, data: PolicyTermsInput) -> LimitPolicyTerms:
+        terms = to_policy_terms(data)
+        self._check_pricing(terms)
+        return terms
+
+    def _check_pricing(self, terms: LimitPolicyTerms) -> None:
+        if not terms.priced:
+            raise InvalidLimit(
+                "set the interest rate and fee for every level, and the smallest loan amount"
+            )
+        for lv in terms.levels:
+            rate = lv.monthly_interest_rate
+            if rate is not None and rate > self._interest_cap:
+                raise InvalidLimit(
+                    f"level {lv.level} interest is above the legal cap of"
+                    f" {self._interest_cap}% a month"
+                )
 
     def _view(self, borrower_id: str, *, staff: bool) -> BorrowingLimitView:
         with self._uow_factory() as uow:
@@ -311,14 +380,58 @@ class CreditService:
         return record.response
 
 
+def _decimal(value: str | None, what: str) -> Decimal | None:
+    if value is None or value == "":
+        return None
+    try:
+        number = Decimal(value)
+    except InvalidOperation:
+        raise InvalidLimit(f"{what} is not a number") from None
+    if not number.is_finite():
+        raise InvalidLimit(f"{what} is not a number")
+    return number
+
+
 def to_policy_terms(data: PolicyTermsInput) -> LimitPolicyTerms:
     try:
         levels = tuple(
-            LimitLevel(level=lv.level, limit=Money.of(lv.limit, POLICY_CURRENCY))
+            LimitLevel(
+                level=lv.level,
+                limit=Money.of(lv.limit, POLICY_CURRENCY),
+                monthly_interest_rate=_decimal(
+                    lv.monthly_interest_rate, f"level {lv.level} interest"
+                ),
+                fee_percent=_decimal(lv.fee_percent, f"level {lv.level} fee"),
+                late_fee_percent=_decimal(lv.late_fee_percent, f"level {lv.level} late fee"),
+            )
             for lv in data.levels
         )
+        minimum = Money.of(data.min_amount, POLICY_CURRENCY) if data.min_amount else None
     except InvalidMoney as error:
         raise InvalidLimit(str(error)) from error
     return LimitPolicyTerms(
-        levels=levels, start_level=data.start_level, default_after_days=data.default_after_days
+        levels=levels,
+        start_level=data.start_level,
+        default_after_days=data.default_after_days,
+        min_amount=minimum,
+    )
+
+
+def _facts(version: PolicyVersion, level: int, limit: Money, *, frozen: bool) -> LoanTermsFacts:
+    lv = version.terms.level(level)
+    minimum = version.terms.min_amount
+    if lv.monthly_interest_rate is None or lv.fee_percent is None or minimum is None:
+        raise ValueError("the policy version is not priced")
+    return LoanTermsFacts(
+        terms_id=f"level-{level}",
+        policy_version=version.number,
+        level=level,
+        currency=POLICY_CURRENCY,
+        min_amount=f"{minimum.amount:f}",
+        max_amount=f"{limit.amount:f}",
+        monthly_interest_rate=f"{lv.monthly_interest_rate:f}",
+        fee_percent=f"{lv.fee_percent:f}",
+        late_fee_percent=f"{(lv.late_fee_percent or Decimal(0)):f}",
+        weeks=LOAN_WEEKS,
+        frozen=frozen,
     )

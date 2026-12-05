@@ -18,6 +18,9 @@ through its reconstitution constructor. The schema is owned by the Alembic migra
 from __future__ import annotations
 
 import builtins
+import logging
+import os
+import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -42,6 +45,7 @@ from sqlalchemy import (
     Table,
     Text,
     create_engine,
+    event,
     func,
     insert,
     select,
@@ -62,7 +66,7 @@ from lending.origination.application.queries import (
     decode_cursor,
     encode_cursor,
 )
-from lending.origination.domain.applicant import ApplicantProfile, IncomeSource
+from lending.origination.domain.applicant import ApplicantProfile
 from lending.origination.domain.loan_application import (
     ApplicationStatus,
     Decision,
@@ -74,8 +78,10 @@ from lending.origination.domain.quote import FeeCharge, Instalment, Quote
 from lending.origination.infrastructure.event_payload import aggregate_id, to_json
 from lending.shared.application.errors import Conflict
 from lending.shared.application.ports import IdempotencyRecord
+from lending.shared.domain.income import parse_income_source
 from lending.shared.domain.model import DomainEvent
 from lending.shared.domain.money import Money
+from lending.shared.infrastructure.outbox_feed import PostgresOutboxFeed
 
 SCHEMA = "origination"
 UNIQUE_VIOLATION = "23505"
@@ -130,7 +136,6 @@ loan_applications = Table(
     Column("version", Integer, nullable=False),
     Column("applicant", JSONB(none_as_null=True), nullable=True),
     Column("sla_due_at", DateTime(timezone=True), nullable=False),
-    Column("assignee_id", Text, nullable=True),
     Column("reason_codes", ARRAY(Text), nullable=True),
     Column("offer", JSONB(none_as_null=True), nullable=True),
     Column("offer_expires_at", DateTime(timezone=True), nullable=True),
@@ -148,10 +153,6 @@ loan_applications = Table(
     ),
     CheckConstraint(DECISION_IFF_DECIDED, name="ck_loan_applications_decision_iff_decided"),
     CheckConstraint(STATUS_MATCHES_OUTCOME, name="ck_loan_applications_status_matches_outcome"),
-    CheckConstraint(
-        "status <> 'in_review' OR assignee_id IS NOT NULL",
-        name="ck_loan_applications_in_review_assigned",
-    ),
     CheckConstraint(OFFER_CONSISTENT, name="ck_loan_applications_offer_consistent"),
     CheckConstraint(ACCEPTANCE_IFF_ACCEPTED, name="ck_loan_applications_acceptance_iff_accepted"),
     # Keyset pagination: newest first, ties broken by id (Task B5).
@@ -199,7 +200,39 @@ def create_origination_engine(url: str, **kwargs: Any) -> Engine:
     if url.startswith("postgresql://"):
         url = "postgresql+psycopg://" + url.removeprefix("postgresql://")
     kwargs.setdefault("pool_pre_ping", True)
-    return create_engine(url, **kwargs)
+    engine = create_engine(url, **kwargs)
+    _log_slow_queries(engine)
+    return engine
+
+
+_slow_query_logger = logging.getLogger("lending.performance")
+
+
+def _log_slow_queries(engine: Engine) -> None:
+    """Warn about any SQL statement slower than `SLOW_QUERY_MS` (default 200 ms).
+
+    Only the statement text is logged, never its parameters, so no borrower data reaches the logs.
+    """
+    raw = os.environ.get("SLOW_QUERY_MS", "").strip()
+    try:
+        threshold = float(raw) if raw else 200.0
+    except ValueError:
+        threshold = 200.0
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def _start(conn: Any, *_: Any) -> None:
+        conn.info.setdefault("lending_query_start", []).append(time.perf_counter())
+
+    @event.listens_for(engine, "after_cursor_execute")
+    def _end(conn: Any, _cursor: Any, statement: str, *_: Any) -> None:
+        starts = conn.info.get("lending_query_start")
+        if not starts:
+            return
+        elapsed_ms = (time.perf_counter() - starts.pop()) * 1000
+        if elapsed_ms >= threshold:
+            _slow_query_logger.warning(
+                "slow query took %.0f ms: %s", elapsed_ms, " ".join(statement.split())[:500]
+            )
 
 
 # --- Mapping -------------------------------------------------------------------------------
@@ -217,16 +250,24 @@ def _money_from(data: Mapping[str, str]) -> Money:
     return Money(Decimal(data["amount"]), data["currency"])
 
 
+def _optional_money_json(value: Money | None) -> dict[str, str] | None:
+    return None if value is None else _money_json(value)
+
+
+def _optional_money_from(data: Mapping[str, str] | None) -> Money | None:
+    return None if data is None else _money_from(data)
+
+
 def _applicant_json(profile: ApplicantProfile) -> dict[str, Any]:
     return {
         "nin": profile.nin,
         "date_of_birth": profile.date_of_birth.isoformat(),
         "mobile_money_number": profile.mobile_money_number,
-        "income_source": profile.income_source.value,
-        "monthly_income": _money_json(profile.monthly_income),
-        "existing_loans": _money_json(profile.existing_loans),
+        "income_source": None if profile.income_source is None else profile.income_source.value,
+        "monthly_income": _optional_money_json(profile.monthly_income),
+        "existing_loans": _optional_money_json(profile.existing_loans),
         "purpose": profile.purpose,
-        "weekly_affordable_repayment": _money_json(profile.weekly_affordable_repayment),
+        "weekly_affordable_repayment": _optional_money_json(profile.weekly_affordable_repayment),
     }
 
 
@@ -235,11 +276,15 @@ def _applicant_from(data: Mapping[str, Any]) -> ApplicantProfile:
         nin=data["nin"],
         date_of_birth=date.fromisoformat(data["date_of_birth"]),
         mobile_money_number=data["mobile_money_number"],
-        income_source=IncomeSource(data["income_source"]),
-        monthly_income=_money_from(data["monthly_income"]),
-        existing_loans=_money_from(data["existing_loans"]),
+        income_source=(
+            None
+            if data.get("income_source") is None
+            else parse_income_source(data["income_source"])
+        ),
+        monthly_income=_optional_money_from(data.get("monthly_income")),
+        existing_loans=_optional_money_from(data.get("existing_loans")),
         purpose=data["purpose"],
-        weekly_affordable_repayment=_money_from(data["weekly_affordable_repayment"]),
+        weekly_affordable_repayment=_optional_money_from(data.get("weekly_affordable_repayment")),
     )
 
 
@@ -357,7 +402,6 @@ def _application_from_row(row: Row[Any]) -> LoanApplication:
         status=ApplicationStatus(m["status"]),
         decision=decision,
         applicant=None if m["applicant"] is None else _applicant_from(m["applicant"]),
-        assignee_id=m["assignee_id"],
         offer=None if m["offer"] is None else _offer_from(m["offer"]),
         acceptance=None if m["acceptance"] is None else _acceptance_from(m["acceptance"]),
         version=m["version"],
@@ -373,7 +417,6 @@ def _mutable_columns(application: LoanApplication) -> dict[str, Any]:
     )
     return {
         "status": application.status.value,
-        "assignee_id": application.assignee_id,
         "decision_outcome": None if decision is None else decision.outcome.value,
         "decision_actor_id": None if decision is None else decision.actor_id,
         "decision_note": None if decision is None else decision.note,
@@ -410,6 +453,10 @@ class PostgresOriginationStore:
 
     def unit_of_work(self) -> PostgresUnitOfWork:
         return PostgresUnitOfWork(self.engine)
+
+    def outbox_feed(self) -> PostgresOutboxFeed:
+        """Read-only access to committed events, for other contexts (ADR 0012)."""
+        return PostgresOutboxFeed(self.engine, outbox, "id")
 
 
 class _UnitOfWorkClosed(RuntimeError):
@@ -499,8 +546,6 @@ class _PostgresQueries:
             query = query.where(c.borrower_id == filter.borrower_id)
         if filter.statuses:
             query = query.where(c.status.in_(filter.statuses))
-        if filter.assignee_id is not None:
-            query = query.where(c.assignee_id == filter.assignee_id)
         if cursor is not None:
             after = decode_cursor(cursor)
             query = query.where(tuple_(c.submitted_at, c.id) < tuple_(after.submitted_at, after.id))

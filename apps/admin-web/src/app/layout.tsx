@@ -1,40 +1,33 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans } from "next/font/google";
-
-import { THEME_INIT_SCRIPT } from "@/components/ThemeToggle";
-import { BRAND } from "@/lib/brand";
+import localFont from "next/font/local";
 
 import "./globals.css";
 
-const plex = IBM_Plex_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-plex",
+// Poppins (SIL Open Font License), self-hosted so builds never fetch fonts.
+const poppins = localFont({
+  src: [
+    { path: "./fonts/poppins-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/poppins-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/poppins-600.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/poppins-700.woff2", weight: "700", style: "normal" },
+    { path: "./fonts/poppins-800.woff2", weight: "800", style: "normal" },
+  ],
+  variable: "--font-poppins",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: { default: `${BRAND.name} Console`, template: `%s · ${BRAND.name} Console` },
-  description: "Staff console for reviewing applications, ID checks and loan products.",
+  title: { default: "LendWise", template: "%s · LendWise" },
+  description: "LendWise loan management.",
   robots: { index: false, follow: false },
 };
 
-// No maximum-scale: zoom is never disabled (WCAG 1.4.4).
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#07213C" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#5954ff" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    // suppressHydrationWarning: the theme script adds `dark` to <html> before React hydrates.
-    <html lang="en-UG" className={plex.variable} suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-      </head>
-      <body className="min-h-dvh">
-        <a href="#main" className="skip-link">
-          Skip to main content
-        </a>
-        {children}
-      </body>
+    <html lang="en-UG" className={poppins.variable}>
+      <body className="min-h-dvh font-sans antialiased">{children}</body>
     </html>
   );
 }

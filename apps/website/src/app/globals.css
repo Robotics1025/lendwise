@@ -5,28 +5,31 @@
 
 /* Fonts come from next/font (self-hosted at build) via CSS variables set on <html>. */
 @theme inline {
-  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-jakarta), var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--nf-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--nf-raleway), var(--nf-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-raleway: var(--nf-raleway), ui-sans-serif, system-ui, sans-serif;
+  --font-dm: var(--nf-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-inter: var(--nf-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-poppins: var(--nf-poppins), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Website-only surfaces derived from the brand navy/mint (hero gradient, hairlines). */
+/* Focus ring colour: green on light, mint on dark surfaces. */
 :root {
-  --site-forest: #0a4a35;
-  --site-forest-deep: #062a24;
-  --site-line: #e2e8ef;
-  --site-mint-wash: #e6f8ee;
   --focus: var(--color-brand-green-text);
 }
-/* Dark theme for website-only surfaces (tokens.css switches the shared palette on the same class). */
 .dark {
-  --site-line: #24364c;
-  --site-mint-wash: rgba(34, 209, 114, 0.12);
+  --focus: var(--color-brand-mint);
 }
 /* `dark:` utilities follow the .dark class (set by the theme script), not only the OS setting. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 html {
   scroll-behavior: smooth;
+}
+/* Full-bleed artwork (the hero globe) may run past the viewport: the page wrapper clips it there,
+   not each section. `clip` (not `hidden`) keeps the sticky navbar working. */
+.fw-page {
+  overflow-x: clip;
 }
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -35,7 +38,7 @@ html {
 }
 
 body {
-  background: var(--color-surface-raised);
+  background: var(--fw-page);
   color: var(--color-text);
   font-family: var(--font-sans);
   line-height: 1.5;
@@ -57,12 +60,14 @@ body {
   --focus: var(--color-brand-mint);
 }
 
-h1,
-h2,
-h3 {
-  font-family: var(--font-display);
-  letter-spacing: -0.02em;
-  text-wrap: balance;
+/* Layered so the design's per-element font and tracking utilities win. */
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
 }
 
 @layer components {
@@ -79,267 +84,210 @@ h3 {
   .btn-outline-light {
     @apply border border-white/50 text-white hover:border-white hover:bg-white/10;
   }
-  .btn-outline {
-    @apply border border-text-muted bg-surface text-text hover:bg-surface-raised;
-  }
-  .btn-green {
-    /* Solid action on light backgrounds: white on brand-green-text (5.4:1). */
-    @apply bg-brand-green-text text-white hover:bg-[#0b6537];
-  }
 
-  .nav-link {
-    @apply inline-flex min-h-11 items-center rounded-md px-3 text-[15px] font-medium text-white/85 hover:text-white;
-  }
   .mobile-nav-link {
     @apply flex min-h-12 items-center border-b border-white/10 text-lg font-medium text-white;
   }
-  .footer-link {
-    @apply inline-flex min-h-11 items-center text-text-on-dark-muted underline-offset-4 hover:text-white hover:underline;
-  }
-  .footer-link-mint {
-    @apply font-semibold text-brand-mint hover:text-brand-mint;
-  }
 
-  .container-site {
-    @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
-  }
-  .section {
-    @apply py-16 sm:py-20;
-  }
-  .section-title {
-    @apply text-center text-[1.75rem] leading-tight font-bold text-text sm:text-4xl;
-  }
-  .section-sub {
-    @apply mx-auto mt-3 max-w-2xl text-center text-text-muted sm:text-lg;
-  }
-  .card-site {
-    @apply rounded-[14px] border border-[var(--site-line)] bg-surface shadow-1;
-  }
-  .icon-tile {
-    @apply inline-flex size-12 shrink-0 items-center justify-center rounded-xl bg-[var(--site-mint-wash)] text-brand-green-text;
-  }
 }
 
 .mobile-menu > summary::-webkit-details-marker {
   display: none;
 }
 
-.money {
-  font-family: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
+/* ==========================================================================
+   Figma design layer (TrendWise template, file dQzcBz3EeNPk17xc2oDck4).
+   Light values from "Home page" 3:24, dark values from "TrendWise — Dark Mode" 236:6148.
+   Shared by every section built from the design (top and bottom halves).
+   ========================================================================== */
+:root {
+  --fw-page: #ffffff;
+  --fw-hero: #f6fcf8;            /* 224:6145 */
+  --fw-services: #f2faf5;        /* 38:23 */
+  --fw-steps: #ffffff;           /* 30:1092 */
+  --fw-faq: #f6fcf8;             /* 207:9 */
+  --fw-ink: #111d2c;             /* headings */
+  --fw-ink-2: #1a2e44;           /* buttons, card titles */
+  --fw-body: #4a4a4a;            /* paragraphs */
+  --fw-card-text: #6f6969;       /* service card copy */
+  --fw-step-number: rgba(0, 0, 0, 0.3);
+  --fw-green: #22d172;
+  --fw-green-text: #22a75e;
+  --fw-nav-bg: #ffffff;
+  --fw-nav-border: rgba(232, 242, 237, 0.75);
+  --fw-nav-link: #494e4f;
+  --fw-nav-active: #111d2c;
+  --fw-logo: #1b424c;
+  --fw-toggle-bg: #ebf7f0;
+  --fw-card-bg: rgba(240, 241, 243, 0.2);
+  --fw-card-ring: rgba(0, 0, 0, 0.05);
+  --fw-cta-border: #1a2e44;
+  --fw-cta-text: #1a2e44;
+  --fw-outline: #111d2c;
+  --fw-view-more-bg: #1a2e44;
+  --fw-view-more-text: #f0f1f3;
+}
+.dark {
+  --fw-page: #0b1725;
+  --fw-hero: #0b1725;
+  --fw-services: #0b1725;
+  --fw-steps: #102235;
+  --fw-faq: #101f31;
+  --fw-ink: #eaf3f0;
+  --fw-ink-2: #eaf3f0;
+  --fw-body: #eaf3f0;
+  --fw-card-text: #eaf3f0;
+  /* The dark frame paints the step numbers at full #eaf3f0 over the headings; 30% keeps the
+     light-mode layering so the heading stays readable. */
+  --fw-step-number: rgba(234, 243, 240, 0.3);
+  --fw-green-text: #22d172;
+  --fw-nav-bg: #15283b;
+  --fw-nav-link: #eaf3f0;
+  --fw-nav-active: #eaf3f0;
+  --fw-logo: #eaf3f0;
+  --fw-toggle-bg: #294059;
+  --fw-cta-text: #eaf3f0;
+  --fw-view-more-text: #eaf3f0;
 }
 
-/* Hero: deep navy into forest green, with a slow mint glow (opacity/transform only). */
-.hero {
-  background:
-    radial-gradient(ellipse 60% 55% at 78% 35%, rgba(34, 209, 114, 0.2), transparent 70%),
-    linear-gradient(180deg, var(--color-brand-navy) 0%, #08332f 55%, var(--site-forest-deep) 100%);
+.font-dm-opsz {
+  font-variation-settings: "opsz" 14;
 }
-.hero-glow {
-  position: absolute;
-  inset: -20% -10% auto auto;
-  width: 70%;
-  aspect-ratio: 1;
-  border-radius: 999px;
-  background: radial-gradient(circle, rgba(34, 209, 114, 0.18), transparent 65%);
-  animation: hero-glow 14s ease-in-out infinite alternate;
+
+/* Navbar (3:37): floating pill that stays in view; the layout spacer (213:29) is the hero padding. */
+.fw-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: 0;
   pointer-events: none;
 }
-@keyframes hero-glow {
-  from { transform: translate3d(0, 0, 0) scale(1); opacity: 0.7; }
-  to { transform: translate3d(-8%, 10%, 0) scale(1.12); opacity: 1; }
+.fw-navbar {
+  pointer-events: auto;
+  background: var(--fw-nav-bg);
+  border: 1px solid var(--fw-nav-border);
+  box-shadow: 0 10px 28px 0 rgba(20, 38, 36, 0.12);
 }
-.hero-blob {
-  position: absolute;
-  right: 4%;
-  top: 8%;
-  width: 82%;
-  aspect-ratio: 1;
-  border-radius: 46% 54% 42% 58% / 55% 45% 55% 45%;
-  background: linear-gradient(160deg, rgba(34, 209, 114, 0.55), rgba(14, 122, 67, 0.25));
-  filter: blur(2px);
+.fw-nav-link {
+  color: var(--fw-nav-link);
 }
-/* The cut-out photo fades into the hero at the bottom instead of ending on a hard edge. */
-.hero-person {
-  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 80%, transparent 100%);
+.fw-nav-link[aria-current="page"] {
+  color: var(--fw-nav-active);
 }
-.glass {
-  background: rgba(7, 33, 60, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.5);
-}
-@media (prefers-reduced-motion: reduce) {
-  .hero-glow { animation: none; }
+.fw-theme-toggle {
+  background: var(--fw-toggle-bg);
+  border: 1px solid var(--fw-green);
 }
 
-/* Calculator */
-.calc-section {
-  background:
-    radial-gradient(ellipse 50% 40% at 50% 0%, var(--site-mint-wash), transparent 70%),
-    var(--color-surface-raised);
+/* Hero globe (221:12279): slow spin, the "Original globe · rotation" Front → Turned states. */
+.fw-globe {
+  animation: fw-globe-spin 120s linear infinite;
+  transform-origin: 50% 50%;
 }
-.calc-result {
-  background:
-    radial-gradient(ellipse 80% 50% at 100% 0%, rgba(34, 209, 114, 0.16), transparent 60%),
-    var(--color-brand-navy);
-}
-.calc-range {
-  appearance: none;
-  height: 44px;
-  background: transparent;
-  cursor: pointer;
-}
-.calc-range::-webkit-slider-runnable-track {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--site-line);
-}
-.calc-range::-moz-range-track {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--site-line);
-}
-.calc-range::-webkit-slider-thumb {
-  appearance: none;
-  width: 26px;
-  height: 26px;
-  margin-top: -10px;
-  border-radius: 999px;
-  background: var(--color-brand-navy);
-  border: 4px solid var(--color-brand-mint);
-}
-.calc-range::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  background: var(--color-brand-navy);
-  border: 4px solid var(--color-brand-mint);
-}
-.calc-schedule > summary::-webkit-details-marker {
-  display: none;
-}
-.tween {
-  animation: tween-in 180ms ease-out;
-}
-@keyframes tween-in {
-  from { opacity: 0.25; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tween { animation: none; }
+@keyframes fw-globe-spin {
+  to { rotate: 360deg; }
 }
 
-/* Promise cards: a quiet mint corner mark. */
-.promise-mark {
-  position: absolute;
-  top: -40px;
-  right: -40px;
-  width: 110px;
-  height: 110px;
-  border-radius: 999px;
-  border: 14px solid var(--site-mint-wash);
-}
-
-/* Commitment band */
-.commitment {
-  background:
-    radial-gradient(ellipse 60% 90% at 100% 50%, rgba(34, 209, 114, 0.14), transparent 70%),
-    linear-gradient(120deg, var(--color-brand-navy), #0a2f33);
-}
-.ring-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 88px;
-  height: 88px;
-  border-radius: 999px;
-  border: 3px solid var(--color-brand-mint);
-  color: var(--color-brand-mint);
-  box-shadow: 0 0 0 8px rgba(34, 209, 114, 0.08);
-}
-
-/* How it works: numbered steps joined by a line on wide screens. */
-.step-num {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-  background: var(--color-brand-navy);
-  color: var(--color-brand-mint);
-  font-weight: 700;
+/* Loan CTA animated 0/1/2 (225:6159/6168/6177): a green fill grows from the left on hover/focus. */
+.fw-cta {
   position: relative;
-  z-index: 1;
+  isolation: isolate;
+  overflow: clip;
+  border: 1px solid var(--fw-cta-border);
+  color: var(--fw-cta-text);
 }
-@media (min-width: 768px) {
-  .steps > li:not(:last-child)::after {
-    content: "";
-    position: absolute;
-    top: 22px;
-    left: 56px;
-    right: -12px;
-    height: 2px;
-    background: repeating-linear-gradient(90deg, var(--site-line) 0 6px, transparent 6px 12px);
-  }
-}
-
-/* FAQ plus/minus */
-.faq > summary::-webkit-details-marker {
-  display: none;
-}
-.faq-toggle {
-  position: relative;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  border-radius: 999px;
-  background: var(--site-mint-wash);
-}
-.faq-toggle::before,
-.faq-toggle::after {
+.fw-cta::before {
   content: "";
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 12px;
-  height: 2px;
-  margin: -1px 0 0 -6px;
-  border-radius: 2px;
-  background: var(--color-brand-green-text);
-  transition: transform 160ms ease-out;
+  inset: -1px auto -1px -1px;
+  width: 1px;
+  z-index: -1;
+  background: var(--fw-green);
+  opacity: 0.02;
+  transition: width 300ms ease-out, opacity 300ms ease-out;
 }
-.faq-toggle::after {
-  transform: rotate(90deg);
+.fw-cta:hover,
+.fw-cta:focus-visible {
+  border-color: var(--fw-green);
+  color: #1a2e44;
 }
-.faq[open] .faq-toggle::after {
-  transform: rotate(0deg);
+.fw-cta:hover::before,
+.fw-cta:focus-visible::before {
+  width: calc(100% + 2px);
+  opacity: 1;
 }
 
-/* RevealOnScroll: hidden only after the island marks the page ready. */
-.reveal-ready [data-reveal]:not(.is-revealed) {
-  opacity: 0;
-  transform: translateY(12px);
-}
-.reveal-ready [data-reveal] {
-  transition:
-    opacity 240ms ease-out,
-    transform 240ms ease-out;
-  transition-delay: calc(var(--reveal-i, 0) * 40ms);
-}
 @media (prefers-reduced-motion: reduce) {
-  .reveal-ready [data-reveal],
-  .reveal-ready [data-reveal]:not(.is-revealed) {
-    opacity: 1;
-    transform: none;
-    transition: none;
-  }
-  .faq-toggle::before,
-  .faq-toggle::after {
-    transition: none;
-  }
+  .fw-globe { animation: none; }
+  .fw-cta::before { transition: none; }
+}
+
+.fw-services {
+  background: var(--fw-services);
+}
+/* Dark mode: the design's wash (0.6 alpha) puts #EAF3F0 card text near 2.5:1; it is toned down to the
+   same strength as the About section (0.16) so the text keeps at least 4.5:1. */
+.dark .fw-services {
+  background: linear-gradient(113deg, rgba(201, 228, 222, 0.16) 21.99%, rgba(208, 228, 224, 0.08) 36.88%, rgba(223, 227, 231, 0) 102.68%), var(--fw-services);
+}
+.fw-service-card {
+  background: var(--fw-card-bg);
+  box-shadow: 0 0 0 2px var(--fw-card-ring);
+}
+
+/* Light/dark variants of the design's exported illustrations. */
+.fw-only-dark { display: none; }
+.dark .fw-only-dark { display: block; }
+.dark .fw-only-light { display: none; }
+
+/* The design sets the FAQ in Inter (207:9) and the footer columns in Raleway with DM Sans headings (96:189). */
+.fw-font-inter,
+.fw-font-inter :is(h1, h2, h3) {
+  font-family: var(--nf-inter), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: normal;
+}
+.fw-font-footer {
+  font-family: var(--nf-raleway), ui-sans-serif, system-ui, sans-serif;
+}
+.fw-font-footer :is(h2, h3),
+.fw-font-footer footer > div > div:first-child > p:first-child {
+  font-family: var(--nf-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.15px;
+}
+
+.fw-step-number::before {
+  content: attr(data-n);
+}
+
+/* Scroll reveal (ScrollReveal.tsx). Hidden only after the script runs, so content never disappears
+   without JavaScript. Pictures slide in from their side, text fades up in sequence. */
+.reveal-ready [data-reveal] {
+  opacity: 0;
+  transition:
+    opacity 700ms ease,
+    transform 800ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: var(--delay, 0ms);
+}
+.reveal-ready [data-reveal="up"] { transform: translateY(28px); }
+.reveal-ready [data-reveal="left"] { transform: translateX(-56px) scale(0.96); }
+.reveal-ready [data-reveal="right"] { transform: translateX(56px) scale(0.96); }
+.reveal-ready [data-reveal].is-revealed { opacity: 1; transform: none; }
+
+/* Step pictures keep floating gently once they are on screen. */
+@keyframes fw-step-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -10px; }
+}
+.fw-step-art.is-revealed img { animation: fw-step-float 6s ease-in-out 900ms infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-ready [data-reveal] { opacity: 1; transform: none; transition: none; }
+  .fw-step-art.is-revealed img { animation: none; }
+}
+
+/* Soft fade at the globe's lower edge: fully gone by the end of the hero (y 749 of the 1440 frame,
+   729 px into the 815 px globe). Applied to the wrapper so it stays put while the globe turns. */
+.fw-globe-wrap {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 70%, transparent 89.4%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 70%, transparent 89.4%);
 }

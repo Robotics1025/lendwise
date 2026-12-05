@@ -35,6 +35,10 @@ class CodedError(ApplicationError):
     status_code: int = 400
     error_code: str = "bad_request"
 
+    def __init__(self, *args: object, field: str | None = None) -> None:
+        super().__init__(*args)
+        self.field = field  # the request field at fault, listed under `fields` (ADR 0022)
+
     def extra(self) -> dict[str, object]:
         """Additional fields for the error body, next to `error` and `detail`."""
         return {}

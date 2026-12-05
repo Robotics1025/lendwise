@@ -14,15 +14,23 @@ from sqlalchemy import pool
 
 from lending.credit.infrastructure.postgres import metadata as credit_metadata
 from lending.identity.infrastructure.postgres import metadata as identity_metadata
-from lending.loan_products.infrastructure.postgres import metadata as loan_products_metadata
 from lending.origination.infrastructure.postgres import create_origination_engine
 from lending.origination.infrastructure.postgres import metadata as origination_metadata
+from lending.privacy.infrastructure.postgres import metadata as privacy_metadata
+from lending.servicing.infrastructure.postgres import metadata as servicing_metadata
 
 config = context.config
 
 # Metadata of every context's persistence adapter; used by `alembic revision --autogenerate`.
-target_metadata = [origination_metadata, identity_metadata, credit_metadata, loan_products_metadata]
-MANAGED_SCHEMAS = {"origination", "identity", "credit", "loan_products"}
+target_metadata = [
+    origination_metadata,
+    identity_metadata,
+    credit_metadata,
+    servicing_metadata,
+    privacy_metadata,
+]
+# loan_products is retired (ADR 0032): its tables stay for the record and are left alone.
+MANAGED_SCHEMAS = {"origination", "identity", "credit", "servicing", "privacy"}
 
 
 def _database_url() -> str:

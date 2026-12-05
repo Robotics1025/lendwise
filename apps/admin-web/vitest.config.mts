@@ -5,10 +5,10 @@ import { fileURLToPath } from "node:url";
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url)),
-      "server-only": fileURLToPath(new URL("./src/test/server-only-stub.ts", import.meta.url)),
-    },
+    alias: [
+      { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
+      { find: "server-only", replacement: fileURLToPath(new URL("./src/test/server-only-stub.ts", import.meta.url)) },
+    ],
   },
   test: {
     environment: "jsdom",

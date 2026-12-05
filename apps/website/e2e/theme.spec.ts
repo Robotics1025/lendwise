@@ -25,11 +25,10 @@ test.describe("light and dark mode", () => {
 
     await page.reload();
     await expect(html).toHaveClass(/\bdark\b/);
-    // Body follows the dark surface token, not the light one.
+    // Body follows the design's dark page colour (236:6148, #0B1725), not the light one.
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    expect(bg).toBe("rgb(19, 35, 56)");
+    expect(bg).toBe("rgb(11, 23, 37)");
 
-    await page.evaluate(() => document.querySelectorAll("[data-reveal]").forEach((el) => el.classList.add("is-revealed")));
     expect(await seriousAxeViolations(page)).toEqual([]);
   });
 

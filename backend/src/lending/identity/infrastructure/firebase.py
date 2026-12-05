@@ -8,6 +8,7 @@ not in the future, non-empty `sub`, and a Google sign-in with a verified email.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -15,8 +16,8 @@ from typing import Any
 import jwt
 from jwt import PyJWKClient
 
-from lending.identity.application.errors import InvalidGoogleToken
-from lending.identity.application.ports import GoogleIdentity
+from lending.identity.application.errors import InvalidGoogleToken, InvalidPhoneToken
+from lending.identity.application.ports import GoogleIdentity, PhoneIdentity
 
 SECURETOKEN_JWKS_URL = (
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
@@ -46,7 +47,7 @@ class FirebaseTokenVerifier:
         self._signing_key = signing_key
         self._now = now
 
-    def verify(self, id_token: str) -> GoogleIdentity:
+    def _claims(self, id_token: str) -> dict[str, Any]:
         try:
             header = jwt.get_unverified_header(id_token)
             if header.get("alg") != "RS256" or not header.get("kid"):
@@ -82,6 +83,10 @@ class FirebaseTokenVerifier:
         auth_time = claims.get("auth_time")
         if not isinstance(auth_time, int | float) or auth_time > now + LEEWAY_SECONDS:
             raise InvalidGoogleToken("token has no valid auth_time")
+        return claims
+
+    def verify(self, id_token: str) -> GoogleIdentity:
+        claims = self._claims(id_token)
         firebase = claims.get("firebase")
         if not isinstance(firebase, dict) or firebase.get("sign_in_provider") != "google.com":
             raise InvalidGoogleToken("token is not a Google sign-in")
@@ -90,8 +95,31 @@ class FirebaseTokenVerifier:
             raise InvalidGoogleToken("the Google account email is not verified")
         name = claims.get("name")
         return GoogleIdentity(
-            subject=subject,
+            subject=claims["sub"],
             email=email,
             email_verified=True,
             name=name if isinstance(name, str) else None,
         )
+
+
+class FirebasePhoneTokenVerifier:
+    def __init__(self, project_id: str, **kwargs: Any) -> None:
+        self._tokens = FirebaseTokenVerifier(project_id, **kwargs)
+
+    def verify(self, id_token: str) -> PhoneIdentity:
+        try:
+            claims = self._tokens._claims(id_token)
+        except InvalidGoogleToken:
+            raise InvalidPhoneToken("invalid phone verification token") from None
+        firebase = claims.get("firebase")
+        number = claims.get("phone_number")
+        age = self._tokens._now() - claims["auth_time"]
+        if (
+            not isinstance(firebase, dict)
+            or firebase.get("sign_in_provider") != "phone"
+            or not isinstance(number, str)
+            or re.fullmatch(r"\+[1-9][0-9]{7,14}", number) is None
+            or not 0 <= age <= 300
+        ):
+            raise InvalidPhoneToken("verify your phone again with a fresh SMS code")
+        return PhoneIdentity(subject=claims["sub"], phone_number=number)

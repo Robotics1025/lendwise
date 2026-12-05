@@ -1,0 +1,11 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Colored phone icon">
+<path id="Vector" d="M28 7H20C17.2386 7 15 9.23858 15 12V36C15 38.7614 17.2386 41 20 41H28C30.7614 41 33 38.7614 33 36V12C33 9.23858 30.7614 7 28 7Z" fill="#9135C7"/>
+<path id="Vector_2" d="M28 12H20C18.8954 12 18 12.8954 18 14V30C18 31.1046 18.8954 32 20 32H28C29.1046 32 30 31.1046 30 30V14C30 12.8954 29.1046 12 28 12Z" fill="#FFDA72"/>
+<path id="Vector_3" d="M24 38C24.8284 38 25.5 37.3284 25.5 36.5C25.5 35.6716 24.8284 35 24 35C23.1716 35 22.5 35.6716 22.5 36.5C22.5 37.3284 23.1716 38 24 38Z" fill="#FFF8FF"/>
+<g id="Vector_4">
+<path d="M37 11L40 8ZM38 16H43Z" fill="black"/>
+<path d="M37 11L40 8M38 16H43" stroke-width="2.5" stroke-linecap="round" stroke="#E95A66"/>
+</g>
+</g>
+</svg>

@@ -17,8 +17,6 @@ from lending.identity.application.ports import UnitOfWork
 from lending.identity.application.service import IdentityService
 from lending.identity.application.staff_service import StaffService
 from lending.identity.infrastructure.mail import InMemoryEmailSender
-from lending.loan_products.application.service import LoanProductService
-from lending.loan_products.infrastructure.in_memory import InMemoryLoanProductStore
 from lending.main import AccountIdentityDirectory, create_app
 from lending.origination.domain.loan_application import ProductTerms
 from lending.origination.infrastructure.in_memory import (
@@ -34,7 +32,7 @@ from lending.shared.presentation.auth import (
 from tests.support import FixedClock, make_origination_service
 from tests.support_kyc import make_verification_service, submit_identity
 
-from .conftest import PASSWORD, last_invite_token, last_link_token
+from .conftest import last_invite_token, last_link_token
 
 STAFF_PASSWORD = "staff password 123"
 STAFF_MEMBER_FIELDS = {
@@ -78,9 +76,6 @@ def client(
     app = create_app(
         origination_service=origination,
         authenticator=authenticator,
-        loan_product_service=LoanProductService(
-            uow_factory=InMemoryLoanProductStore().unit_of_work, clock=clock
-        ),
         identity_service=identity,
         identity_verification_service=verification,
         staff_service=staff,
@@ -119,7 +114,7 @@ def invite(
 ) -> Any:
     return client.post(
         "/v1/staff",
-        json={"email": email, "full_name": "Olive Officer", "roles": roles or ["loan_officer"]},
+        json={"email": email, "full_name": "Olive Officer", "roles": roles or ["admin"]},
         headers={**headers, "Idempotency-Key": key},
     )
 
@@ -136,7 +131,7 @@ def staff_session(
 
 
 def borrower_session(client: TestClient, mailbox: InMemoryEmailSender) -> dict[str, Any]:
-    body = {"email": "amina@example.com", "password": PASSWORD}
+    body = {"email": "amina@example.com"}
     assert client.post("/v1/auth/signup", json=body).status_code == 202
     response = client.post("/v1/auth/verify-email", json={"token": last_link_token(mailbox)})
     assert response.status_code == 200
@@ -209,16 +204,16 @@ def test_staff_session_expires_after_12_hours(
 def test_admin_creates_staff_and_the_invite_is_emailed(
     client: TestClient, admin: dict[str, Any], mailbox: InMemoryEmailSender
 ) -> None:
-    created = invite(client, bearer(admin), roles=["loan_officer", "credit_manager"])
+    created = invite(client, bearer(admin), roles=["admin", "auditor"])
 
     assert created.status_code == 201
     body = created.json()
     assert set(body) == STAFF_MEMBER_FIELDS
-    assert body["roles"] == ["credit_manager", "loan_officer"]
+    assert body["roles"] == ["admin", "auditor"]
     assert body["active"] is True and body["activated_at"] is None
     assert mailbox.sent[-1].to == "officer@lendwise.test"
     assert "http://admin.test/set-password?token=" in mailbox.sent[-1].body
-    replay = invite(client, bearer(admin), roles=["loan_officer", "credit_manager"])
+    replay = invite(client, bearer(admin), roles=["admin", "auditor"])
     assert (replay.status_code, replay.json()) == (201, body)
 
 
@@ -296,7 +291,7 @@ def test_admin_cannot_remove_own_admin_role_or_deactivate_self(
 def test_deactivation_revokes_sessions_and_login_is_account_disabled(
     client: TestClient, admin: dict[str, Any], mailbox: InMemoryEmailSender
 ) -> None:
-    officer = staff_session(client, admin, mailbox, ["loan_officer"])
+    officer = staff_session(client, admin, mailbox, ["admin"])
     assert client.get("/v1/reason-codes", headers=bearer(officer)).status_code == 200
 
     response = client.patch(
@@ -306,7 +301,7 @@ def test_deactivation_revokes_sessions_and_login_is_account_disabled(
     assert (response.status_code, response.json()["active"]) == (200, False)
     assert client.get("/v1/reason-codes", headers=bearer(officer)).status_code == 401
     login = client.post(
-        "/v1/auth/login", json={"email": "loanofficer@lendwise.test", "password": STAFF_PASSWORD}
+        "/v1/auth/login", json={"email": "admin@lendwise.test", "password": STAFF_PASSWORD}
     )
     assert (login.status_code, login.json()["error"]) == (403, "account_disabled")
 
@@ -335,7 +330,7 @@ def test_a_borrower_cannot_call_staff_endpoints(
         ("GET", "/v1/loan-applications", None),
         ("GET", "/v1/identity-reviews", None),
         ("GET", "/v1/origination/metrics", None),
-        ("GET", "/v1/loan-products", None),
+        ("GET", "/v1/limit-policies", None),
     ]
     for method, path, body in calls:
         response = client.request(
@@ -344,7 +339,7 @@ def test_a_borrower_cannot_call_staff_endpoints(
         assert response.status_code == 403, (method, path, response.text)
 
 
-@pytest.mark.parametrize("roles", [["loan_officer"], ["auditor"], ["credit_manager"]])
+@pytest.mark.parametrize("roles", [["auditor"]])
 def test_non_admin_staff_cannot_manage_staff(
     client: TestClient, admin: dict[str, Any], mailbox: InMemoryEmailSender, roles: list[str]
 ) -> None:
@@ -356,13 +351,6 @@ def test_non_admin_staff_cannot_manage_staff(
         f"/v1/staff/{admin['me']['id']}", json={"active": False}, headers=bearer(member)
     )
     assert patch.status_code == 403
-
-
-def test_loan_officer_cannot_list_staff(
-    client: TestClient, admin: dict[str, Any], mailbox: InMemoryEmailSender
-) -> None:
-    officer = staff_session(client, admin, mailbox, ["loan_officer"])
-    assert client.get("/v1/staff", headers=bearer(officer)).status_code == 403
 
 
 def test_unauthenticated_staff_endpoints_are_401(client: TestClient) -> None:
@@ -381,8 +369,8 @@ def test_staff_sessions_authorize_every_staff_workflow(
 ) -> None:
     """Bearer sessions with staff roles reach identity reviews, the origination queue and
     decisions, metrics and products, with no development headers anywhere."""
-    officer = bearer(staff_session(client, admin, mailbox, ["loan_officer"]))
-    products = bearer(staff_session(client, admin, mailbox, ["product_manager"]))
+    officer = bearer(staff_session(client, admin, mailbox, ["admin"]))
+    products = bearer(staff_session(client, admin, mailbox, ["auditor"]))
     borrower = bearer(borrower_session(client, mailbox))
     borrower_id = client.get("/v1/me", headers=borrower).json()["id"]
     submit_identity(client, borrower)
@@ -423,6 +411,58 @@ def test_staff_sessions_authorize_every_staff_workflow(
         decided.json()["decision"]["actor_id"] == client.get("/v1/me", headers=officer).json()["id"]
     )
     assert client.get("/v1/origination/metrics", headers=officer).status_code == 200
-    assert client.get("/v1/loan-products", headers=products).status_code == 200
-    # Roles still matter: a product manager does not work the application queue.
-    assert client.get("/v1/loan-applications", headers=products).status_code == 403
+    assert client.get("/v1/limit-policies", headers=products).status_code == 200
+    # Roles still matter: an auditor reads the queue but cannot decide.
+    assert client.get("/v1/loan-applications", headers=products).status_code == 200
+
+
+# --- Staff self-service --------------------------------------------------------------------
+
+
+def test_staff_change_their_own_name(client: TestClient, admin: dict[str, Any]) -> None:
+    renamed = client.patch(
+        "/v1/me/staff-profile", json={"full_name": "  Ruth Admin "}, headers=bearer(admin)
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["display_name"] == "Ruth Admin"
+    assert client.get("/v1/me", headers=bearer(admin)).json()["display_name"] == "Ruth Admin"
+    blank = client.patch("/v1/me/staff-profile", json={"full_name": " "}, headers=bearer(admin))
+    assert blank.status_code == 422
+
+
+def test_staff_change_their_password_and_other_sessions_end(
+    client: TestClient, admin: dict[str, Any], mailbox: InMemoryEmailSender
+) -> None:
+    other = client.post(
+        "/v1/auth/login", json={"email": "root@lendwise.test", "password": STAFF_PASSWORD}
+    ).json()
+    url = "/v1/me/staff-password"
+    wrong = {"current_password": "not-the-password", "new_password": "A-new-password-42"}
+    assert client.post(url, json=wrong, headers=bearer(admin)).status_code == 422
+    same = {"current_password": STAFF_PASSWORD, "new_password": STAFF_PASSWORD}
+    assert client.post(url, json=same, headers=bearer(admin)).status_code == 422
+    short = {"current_password": STAFF_PASSWORD, "new_password": "short"}
+    assert client.post(url, json=short, headers=bearer(admin)).status_code == 422
+    good = {"current_password": STAFF_PASSWORD, "new_password": "A-new-password-42"}
+    changed = client.post(url, json=good, headers=bearer(admin))
+    assert changed.status_code == 200, changed.text
+    fresh = changed.json()
+    assert client.get("/v1/me", headers=bearer(fresh)).status_code == 200
+    assert client.get("/v1/me", headers=bearer(other)).status_code == 401
+    assert client.get("/v1/me", headers=bearer(admin)).status_code == 401
+    old = {"email": "root@lendwise.test", "password": STAFF_PASSWORD}
+    assert client.post("/v1/auth/login", json=old).status_code == 401
+    new = {"email": "root@lendwise.test", "password": "A-new-password-42"}
+    assert client.post("/v1/auth/login", json=new).status_code == 200
+
+
+def test_borrowers_cannot_use_staff_self_service(
+    client: TestClient, mailbox: InMemoryEmailSender
+) -> None:
+    me = bearer(borrower_session(client, mailbox))
+    assert (
+        client.patch("/v1/me/staff-profile", json={"full_name": "Amina"}, headers=me).status_code
+        == 403
+    )
+    body = {"current_password": "x", "new_password": "A-new-password-42"}
+    assert client.post("/v1/me/staff-password", json=body, headers=me).status_code == 403

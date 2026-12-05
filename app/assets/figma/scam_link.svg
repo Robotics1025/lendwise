@@ -1,0 +1,9 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="22" height="22" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Frame">
+<path id="Vector" d="M9 13L13 9M8 8.5L6.5 10C6.06671 10.5777 5.85636 11.2923 5.90755 12.0127C5.95874 12.733 6.26805 13.4107 6.77868 13.9213C7.28931 14.432 7.967 14.7413 8.68733 14.7925C9.40766 14.8436 10.1223 14.6333 10.7 14.2L12 13M10 9L11.5 7.5C12.0777 7.06671 12.7923 6.85636 13.5127 6.90755C14.233 6.95874 14.9107 7.26805 15.4213 7.77868C15.932 8.28931 16.2413 8.967 16.2925 9.68733C16.3436 10.4077 16.1333 11.1223 15.7 11.7L14.5 13" stroke-width="1.8" stroke-linecap="round" stroke="#8532BC"/>
+<g id="Vector_2">
+<path d="M3 3L19 19Z" fill="black"/>
+<path d="M3 3L19 19" stroke-width="1.8" stroke-linecap="round" stroke="#E8505B"/>
+</g>
+</g>
+</svg>

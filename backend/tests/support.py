@@ -19,6 +19,24 @@ from lending.origination.infrastructure.in_memory import FixedBorrowingLimits
 from lending.shared.domain.money import Money
 
 SUBMITTED_AT = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
+# Fake onboarding answers (fixtures, not a real person).
+ONBOARDING_CONSENTS = {
+    "privacy_notice": True,
+    "credit_reference_check": True,
+    "accurate_information": True,
+    "identity_verification": True,
+    "marketing": False,
+}
+ONBOARDING_PROFILE: dict[str, str | None] = {
+    "nationality": "Ugandan",
+    "district": "WAKISO",  # from config/uganda_districts.json
+    "address": "Kireka, Kira parish",
+    "employment_status": "employed",
+    "occupation": "Teacher",
+    "employer": "Kireka Primary School",
+    "income_source": "salary",
+    "monthly_income": "1200000",
+}
 CONFIG_DIR = Path(__file__).resolve().parents[1] / "config"
 
 

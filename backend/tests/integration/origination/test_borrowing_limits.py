@@ -9,6 +9,7 @@ import pytest
 from lending.origination.application.errors import (
     AmountAboveLimit,
     BorrowingFrozen,
+    LimitCurrencyMismatch,
     LimitsUnavailable,
 )
 from lending.origination.application.ports import BorrowerLimit, UnitOfWork
@@ -22,7 +23,7 @@ from lending.shared.application.security import Actor
 from lending.shared.domain.money import Money
 from tests.support import FixedClock, make_origination_service
 
-from .test_origination_service import submit_cmd
+from .test_origination_service import decide_cmd, submit_cmd
 
 
 def limit(amount: str, frozen: bool = False) -> BorrowerLimit:
@@ -94,3 +95,45 @@ def test_a_replay_returns_the_original_even_after_the_limit_drops(
     first = limited.submit(borrower, submit_cmd(amount="400000"))
     limits.by_borrower[borrower.id] = limit("100000")
     assert limited.submit(borrower, submit_cmd(amount="400000")) == first
+
+
+# --- Approval checks the limit again (it may have changed since submission) ----------------
+
+
+def test_approval_is_refused_when_the_borrower_was_frozen_after_applying(
+    limited: OriginationService, limits: FixedBorrowingLimits, borrower: Actor, officer: Actor
+) -> None:
+    app = limited.submit(borrower, submit_cmd(amount="300000"))
+    limits.by_borrower[borrower.id] = limit("400000", frozen=True)
+    with pytest.raises(BorrowingFrozen, match="frozen"):
+        limited.decide(officer, decide_cmd(app.id))
+    assert limited.get(officer, app.id).status == "submitted"
+
+
+def test_approval_is_refused_when_the_limit_dropped_below_the_amount(
+    limited: OriginationService, limits: FixedBorrowingLimits, borrower: Actor, officer: Actor
+) -> None:
+    app = limited.submit(borrower, submit_cmd(amount="300000"))
+    limits.by_borrower[borrower.id] = limit("200000")
+    with pytest.raises(AmountAboveLimit) as raised:
+        limited.decide(officer, decide_cmd(app.id))
+    assert raised.value.extra() == {"limit": "200000"}
+
+
+def test_a_rejection_needs_no_limit(
+    limited: OriginationService, limits: FixedBorrowingLimits, borrower: Actor, officer: Actor
+) -> None:
+    app = limited.submit(borrower, submit_cmd(amount="300000"))
+    limits.by_borrower[borrower.id] = limit("400000", frozen=True)
+    view = limited.decide(officer, decide_cmd(app.id, outcome="reject"))
+    assert view.status == "rejected"
+
+
+def test_a_limit_in_another_currency_is_an_error_not_a_pass(
+    limited: OriginationService, limits: FixedBorrowingLimits, borrower: Actor
+) -> None:
+    limits.by_borrower[borrower.id] = BorrowerLimit(limit=Money.of("400", "USD"), frozen=False)
+    with pytest.raises(LimitCurrencyMismatch) as raised:
+        limited.submit(borrower, submit_cmd(amount="100000"))
+    assert raised.value.status_code == 409
+    assert count(limited, borrower) == 0

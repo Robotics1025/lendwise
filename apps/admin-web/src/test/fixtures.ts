@@ -1,18 +1,19 @@
 import type { ApplicationView, BorrowerLimitView, IdentityReview, LimitPolicyView, Me, Role, StaffMember } from "@lendwise/api-types";
 
-import type { ProductView, VersionView } from "@/lib/products";
-
 /** Fixtures only: product terms and amounts here are test data, not approved lending policy. */
-export function staffMe(roles: Role[] = ["loan_officer"], overrides: Partial<Me> = {}): Me {
+export function staffMe(roles: Role[] = ["admin"], overrides: Partial<Me> = {}): Me {
   return {
     id: "staff-ann",
     roles,
     email: "ann@lendwise.ug",
+    phone_number: null,
     email_verified: true,
     display_name: "Ann Mukasa",
     mobile_money_number: null,
     onboarding_completed: true,
     identity_status: "not_started",
+    profile: null,
+    avatar_version: null,
     ...overrides,
   };
 }
@@ -30,7 +31,6 @@ export function application(overrides: Partial<ApplicationView> = {}): Applicati
     status: "submitted",
     submitted_at: "2026-10-27T08:30:00Z",
     sla_due_at: "2026-10-28T13:30:00Z",
-    assignee_id: null,
     applicant: {
       nin: "CM9001234567AB",
       date_of_birth: "1994-03-12",
@@ -58,9 +58,9 @@ export function identityReview(overrides: Partial<IdentityReview> = {}): Identit
     card_number: "012345678",
     date_of_birth: "1994-03-12",
     documents: [
-      { kind: "id_front", uploaded_at: "2026-10-26T09:00:00Z" },
-      { kind: "id_back", uploaded_at: "2026-10-26T09:01:00Z" },
-      { kind: "selfie", uploaded_at: "2026-10-26T09:02:00Z" },
+      { kind: "id_front", uploaded_at: "2026-10-26T09:00:00Z", content_type: "image/jpeg" },
+      { kind: "id_back", uploaded_at: "2026-10-26T09:01:00Z", content_type: "image/jpeg" },
+      { kind: "selfie", uploaded_at: "2026-10-26T09:02:00Z", content_type: "image/jpeg" },
     ],
     submitted_at: "2026-10-26T09:05:00Z",
     decided_at: null,
@@ -76,7 +76,7 @@ export function staffMember(overrides: Partial<StaffMember> = {}): StaffMember {
     id: "staff-bob",
     email: "bob@lendwise.ug",
     full_name: "Bob Okello",
-    roles: ["loan_officer"],
+    roles: ["admin"],
     active: true,
     invited_at: "2026-10-20T08:00:00Z",
     activated_at: "2026-10-20T09:00:00Z",
@@ -98,39 +98,7 @@ export function page<T>(items: T[], next_cursor: string | null = null) {
   return { items, next_cursor };
 }
 
-export function version(overrides: Partial<VersionView> = {}): VersionView {
-  return {
-    product_id: "salary-advance",
-    version: 1,
-    status: "published",
-    open_for_applications: true,
-    terms: {
-      currency: "UGX",
-      min_amount: "100000",
-      max_amount: "5000000",
-      term_unit: "month",
-      allowed_terms: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-      repayment_style: "monthly_instalments",
-      monthly_interest_rate: "2.5",
-      annual_interest_rate: "30",
-      interest_basis: "reducing",
-      fees: [],
-    },
-    drafted_by: "staff-pm",
-    drafted_at: "2026-10-20T08:00:00Z",
-    authors: ["staff-pm"],
-    last_edited_at: "2026-10-20T08:00:00Z",
-    approval: { approver_id: "staff-checker", reference: "CRC-2026-14", approved_at: "2026-10-21T08:00:00Z" },
-    retirement: null,
-    ...overrides,
-  };
-}
-
-export function product(versions: VersionView[] = [version(), version({ version: 2, status: "draft", open_for_applications: false, approval: null })]): ProductView {
-  return { product_id: "salary-advance", versions };
-}
-
-const LEVELS = ["100000", "200000", "400000", "700000", "1000000", "2000000"].map((limit, i) => ({ level: i + 1, limit }));
+const LEVELS = ["100000", "200000", "400000", "700000", "1000000", "2000000"].map((limit, i) => ({ level: i + 1, limit, monthly_interest_rate: "2.5", fee_percent: "0" }));
 
 export function borrowerLimit(overrides: Partial<BorrowerLimitView> = {}): BorrowerLimitView {
   return {
@@ -159,6 +127,7 @@ export function limitPolicy(overrides: Partial<LimitPolicyView> = {}): LimitPoli
     levels: LEVELS,
     start_level: 1,
     default_after_days: 30,
+    min_amount: "50000",
     author_id: "system-seed",
     approver_id: "system-seed-approver",
     created_at: "2026-10-28T06:00:00Z",

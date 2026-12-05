@@ -28,7 +28,7 @@ from lending.main import (
 )
 from tests.integration.conftest import truncate_all
 
-OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
+OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
 # Nothing listens on port 1: connecting fails at once, without touching a real database.
 UNREACHABLE_DB = "postgresql+psycopg://lending:secret-password@127.0.0.1:1/lending"
 OPTIONAL_ENV = (
@@ -80,6 +80,12 @@ def test_missing_settings_are_all_named_and_startup_fails(
         ("KYC_STORAGE", "s3", "KYC_STORAGE must be one of"),
         ("KYC_STORAGE", "filesystem", "KYC_STORAGE=filesystem needs KYC_STORAGE_DIR"),
         ("LENDING_ENV", "development", "LENDING_ENV=development is for create_dev_app only"),
+        ("LENDING_FAKE_SMS", "1", "LENDING_FAKE_SMS is for create_dev_app only"),
+        (
+            "LENDING_FAKE_MOBILE_MONEY",
+            "1",
+            "LENDING_FAKE_MOBILE_MONEY is for create_dev_app only",
+        ),
         ("INTEREST_CAP_MONTHLY", "lots", "INTEREST_CAP_MONTHLY is not a decimal"),
         ("DATABASE_POOL_SIZE", "-3", "DATABASE_POOL_SIZE must be a whole number"),
     ],
@@ -143,7 +149,7 @@ def test_migrate_needs_a_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_alembic_head_is_the_newest_migration() -> None:
-    assert alembic_head() == "0009"
+    assert alembic_head() == "0028"
 
 
 # --- Against PostgreSQL ---------------------------------------------------------------------
@@ -161,7 +167,7 @@ def production_db(production_env: pytest.MonkeyPatch, engine: Engine) -> Iterato
 def test_migrate_command_is_idempotent_at_head(production_db: Engine) -> None:
     out = io.StringIO()
     assert migrate_command(out) == 0
-    assert out.getvalue().strip() == "database migrated to 0009"
+    assert out.getvalue().strip() == "database migrated to 0028"
 
 
 @pytest.mark.postgres
@@ -170,8 +176,8 @@ def test_production_app_is_ready_without_dev_headers_or_seed_data(production_db:
         assert client.get("/readyz").json() == {"status": "ready"}
         # Development headers are not an authenticator in production.
         assert client.get("/v1/identity-reviews", headers=OFFICER).status_code == 401
-        # Nothing is seeded: no placeholder products and no placeholder limit policy.
-        assert client.get("/v1/loan-products/published").json() == []
+        # Nothing is seeded: no placeholder levels (products are gone, ADR 0032).
+        assert client.get("/v1/loan-products/published").status_code == 404
     with production_db.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM credit.limit_policy_versions")).scalar() == 0
         assert conn.execute(text("SELECT count(*) FROM identity.accounts")).scalar() == 0
@@ -180,10 +186,10 @@ def test_production_app_is_ready_without_dev_headers_or_seed_data(production_db:
 @pytest.mark.postgres
 def test_readyz_reports_pending_migrations(production_db: Engine) -> None:
     history = migration_history()
-    assert history is not None and history.head == "0009" and "0007" in history.older
+    assert history is not None and history.head == "0028" and "0011" in history.older
     assert database_readiness(production_db, history)() is None
     # This code is newer than the database: wait for `migrate`.
-    ahead = MigrationHistory(head="9999", older=history.older | {"0009"})
+    ahead = MigrationHistory(head="9999", older=history.older | {"0024", "0028"})
     assert database_readiness(production_db, ahead)() == "migrations_pending"
 
 
@@ -212,7 +218,8 @@ def test_demo_seed_stores_encrypted_images_in_postgres(
                 {"id": DEMO_BORROWER_ID},
             ).scalars()
         )
-    assert len(keys) == len(blobs) == 2
+    # ID front, back and the selfie (required in production, ADR 0022).
+    assert len(keys) == len(blobs) == 3
     assert all(not blob.startswith(b"\xff\xd8") for blob in blobs)
 
     # A restart (seeding again is a no-op) still reads the images: they live in the database.
@@ -222,3 +229,40 @@ def test_demo_seed_stores_encrypted_images_in_postgres(
     for key in keys:
         image = documents.get(key)
         assert image is not None and image.startswith(b"\xff\xd8\xff")
+
+
+def test_fake_sms_works_only_when_the_dev_app_is_told_to(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LENDING_ENV", "development")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("FIREBASE_PROJECT_ID", raising=False)
+    token = {"id_token": "dev-sms:+256772123456", "pin": "4071"}
+    with TestClient(create_dev_app()) as client:
+        assert client.post("/v1/auth/phone", json=token).status_code == 503
+    monkeypatch.setenv("LENDING_FAKE_SMS", "1")
+    with TestClient(create_dev_app()) as client:
+        response = client.post("/v1/auth/phone", json=token)
+        assert response.status_code == 200, response.text
+        assert response.json()["me"]["phone_number"] == "+256772123456"
+        forged = client.post("/v1/auth/phone", json={"id_token": "+256772123456", "pin": "4071"})
+        assert forged.status_code == 422
+
+
+def test_production_never_mounts_the_test_card_checkout(
+    production_env: pytest.MonkeyPatch,
+) -> None:
+    """Even when told to use the fake provider, production has no card checkout test page."""
+    production_env.setenv("LENDING_MOBILE_MONEY", "fake")
+    app = create_production_app()
+    assert type(app.state.card_checkout).__name__ == "UnconfiguredCardCheckout"
+    with TestClient(app) as client:
+        assert client.get("/dev/card-checkout/anything").status_code == 404
+        refused = client.post("/dev/card-checkout/anything", data={"outcome": "success"})
+        assert refused.status_code == 404
+        assert client.get("/v1/payments/card/return?tx_ref=x").status_code == 200
+        assert "/dev/card-checkout" not in client.get("/openapi.json").text
+
+
+def test_public_api_url_must_be_an_absolute_url(production_env: pytest.MonkeyPatch) -> None:
+    production_env.setenv("PUBLIC_API_URL", "api.example.test")
+    with pytest.raises(ConfigurationError, match="PUBLIC_API_URL must be an absolute"):
+        check_production_settings()

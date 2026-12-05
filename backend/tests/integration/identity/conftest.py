@@ -12,6 +12,8 @@ from lending.identity.application.ports import GoogleIdentity, UnitOfWork
 from lending.identity.application.service import IdentityService
 from lending.identity.application.settings import IdentitySettings, StaffSettings
 from lending.identity.application.staff_service import StaffService
+from lending.identity.application.views import SessionView
+from lending.identity.infrastructure.fake_sms import InMemoryPhoneTokenVerifier
 from lending.identity.infrastructure.in_memory import InMemoryIdentityStore
 from lending.identity.infrastructure.mail import InMemoryEmailSender
 from lending.identity.infrastructure.passwords import Argon2PasswordHasher
@@ -22,6 +24,7 @@ if TYPE_CHECKING:
     from sqlalchemy import Engine
 
 LINK = re.compile(r"/verify-email\?token=([A-Za-z0-9_-]+)")
+CODE = re.compile(r"verification code is ([0-9]{6})")
 INVITE_LINK = re.compile(r"http://admin\.test/set-password\?token=([A-Za-z0-9_-]+)")
 PASSWORD = "correct horse battery"
 
@@ -76,6 +79,7 @@ def settings() -> IdentitySettings:
     return IdentitySettings(
         borrower_portal_url="http://portal.test/",
         notice_versions=load_config("consents.json")["notices"],
+        districts=frozenset(load_config("uganda_districts.json")["districts"]),
     )
 
 
@@ -93,11 +97,28 @@ def identity(
         email=mailbox,
         settings=settings(),
         google=google,
+        # Email borrowers prove their payout phone before applying (ADR 0022).
+        phone=InMemoryPhoneTokenVerifier(),
     )
 
 
 def last_link_token(mailbox: InMemoryEmailSender) -> str:
     return LINK.findall(mailbox.sent[-1].body)[-1]
+
+
+def last_code(mailbox: InMemoryEmailSender) -> str:
+    """The 6-digit sign-up code in the latest email."""
+    return CODE.findall(mailbox.sent[-1].body)[-1]
+
+
+def sign_up(identity: IdentityService, mailbox: InMemoryEmailSender, email: str) -> SessionView:
+    """The three sign-up steps: email, emailed code, password. Returns the code's session."""
+    identity.signup(email)
+    session = identity.verify_email_code(email, last_code(mailbox))
+    actor = identity.resolve(session.token)
+    assert actor is not None
+    identity.set_first_password(actor, PASSWORD)
+    return session
 
 
 @pytest.fixture

@@ -2,6 +2,8 @@
 
 - Status: Proposed
 - Date: 2026-10-28
+- Superseded in part by [ADR 0026](0026-minimum-61-day-repayment-period.md): terms of 60 days or less
+  (including 7–60 day products) are no longer allowed; every product gives at least 61 days to repay.
 
 ## Context
 

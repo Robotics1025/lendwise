@@ -4,7 +4,7 @@ const PORT = Number(process.env.E2E_PORT ?? 3102);
 const MOCK_BACKEND_PORT = Number(process.env.E2E_BACKEND_PORT ?? 3199);
 
 /**
- * E2E runs against a production build (`next build && next start`) so the page-weight budget is
+ * E2E runs against the production Worker build (`vite build`, served by `wrangler dev`) so the page-weight budget is
  * measured on real output. The lending backend is replaced by e2e/mock-backend.mjs (fixtures only).
  */
 export default defineConfig({
@@ -25,14 +25,15 @@ export default defineConfig({
       timeout: 20_000,
     },
     {
-      command: `npm run build && npx next start --port ${PORT}`,
+      // The production Worker build, served by workerd (`wrangler dev`, local only, no login), so
+      // the tests run on the same runtime as Cloudflare. BACKEND_URL is a Worker var, as deployed.
+      command:
+        `npm run build && npx wrangler dev --config dist/server/wrangler.json --port ${PORT} ` +
+        `--inspector-port 0 --var BACKEND_URL:http://localhost:${MOCK_BACKEND_PORT}`,
       url: `http://localhost:${PORT}`,
       reuseExistingServer: !process.env.CI,
       timeout: 240_000,
-      env: {
-        BACKEND_URL: `http://localhost:${MOCK_BACKEND_PORT}`,
-        LENDWISE_ALLOW_PLACEHOLDERS: "1",
-      },
+      env: { LENDWISE_ALLOW_PLACEHOLDERS: "1", WRANGLER_SEND_METRICS: "false" },
     },
   ],
 });

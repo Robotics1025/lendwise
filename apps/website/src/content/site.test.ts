@@ -1,27 +1,32 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { applyUrl, signInUrl } from "./site";
+import { APP_STORE_URL, getAppUrl } from "./site";
 
-describe("borrower portal links", () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  it("read BORROWER_PORTAL_URL when called, not when the module loads", () => {
-    vi.stubEnv("BORROWER_PORTAL_URL", "https://portal.example.test/");
-    expect(signInUrl()).toBe("https://portal.example.test/signin");
-    vi.stubEnv("BORROWER_PORTAL_URL", "https://other.example.test");
-    expect(applyUrl()).toBe("https://other.example.test/signup");
+describe("calls to action", () => {
+  it("open the app's store listing", () => {
+    expect(getAppUrl()).toBe(APP_STORE_URL);
+    expect(APP_STORE_URL).toMatch(/^https:\/\/play\.google\.com\/store\/apps\/details\?id=/);
   });
 
-  it("fall back to the local portal when unset", () => {
-    vi.stubEnv("BORROWER_PORTAL_URL", "");
-    expect(signInUrl()).toBe("http://localhost:3000/signin");
+  it("never send people to a web sign-in or sign-up", () => {
+    const dir = fileURLToPath(new URL("../components/", import.meta.url));
+    const files = [
+      ...readdirSync(dir).filter((f) => f.endsWith(".tsx")).map((f) => dir + f),
+      ...readdirSync(dir + "figma/").filter((f) => f.endsWith(".tsx")).map((f) => dir + "figma/" + f),
+    ];
+    for (const file of files) {
+      const source = readFileSync(file, "utf8");
+      expect(source, file).not.toMatch(/\/signin|\/signup|Sign in/);
+    }
   });
 
-  it("are rendered per request, so a Worker var change applies without a rebuild", () => {
+  it("render per request in the Worker build; only the static export prerenders", () => {
     const layout = readFileSync(fileURLToPath(new URL("../app/layout.tsx", import.meta.url)), "utf8");
-    expect(layout).toMatch(/^export const dynamic = "force-dynamic";$/m);
+    expect(layout).toMatch(
+      /^export const dynamic = process\.env\.LENDWISE_STATIC_EXPORT === "1" \? "force-static" : "force-dynamic";$/m,
+    );
   });
 });

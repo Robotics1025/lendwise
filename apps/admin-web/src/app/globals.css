@@ -1,317 +1,196 @@
 @import "tailwindcss";
-@import "@lendwise/design-tokens/dist/tokens.css";
-/* Generate the utility classes used by the shared components. */
-@source "../../../../packages/ui/src";
-
-/* Fonts come from next/font (self-hosted at build) via a CSS variable set on <html>. */
-@theme inline {
-  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
-}
 
 /*
- * Console-only derived tokens (as in the borrower portal). Components never use raw hex: they use
- * the design tokens or these. `--line` is a hairline that stays visible in both themes.
+ * Tokens from the Figma file "Loan Management System — Admin Dashboard". Every colour, radius
+ * and size in the console comes from here or from the design's own values.
  */
-/*
- * ONE place for the console palette. The layout follows a loan-admin pattern (fixed dark sidebar,
- * dark top bar, grey canvas, bordered KPI cards with tinted icon tiles) in LendWise colours.
- * To re-brand (e.g. indigo), change only these variables.
- */
-:root {
-  --line: #dde3ea;
-  --mint-wash: #e8f8ef;
-  --info-wash: #eaf1fe;
-  --warning-wash: #fdf3e4;
-  --danger-wash: #fdecec;
-  --coral-wash: #fdeee6;
-  --focus: var(--color-brand-green-text);
+@theme {
+  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
 
-  /* Shell: sidebar and top bar. */
-  --shell: var(--color-brand-navy);
-  --shell-hover: var(--color-brand-navy-2);
-  --shell-text: #ffffff;
-  --shell-muted: rgba(255, 255, 255, 0.78);
-  --shell-active: var(--color-brand-mint);
-  --shell-active-text: var(--color-brand-navy);
-  --badge: var(--color-brand-mint);
-  --badge-text: var(--color-brand-navy);
+  --color-brand: #5954ff;
+  --color-brand-hover: #4944df;
+  --color-lavender-300: #bebbff;
+  --color-lavender-100: #efedff;
+  --color-lavender-200: #dedbff;
+  --color-canvas: #f8f7fc;
+  --color-surface: #ffffff;
+  --color-ink: #333333;
+  --color-ink-2: #62626f;
+  --color-line: #cccccc;
+  --color-line-soft: #f3f4f6;
 
-  /* Table header row: brand green with white text (5.4:1). */
-  --table-head: var(--color-brand-green-text);
-  --table-head-text: #ffffff;
+  --color-green: #16834a;
+  --color-green-bg: #eaf7ef;
+  --color-amber: #956400;
+  --color-amber-dot: #e0a100;
+  --color-amber-bg: #fff4d9;
+  --color-red: #c62828;
+  --color-red-bg: #fdecec;
+  --color-grey: #62626f;
+  --color-grey-dot: #9a9aa6;
+  --color-grey-bg: #f3f4f6;
 
-  /* Solid stat blocks on detail pages (white text, each at least 4.5:1). */
-  --block-navy: var(--color-brand-navy);
-  --block-green: #0e7a43;
-  --block-coral: #a6461a;
-  --block-blue: #1d4ed8;
-
-  /* Content canvas behind the cards. */
-  --canvas: #f2f4f7;
-
-  /* Semantic tones: card border, icon tile wash, icon colour. */
-  --tone-good: var(--color-brand-green-text);
-  --tone-good-wash: #e3f6eb;
-  --tone-pending: #f59565;
-  --tone-pending-wash: #fdeee6;
-  --tone-pending-icon: #b4501f;
-  --tone-problem: var(--color-danger);
-  --tone-problem-wash: #fdecec;
-  --tone-info: var(--color-info);
-  --tone-info-wash: #eaf1fe;
-
-  /* Chart mark colour, validated with the dataviz palette checks against each surface. */
-  --chart-bar: #0e7a43;
-}
-.dark {
-  --table-head: #0e7a43;
-  --line: #2a3b50;
-  --mint-wash: #10301f;
-  --info-wash: #15243d;
-  --warning-wash: #33260f;
-  --danger-wash: #3a1717;
-  --coral-wash: #3a2a22;
-  --shell: #050e18;
-  --shell-hover: #132338;
-  --canvas: var(--color-surface-raised);
-  --tone-good-wash: #10301f;
-  --tone-pending-wash: #3a2a22;
-  --tone-pending-icon: #f8b48f;
-  --tone-problem-wash: #3a1717;
-  --tone-info-wash: #15243d;
-  --chart-bar: #1aa85c;
+  --radius-8: 8px;
+  --radius-16: 16px;
+  --radius-48: 48px;
 }
 
-/* `dark:` utilities follow the .dark class (set by the theme script), not only the OS setting. */
-@custom-variant dark (&:where(.dark, .dark *));
-
-@theme inline {
-  --color-line: var(--line);
-  --color-mint-wash: var(--mint-wash);
-  --color-info-wash: var(--info-wash);
-  --color-warning-wash: var(--warning-wash);
-  --color-danger-wash: var(--danger-wash);
-  --color-coral-wash: var(--coral-wash);
-  --color-shell: var(--shell);
-  --color-shell-hover: var(--shell-hover);
-  --color-shell-active: var(--shell-active);
-  --color-shell-active-text: var(--shell-active-text);
-  --color-canvas: var(--canvas);
-  --color-badge: var(--badge);
-  --color-badge-text: var(--badge-text);
-  --color-tone-good: var(--tone-good);
-  --color-tone-good-wash: var(--tone-good-wash);
-  --color-tone-pending: var(--tone-pending);
-  --color-tone-pending-wash: var(--tone-pending-wash);
-  --color-tone-pending-icon: var(--tone-pending-icon);
-  --color-tone-problem: var(--tone-problem);
-  --color-tone-problem-wash: var(--tone-problem-wash);
-  --color-tone-info: var(--tone-info);
-  --color-tone-info-wash: var(--tone-info-wash);
-}
-
-@keyframes lw-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes lw-pop {
-  from { opacity: 0; transform: translateY(8px) scale(0.98); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes lw-slide-in {
-  from { transform: translateX(-100%); }
-  to { transform: none; }
-}
-@keyframes lw-shimmer {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 1; }
-}
-
+html,
 body {
-  background: var(--canvas);
-  color: var(--color-text);
-  font-family: var(--font-sans);
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-  touch-action: manipulation;
+  background: var(--color-canvas);
+  color: var(--color-ink);
 }
 
-/* Visible focus everywhere: green on light, mint on dark surfaces. */
 :focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--color-brand);
   outline-offset: 2px;
-  border-radius: 6px;
-}
-.on-dark,
-.dark {
-  --focus: var(--color-brand-mint);
 }
 
-/* All money uses tabular figures. */
-.tabular-nums,
-[data-money] {
-  font-variant-numeric: tabular-nums;
+@keyframes lw-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
-
+.lw-rise {
+  animation: lw-rise 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  .lw-rise {
+    animation: none;
   }
 }
 
-/* Data tables: a solid brand-green header row. */
-.rtable thead tr {
-  background: var(--table-head);
-  color: var(--table-head-text);
+@keyframes lw-draw {
+  from {
+    stroke-dasharray: 2000;
+    stroke-dashoffset: 2000;
+  }
+  to {
+    stroke-dasharray: 2000;
+    stroke-dashoffset: 0;
+  }
 }
-.rtable thead th input[type="checkbox"] {
-  accent-color: var(--color-brand-mint);
-}
-
-/*
- * Responsive data tables: a real <table> from 768 px; below that each row becomes a card and every
- * cell shows its column name from data-label. One DOM, so tests and screen readers see one copy.
- */
-@media (max-width: 767px) {
-  .rtable thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-  .rtable,
-  .rtable tbody,
-  .rtable tr,
-  .rtable td {
-    display: block;
-    width: 100%;
-  }
-  .rtable tr {
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--color-surface);
-    padding: 0.25rem 1rem;
-    margin-bottom: 0.75rem;
-  }
-  .rtable td {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.25rem 1rem;
-    padding: 0.625rem 0;
-    border: 0;
-    text-align: right;
-  }
-  .rtable td + td {
-    border-top: 1px solid var(--line);
-  }
-  .rtable td[data-label]::before {
-    content: attr(data-label);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--color-text-muted);
-    text-align: left;
-  }
+.lw-draw {
+  animation: lw-draw 1.2s ease-out both;
 }
 
-@layer components {
-  .skip-link {
-    @apply sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-button focus:bg-surface focus:px-4 focus:py-3 focus:font-semibold focus:text-text;
+html {
+  scrollbar-gutter: stable;
+}
+
+/* SweetAlert2 "working" popups (lib/alerts.ts). */
+.lw-working-note {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--color-ink-2);
+}
+.lw-fly {
+  position: relative;
+  display: block;
+  width: 120px;
+  height: 96px;
+  margin: 8px auto 0;
+  overflow: hidden;
+}
+.lw-fly-plane {
+  position: absolute;
+  left: 34px;
+  top: 30px;
+  width: 44px;
+  height: 44px;
+  background: var(--color-brand);
+  mask: url(/icons/send.svg) center / contain no-repeat;
+  -webkit-mask: url(/icons/send.svg) center / contain no-repeat;
+  animation: lw-fly 1.4s cubic-bezier(0.55, 0, 0.45, 1) infinite;
+}
+.lw-fly-trail {
+  position: absolute;
+  left: 0;
+  top: 58px;
+  width: 54px;
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent, var(--color-lavender-300));
+  animation: lw-trail 1.4s cubic-bezier(0.55, 0, 0.45, 1) infinite;
+}
+@keyframes lw-fly {
+  0% {
+    transform: translate(-60px, 30px) rotate(-8deg);
+    opacity: 0;
   }
-  .page-title {
-    @apply text-xl font-semibold tracking-tight text-text sm:text-2xl;
+  20% {
+    opacity: 1;
   }
-  .page-lead {
-    @apply mt-1 text-text-muted;
+  55% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 1;
   }
-  .card {
-    @apply rounded-[6px] border border-line bg-surface p-4 text-text sm:p-5;
+  100% {
+    transform: translate(90px, -50px) rotate(6deg);
+    opacity: 0;
   }
-  .card-title {
-    @apply mb-3 text-lg font-semibold;
+}
+@keyframes lw-trail {
+  0%,
+  15% {
+    transform: translateX(-60px);
+    opacity: 0;
   }
-  .label {
-    @apply block text-sm font-semibold text-text;
+  55% {
+    transform: translateX(10px);
+    opacity: 1;
   }
-  .hint {
-    @apply mt-1 text-sm text-text-muted;
+  100% {
+    transform: translateX(80px);
+    opacity: 0;
   }
-  .input {
-    @apply mt-1.5 block min-h-11 w-full rounded-button border border-text-muted bg-surface px-3 py-2 text-base text-text placeholder:text-text-muted disabled:bg-surface-raised disabled:opacity-70 aria-invalid:border-danger aria-invalid:ring-1 aria-invalid:ring-danger;
+}
+.lw-orbit {
+  display: block;
+  width: 64px;
+  height: 64px;
+  margin: 12px auto 0;
+  border-radius: 9999px;
+  border: 4px solid var(--color-lavender-100);
+  border-top-color: var(--color-brand);
+  animation: lw-orbit 0.8s linear infinite;
+}
+@keyframes lw-orbit {
+  to {
+    transform: rotate(360deg);
   }
-  .field-error {
-    @apply mt-1.5 flex items-center gap-1.5 text-sm font-medium text-danger;
-  }
-  .btn-primary {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none bg-brand-mint text-brand-navy hover:bg-brand-mint-hover;
-  }
-  .btn-secondary {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none border border-text-muted bg-surface text-text hover:bg-surface-raised;
-  }
-  .btn-danger {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none bg-danger text-white hover:opacity-90 dark:text-brand-navy;
-  }
-  .btn-ghost {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none text-text hover:bg-surface-raised;
-  }
-  /* Outlined page action (top right of a page header). */
-  .btn-outline {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none border border-brand-green-text bg-surface text-brand-green-text hover:bg-mint-wash;
-  }
-  .btn-sm {
-    @apply min-h-10 px-3 py-1.5 text-sm;
-  }
-  .link {
-    @apply font-medium text-brand-green-text underline underline-offset-2 hover:no-underline;
-  }
-  .auth-input {
-    @apply block min-h-12 w-full rounded-button border border-text-muted bg-surface px-3 py-2.5 text-base text-text placeholder:text-text-muted aria-invalid:border-danger aria-invalid:ring-1 aria-invalid:ring-danger;
-  }
-  .notice-info {
-    @apply rounded-button border border-info/40 bg-info-wash p-3 text-sm text-text;
-  }
-  .notice-warning {
-    @apply rounded-button border border-warning/50 bg-warning-wash p-3 text-sm text-text;
-  }
-  .alert-error {
-    @apply rounded-button border border-danger/50 bg-danger-wash p-3 text-sm text-text;
-  }
-  .alert-success {
-    @apply rounded-button border border-brand-green-text/40 bg-mint-wash p-3 text-sm text-text;
-  }
-  .eyebrow {
-    @apply text-xs font-semibold uppercase tracking-wider text-text-muted;
-  }
-  .dl-label {
-    @apply text-xs font-semibold uppercase tracking-wide text-text-muted;
-  }
-  .th {
-    @apply px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide;
-  }
-  .td {
-    @apply border-b border-line px-3 py-3 align-middle;
-  }
-  .skeleton {
-    @apply rounded-button bg-line motion-safe:animate-[lw-shimmer_1.4s_ease-in-out_infinite];
+}
+.swal2-icon.swal2-success {
+  animation-duration: 0.5s !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lw-fly-plane,
+  .lw-fly-trail,
+  .lw-orbit {
+    animation: none;
   }
 }
 
-/* Sign-in backdrop: navy gradient with a faint triangle pattern (decorative). */
-.auth-backdrop {
-  background-color: var(--shell);
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='104' viewBox='0 0 120 104'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.06' stroke-width='1.2'%3E%3Cpath d='M0 104 60 0l60 104z'/%3E%3Cpath d='M-60 104 0 0l60 104M60 104 120 0l60 104'/%3E%3C/g%3E%3C/svg%3E"),
-    linear-gradient(135deg, var(--shell) 0%, var(--color-brand-navy-2) 55%, #0b3a5c 100%);
+/* Sign-in brand panel: event chips drift gently. */
+.lw-float {
+  animation: lw-float 6s ease-in-out infinite;
 }
-/* Header band of the sign-in card: a chevron-shaped bottom edge. */
-.auth-band {
-  clip-path: polygon(0 0, 100% 0, 100% 78%, 50% 100%, 0 78%);
+@keyframes lw-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lw-float {
+    animation: none;
+  }
 }

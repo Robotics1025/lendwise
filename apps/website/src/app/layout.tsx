@@ -1,28 +1,19 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans, Plus_Jakarta_Sans } from "next/font/google";
+import { DM_Sans, Inter, Poppins, Raleway } from "next/font/google";
 
-import { MobileCtaBar } from "@/components/MobileCtaBar";
-import { RegulatoryStrip } from "@/components/RegulatoryStrip";
-import { SiteFooter } from "@/components/SiteFooter";
+import { FigmaSiteFooter } from "@/components/figma/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { THEME_INIT_SCRIPT } from "@/components/ThemeToggle";
 import { BRAND } from "@/content/brand";
 
 import "./globals.css";
 
-const plex = IBM_Plex_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-plex",
-  display: "swap",
-});
-
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["700", "800"],
-  variable: "--font-jakarta",
-  display: "swap",
-});
+// Fonts from the Figma design (TrendWise template), self-hosted at build by next/font.
+// Raleway, DM Sans and Inter are variable fonts: one file each covers every weight used.
+const raleway = Raleway({ subsets: ["latin"], variable: "--nf-raleway", display: "swap" });
+const dmSans = DM_Sans({ subsets: ["latin"], variable: "--nf-dm-sans", display: "swap" });
+const inter = Inter({ subsets: ["latin"], variable: "--nf-inter", display: "swap" });
+const poppins = Poppins({ subsets: ["latin"], weight: ["400"], variable: "--nf-poppins", display: "swap" });
 
 export const metadata: Metadata = {
   title: `${BRAND.name} — loans to your mobile money, with every shilling shown`,
@@ -33,17 +24,22 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#07213C",
+  themeColor: "#F6FCF8",
 };
 
-// Rendered per request: BORROWER_PORTAL_URL (and BACKEND_URL) are runtime settings, Worker vars on
-// Cloudflare, so the portal links must not be frozen into HTML prerendered at build time.
-export const dynamic = "force-dynamic";
+// Worker build: rendered per request, because BACKEND_URL is a runtime Worker var on Cloudflare.
+// Static build (`npm run build:static`, Firebase Hosting): read once at build time and exported as
+// HTML, so changing it (or the published products) needs a rebuild.
+export const dynamic = process.env.LENDWISE_STATIC_EXPORT === "1" ? "force-static" : "force-dynamic";
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // suppressHydrationWarning: the theme script adds `dark` to <html> before React hydrates.
-    <html lang="en" className={`${plex.variable} ${jakarta.variable}`} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${raleway.variable} ${dmSans.variable} ${inter.variable} ${poppins.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
@@ -51,18 +47,14 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <a href="#main" className="skip-link">
           Skip to main content
         </a>
-        <div id="top" className="on-dark bg-brand-navy">
-          <RegulatoryStrip />
+        <div className="fw-page">
           <SiteHeader />
-        </div>
-        <main id="main" tabIndex={-1} className="outline-none">
-          {children}
-        </main>
-        <div className="on-dark">
-          <SiteFooter />
-        </div>
-        <div className="on-dark">
-          <MobileCtaBar />
+          <main id="main" tabIndex={-1} className="outline-none">
+            {children}
+          </main>
+          <div className="fw-font-footer">
+            <FigmaSiteFooter />
+          </div>
         </div>
       </body>
     </html>

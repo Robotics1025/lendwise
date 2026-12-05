@@ -22,13 +22,20 @@ _DOCUMENT_ORDER = tuple(DocumentKind)
 class DocumentRef:
     kind: str
     uploaded_at: str
+    # "image/jpeg", or "application/pdf" (income_proof only). Defaulted for replays stored
+    # before PDFs existed.
+    content_type: str = "image/jpeg"
 
 
 def _documents(verification: IdentityVerification | None) -> tuple[DocumentRef, ...]:
     if verification is None:
         return ()
     return tuple(
-        DocumentRef(kind=kind.value, uploaded_at=doc.uploaded_at.isoformat())
+        DocumentRef(
+            kind=kind.value,
+            uploaded_at=doc.uploaded_at.isoformat(),
+            content_type=doc.content_type.value,
+        )
         for kind in _DOCUMENT_ORDER
         if (doc := verification.documents.get(kind)) is not None
     )
@@ -164,3 +171,22 @@ class BorrowerIdentityFacts:
     nin: str | None
     date_of_birth: str | None  # YYYY-MM-DD
     mobile_money_number: str | None
+    # The number the borrower signs in with, proven by SMS.
+    sign_in_phone: str | None = None
+    # The proven number loans are paid out to: the sign-in phone, else a verified phone
+    # (ADR 0022). None for an email account that has not verified its phone.
+    payout_number: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class BorrowerContactFacts:
+    """Published contract for notifications: how to reach a borrower and their marketing choice.
+
+    `phone` is the SMS-proven sign-in number, else the onboarding mobile money number. `email`
+    is the account's verified email, else the contact email from the credit questionnaire.
+    """
+
+    account_id: str
+    phone: str | None
+    email: str | None
+    marketing_opt_in: bool

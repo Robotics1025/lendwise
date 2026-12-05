@@ -21,13 +21,20 @@ from alembic.migration import MigrationContext
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.exc import IntegrityError
 
+from lending.origination.application.ports import BorrowerLimit
 from lending.origination.application.service import OriginationService
 from lending.origination.domain.loan_application import (
     InvalidApplication,
     LoanApplication,
     ProductTerms,
 )
-from lending.origination.infrastructure.in_memory import InMemoryProductCatalog
+
+# Registers origination.credit_checks on the origination metadata (ADR 0030).
+from lending.origination.infrastructure import credit_check_store  # noqa: F401
+from lending.origination.infrastructure.in_memory import (
+    FixedBorrowingLimits,
+    InMemoryProductCatalog,
+)
 from lending.origination.infrastructure.postgres import (
     PostgresOriginationStore,
     idempotency_keys,
@@ -202,7 +209,12 @@ def test_two_decimal_currency_round_trips_exactly(
         interest_basis="reducing",
     )
     service = make_origination_service(
-        uow_factory=pg_store.unit_of_work, catalog=InMemoryProductCatalog([usd]), clock=clock
+        uow_factory=pg_store.unit_of_work,
+        catalog=InMemoryProductCatalog([usd]),
+        clock=clock,
+        limits=FixedBorrowingLimits(
+            BorrowerLimit(limit=Money.of("99999999.99", "USD"), frozen=False)
+        ),
     )
     view = service.submit(
         Actor("borrower-1", frozenset({Role.BORROWER})),
@@ -318,7 +330,7 @@ def test_concurrent_decisions_from_threads_have_exactly_one_winner(
     borrower: Actor,
 ) -> None:
     app_id = pg_service.submit(borrower, submit_cmd()).id
-    officers = [Actor(f"officer-{i}", frozenset({Role.LOAN_OFFICER})) for i in range(8)]
+    officers = [Actor(f"officer-{i}", frozenset({Role.ADMIN})) for i in range(8)]
     barrier = threading.Barrier(len(officers))
     outcomes: list[str] = []
     lock = threading.Lock()
@@ -499,7 +511,6 @@ def _raw_application(**overrides: Any) -> dict[str, Any]:
             "reason_codes": ["R01"],
             "decided_at": SUBMITTED_AT,
         },
-        {"status": "in_review"},  # in review without an assignee
         {"status": "unknown"},
         {  # decided without reason codes
             "status": "rejected",

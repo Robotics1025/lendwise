@@ -6,7 +6,11 @@ the backend (3-second timeout, placeholder pricing as fallback).
 
 ## Deploying
 
-Hosted on Render as `lendwise-website` (`render.yaml`, runbook `docs/deploy/render.md`): built
+Google Cloud: `npm run build:static` exports plain HTML to `dist/client` for Firebase Hosting
+(`firebase.json`, project `lend-514711`). There `BACKEND_URL` and `BORROWER_PORTAL_URL` are
+read at build time, not runtime. Runbook: `docs/deploy/google-cloud.md` (Website).
+
+Previously hosted on Render as `lendwise-website` (`render.yaml`, runbook `docs/deploy/render.md`): built
 from the repository root with `npm ci && npm run build --workspace website`, served with
 `next start --port $PORT`.
 

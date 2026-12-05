@@ -1,9 +1,12 @@
 {
   "status": "draft — needs client and counsel approval",
   "_comment": "Version identifiers of the notices a borrower agrees to during onboarding. Each recorded consent stores the version shown. Bump a version whenever the notice wording changes.",
+  "comment": "Each version names DRAFT wording in docs/legal (mapping in docs/legal/README.md, 'Consent versions'). privacy_notice: data_protection_notice.md section 1 plus privacy_policy.md. The other four: the consent texts in data_protection_notice.md section 2. Not approved for publication.",
   "notices": {
-    "privacy_notice": "privacy-notice-2026-10-draft",
-    "credit_reference_check": "credit-reference-consent-2026-10-draft",
-    "marketing": "marketing-consent-2026-10-draft"
+    "privacy_notice": "privacy_notice-2026-11-draft",
+    "credit_reference_check": "credit_reference_check-2026-11-draft",
+    "accurate_information": "accurate_information-2026-11-draft",
+    "identity_verification": "identity_verification-2026-11-draft",
+    "marketing": "marketing-2026-11-draft"
   }
 }

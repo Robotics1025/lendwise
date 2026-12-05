@@ -1,32 +1,43 @@
-"""Use cases for quoting, submitting, assigning, deciding and accepting loan applications."""
+"""Use cases for quoting, submitting, deciding and accepting loan applications."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
-from datetime import timedelta
+from datetime import datetime, timedelta
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 from lending.origination.application.commands import (
     AcceptOffer,
-    AssignApplication,
     DecideApplication,
     QuoteLoan,
     SubmitApplication,
+)
+from lending.origination.application.contracts import (
+    AcceptedOfferFacts,
+    ExpiringOfferFacts,
+    InstalmentFacts,
 )
 from lending.origination.application.errors import (
     AmountAboveLimit,
     BorrowingFrozen,
     IdentityNotSubmitted,
     IdentityNotVerified,
+    LimitCurrencyMismatch,
     LimitsUnavailable,
+    LoanInProgress,
+    PhoneNotVerified,
+    PricingChanged,
     TermNotOffered,
 )
 from lending.origination.application.ports import (
     BorrowerIdentities,
     BorrowerIdentity,
+    BorrowerLimit,
     BorrowingLimits,
+    OpenLoans,
     ProductCatalog,
     UnitOfWork,
 )
@@ -59,6 +70,7 @@ from lending.origination.domain.quote import compute_quote
 from lending.origination.domain.reason_codes import ReasonCodeCatalog
 from lending.origination.domain.sla import business_deadline
 from lending.shared.application.errors import (
+    ApplicationError,
     Conflict,
     IdempotencyConflict,
     InvalidRequest,
@@ -70,9 +82,13 @@ from lending.shared.application.security import Actor, Role, require_role
 from lending.shared.domain.model import DomainError
 from lending.shared.domain.money import Money
 
-# Staff who may read applications; deciding and assigning need one of DECIDER_ROLES.
-STAFF_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.AUDITOR)
-DECIDER_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER)
+# Staff who may read applications; deciding needs one of DECIDER_ROLES.
+STAFF_ROLES = (Role.ADMIN, Role.AUDITOR)
+DECIDER_ROLES = (Role.ADMIN,)
+
+# The system decider for test numbers (LOAN_TEST_AUTO_APPROVE) and its approve reason code.
+TEST_AUTO_APPROVER = Actor(id="system:test-auto-approve", roles=frozenset({Role.ADMIN}))
+TEST_AUTO_APPROVE_CODE = "A01"
 
 
 @contextmanager
@@ -104,9 +120,18 @@ class OriginationService:
         reason_codes: ReasonCodeCatalog,
         identities: BorrowerIdentities,
         limits: BorrowingLimits,
+        open_loans: OpenLoans | None = None,
+        one_loan_at_a_time: bool = True,
         new_id: Callable[[], UUID] = uuid4,
+        test_auto_approve: frozenset[str] = frozenset(),
     ) -> None:
+        # Test numbers whose applications are approved automatically (LOAN_TEST_AUTO_APPROVE).
+        # Testing only; must be empty in production.
+        self._test_numbers = frozenset(n.lstrip("+") for n in test_auto_approve)
         self._uow_factory = uow_factory
+        self._open_loans = open_loans
+        # Off only for the demo seed, which shows one application in every status.
+        self._one_at_a_time = one_loan_at_a_time
         self._identities = identities
         self._limits = limits
         self._catalog = catalog
@@ -150,7 +175,17 @@ class OriginationService:
                 "mobile_money_number": identity.mobile_money_number,
             }
             profile = ApplicantProfile.parse(fields, currency=terms.currency)
-            self._check_limit(actor.id, Money.of(command.amount, command.currency))
+            if self._one_at_a_time:
+                self._check_one_at_a_time(uow, actor.id, now)
+            current = self._check_limit(actor.id, Money.of(command.amount, command.currency))
+            if current.terms_id is not None and (
+                command.product_id != current.terms_id
+                or command.product_version != current.terms_version
+            ):
+                raise PricingChanged(
+                    "your level or its prices changed since you opened the app; check the new"
+                    " terms and apply again"
+                )
             with _term_errors():
                 application = LoanApplication.submit(
                     id=self._new_id(),
@@ -160,6 +195,7 @@ class OriginationService:
                     term=command.term,
                     term_unit=command.term_unit,
                     submitted_at=now,
+                    submitted_on=now.astimezone(self._settings.timezone).date(),
                     applicant=profile,
                     sla_due_at=business_deadline(
                         now, self._settings.sla_business_hours, self._settings.calendar
@@ -168,7 +204,10 @@ class OriginationService:
             uow.applications.add(application)
             return application
 
-        return self._run_idempotent(f"origination.submit:{actor.id}", command, attempt, staff=False)
+        view = self._run_idempotent(f"origination.submit:{actor.id}", command, attempt, staff=False)
+        if self._test_numbers:
+            self.auto_approve_test_numbers()
+        return view
 
     def accept_offer(self, actor: Actor, command: AcceptOffer) -> ApplicationView:
         """The applicant accepts the binding offer exactly as shown (spec §11a.2)."""
@@ -194,21 +233,78 @@ class OriginationService:
 
         return self._run_idempotent(f"origination.accept:{actor.id}", command, attempt, staff=False)
 
+    # --- Published contract -----------------------------------------------------------------
+
+    def accepted_offers(self, borrower_id: str | None = None) -> list[AcceptedOfferFacts]:
+        """Every accepted offer (one borrower's when given), for servicing to open loans from."""
+        found: list[AcceptedOfferFacts] = []
+        cursor: str | None = None
+        query = ApplicationFilter(borrower_id=borrower_id, statuses=("offer_accepted",))
+        while True:
+            with self._uow_factory() as uow:
+                items, cursor = uow.queries.list(query, cursor, 100)
+            found.extend(f for f in (accepted_offer_facts(a) for a in items) if f is not None)
+            if cursor is None:
+                return found
+
+    def offers_expiring(self, now: datetime, cutoff: datetime) -> list[ExpiringOfferFacts]:
+        """Approved offers still open at `now` that expire by `cutoff` (for reminders)."""
+        with self._uow_factory() as uow:
+            due = uow.queries.offers_due(cutoff)
+            found = [uow.applications.get(application_id) for application_id in due]
+        return [
+            ExpiringOfferFacts(
+                application_id=str(a.id),
+                borrower_id=a.borrower_id,
+                amount=f"{a.amount.amount:f}",
+                currency=a.amount.currency,
+                expires_at=a.offer.expires_at.isoformat(),
+            )
+            for a in found
+            if a is not None and a.offer is not None and a.offer.expires_at > now
+        ]
+
+    def auto_approve_test_numbers(self) -> int:
+        """Approve open applications from the test numbers in LOAN_TEST_AUTO_APPROVE.
+
+        Runs as a system decider through the normal decision path, so the identity, limit and
+        pricing checks, the offer and the LoanApproved event are the same as for staff. Returns
+        how many were approved. A no-op when no test numbers are configured.
+        """
+        if not self._test_numbers:
+            return 0
+        with self._uow_factory() as uow:
+            items, _ = uow.queries.list(
+                ApplicationFilter(
+                    statuses=(ApplicationStatus.SUBMITTED.value, ApplicationStatus.IN_REVIEW.value)
+                ),
+                None,
+                100,
+            )
+        approved = 0
+        for application in items:
+            identity = self._identities.get(application.borrower_id)
+            number = (identity.mobile_money_number or "") if identity else ""
+            if number.lstrip("+") not in self._test_numbers:
+                continue
+            try:
+                self.decide(
+                    TEST_AUTO_APPROVER,
+                    DecideApplication(
+                        idempotency_key=f"test-auto-approve:{application.id}",
+                        application_id=str(application.id),
+                        outcome=DecisionOutcome.APPROVE.value,
+                        reason_codes=(TEST_AUTO_APPROVE_CODE,),
+                        note="Approved automatically: test number (LOAN_TEST_AUTO_APPROVE).",
+                    ),
+                )
+                approved += 1
+            except (DomainError, ApplicationError):
+                # Not approvable (identity, limit, already decided): it stays with staff.
+                continue
+        return approved
+
     # --- Staff commands ------------------------------------------------------------------
-
-    def assign(self, actor: Actor, command: AssignApplication) -> ApplicationView:
-        """Officers take applications for themselves; credit managers assign anyone."""
-        require_any_role(actor, DECIDER_ROLES)
-        if not actor.has(Role.CREDIT_MANAGER) and command.assignee_id != actor.id:
-            raise PermissionDenied("loan officers may only assign applications to themselves")
-
-        def attempt(uow: UnitOfWork) -> LoanApplication:
-            application = self._load(uow, command.application_id)
-            application.assign(command.assignee_id, at=self._clock.now(), assigned_by=actor.id)
-            uow.applications.update(application)
-            return application
-
-        return self._run_idempotent(f"origination.assign:{actor.id}", command, attempt, staff=True)
 
     def decide(self, actor: Actor, command: DecideApplication) -> ApplicationView:
         """Record a human decision (ADR 0005). Approval issues a binding offer."""
@@ -228,6 +324,7 @@ class OriginationService:
                     raise IdentityNotVerified(
                         "the borrower's identity must be verified before approval"
                     )
+                self._check_limit(application.borrower_id, application.amount, staff=True)
                 # Priced on the version the borrower applied under, even if since superseded.
                 quote = compute_quote(
                     self._terms(application.product_id, application.product_version),
@@ -287,19 +384,16 @@ class OriginationService:
         actor: Actor,
         *,
         statuses: tuple[str, ...],
-        assignee: str | None,
         cursor: str | None,
         limit: int,
     ) -> ApplicationPage:
-        """Staff queue. `assignee="me"` means the caller."""
+        """Staff queue."""
         require_any_role(actor, STAFF_ROLES)
         known = {s.value for s in ApplicationStatus}
         unknown = sorted(set(statuses) - known)
         if unknown:
             raise InvalidRequest(f"unknown status filter {unknown}; expected {sorted(known)}")
-        filter = ApplicationFilter(
-            statuses=statuses, assignee_id=actor.id if assignee == "me" else assignee
-        )
+        filter = ApplicationFilter(statuses=statuses)
         with self._uow_factory() as uow:
             items, next_cursor = uow.queries.list(filter, cursor, check_limit(limit))
         # A staff member's own application still appears with the borrower view of it.
@@ -344,7 +438,7 @@ class OriginationService:
     def _run_idempotent(
         self,
         scope: str,
-        command: SubmitApplication | AssignApplication | DecideApplication | AcceptOffer,
+        command: SubmitApplication | DecideApplication | AcceptOffer,
         attempt: Callable[[UnitOfWork], LoanApplication],
         *,
         staff: bool,
@@ -392,28 +486,71 @@ class OriginationService:
             raise IdentityNotSubmitted("submit your identity for verification before applying")
         if identity.mobile_money_number is None:
             raise IdentityNotSubmitted("complete your profile before applying")
+        if not identity.payout_number_proven:
+            raise PhoneNotVerified(
+                "Verify your mobile money number by SMS before you apply. "
+                "We send loans only to a number you have proven is yours."
+            )
         return identity
 
-    def _check_limit(self, borrower_id: str, amount: Money) -> None:
+    def _check_one_at_a_time(self, uow: UnitOfWork, borrower_id: str, now: datetime) -> None:
+        """One loan at a time (ADR 0018): no new application while another is undecided, an
+        offer is still open, or a loan is being paid out or repaid."""
+        mine = ApplicationFilter(
+            borrower_id=borrower_id,
+            statuses=(
+                ApplicationStatus.SUBMITTED.value,
+                ApplicationStatus.IN_REVIEW.value,
+                ApplicationStatus.APPROVED.value,
+            ),
+        )
+        items, _ = uow.queries.list(mine, None, 20)
+        for application in items:
+            offer = application.offer
+            if application.status != ApplicationStatus.APPROVED or (
+                offer is not None and not offer.is_expired(now)
+            ):
+                raise LoanInProgress(
+                    "you already have an application in progress; finish it before applying again"
+                )
+        if self._open_loans is not None and self._open_loans.has_open_loan(borrower_id):
+            raise LoanInProgress("repay your current loan before taking another one")
+
+    def _check_limit(
+        self, borrower_id: str, amount: Money, *, staff: bool = False
+    ) -> BorrowerLimit:
         """Refuse a frozen borrower, or an amount above their limit (ADR 0007).
 
+        Checked when the borrower applies and again when staff approve, since the limit or a
+        freeze may have changed in between. `staff` words the message for the reviewer.
         The product's own range still applies on top (checked by the aggregate).
         """
         current = self._limits.get(borrower_id)
         if current is None:
             raise LimitsUnavailable("borrowing limits are not available yet; try again later")
         if current.frozen:
-            raise BorrowingFrozen("repay your overdue loan in full before applying again")
-        if amount.currency == current.limit.currency and amount > current.limit:
+            raise BorrowingFrozen(
+                "this borrower's borrowing is frozen until they repay a defaulted loan"
+                if staff
+                else "repay your overdue loan in full before applying again"
+            )
+        if amount.currency != current.limit.currency:
+            raise LimitCurrencyMismatch(
+                f"the borrowing limit is in {current.limit.currency}, not {amount.currency}; "
+                "it cannot be checked"
+            )
+        if amount > current.limit:
+            whose = "the borrower's" if staff else "your"
             raise AmountAboveLimit(
-                f"the amount is above your borrowing limit of {current.limit}",
+                f"the amount is above {whose} borrowing limit of {current.limit}",
                 limit=f"{current.limit.amount:f}",
             )
+        return current
 
     def _terms(self, product_id: str, version: int) -> ProductTerms:
         terms = self._catalog.get_terms(product_id, version)
         if terms is None:
-            raise NotFound(f"product {product_id} v{version} does not exist")
+            raise NotFound(f"loan terms {product_id} v{version} do not exist")
         return terms
 
     @staticmethod
@@ -426,3 +563,27 @@ class OriginationService:
         if application is None:
             raise NotFound(f"application {application_id} not found")
         return application
+
+
+def accepted_offer_facts(application: LoanApplication) -> AcceptedOfferFacts | None:
+    offer, acceptance = application.offer, application.acceptance
+    if offer is None or acceptance is None:
+        return None
+    quote = offer.quote
+    fees = sum((fee.amount.amount for fee in quote.fees), Decimal(0))
+    return AcceptedOfferFacts(
+        application_id=str(application.id),
+        borrower_id=application.borrower_id,
+        product_id=quote.product_id,
+        currency=quote.currency,
+        principal=str(quote.principal.amount),
+        amount_received=str(quote.amount_received.amount),
+        fees=str(fees),
+        total_interest=str(quote.total_interest.amount),
+        total_repayable=str(acceptance.total_repayable.amount),
+        accepted_at=acceptance.accepted_at.isoformat(),
+        instalments=tuple(
+            InstalmentFacts(i.number, i.due_date.isoformat(), str(i.amount.amount))
+            for i in quote.instalments
+        ),
+    )

@@ -1,8 +1,12 @@
 # Deploying LendWise on Render (Free plan) with Supabase
 
-This is the current hosting plan: four Render web services on the Free plan, defined in
-[`render.yaml`](../../render.yaml), and a Supabase Postgres database. Cloudflare Workers comes
-later ([cloudflare.md](cloudflare.md)).
+Four Render web services on the Free plan, defined in [`render.yaml`](../../render.yaml), and a
+Supabase Postgres database.
+
+> **Superseded by Cloudflare Workers** ([cloudflare.md](cloudflare.md)). The apps now build with
+> vinext for Workers and no longer contain `next build` / `next start`, so the three app services
+> in `render.yaml` fail on this code. The `lendwise-api` service (Docker) still works. The
+> Supabase, email, Firebase and migration sections below still apply on Cloudflare.
 
 The runbook names every setting but never contains a value. Secrets stay in Render's
 environment settings and in the team password manager.
@@ -144,6 +148,7 @@ compiled into the app, so changing one needs **Manual Deploy > Deploy latest com
 | `SMTP_FROM` | `sync: false` | no | Optional From address; leave empty to use `SMTP_USER`. |
 | `FIREBASE_PROJECT_ID` | `sync: false` | no | Firebase console > Project settings > Project ID. Optional; Google sign-in answers 503 without it. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_STARTTLS` | `smtp.gmail.com`, `587`, `true` | no | Gmail defaults. |
+| `PUBLIC_API_URL` | not yet | no | `lendwise-api`'s public URL. Optional; needed once card repayments are enabled (ADR 0017), since the card checkout sends borrowers back to `{PUBLIC_API_URL}/v1/payments/card/return`. Must be an absolute http(s) URL. |
 | `KYC_STORAGE` | `postgres` | no | ID images in Supabase (encrypted). Keep it. |
 | `MIGRATE_ON_START` | `1` | no | Runs `migrate` before the server on each start (Free plan has no pre-deploy step). |
 | `WEB_CONCURRENCY` | `1` | no | Uvicorn worker processes. |

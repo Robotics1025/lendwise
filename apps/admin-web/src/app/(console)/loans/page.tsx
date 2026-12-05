@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 
-import { ComingSoon } from "@/components/shell/ComingSoon";
-import { comingSoon } from "@/lib/nav";
+import { AllLoans } from "@/components/loans/Loans";
 
-export const metadata: Metadata = { title: "Loans" };
+export const metadata: Metadata = { title: "All loans" };
 
-export default function Page() {
-  return <ComingSoon item={comingSoon("/loans")} />;
+export default function LoansPage() {
+  return <AllLoans />;
 }

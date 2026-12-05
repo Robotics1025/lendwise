@@ -297,7 +297,7 @@ class StaffService:
             roles=frozenset(roles),
             at=now,
         )
-        if uow.accounts.get_by_email(account.email) is not None:
+        if uow.accounts.get_by_email(account.email_address) is not None:
             raise EmailInUse("an account with this email already exists")
         uow.accounts.add(account)
         link = self._issue_link(uow, account, now)
@@ -329,7 +329,9 @@ class StaffService:
         def send() -> None:
             # After commit; a failed send never undoes the invite (the CLI prints the link too).
             try:
-                self._email.send(to=account.email, subject="Your LendWise staff account", body=body)
+                self._email.send(
+                    to=account.email_address, subject="Your LendWise staff account", body=body
+                )
             except Exception:
                 logger.exception("could not send staff invite email")
 

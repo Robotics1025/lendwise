@@ -1,0 +1,38 @@
+# Build context for images built from the repository root (apps/admin-web/Dockerfile).
+# backend/Dockerfile builds with backend/ as its context and does not read this file.
+.git
+.github
+.claude
+.codex
+.idea
+.vscode
+mobileapp
+*.zip
+
+# Dependencies and build outputs (the image installs and builds its own).
+**/node_modules
+**/.next
+**/.open-next
+**/.wrangler
+**/dist
+!packages/design-tokens/dist
+**/build
+**/test-results
+**/playwright-report
+**/coverage
+**/*.tsbuildinfo
+
+# Python environments and caches.
+backend/.venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+backend/.kyc-store
+
+# Local secrets and settings.
+**/.env
+**/.env.*
+!**/.env.example
+**/.dev.vars*
+**/.DS_Store

@@ -1,56 +1,155 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 
-import { can } from "@/lib/roles";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { listApplications } from "@/lib/client-api";
+import { readPrefs } from "@/lib/notification-prefs";
+import { listLoans, listPayments } from "@/lib/servicing-api";
+import { ago, listTickets } from "@/lib/support";
+import { cn } from "@/lib/utils";
 
-import { Icon } from "../Icon";
-import { useMe } from "./MeContext";
-import { badgeText, useNavCounts } from "./NavCounts";
+import { usePopover } from "./usePopover";
 
-/** Bell with a count of work that needs attention (pending ID checks + applications past SLA). */
+interface Item {
+  id: string;
+  icon: IconName;
+  title: string;
+  text: string;
+  at: string;
+  href: string;
+}
+
+const SEEN_KEY = "lw.notifications.seen";
+
+async function loadItems(): Promise<Item[]> {
+  const on = readPrefs();
+  const none = Promise.resolve(null);
+  const [apps, pays, failed, loans, tickets] = await Promise.all([
+    on.applications ? listApplications({ status: "submitted", limit: 5 }) : none,
+    on.payments ? listPayments({ kind: "repayment", status: "succeeded", limit: 5 }) : none,
+    on.failed ? listPayments({ status: "failed", limit: 5 }) : none,
+    on.overdue ? listLoans({ status: "active", limit: 50 }) : none,
+    on.support ? listTickets("open", null, 5) : none,
+  ]);
+  const items: Item[] = [];
+  if (apps?.ok)
+    for (const a of apps.data.items)
+      items.push({
+        id: `a-${a.id}`,
+        icon: "document-text",
+        title: "New loan application",
+        text: "A customer submitted a loan request.",
+        at: a.submitted_at,
+        href: `/applications?open=${encodeURIComponent(a.id)}`,
+      });
+  if (pays?.ok)
+    for (const p of pays.data.items)
+      items.push({ id: `p-${p.id}`, icon: "money-recive", title: "Payment received", text: "A repayment was successfully recorded.", at: p.created_at, href: "/loans/payments" });
+  if (failed?.ok)
+    for (const p of failed.data.items)
+      items.push({
+        id: `f-${p.id}`,
+        icon: "warning-2",
+        title: "Payment failed",
+        text: p.kind === "payout" ? "A loan payout did not go through." : "A repayment did not go through.",
+        at: p.updated_at,
+        href: "/loans/payments",
+      });
+  if (loans?.ok && Array.isArray(loans.data))
+    for (const l of loans.data.filter((l) => l.days_overdue > 0).slice(0, 5))
+      items.push({
+        id: `o-${l.id}`,
+        icon: "money-time",
+        title: "Loan overdue",
+        text: `${l.days_overdue} ${l.days_overdue === 1 ? "day" : "days"} past due.`,
+        at: l.next_due_date ?? l.accepted_at,
+        href: "/loans/overdue",
+      });
+  if (tickets?.ok)
+    for (const t of tickets.data.items.filter((t) => t.staff_unread_count > 0))
+      items.push({ id: `t-${t.id}`, icon: "message", title: "New support message", text: t.subject, at: t.updated_at, href: `/support?ticket=${encodeURIComponent(t.id)}` });
+  return items.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 5);
+}
+
+/** Figma "Navigation / Notifications popover". */
 export function Notifications() {
-  const me = useMe();
-  const counts = useNavCounts();
-  const ids = counts.pendingIdentities?.count ?? 0;
-  const late = counts.slaBreaches ?? 0;
-  const total = ids + late;
-  const items = [
-    can(me.roles, "identityReviews") && ids > 0
-      ? { href: "/id-checks?status=pending", text: `${badgeText(ids, counts.pendingIdentities?.more)} ID check${ids === 1 ? "" : "s"} waiting for review`, icon: "id-card" as const }
-      : null,
-    can(me.roles, "applications") && late > 0 ? { href: "/applications?view=open", text: `${late} application${late === 1 ? "" : "s"} past the SLA`, icon: "triangle-alert" as const } : null,
-  ].filter((i) => i !== null);
+  const { open, setOpen, ref } = usePopover();
+  const [items, setItems] = useState<Item[] | null>(null);
+  const [seen, setSeen] = useState<string>("");
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    setSeen(localStorage.getItem(SEEN_KEY) ?? "");
+    void loadItems().then(setItems);
+  }, []);
+  useEffect(() => {
+    if (open) {
+      setNow(new Date());
+      void loadItems().then(setItems);
+    }
+  }, [open]);
+
+  const unread = (items ?? []).filter((i) => i.at > seen).length;
+  const markAll = () => {
+    const stamp = new Date().toISOString();
+    localStorage.setItem(SEEN_KEY, stamp);
+    setSeen(stamp);
+  };
 
   return (
-    <details className="relative">
-      <summary className="relative flex size-11 cursor-pointer list-none items-center justify-center rounded-[6px] text-white hover:bg-shell-hover [&::-webkit-details-marker]:hidden">
-        <Icon name="bell" size={22} />
-        <span className="sr-only">Notifications{total > 0 ? `, ${total} need attention` : ""}</span>
-        {total > 0 ? (
-          <span aria-hidden="true" className="absolute right-1 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[0.65rem] font-bold text-white dark:text-brand-navy">
-            {total > 9 ? "9+" : total}
-          </span>
-        ) : null}
-      </summary>
-      <div className="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-[6px] border border-line bg-surface p-2 text-text shadow-3">
-        <p className="px-2 py-1.5 text-xs font-semibold uppercase tracking-wide text-text-muted">Needs attention</p>
-        {items.length === 0 ? (
-          <p className="px-2 py-3 text-sm text-text-muted">You&apos;re all caught up.</p>
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}
+        aria-expanded={open}
+        className="flex size-[26px] items-center justify-center"
+        onClick={() => setOpen(!open)}
+      >
+        {unread ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src="/icons/notification.svg" alt="" width={26} height={26} />
         ) : (
-          <ul>
-            {items.map((i) => (
-              <li key={i.href}>
-                <Link href={i.href} className="flex min-h-11 items-center gap-3 rounded-[6px] px-2 py-2 text-sm hover:bg-surface-raised">
-                  <Icon name={i.icon} size={18} className="shrink-0 text-tone-pending-icon" />
-                  {i.text}
-                  <Icon name="chevron-right" size={16} className="ml-auto shrink-0 text-text-muted" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <Icon name="notification" className="size-[26px] text-ink" />
         )}
-      </div>
-    </details>
+      </button>
+      {open ? (
+        <div
+          role="dialog"
+          aria-label="Notifications"
+          className="absolute right-0 top-[47px] z-50 flex w-[400px] max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-2xl border border-[#e7e5ed] bg-surface p-4 shadow-[0_8px_24px_rgba(0,0,0,0.12)]"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-[19px] font-semibold text-ink">Notifications</p>
+            <button type="button" className="text-[11px] font-medium text-brand" onClick={markAll}>
+              Mark all as read
+            </button>
+          </div>
+          <div className="h-px bg-[#e7e5ed]" />
+          {items === null ? <p className="py-3 text-xs text-ink-2">Loading…</p> : null}
+          {items?.length === 0 ? <p className="py-3 text-xs text-ink-2">You&apos;re all caught up.</p> : null}
+          {items?.map((i) => (
+            <div key={i.id}>
+              <Link href={i.href} onClick={() => setOpen(false)} className="flex items-start gap-2.5 py-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-lavender-100">
+                  <Icon name={i.icon} className="size-5 text-ink" />
+                </span>
+                <span className="grid min-w-0 flex-1 gap-1">
+                  <span className="text-[13px] font-semibold text-ink">{i.title}</span>
+                  <span className="truncate text-[11px] text-ink-2">{i.text}</span>
+                  <span className="text-[10px] text-ink-2">{ago(i.at, now)}</span>
+                </span>
+                <span aria-hidden="true" className={cn("mt-1 size-[7px] shrink-0 rounded-full", i.at > seen ? "bg-brand" : "bg-transparent")} />
+              </Link>
+              <div className="h-px bg-[#e7e5ed]" />
+            </div>
+          ))}
+          <Link href="/settings/notifications" onClick={() => setOpen(false)} className="flex h-10 items-center justify-center rounded-lg bg-[#f5f4ff] text-xs font-medium text-brand">
+            Notification preferences
+          </Link>
+        </div>
+      ) : null}
+    </div>
   );
 }

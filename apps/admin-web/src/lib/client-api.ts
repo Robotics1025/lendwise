@@ -21,8 +21,6 @@ import type {
   UpdateStaffRequest,
 } from "@lendwise/api-types";
 
-import type { ProductView, TermsInput, VersionView } from "./products";
-
 export type ApiFailure = {
   ok: false;
   status: number;
@@ -56,8 +54,7 @@ const FALLBACK: Record<number, string> = {
 };
 
 export function failure(status: number, body: ErrorBody | null): ApiFailure {
-  const code =
-    typeof body?.error === "string" ? body.error : status === 0 ? "network_error" : status === 422 ? "validation_error" : `http_${status}`;
+  const code = typeof body?.error === "string" ? body.error : status === 0 ? "network_error" : status === 422 ? "validation_error" : `http_${status}`;
   let detail: string | null = null;
   if (typeof body?.detail === "string") detail = body.detail;
   else if (Array.isArray(body?.detail)) {
@@ -106,7 +103,6 @@ const enc = encodeURIComponent;
 
 export interface ApplicationQuery {
   status?: string;
-  assignee?: string;
   cursor?: string | null;
   limit?: number;
 }
@@ -114,7 +110,6 @@ export interface ApplicationQuery {
 export function listApplications(q: ApplicationQuery = {}): Promise<ApiResult<Page<ApplicationView>>> {
   const query = new URLSearchParams();
   if (q.status) query.set("status", q.status);
-  if (q.assignee) query.set("assignee", q.assignee);
   if (q.cursor) query.set("cursor", q.cursor);
   query.set("limit", String(q.limit ?? 25));
   return request(`/api/applications?${query}`);
@@ -142,8 +137,40 @@ export function submitDecision(id: string, body: DecisionBody, idempotencyKey: s
   return request(`/api/applications/${enc(id)}/decision`, send("POST", body, idempotencyKey));
 }
 
-export function assignApplication(id: string, assigneeId: string, idempotencyKey: string): Promise<ApiResult<ApplicationView>> {
-  return request(`/api/applications/${enc(id)}/assignment`, send("POST", { assignee_id: assigneeId }, idempotencyKey));
+/** One score from the credit bureau: CRB (lenders' records) or MNO (mobile money use). */
+export interface BureauScore {
+  source: string;
+  score: string | null;
+  band: string | null;
+  rating: string | null;
+  default_probability_percent: string | null;
+  period: string | null;
+  no_file: boolean;
+  note: string | null;
+}
+
+export interface CreditCheck {
+  status: "scored" | "no_file" | "unavailable";
+  provider: string;
+  checked_at: string;
+  reference: string | null;
+  open_loans: number | null;
+  worst_days_in_arrears: number | null;
+  note: string | null;
+  scores: BureauScore[];
+}
+
+export interface CreditCheckResponse {
+  enabled: boolean;
+  check: CreditCheck | null;
+}
+
+export function getCreditCheck(id: string): Promise<ApiResult<CreditCheckResponse>> {
+  return request(`/api/applications/${enc(id)}/credit-check`);
+}
+
+export function runCreditCheck(id: string, idempotencyKey: string): Promise<ApiResult<CreditCheckResponse>> {
+  return request(`/api/applications/${enc(id)}/credit-check`, send("POST", {}, idempotencyKey));
 }
 
 export function getMetrics(): Promise<ApiResult<OriginationMetrics>> {
@@ -168,32 +195,6 @@ export function identityDocumentUrl(accountId: string, kind: string, attempt = 0
 
 export function decideIdentity(accountId: string, body: IdentityDecisionRequest, idempotencyKey: string): Promise<ApiResult<IdentityReview>> {
   return request(`/api/identity-reviews/${enc(accountId)}/decision`, send("POST", body, idempotencyKey));
-}
-
-// --- Products -----------------------------------------------------------------------------
-
-export function listProducts(): Promise<ApiResult<ProductView[]>> {
-  return request("/api/loan-products");
-}
-
-export function getProduct(id: string): Promise<ApiResult<ProductView>> {
-  return request(`/api/loan-products/${enc(id)}`);
-}
-
-export function draftProduct(id: string, terms: TermsInput, idempotencyKey: string): Promise<ApiResult<VersionView>> {
-  return request(`/api/loan-products/${enc(id)}/drafts`, send("POST", terms, idempotencyKey));
-}
-
-export function reviseDraft(id: string, version: number, terms: TermsInput, idempotencyKey: string): Promise<ApiResult<VersionView>> {
-  return request(`/api/loan-products/${enc(id)}/drafts/${version}`, send("PATCH", terms, idempotencyKey));
-}
-
-export function publishVersion(id: string, version: number, approvalReference: string, idempotencyKey: string): Promise<ApiResult<VersionView>> {
-  return request(`/api/loan-products/${enc(id)}/versions/${version}/publication`, send("POST", { approval_reference: approvalReference }, idempotencyKey));
-}
-
-export function retireVersion(id: string, version: number, reason: string, idempotencyKey: string): Promise<ApiResult<VersionView>> {
-  return request(`/api/loan-products/${enc(id)}/versions/${version}/retirement`, send("POST", { reason }, idempotencyKey));
 }
 
 // --- Staff --------------------------------------------------------------------------------

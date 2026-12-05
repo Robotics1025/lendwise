@@ -1,4 +1,4 @@
-"""Task B4 domain rules: applicant profile, SLA deadlines, assignment, reason codes, offers.
+"""Task B4 domain rules: applicant profile, SLA deadlines, reason codes, offers.
 
 Rates and fees are TEST FIXTURES, not approved lending policy.
 """
@@ -16,7 +16,6 @@ import pytest
 
 from lending.origination.domain.applicant import ApplicantProfile, IncomeSource
 from lending.origination.domain.events import (
-    ApplicationAssigned,
     ApplicationRejected,
     LoanApproved,
     OfferAccepted,
@@ -110,7 +109,8 @@ def test_profile_parses_primitives_into_typed_values() -> None:
     parsed = profile()
 
     assert parsed.date_of_birth == date(1990, 5, 17)
-    assert parsed.income_source is IncomeSource.SALARIED
+    # `salaried` is the older spelling of `salary` (ADR 0025).
+    assert parsed.income_source is IncomeSource.SALARY
     assert parsed.monthly_income == Money.of("1500000", "UGX")
     assert parsed.weekly_affordable_repayment == Money.of("60000", "UGX")
 
@@ -121,6 +121,8 @@ def test_profile_parses_primitives_into_typed_values() -> None:
         ("nin", "CM9001234567"),  # too short
         ("nin", "cm90012345678a"),  # lower case
         ("nin", "1M90012345678A"),  # must start with two letters
+        ("nin", "XM90012345678A"),  # identity's rule: CM or CF (ADR 0022)
+        ("nin", "CA90012345678A"),
         ("date_of_birth", "17/05/1990"),
         ("date_of_birth", "2026-02-30"),
         ("mobile_money_number", "0772123456"),
@@ -132,9 +134,14 @@ def test_profile_parses_primitives_into_typed_values() -> None:
         ("monthly_income", "100.5"),
         ("existing_loans", "abc"),
         ("weekly_affordable_repayment", "-5"),
+        ("monthly_income", "1000000001"),
+        ("existing_loans", "1000000001"),
+        ("weekly_affordable_repayment", "1000000001"),
         ("purpose", "ab"),
         ("purpose", "x" * 201),
         ("purpose", "   "),
+        ("purpose", "School\u0000fees"),
+        ("purpose", "School\u202efees"),
     ],
 )
 def test_each_bad_profile_field_is_rejected_by_name(field: str, value: str) -> None:
@@ -142,12 +149,46 @@ def test_each_bad_profile_field_is_rejected_by_name(field: str, value: str) -> N
         profile(**{field: value})
 
 
-@pytest.mark.parametrize("field", list(profile_fields()))
+REQUIRED = ("nin", "date_of_birth", "mobile_money_number", "purpose")
+OPTIONAL = ("income_source", "monthly_income", "existing_loans", "weekly_affordable_repayment")
+
+
+@pytest.mark.parametrize("field", REQUIRED)
 def test_missing_profile_field_is_rejected_by_name(field: str) -> None:
     fields = profile_fields()
     del fields[field]
     with pytest.raises(InvalidApplication, match=field):
         ApplicantProfile.parse(fields, currency="UGX")
+
+
+@pytest.mark.parametrize(
+    "field", ["monthly_income", "existing_loans", "weekly_affordable_repayment"]
+)
+def test_declared_amounts_up_to_one_billion_are_accepted(field: str) -> None:
+    assert getattr(profile(**{field: "1000000000"}), field) == Money.of("1000000000", "UGX")
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("salaried", IncomeSource.SALARY),
+        ("salary", IncomeSource.SALARY),
+        ("casual", IncomeSource.CASUAL),
+        ("remittances", IncomeSource.REMITTANCES),
+        ("pension", IncomeSource.PENSION),
+    ],
+)
+def test_income_source_takes_onboarding_values_and_the_older_spelling(
+    raw: str, expected: IncomeSource
+) -> None:
+    assert profile(income_source=raw).income_source is expected
+
+
+def test_income_answers_are_optional() -> None:
+    """ADR 0014: the app asks only for the purpose; missing income answers mean not asked."""
+    fields = {k: v for k, v in profile_fields().items() if k not in OPTIONAL}
+    parsed = ApplicantProfile.parse(fields, currency="UGX")
+    assert all(getattr(parsed, name) is None for name in OPTIONAL)
 
 
 @pytest.mark.parametrize(
@@ -179,6 +220,43 @@ def test_submission_rejects_an_underage_applicant(personal_loan_v1: ProductTerms
             term_unit="month",
             submitted_at=SUBMITTED,
             applicant=profile(date_of_birth="2010-01-01"),
+            sla_due_at=SUBMITTED + timedelta(days=1),
+        )
+
+
+def test_the_18th_birthday_counts_from_midnight_in_kampala(
+    personal_loan_v1: ProductTerms,
+) -> None:
+    # 01:00 on 25 October in Kampala is still 24 October in UTC; the applicant is 18.
+    at = datetime(2026, 10, 24, 22, 0, tzinfo=UTC)
+    application = LoanApplication.submit(
+        id=uuid4(),
+        borrower_id="borrower-1",
+        terms=personal_loan_v1,
+        amount=Money.of("1000000", "UGX"),
+        term=6,
+        term_unit="month",
+        submitted_at=at,
+        applicant=profile(date_of_birth="2008-10-25"),
+        sla_due_at=at + timedelta(days=1),
+    )
+    assert application.submitted_at == at
+
+
+def test_the_application_layer_can_give_the_local_submission_date(
+    personal_loan_v1: ProductTerms,
+) -> None:
+    with pytest.raises(InvalidApplication, match="date_of_birth"):
+        LoanApplication.submit(
+            id=uuid4(),
+            borrower_id="borrower-1",
+            terms=personal_loan_v1,
+            amount=Money.of("1000000", "UGX"),
+            term=6,
+            term_unit="month",
+            submitted_at=SUBMITTED,
+            submitted_on=date(2026, 10, 24),
+            applicant=profile(date_of_birth="2008-10-25"),
             sla_due_at=SUBMITTED + timedelta(days=1),
         )
 
@@ -223,56 +301,13 @@ def test_naive_start_is_rejected() -> None:
         business_deadline(datetime(2026, 10, 26, 8, 0), 1, CALENDAR)  # noqa: DTZ001
 
 
-# --- Assignment ----------------------------------------------------------------------------
-
-
-def test_assign_moves_submitted_to_in_review(personal_loan_v1: ProductTerms) -> None:
-    application = new_application(personal_loan_v1)
-
-    application.assign("officer-1", at=DECIDED, assigned_by="manager-1")
-
-    assert application.status is ApplicationStatus.IN_REVIEW
-    assert application.assignee_id == "officer-1"
-    [event] = application.pull_events()
-    assert isinstance(event, ApplicationAssigned)
-    assert (event.assignee_id, event.assigned_by, event.previous_assignee_id) == (
-        "officer-1",
-        "manager-1",
-        None,
-    )
-
-
-def test_reassign_while_in_review(personal_loan_v1: ProductTerms) -> None:
-    application = new_application(personal_loan_v1)
-    application.assign("officer-1", at=DECIDED, assigned_by="officer-1")
-    application.assign("officer-2", at=DECIDED, assigned_by="manager-1")
-
-    assert (application.status, application.assignee_id) == (
-        ApplicationStatus.IN_REVIEW,
-        "officer-2",
-    )
-
-
-def test_decided_application_cannot_be_assigned(personal_loan_v1: ProductTerms) -> None:
-    with pytest.raises(StateConflict):
-        approved(personal_loan_v1).assign("officer-2", at=EXPIRES, assigned_by="manager-1")
-
-
-def test_applicant_cannot_be_assigned_their_own_application(
-    personal_loan_v1: ProductTerms,
-) -> None:
-    with pytest.raises(SelfDecisionNotAllowed):
-        new_application(personal_loan_v1).assign("borrower-1", at=DECIDED, assigned_by="manager-1")
-
-
 # --- Decisions with reason codes -----------------------------------------------------------
 
 
-def test_approve_from_in_review_issues_offer_expiring_after_validity(
+def test_approve_issues_offer_expiring_after_validity(
     personal_loan_v1: ProductTerms,
 ) -> None:
     application = new_application(personal_loan_v1)
-    application.assign("officer-1", at=DECIDED, assigned_by="officer-1")
     application.pull_events()
     quote = compute_quote(personal_loan_v1, Money.of("1000000", "UGX"), 6, date(2026, 10, 25))
 
@@ -536,24 +571,6 @@ def test_offer_cannot_expire_early_or_twice(personal_loan_v1: ProductTerms) -> N
 
 
 # --- Reconstitution ------------------------------------------------------------------------
-
-
-def test_reconstitution_rejects_in_review_without_assignee(personal_loan_v1: ProductTerms) -> None:
-    application = new_application(personal_loan_v1)
-    with pytest.raises(DomainError, match="assignee"):
-        LoanApplication(
-            id=application.id,
-            borrower_id="borrower-1",
-            product_id="personal-loan",
-            product_version=1,
-            amount=application.amount,
-            term=6,
-            term_unit="month",
-            submitted_at=SUBMITTED,
-            sla_due_at=application.sla_due_at,
-            status=ApplicationStatus.IN_REVIEW,
-            decision=None,
-        )
 
 
 def test_reconstitution_rejects_accepted_status_without_acceptance(

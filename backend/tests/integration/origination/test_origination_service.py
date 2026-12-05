@@ -9,6 +9,7 @@ from lending.origination.application.commands import (
     DecideApplication,
     SubmitApplication,
 )
+from lending.origination.application.errors import LoanInProgress
 from lending.origination.application.service import OriginationService
 from lending.origination.application.views import ApplicationView
 from lending.origination.domain.events import (
@@ -99,6 +100,20 @@ def events_of(store: InMemoryOriginationStore, kind: type) -> list[object]:
 
 
 # --- Submission ---------------------------------------------------------------------------
+
+
+def test_older_income_source_spelling_is_stored_as_the_shared_value(
+    service: OriginationService, borrower: Actor
+) -> None:
+    view = service.submit(borrower, submit_cmd(applicant=applicant_input(income_source="salaried")))
+    assert view.applicant is not None and view.applicant.income_source == "salary"
+
+
+def test_a_declared_income_above_one_billion_is_refused_by_name(
+    service: OriginationService, borrower: Actor
+) -> None:
+    with pytest.raises(InvalidApplication, match=r"applicant\.monthly_income"):
+        service.submit(borrower, submit_cmd(applicant=applicant_input(monthly_income="1000000001")))
 
 
 def test_submit_persists_application_and_outbox_event_together(
@@ -319,3 +334,51 @@ def test_uncommitted_unit_of_work_leaves_no_trace(
 
     assert store.applications[app_id].status == "submitted"
     assert store.outbox == outbox_before
+
+
+# --- One loan at a time (ADR 0018) ---------------------------------------------------------
+
+
+class _OpenLoans:
+    def __init__(self, *borrowers: str) -> None:
+        self.borrowers = set(borrowers)
+
+    def has_open_loan(self, borrower_id: str) -> bool:
+        return borrower_id in self.borrowers
+
+
+def test_second_application_is_refused_while_one_is_in_progress(
+    service: OriginationService, borrower: Actor
+) -> None:
+    service.submit(borrower, submit_cmd("k-1"))
+
+    with pytest.raises(LoanInProgress):
+        service.submit(borrower, submit_cmd("k-2"))
+
+
+def test_new_application_is_refused_while_a_loan_is_open(
+    store: InMemoryOriginationStore,
+    clock: FixedClock,
+    borrower: Actor,
+    catalog: InMemoryProductCatalog,
+) -> None:
+    service = make_origination_service(
+        uow_factory=store.unit_of_work,
+        catalog=catalog,
+        clock=clock,
+        open_loans=_OpenLoans("borrower-1"),
+    )
+
+    with pytest.raises(LoanInProgress):
+        service.submit(borrower, submit_cmd())
+
+
+def test_applying_again_is_allowed_after_a_rejection(
+    service: OriginationService, borrower: Actor, officer: Actor
+) -> None:
+    first = service.submit(borrower, submit_cmd("k-1"))
+    service.decide(officer, decide_cmd(first.id, outcome="reject"))
+
+    second = service.submit(borrower, submit_cmd("k-2"))
+
+    assert second.status == "submitted"

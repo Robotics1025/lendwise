@@ -167,7 +167,7 @@ class BorrowerLimit(AggregateRoot):
         if limit.currency != POLICY_CURRENCY or limit.amount < 0:
             raise InvalidLimit(f"a limit must be a non-negative {POLICY_CURRENCY} amount")
         if limit > ceiling:
-            raise InvalidLimit(f"a limit cannot exceed the highest product maximum ({ceiling})")
+            raise InvalidLimit(f"a limit cannot exceed the top level's limit ({ceiling})")
         text = reason.strip() if isinstance(reason, str) else ""
         if not REASON_MIN <= len(text) <= REASON_MAX:
             raise InvalidLimit(f"a reason of {REASON_MIN} to {REASON_MAX} characters is required")

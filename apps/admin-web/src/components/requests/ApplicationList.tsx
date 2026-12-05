@@ -2,196 +2,151 @@
 
 import type { ApplicationView } from "@lendwise/api-types";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Clock, Inbox } from "lucide-react";
-import Link from "next/link";
+import { Inbox } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { AmountCell, DataTable, DateCell, PersonCell, statusColumn, statusOptions } from "@/components/app/DataTable";
-import { StatusBadge } from "@/components/app/StatusBadge";
-import { ViewLinks } from "@/components/app/ViewLinks";
+import { DataTable, PersonCell } from "@/components/app/DataTable";
 import { LoadMore } from "@/components/lists/LoadMore";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { StatusPill, plainMoney } from "@/components/lw/kit";
 import { listApplications, type ApiFailure, type ApplicationQuery } from "@/lib/client-api";
-import { formatDay, formatTerm, money } from "@/lib/format";
-import { canReadCustomers } from "@/lib/servicing";
-import { isDueToday, isOpen } from "@/lib/sla";
+import { applicationDisplayStatus } from "@/lib/display-status";
+import { canReadCustomers, canReadLoans, type LoanView } from "@/lib/servicing";
+import { listLoans } from "@/lib/servicing-api";
+import { isOpen } from "@/lib/sla";
 import type { QueueView } from "@/lib/views";
 
 import { useBorrowerNames } from "../BorrowerName";
 import { useMe } from "../shell/MeContext";
-import { isWaitingTooLong, WaitBadge } from "./parts";
-
-interface ViewDef {
-  id: QueueView;
-  label: string;
-  query: ApplicationQuery;
-  empty: string;
-  /** Narrows the loaded rows on top of the server query. */
-  keep?: (a: ApplicationView, now: Date) => boolean;
-}
+import { isWaitingTooLong } from "./parts";
 
 const OPEN = "submitted,in_review";
+const ALL = "submitted,in_review,approved,rejected,offer_accepted,offer_expired";
 
-export const APPLICATION_VIEWS: ViewDef[] = [
-  { id: "open", label: "All open", query: { status: OPEN }, empty: "No applications are waiting. New ones appear here as borrowers apply." },
-  { id: "late", label: "Waiting too long", query: { status: OPEN }, empty: "Nothing is past its deadline.", keep: (a, now) => isWaitingTooLong(a.sla_due_at, now) },
-  { id: "due", label: "Due today", query: { status: OPEN }, empty: "Nothing is due today (Kampala time).", keep: (a, now) => isDueToday(a.sla_due_at, now) },
-  { id: "decided", label: "Decided", query: { status: "approved,rejected,offer_accepted,offer_expired" }, empty: "No decisions yet." },
-];
+/** Older links still work: ?view=late narrows to applications past their deadline. */
+const QUERIES: Record<QueueView, ApplicationQuery> = { open: { status: ALL }, late: { status: OPEN }, due: { status: OPEN }, decided: { status: "approved,rejected,offer_accepted,offer_expired" } };
 
 const PAGE = 25;
+const STATUS_OPTIONS = ["Pending review", "Offer sent", "Accepted", "Disbursing", "Disbursed", "Disbursement failed", "Rejected", "Offer expired"].map((s) => ({ value: s, label: s }));
 
-type Row = ApplicationView & { borrowerName: string | null };
+type Row = ApplicationView & { borrowerName: string | null; display: ReturnType<typeof applicationDisplayStatus> };
 
-function applicationColumns({ now }: { now: Date }): ColumnDef<Row, unknown>[] {
-  return [
-    {
-      id: "applicant",
-      header: "Applicant",
-      // Search matches the name, the application number and the level.
-      accessorFn: (a) => `${a.borrowerName ?? ""} ${a.id} ${productName(a.product_id)}`,
-      cell: ({ row: { original: a } }) => (
-        <PersonCell name={a.borrowerName || a.id} detail={a.borrowerName ? `${a.id} · ${productName(a.product_id)}` : productName(a.product_id)} href={applicationHref(a.id)} />
-      ),
-    },
-    {
-      id: "amount",
-      header: "Amount",
-      accessorFn: (a) => Number(a.amount),
-      meta: { className: "text-right" },
-      cell: ({ row: { original: a } }) => (
-        <span className="grid justify-items-end gap-1">
-          <AmountCell amount={money(a.amount)} detail={formatTerm(a.term, a.term_unit)} />
-          {/* Phones have no status column: the status rides under the amount. */}
-          <span className="sm:hidden">
-            <StatusBadge variant="dot" kind="application" status={a.status} />
-          </span>
-        </span>
-      ),
-    },
-    {
-      id: "submitted",
-      header: "Sent in",
-      accessorFn: (a) => a.submitted_at,
-      meta: { className: "hidden md:table-cell" },
-      cell: ({ row: { original: a } }) => <DateCell iso={a.submitted_at} text={formatDay(a.submitted_at)} detail={isOpen(a.status) ? <WaitBadge dueAt={a.sla_due_at} now={now} /> : null} />,
-    },
-    { ...statusColumn<Row>({ id: "status", header: "Status", kind: "application", get: (a) => a.status }), meta: { className: "hidden sm:table-cell" } },
-  ];
-}
-
-type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; items: ApplicationView[]; next: string | null };
-
-/** The level whose price a loan uses ("level-3" → "Level 3", ADR 0032); older loans say "Loan". */
-export function productName(id: string): string {
-  const level = /^level-(\d+)$/.exec(id);
-  return level ? `Level ${level[1]}` : "Loan";
-}
+const dateApplied = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Kampala", day: "numeric", month: "short", year: "numeric" });
 
 export const applicationHref = (id: string) => `/requests/applications/${encodeURIComponent(id)}`;
 
+const COLUMNS: ColumnDef<Row, unknown>[] = [
+  {
+    id: "applicant",
+    header: "Applicant",
+    accessorFn: (a) => `${a.borrowerName ?? ""} ${a.id}`,
+    cell: ({ row: { original: a } }) => <PersonCell name={a.borrowerName || a.id} detail={a.borrowerName ? a.id : undefined} href={applicationHref(a.id)} />,
+  },
+  {
+    id: "amount",
+    header: "Amount (UGX)",
+    accessorFn: (a) => Number(a.amount),
+    cell: ({ row: { original: a } }) => (
+      <span className="text-sm tabular-nums text-foreground" data-money>
+        {plainMoney(a.amount)}
+      </span>
+    ),
+  },
+  {
+    id: "date",
+    header: "Date applied",
+    accessorFn: (a) => a.submitted_at,
+    meta: { className: "hidden md:table-cell" },
+    cell: ({ row: { original: a } }) => <span className="whitespace-nowrap text-sm text-foreground">{dateApplied.format(new Date(a.submitted_at))}</span>,
+  },
+  {
+    id: "status",
+    header: "Status",
+    accessorFn: (a) => a.display.label,
+    filterFn: (row, id, value) => !value || row.getValue(id) === value,
+    cell: ({ row: { original: a } }) => <StatusPill status={a.display} />,
+  },
+];
+
+type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; items: ApplicationView[]; next: string | null };
+
 /**
- * Loan applications on the Requests page: saved views (each a backend query, some narrowed in the
- * browser), a searchable, filterable table with the borrower's name, the amount on the right and
- * how long each open one has left. No decisions here: they happen on the application's page.
+ * Figma "Loan applications" table: the count, search, All dates and Filters, then Applicant,
+ * Amount (UGX), Date applied, Status and a ⋯ menu per row. Statuses combine the application
+ * with its loan and payout ("Disbursed").
  */
 export function ApplicationList({ view }: { view: QueueView }) {
   const me = useMe();
-  const views = APPLICATION_VIEWS;
-  const def = views.find((v) => v.id === view) ?? views[0]!;
+  const query = QUERIES[view] ?? QUERIES.open;
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [more, setMore] = useState<{ busy: boolean; error: ApiFailure | null }>({ busy: false, error: null });
-  const [now, setNow] = useState(() => new Date());
+  const [now] = useState(() => new Date());
+  const [loans, setLoans] = useState<Map<string, LoanView>>(new Map());
+  const readsLoans = canReadLoans(me.roles);
 
   const fetchFirst = useCallback(async () => {
     setLoad({ kind: "loading" });
-    const result = await listApplications({ ...def.query, limit: PAGE });
-    setNow(new Date());
+    const result = await listApplications({ ...query, limit: PAGE });
     setLoad(result.ok ? { kind: "loaded", items: result.data.items, next: result.data.next_cursor } : { kind: "error", error: result });
-  }, [def]);
-
+  }, [query]);
   useEffect(() => {
     void fetchFirst();
   }, [fetchFirst]);
+  useEffect(() => {
+    if (!readsLoans) return;
+    let live = true;
+    void listLoans({ limit: 200 }).then((r) => {
+      if (live && r.ok && Array.isArray(r.data)) setLoans(new Map(r.data.map((l) => [l.id, l])));
+    });
+    return () => {
+      live = false;
+    };
+  }, [readsLoans]);
 
   async function loadMore() {
     if (load.kind !== "loaded" || !load.next) return;
     setMore({ busy: true, error: null });
-    const result = await listApplications({ ...def.query, cursor: load.next, limit: PAGE });
+    const result = await listApplications({ ...query, cursor: load.next, limit: PAGE });
     if (result.ok) {
       setLoad({ kind: "loaded", items: [...load.items, ...result.data.items], next: result.data.next_cursor });
       setMore({ busy: false, error: null });
     } else setMore({ busy: false, error: result });
   }
 
-  const kept = useMemo(() => (load.kind === "loaded" ? load.items.filter((a) => !def.keep || def.keep(a, now)) : []), [load, def, now]);
+  const kept = useMemo(() => {
+    if (load.kind !== "loaded") return [];
+    if (view === "late") return load.items.filter((a) => isOpen(a.status) && isWaitingTooLong(a.sla_due_at, now));
+    return load.items;
+  }, [load, view, now]);
   const names = useBorrowerNames(
     kept.map((a) => a.borrower_id),
     canReadCustomers(me.roles),
   );
-  // Names ride on the rows (so search finds them once they arrive); the columns stay the same
-  // object, so cells are not remounted and focus stays put while names change.
-  const rows = useMemo<Row[]>(() => kept.map((a) => ({ ...a, borrowerName: names[a.borrower_id] ?? null })), [kept, names]);
-  const late = def.id === "open" ? rows.filter((a) => isOpen(a.status) && isWaitingTooLong(a.sla_due_at, now)).length : 0;
-  const columns = useMemo(() => applicationColumns({ now }), [now]);
-
-  const lateAlert =
-    late > 0 ? (
-      <Alert className="mt-4 border-status-danger/30 bg-status-danger-bg">
-        <Clock aria-hidden="true" className="text-status-danger" />
-        <AlertTitle className="text-status-danger">{late === 1 ? "1 application is waiting too long" : `${late} applications are waiting too long`}</AlertTitle>
-        <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-foreground">
-          <span>Borrowers expect an answer by the deadline. Start with these.</span>
-          <Button asChild size="sm" variant="outline" className="bg-card">
-            <Link href="/requests?view=late">Show them</Link>
-          </Button>
-        </AlertDescription>
-      </Alert>
-    ) : null;
+  const rows = useMemo<Row[]>(() => kept.map((a) => ({ ...a, borrowerName: names[a.borrower_id] ?? null, display: applicationDisplayStatus(a.status, loans.get(a.id)) })), [kept, names, loans]);
+  const n = rows.length;
 
   return (
-    <>
-      <DataTable
-        title={def.label}
-        count={load.kind === "loaded" ? (load.next ? `${rows.length}+` : rows.length) : undefined}
-        caption={`${def.label} applications`}
-        columns={columns}
-        data={rows}
-        getRowId={(a) => a.id}
-        loading={load.kind === "loading"}
-        error={load.kind === "error" ? load.error : null}
-        onRetry={() => void fetchFirst()}
-        rowHref={(a) => applicationHref(a.id)}
-        rowLabel={(a) => a.borrowerName || a.id}
-        subheader={
-          <>
-            <ViewLinks
-              label="Application views"
-              items={views.map((v) => ({
-                key: v.id,
-                href: v.id === "open" ? "/requests" : `/requests?view=${v.id}`,
-                active: v.id === def.id,
-                label: (
-                  <>
-                    {v.id === "late" ? <Clock aria-hidden="true" className="size-3.5" /> : null}
-                    {v.label}
-                  </>
-                ),
-              }))}
-            />
-            {lateAlert}
-          </>
-        }
-        search={{ placeholder: "Name, number or level", label: "Search loaded applications" }}
-        filters={[{ id: "status", label: "Status", options: statusOptions("application") }]}
-        empty={{ icon: Inbox, title: `${def.label}: nothing here`, description: def.empty }}
-        footer={
-          load.kind === "loaded" && (load.next || more.error) ? (
-            <LoadMore noun="applications" loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} />
-          ) : undefined
-        }
-      />
-    </>
+    <DataTable
+      title={load.kind === "loaded" ? `${load.next ? `${n}+` : n} ${n === 1 ? "application" : "applications"}` : "Applications"}
+      caption="Loan applications"
+      columns={COLUMNS}
+      data={rows}
+      getRowId={(a) => a.id}
+      loading={load.kind === "loading"}
+      error={load.kind === "error" ? load.error : null}
+      onRetry={() => void fetchFirst()}
+      rowHref={(a) => applicationHref(a.id)}
+      rowLabel={(a) => a.borrowerName || a.id}
+      search={{ placeholder: "Search name or application ID...", label: "Search loaded applications" }}
+      dates={{ get: (a) => a.submitted_at }}
+      filters={[{ id: "status", label: "Status", options: STATUS_OPTIONS }]}
+      empty={{ icon: Inbox, title: "No applications yet", description: "New loan applications appear here as customers apply." }}
+      footer={
+        load.kind === "loaded" && (load.next || more.error) ? (
+          <LoadMore noun="applications" loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} />
+        ) : undefined
+      }
+    />
   );
 }
+
+export { productName } from "@/lib/loans";

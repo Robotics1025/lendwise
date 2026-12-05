@@ -83,7 +83,8 @@ describe("DataTable (client mode)", () => {
     await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(6));
     expect(within(table).getAllByText("Payout failed")).toHaveLength(5);
     expect(screen.getByRole("button", { name: "Status: Payout failed" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Reset" }));
+    await user.click(screen.getByRole("button", { name: "Status: Payout failed" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Clear filter" }));
     await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(11));
 
     // Column titles open a sort menu (Ascending / Descending / Hide column).
@@ -179,29 +180,25 @@ describe("DataTable card", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("shows each filter as a dashed button with its pick, and hides columns from View", async () => {
+  it("shows each filter as a Filters button with its pick, and clears it from its menu", async () => {
     const user = userEvent.setup();
     const filters = ["a", "b", "c"].map((id) => ({ id, label: id.toUpperCase(), options: [{ value: "x", label: "X" }], value: id === "a" ? "x" : "", onChange: vi.fn() }));
     render(<DataTable caption="Loans" columns={columns} data={LOANS} filters={filters} />);
     expect(screen.getByRole("button", { name: "A: X" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "B" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Reset" }));
+    await user.click(screen.getByRole("button", { name: "A: X" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Clear filter" }));
     expect(filters[0]!.onChange).toHaveBeenCalledWith("");
-    await user.click(screen.getByRole("button", { name: "View" }));
-    await user.click(await screen.findByRole("menuitemcheckbox", { name: "Customer" }));
-    expect(screen.queryByRole("columnheader", { name: /Customer/ })).not.toBeInTheDocument();
   });
 
   it("selects rows with checkboxes and reports them", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     render(<DataTable caption="Loans" columns={columns} data={LOANS.slice(0, 3)} getRowId={(l) => l.id} rowLabel={(l) => l.name} selectable onSelectionChange={onSelect} />);
-    expect(screen.getByText("0 of 3 row(s) selected.")).toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Select Borrower 2" }));
-    expect(screen.getByText("1 of 3 row(s) selected.")).toBeInTheDocument();
     expect(onSelect).toHaveBeenLastCalledWith([expect.objectContaining({ id: "loan-02" })]);
     await user.click(screen.getByRole("checkbox", { name: "Select all rows on this page" }));
-    expect(screen.getByText("3 of 3 row(s) selected.")).toBeInTheDocument();
+    expect(onSelect).toHaveBeenLastCalledWith(expect.arrayContaining([expect.objectContaining({ id: "loan-01" }), expect.objectContaining({ id: "loan-03" })]));
   });
 
   it("lists pages with gaps", async () => {

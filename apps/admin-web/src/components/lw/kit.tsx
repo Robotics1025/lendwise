@@ -1,7 +1,8 @@
-import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
+
+import { Icon, type IconName } from "./Icon";
 import type { DisplayStatus, PillTone } from "@/lib/display-status";
 import { cn } from "@/lib/utils";
 
@@ -44,11 +45,11 @@ export function Panel({ title, action, className, children, labelledBy }: { titl
  * "Overview / KPI card": a round icon, the label and a 24 px figure. The first card of a row is
  * filled with the brand colour (`featured`).
  */
-export function KpiCard({ icon: Icon, label, value, featured = false, note }: { icon: LucideIcon; label: string; value: string | null; featured?: boolean; note?: ReactNode }) {
+export function KpiCard({ icon, label, value, featured = false, note }: { icon: IconName; label: string; value: string | null; featured?: boolean; note?: ReactNode }) {
   return (
     <div className={cn("lw-rise flex min-h-[145px] flex-col justify-between gap-4 rounded-2xl px-5 py-4", featured ? "bg-primary text-white" : "bg-card")}>
       <span className={cn("flex size-9 items-center justify-center rounded-full", featured ? "bg-[#4944df]" : "bg-background")}>
-        <Icon aria-hidden="true" className={cn("size-6", featured ? "text-white" : "text-foreground")} strokeWidth={1.5} />
+        <Icon name={icon} className={featured ? "text-white" : "text-foreground"} />
       </span>
       <div className="grid gap-1">
         <p className={cn("text-sm", featured ? "text-white" : "text-muted-foreground")}>{label}</p>
@@ -83,10 +84,10 @@ export function StatusPill({ status, className }: { status: DisplayStatus; class
 }
 
 /** A round icon in the brand tint (attention rows, headers). */
-export function IconCircle({ icon: Icon, size = "md" }: { icon: LucideIcon; size?: "md" | "lg" }) {
+export function IconCircle({ icon, size = "md" }: { icon: IconName; size?: "md" | "lg" }) {
   return (
     <span className={cn("flex shrink-0 items-center justify-center rounded-full bg-background", size === "lg" ? "size-10" : "size-9")}>
-      <Icon aria-hidden="true" className="size-6 text-foreground" strokeWidth={1.5} />
+      <Icon name={icon} className="text-foreground" />
     </span>
   );
 }

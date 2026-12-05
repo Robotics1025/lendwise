@@ -1,11 +1,11 @@
 "use client";
 
-import { ChevronDown, LogOut } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { Icon } from "@/components/lw/Icon";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, useSidebar } from "@/components/ui/sidebar";
 import { BRAND } from "@/lib/brand";
 import { isLinkActive, navFor, type NavLink, type NavSection } from "@/lib/nav";
@@ -48,7 +48,6 @@ function SingleItem({ section, link }: { section: NavSection; link: NavLink }) {
   const items = section.single ? (section.items ?? []) : [link];
   const active = items.some((i) => isLinkActive(i.href, pathname, search));
   const badge = link.badge ? badgeFor(link.badge, counts) : null;
-  const Icon = section.icon;
   return (
     <li>
       <Link
@@ -58,7 +57,7 @@ function SingleItem({ section, link }: { section: NavSection; link: NavLink }) {
         className={cn(ROW, active ? "font-semibold text-white" : "font-medium text-sidebar-foreground hover:text-white")}
       >
         {active ? <ActiveBar /> : null}
-        <Icon aria-hidden="true" className="size-6 shrink-0" strokeWidth={1.5} />
+        <Icon name={section.icon} />
         <span className="truncate">{section.label}</span>
         {badge ? <Count text={badge.text} label={badge.label} /> : null}
       </Link>
@@ -76,7 +75,6 @@ function GroupItem({ section, items }: { section: NavSection; items: NavLink[] }
   useEffect(() => {
     if (within) setOpen(true);
   }, [within]);
-  const Icon = section.icon;
   const id = `nav-${section.key}`;
   return (
     <li>
@@ -87,9 +85,9 @@ function GroupItem({ section, items }: { section: NavSection; items: NavLink[] }
         onClick={() => setOpen((o) => !o)}
         className={cn(ROW, "text-left", within ? "font-semibold text-white" : "font-medium text-sidebar-foreground hover:text-white")}
       >
-        <Icon aria-hidden="true" className="size-6 shrink-0" strokeWidth={1.5} />
+        <Icon name={section.icon} />
         <span className="truncate">{section.label}</span>
-        <ChevronDown aria-hidden="true" className={cn("ml-auto size-4 shrink-0 transition-transform duration-300", open && "rotate-180")} />
+        <Icon name="arrow-down" className={cn("ml-auto size-4 transition-transform duration-300", open && "rotate-180")} />
       </button>
       <ul id={id} hidden={!open} className="grid pb-3">
         {items.map((item) => {
@@ -164,7 +162,7 @@ export function AppSidebar() {
           }}
           className={cn(ROW, "font-medium text-white hover:bg-sidebar-accent")}
         >
-          <LogOut aria-hidden="true" className="size-6 shrink-0" strokeWidth={1.5} />
+          <Icon name="logout" />
           <span>{leaving ? "Logging out…" : "Log out"}</span>
         </button>
       </SidebarFooter>

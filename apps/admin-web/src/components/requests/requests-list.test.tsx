@@ -37,8 +37,11 @@ beforeEach(() => {
     if (withNames && u === "/api/customers/acc-sarah") return jsonResponse(200, customer());
     if (withNames && u === "/api/customers/acc-john") return jsonResponse(200, customer({ id: "acc-john", full_name: "John Ssempa" }));
     if (u.startsWith("/api/customers/")) return jsonResponse(404, { error: "not_found" });
-    if (u.startsWith("/api/identity-reviews?"))
-      return jsonResponse(200, page([identityReview(), identityReview({ account_id: "acc-2", full_name: "John Ssempa", submitted_at: "2026-10-28T07:00:00Z" })], "c2"));
+    if (u.startsWith("/api/loans")) return jsonResponse(200, []);
+    if (u.startsWith("/api/identity-reviews?status=pending"))
+      return jsonResponse(200, page([identityReview(), identityReview({ account_id: "acc-2", full_name: "John Ssempa", submitted_at: "2026-10-28T07:00:00Z" })]));
+    if (u.startsWith("/api/identity-reviews?status=verified")) return jsonResponse(200, page([identityReview({ account_id: "acc-3", full_name: "Grace Akello", status: "verified" })]));
+    if (u.startsWith("/api/identity-reviews?status=rejected")) return jsonResponse(200, page([identityReview({ account_id: "acc-4", full_name: "Mary Achieng", status: "rejected" })]));
     throw new Error(`unexpected ${u}`);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -51,38 +54,23 @@ const setup = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 const applicationCalls = () => fetchMock.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith("/api/applications?"));
 
 describe("ApplicationList", () => {
-  it("shows the borrower's name and number, the amount on the right, and how long each has left", async () => {
+  it("shows applicant, amount, date applied and a status pill, as in the design", async () => {
     withNames = true;
     renderAs(<ApplicationList view="open" />);
-    const sarah = await screen.findByRole("link", { name: "app-1" });
-    expect(sarah).toHaveAttribute("href", "/requests/applications/app-1");
-    // Names come from the customer lookups once they arrive.
     expect(await screen.findAllByRole("link", { name: "Sarah Namutebi" })).toHaveLength(2);
     expect(screen.getByRole("link", { name: "John Ssempa" })).toHaveAttribute("href", "/requests/applications/app-2");
-    expect(screen.getAllByText("UGX 1,000,000")).toHaveLength(3);
-    expect(screen.getAllByText("UGX 1,000,000")[0]!.closest("td")).toHaveClass("text-right");
-    for (const [label, tone] of [
-      ["Due in 11h", "neutral"],
-      ["Due in 3h", "warning"],
-      ["Waiting too long · 2h", "danger"],
-    ]) {
-      expect(screen.getByText(label).closest("[data-tone]")).toHaveAttribute("data-tone", tone);
-    }
-    expect(applicationCalls()[0]).toBe("/api/applications?status=submitted%2Cin_review&limit=25");
-  });
-
-  it("calls out applications waiting too long and links to that view", async () => {
-    renderAs(<ApplicationList view="open" />);
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("1 application is waiting too long");
-    expect(within(alert).getByRole("link", { name: "Show them" })).toHaveAttribute("href", "/requests?view=late");
+    expect(screen.getByText("3+ applications")).toBeInTheDocument();
+    expect(screen.getAllByText("1,000,000")).toHaveLength(3);
+    expect(screen.getAllByText("27 Oct 2026")).toHaveLength(3);
+    expect(screen.getAllByText("Pending review")).toHaveLength(3);
+    expect(screen.getByRole("columnheader", { name: /Amount \(UGX\)/ })).toBeInTheDocument();
+    expect(applicationCalls()[0]).toBe("/api/applications?status=submitted%2Cin_review%2Capproved%2Crejected%2Coffer_accepted%2Coffer_expired&limit=25");
   });
 
   it("the Waiting too long view keeps only the late ones", async () => {
     renderAs(<ApplicationList view="late" />);
     expect(await screen.findByRole("link", { name: "app-3" })).toHaveAttribute("href", "/requests/applications/app-3");
     expect(screen.queryByRole("link", { name: "app-1" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Waiting too long" })).toHaveAttribute("aria-current", "page");
   });
 
   it("has no decision controls", async () => {
@@ -95,13 +83,6 @@ describe("ApplicationList", () => {
     renderAs(<ApplicationList view="decided" />);
     await screen.findByRole("link", { name: "app-1" });
     expect(applicationCalls()[0]).toBe("/api/applications?status=approved%2Crejected%2Coffer_accepted%2Coffer_expired&limit=25");
-  });
-
-  it("Due today keeps today in Kampala", async () => {
-    appPages = [jsonResponse(200, page([application({ id: "today", sla_due_at: "2026-10-28T13:00:00Z" }), application({ id: "tomorrow", sla_due_at: "2026-10-29T09:00:00Z" })]))];
-    renderAs(<ApplicationList view="due" />);
-    expect(await screen.findByRole("link", { name: "today" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "tomorrow" })).not.toBeInTheDocument();
   });
 
   it("searches the loaded rows by name or number", async () => {
@@ -124,7 +105,7 @@ describe("ApplicationList", () => {
     await screen.findByRole("link", { name: "app-1" });
     await user.click(screen.getByRole("button", { name: "Load more" }));
     expect(await screen.findByRole("link", { name: "app-4" })).toBeInTheDocument();
-    expect(applicationCalls()[1]).toBe("/api/applications?status=submitted%2Cin_review&cursor=cursor-2&limit=25");
+    expect(applicationCalls()[1]).toContain("cursor=cursor-2");
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 
@@ -134,53 +115,48 @@ describe("ApplicationList", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /assign/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "My queue" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Unassigned" })).not.toBeInTheDocument();
   });
 
   it("shows Retry on 502 and recovers", async () => {
     const user = setup();
     appPages = [jsonResponse(502, { error: "backend_unavailable", detail: "down" }), jsonResponse(200, page(rows))];
     renderAs(<ApplicationList view="open" />);
-    expect(await screen.findByText("Couldn't load all open applications")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(await screen.findByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("link", { name: "app-1" })).toBeInTheDocument();
   });
 
-  it("shows the view's empty state, and is accessible", async () => {
+  it("shows the empty state, and is accessible", async () => {
     appPages = [jsonResponse(200, page([]))];
-    const { container } = renderAs(<ApplicationList view="due" />);
-    expect(await screen.findByText("Nothing is due today (Kampala time).")).toBeInTheDocument();
+    const { container } = renderAs(<ApplicationList view="open" />);
+    expect(await screen.findByText("No applications yet")).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 });
 
 describe("IdentityList", () => {
-  it("lists IDs to check oldest first, with how long each has waited", async () => {
+  it("shows processing checks, outcomes and every record with a View link", async () => {
     renderAs(<IdentityList status="pending" />);
-    const sarah = await screen.findByRole("link", { name: "Sarah Namutebi" });
-    expect(sarah).toHaveAttribute("href", "/requests/id-checks/acc-sarah");
-    expect(screen.getByRole("link", { name: "John Ssempa" })).toBeInTheDocument();
-    expect(fetchMock.mock.calls[0]![0]).toBe("/api/identity-reviews?status=pending&limit=25");
-    expect(screen.getByText("Waiting too long · 47h").closest("[data-tone]")).toHaveAttribute("data-tone", "danger");
-    expect(screen.getByText("2h").closest("[data-tone]")).toHaveAttribute("data-tone", "neutral");
-    expect(screen.getByRole("link", { name: "To check" })).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByText("2 checks processing")).toBeInTheDocument();
+    expect(screen.getByText("4 verification records")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View Sarah Namutebi" })).toHaveAttribute("href", "/requests/id-checks/acc-sarah");
+    expect(screen.getAllByText("Processing").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Not completed").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("0772123456")).toHaveLength(4);
   });
 
-  it("Verified and Rejected query their status", async () => {
-    renderAs(<IdentityList status="rejected" />);
-    await screen.findByRole("link", { name: "Sarah Namutebi" });
-    expect(fetchMock.mock.calls[0]![0]).toBe("/api/identity-reviews?status=rejected&limit=25");
+  it("filters by tab", async () => {
+    const user = setup();
+    renderAs(<IdentityList status="pending" />);
+    await screen.findByText("4 verification records");
+    await user.click(screen.getByRole("button", { name: "Verified" }));
+    expect(screen.getByText("1 verification record")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View Grace Akello" })).toBeInTheDocument();
   });
 
-  it("has empty and error states", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, page([])));
-    const { unmount } = renderAs(<IdentityList status="pending" />);
-    expect(await screen.findByText(/No IDs are waiting/)).toBeInTheDocument();
-    unmount();
+  it("has an error state with Retry", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(502, { error: "backend_unavailable" }));
     renderAs(<IdentityList status="pending" />);
-    expect(await screen.findByText("Couldn't load id checks: to check")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 });
 
@@ -193,6 +169,6 @@ describe("RequestsView", () => {
     unmount();
     renderAs(<RequestsView tab="id-checks" view="open" idStatus="pending" />);
     expect(screen.getByRole("heading", { level: 1, name: "Identity verification" })).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: "Sarah Namutebi" })).toHaveAttribute("href", "/requests/id-checks/acc-sarah");
+    expect(await screen.findByRole("link", { name: "View Sarah Namutebi" })).toHaveAttribute("href", "/requests/id-checks/acc-sarah");
   });
 });

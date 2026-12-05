@@ -12,7 +12,11 @@ import { CustomerProfile, repaymentNumbers } from "./CustomerProfile";
 
 let fetchMock: ReturnType<typeof vi.fn>;
 function stub(handler: (url: URL) => Response) {
-  fetchMock = vi.fn(async (input: RequestInfo | URL) => handler(new URL(String(input), "http://localhost")));
+  fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname.endsWith("/borrowing-limit")) return jsonResponse(200, borrowerLimit());
+    return handler(url);
+  });
   vi.stubGlobal("fetch", fetchMock);
 }
 const called = (path: string) => fetchMock.mock.calls.some((c) => String(c[0]).startsWith(path));
@@ -21,14 +25,14 @@ afterEach(() => vi.unstubAllGlobals());
 describe("CustomerList", () => {
   const people = [customerSummary(), customerSummary({ id: "acc-james", full_name: "James Okello", identity_status: "pending", phone: "**********321" })];
 
-  it("lists customers with avatar, phone, identity and joined date, axe clean", async () => {
+  it("lists customers with phone, level, borrowing limit and identity status, axe clean", async () => {
     stub(() => jsonResponse(200, { items: people, next_cursor: null }));
     const { container } = renderAs(<CustomerList />, staffMe(["admin"]));
     const table = await screen.findByRole("table", { name: "Customers" });
     await within(table).findByText("Sarah Namutebi");
     expect(within(table).getAllByRole("row")).toHaveLength(3);
-    expect(within(table).getByRole("button", { name: "Open menu for Sarah Namutebi" })).toBeInTheDocument();
     expect(within(table).getByText("Pending")).toBeInTheDocument();
+    expect(await within(table).findAllByText("UGX 400,000")).toHaveLength(2);
     expect(within(table).getAllByText("**********321").length).toBeGreaterThan(0);
     await expectNoAxeViolations(container);
   });
@@ -56,7 +60,7 @@ describe("CustomerList", () => {
     expect(await screen.findByText("No customer matches")).toBeInTheDocument();
   });
 
-  it("counts every customer for the title, lays out the reference columns and exports the page", async () => {
+  it("counts every customer for the cards and lays out the design columns", async () => {
     const page2 = Array.from({ length: 3 }, (_, i) => customerSummary({ id: `acc-p${i}`, full_name: `Page Two ${i}`, identity_status: i === 0 ? "not_started" : "verified" }));
     stub((url) => {
       if (url.searchParams.get("limit") === "100")
@@ -64,22 +68,19 @@ describe("CustomerList", () => {
       return jsonResponse(200, { items: people, next_cursor: null });
     });
     const { container } = renderAs(<CustomerList />, staffMe(["admin"]));
-    expect(await screen.findByRole("heading", { level: 1, name: "Customers (5)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "All customers" })).toBeInTheDocument();
+    const cards = screen.getByRole("region", { name: "Customers at a glance" });
+    await waitFor(() => expect(cards).toHaveTextContent("Total customers5"));
+    expect(cards).toHaveTextContent("Verified3");
+    expect(cards).toHaveTextContent("Pending1");
+    expect(cards).toHaveTextContent("Not verified1");
     expect(
       screen
         .getAllByRole("columnheader")
         .map((h) => h.textContent?.replace(/, sort or hide .*$/, ""))
         .filter(Boolean),
-    ).toEqual(["Customer", "Customer ID", "ID check", "Joined", "Actions"]);
-    expect(screen.getByRole("button", { name: "Open menu for James Okello" })).toBeInTheDocument();
-    // The loan book feeds the "With a loan now" and "Behind on payments" cards.
-    expect(called("/api/portfolio")).toBe(true);
-    const url = vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:x");
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    await userEvent.setup().click(screen.getByRole("button", { name: "Export" }));
-    expect(url).toHaveBeenCalledTimes(1);
-    vi.restoreAllMocks();
+    ).toEqual(["Customer", "Phone number", "Level", "Borrowing limit", "Identity status"]);
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 

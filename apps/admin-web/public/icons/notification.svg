@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="26" height="26" viewBox="0 0 26 26" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Navigation / Notification">
+<g id="Iconsax/Linear/Notification">
+<path id="Vector" d="M12.02 4.91C8.71003 4.91 6.02003 7.6 6.02003 10.91V13.8C6.02003 14.41 5.76003 15.34 5.45003 15.86L4.30003 17.77C3.59003 18.95 4.08003 20.26 5.38003 20.7C9.69003 22.14 14.34 22.14 18.65 20.7C19.86 20.3 20.39 18.87 19.73 17.77L18.58 15.86C18.28 15.34 18.02 14.41 18.02 13.8V10.91C18.02 7.61 15.32 4.91 12.02 4.91Z" stroke-width="1.5" stroke-miterlimit="10" stroke-linecap="round" stroke="#333333"/>
+<path id="Vector_2" d="M13.87 5.2C12.6607 4.85559 11.3793 4.85559 10.17 5.2C10.46 4.46 11.18 3.94 12.02 3.94C12.86 3.94 13.58 4.46 13.87 5.2Z" stroke-width="1.5" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" stroke="#333333"/>
+<path id="Vector_3" d="M15.02 21.06C15.02 22.71 13.67 24.06 12.02 24.06C11.2 24.06 10.44 23.72 9.90002 23.18C9.33818 22.6173 9.02181 21.8552 9.02002 21.06" stroke-width="1.5" stroke-miterlimit="10" stroke="#333333"/>
+</g>
+<circle id="Unread indicator" cx="21" cy="4" r="4" fill="#FF4F87"/>
+</g>
+</svg>

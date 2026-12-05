@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Clock, IdCard, MessagesSquare } from "lucide-react";
+import { Icon as FigmaIcon } from "@/components/lw/Icon";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
@@ -22,12 +22,17 @@ export function Notifications() {
   const chats = counts.supportUnread ?? 0;
   const items = [
     can(me.roles, "identityReviews") && ids > 0
-      ? { href: "/requests?tab=id-checks&status=pending", icon: IdCard, count: ids, text: `${badgeText(ids, counts.pendingIdentities?.more)} ${plural(ids, "ID check", "ID checks")} to review` }
+      ? {
+          href: "/requests?tab=id-checks&status=pending",
+          icon: "verify" as const,
+          count: ids,
+          text: `${badgeText(ids, counts.pendingIdentities?.more)} ${plural(ids, "ID check", "ID checks")} to review`,
+        }
       : null,
     can(me.roles, "applications") && late > 0
-      ? { href: "/requests?view=open", icon: Clock, count: late, text: `${late} ${plural(late, "application has", "applications have")} been waiting too long` }
+      ? { href: "/requests?view=open", icon: "clock" as const, count: late, text: `${late} ${plural(late, "application has", "applications have")} been waiting too long` }
       : null,
-    canReadSupport(me.roles) && chats > 0 ? { href: "/chats?status=open", icon: MessagesSquare, count: chats, text: `${chats} ${plural(chats, "chat has", "chats have")} unread messages` } : null,
+    canReadSupport(me.roles) && chats > 0 ? { href: "/chats?status=open", icon: "message" as const, count: chats, text: `${chats} ${plural(chats, "chat has", "chats have")} unread messages` } : null,
   ].filter((i) => i !== null);
   const total = items.reduce((sum, i) => sum + i.count, 0);
 
@@ -35,7 +40,7 @@ export function Notifications() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="relative size-10 rounded-full" aria-label={total > 0 ? `Notifications, ${total} need attention` : "Notifications"}>
-          <Bell aria-hidden="true" className="size-[26px]" strokeWidth={1.5} />
+          <FigmaIcon name="notification" className="size-[26px] text-foreground" />
           {total > 0 ? (
             <span aria-hidden="true" className="absolute right-1.5 top-1.5 flex size-2.5">
               <span className="lw-ping absolute inline-flex size-full rounded-full bg-[#ff4d6d]" />
@@ -53,7 +58,7 @@ export function Notifications() {
           items.map(({ href, icon: Icon, text }) => (
             <DropdownMenuItem key={href} asChild className="py-2.5">
               <Link href={href}>
-                <Icon aria-hidden="true" className="text-muted-foreground" />
+                <FigmaIcon name={Icon} className="size-5 text-muted-foreground" />
                 {text}
               </Link>
             </DropdownMenuItem>

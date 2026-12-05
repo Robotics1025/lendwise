@@ -2,29 +2,24 @@
 
 import type { CustomerSummary } from "@lendwise/api-types";
 import type { ColumnDef } from "@tanstack/react-table";
-import type { Portfolio } from "@lendwise/api-types";
-import { CircleAlert, Clock, Download, ShieldCheck, UsersRound, Wallet } from "lucide-react";
+import { UsersRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ChipTabs } from "@/components/app/ChipTabs";
-import { DataTable, DateCell, PersonCell } from "@/components/app/DataTable";
-import { RowActions } from "@/components/app/RowActions";
-import { StatCard, StatProgress } from "@/components/app/StatCard";
-import { useMe } from "@/components/shell/MeContext";
+import { DataTable, PersonCell } from "@/components/app/DataTable";
 import { DetailDrawer } from "@/components/app/DetailDrawer";
-import { statusStyle } from "@/components/app/StatusBadge";
-import { Button } from "@/components/ui/button";
-import type { ApiFailure } from "@/lib/client-api";
-import { downloadCsv, toCsv } from "@/lib/csv";
-import { formatDay } from "@/lib/format";
-import { canReadPortfolio, getPortfolio } from "@/lib/portfolio";
-import { cn } from "@/lib/utils";
+import { PageHeader } from "@/components/app/PageHeader";
+import { Icon } from "@/components/lw/Icon";
+import { StatusPill, plainMoney } from "@/components/lw/kit";
+import type { BorrowerLimitView } from "@lendwise/api-types";
+import { getBorrowerLimit, type ApiFailure } from "@/lib/client-api";
+import type { DisplayStatus } from "@/lib/display-status";
 import { shortId } from "@/lib/servicing";
 import { listCustomers } from "@/lib/servicing-api";
 
 import { LoanQuickView } from "../loans/LoanQuickView";
 import { CustomerQuickView } from "./CustomerQuickView";
-import { countCustomers, isPortfolio, type IdentityCounts } from "./CustomerSummary";
+import { countCustomers, type IdentityCounts } from "./CustomerSummary";
 
 const PAGE = 10;
 const QUERY_MAX = 100;
@@ -38,79 +33,81 @@ const COUNT_FAILED: ApiFailure = { ok: false, status: 0, code: "count_failed", d
 
 const NEW_SIGNUP = new Set<CustomerSummary["identity_status"]>(["not_started", "in_progress"]);
 
-export type CustomerTab = "all" | "new" | "verified" | "attention" | "failed";
+export type CustomerTab = "all" | "verified" | "pending" | "unverified";
 const TAB_MATCH: Record<Exclude<CustomerTab, "all">, (c: CustomerSummary) => boolean> = {
-  new: (c) => NEW_SIGNUP.has(c.identity_status),
   verified: (c) => c.identity_status === "verified",
-  attention: (c) => c.identity_status === "pending",
-  failed: (c) => c.identity_status === "rejected",
+  pending: (c) => c.identity_status === "pending" || c.identity_status === "in_progress",
+  unverified: (c) => (NEW_SIGNUP.has(c.identity_status) && c.identity_status !== "in_progress") || c.identity_status === "rejected",
 };
 
-const ID_ICON: Partial<Record<CustomerSummary["identity_status"], typeof ShieldCheck>> = { verified: ShieldCheck, rejected: CircleAlert, pending: Clock };
+const ID_PILL: Record<CustomerSummary["identity_status"], DisplayStatus> = {
+  verified: { label: "Verified", tone: "green" },
+  pending: { label: "Pending", tone: "amber" },
+  in_progress: { label: "Pending", tone: "amber" },
+  not_started: { label: "Not verified", tone: "grey" },
+  rejected: { label: "Not verified", tone: "red" },
+};
 
-function columns(open: (c: CustomerSummary) => void): ColumnDef<CustomerSummary, unknown>[] {
+/** "07XX XXX 124": the phone the API gives, masked like the design when it is partly hidden. */
+const phoneText = (p: string | null) => (p ? p.replace(/^\+?256/, "0") : "—");
+
+function LevelCell({ id }: { id: string }) {
+  const limit = useBorrowerLimit(id);
+  if (limit === undefined) return <span className="text-sm text-muted-foreground">…</span>;
+  if (!limit || typeof limit.level !== "number") return <span className="text-sm text-muted-foreground">—</span>;
+  return (
+    <span className="inline-flex h-6 items-center gap-1 rounded-full bg-[#fff4d9] px-2.5 text-[11px] font-medium text-[#956400]">
+      <span aria-hidden="true">★</span> Level {limit.level}
+    </span>
+  );
+}
+
+function LimitCell({ id }: { id: string }) {
+  const limit = useBorrowerLimit(id);
+  if (limit === undefined) return <span className="text-sm text-muted-foreground">…</span>;
+  return <span className="whitespace-nowrap text-sm tabular-nums">{limit?.limit ? `${limit.currency} ${plainMoney(limit.limit)}` : "—"}</span>;
+}
+
+function columns(): ColumnDef<CustomerSummary, unknown>[] {
   return [
     {
       id: "customer",
       header: "Customer",
       accessorFn: (c) => c.full_name ?? "",
-      cell: ({ row: { original: c } }) => <PersonCell name={c.full_name ?? "Name not given yet"} detail={c.phone ?? "No phone yet"} />,
+      cell: ({ row: { original: c } }) => <PersonCell name={c.full_name ?? "Name not given yet"} detail={shortId(c.id)} />,
     },
     {
-      id: "ref",
-      header: "Customer ID",
-      accessorFn: (c) => c.id,
-      enableSorting: false,
-      meta: { className: "hidden lg:table-cell" },
-      cell: ({ row: { original: c } }) => (
-        <span className="font-mono text-sm text-muted-foreground" title={c.id}>
-          #{shortId(c.id)}
-        </span>
-      ),
+      id: "phone",
+      header: "Phone number",
+      accessorFn: (c) => c.phone ?? "",
+      meta: { className: "hidden md:table-cell" },
+      cell: ({ row: { original: c } }) => <span className="whitespace-nowrap text-sm">{phoneText(c.phone)}</span>,
     },
+    { id: "level", header: "Level", enableSorting: false, meta: { className: "hidden lg:table-cell" }, cell: ({ row: { original: c } }) => <LevelCell id={c.id} /> },
+    { id: "limit", header: "Borrowing limit", enableSorting: false, meta: { className: "hidden lg:table-cell" }, cell: ({ row: { original: c } }) => <LimitCell id={c.id} /> },
     {
       id: "identity",
-      header: "ID check",
-      accessorFn: (c) => c.identity_status,
-      cell: ({ row: { original: c } }) => {
-        const Icon = ID_ICON[c.identity_status];
-        const st = statusStyle("identity", c.identity_status);
-        return (
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 text-sm",
-              c.identity_status === "rejected" ? "text-status-danger" : c.identity_status === "verified" ? "text-foreground" : "text-muted-foreground",
-            )}
-          >
-            {Icon ? <Icon aria-hidden="true" className={cn("size-4", c.identity_status === "verified" && "text-status-success")} /> : null}
-            {st.label}
-          </span>
-        );
-      },
-    },
-    {
-      id: "joined",
-      header: "Joined",
-      accessorFn: (c) => c.created_at,
-      meta: { className: "hidden sm:table-cell" },
-      cell: ({ row: { original: c } }) => <DateCell iso={c.created_at} text={formatDay(c.created_at)} />,
-    },
-    {
-      id: "actions",
-      header: "Actions",
-      enableSorting: false,
-      meta: { className: "w-px text-right" },
-      cell: ({ row: { original: c } }) => <RowActions name={c.full_name ?? c.id} phone={c.phone} onView={() => open(c)} />,
+      header: "Identity status",
+      accessorFn: (c) => ID_PILL[c.identity_status]?.label ?? c.identity_status,
+      filterFn: (row, id, value) => !value || row.getValue(id) === value,
+      cell: ({ row: { original: c } }) => <StatusPill status={ID_PILL[c.identity_status] ?? { label: c.identity_status, tone: "grey" }} />,
     },
   ];
 }
 
-function exportCustomers(rows: CustomerSummary[]) {
-  const csv = toCsv(
-    ["Customer ID", "Name", "Phone", "ID check", "Joined"],
-    rows.map((c) => [c.id, c.full_name ?? "", c.phone ?? "", statusStyle("identity", c.identity_status).label, c.created_at.slice(0, 10)]),
-  );
-  downloadCsv(`lendwise-customers-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+const limits = new Map<string, Promise<BorrowerLimitView | null>>();
+function useBorrowerLimit(id: string): BorrowerLimitView | null | undefined {
+  const [value, setValue] = useState<BorrowerLimitView | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    const p = limits.get(id) ?? getBorrowerLimit(id).then((r) => (r.ok ? r.data : null));
+    limits.set(id, p);
+    void p.then((v) => live && setValue(v));
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  return value;
 }
 
 /**
@@ -118,11 +115,7 @@ function exportCustomers(rows: CustomerSummary[]) {
  * characters of the NIN) and pages by cursor; the table shows one page at a time.
  */
 export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
-  const me = useMe();
-  const readsMoney = canReadPortfolio(me.roles);
   const [tab, setTab] = useState<CustomerTab>("all");
-  // Ticked rows: Export downloads only these when any are ticked.
-  const [picked, setPicked] = useState<CustomerSummary[]>([]);
   // The header search opens /customers?query=…; the page keys this list by that query.
   const [typed, setTyped] = useState(initialQuery.slice(0, QUERY_MAX));
   const [query, setQuery] = useState(() => initialQuery.slice(0, QUERY_MAX).trim());
@@ -165,26 +158,21 @@ export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
 
   // Counts and the status tabs come from reading the list itself (the API has no counts).
   const [counts, setCounts] = useState<IdentityCounts | "loading" | "error">("loading");
-  const [book, setBook] = useState<Portfolio | null>(null);
   useEffect(() => {
     let live = true;
     void countCustomers().then((r) => live && setCounts(r.ok ? r.data : "error"));
-    if (readsMoney) void getPortfolio().then((r) => live && r.ok && isPortfolio(r.data) && setBook(r.data));
     return () => {
       live = false;
     };
-  }, [readsMoney]);
-  const cols = useMemo(() => columns(setOpen), []);
+  }, []);
+  const cols = useMemo(() => columns(), []);
   const loaded = counts !== "loading" && counts !== "error" ? counts : null;
-  const n = (t: Exclude<CustomerTab, "all">) => (loaded ? loaded.items.filter(TAB_MATCH[t]).length : null);
   const tabRows = useMemo(() => {
     if (!loaded || tab === "all") return [];
     const q = typed.trim().toLowerCase();
     return loaded.items.filter(TAB_MATCH[tab]).filter((c) => !q || (c.full_name ?? "").toLowerCase().includes(q) || (c.phone ?? "").includes(q));
   }, [loaded, tab, typed]);
   const verified = loaded?.byStatus.verified ?? 0;
-  const verifiedShare = loaded && loaded.total > 0 ? Math.round((verified / loaded.total) * 100) : 0;
-  const late = book ? book.currencies.reduce((sum, c) => sum + c.overdue_count, 0) : null;
 
   const next = load.kind === "loaded" ? load.next : null;
   const error = useMemo<ApiFailure | null>(() => {
@@ -205,19 +193,16 @@ export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
       value={tab}
       onChange={setTab}
       tabs={[
-        { value: "all", label: "All", count: shownCount },
-        { value: "new", label: "New sign-ups", count: n("new") },
-        { value: "verified", label: "Verified", count: n("verified") },
-        { value: "attention", label: "Needs attention", count: n("attention") },
-        { value: "failed", label: "ID failed", count: n("failed") },
+        { value: "all", label: "All customers" },
+        { value: "verified", label: "Verified" },
+        { value: "pending", label: "Pending" },
+        { value: "unverified", label: "Not verified" },
       ]}
     />
   );
+  const rowsShown = tab === "all" ? (load.kind === "loaded" ? load.items.length : null) : tabRows.length;
   const common = {
-    title: "Customers",
-    count: shownCount,
-    titleAs: "h1" as const,
-    description: "Everyone who signed up in the app. ID checks are automatic; only exceptions come here.",
+    title: rowsShown === null ? "Customers" : `${rowsShown} ${rowsShown === 1 ? "customer" : "customers"}`,
     subheader: tabs,
     caption: "Customers",
     columns: cols,
@@ -225,53 +210,50 @@ export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
     onOpen: (c: CustomerSummary) => setOpen(c),
     details: false,
     rowLabel: (c: CustomerSummary) => c.full_name ?? c.id,
-    search: { placeholder: "Search name, phone or NIN…", label: "Find a customer", value: typed, onChange: (v: string) => setTyped(v.slice(0, QUERY_MAX)) },
-    selectable: true,
-    onSelectionChange: setPicked,
-    toolbar: (
-      <Button
-        variant="outline"
-        className="h-9 bg-card shadow-none"
-        disabled={tab === "all" ? load.kind !== "loaded" || load.items.length === 0 : tabRows.length === 0}
-        onClick={() => exportCustomers(picked.length ? picked : tab === "all" ? (load.kind === "loaded" ? load.items : []) : tabRows)}
-      >
-        <Download aria-hidden="true" />
-        {picked.length ? `Export ${picked.length}` : "Export"}
-      </Button>
-    ),
+    search: { placeholder: "Search name or phone number...", label: "Find a customer", value: typed, onChange: (v: string) => setTyped(v.slice(0, QUERY_MAX)) },
+    dates: { get: (c: CustomerSummary) => c.created_at },
+    filters: [{ id: "identity", label: "Identity status", options: ["Verified", "Pending", "Not verified"].map((v) => ({ value: v, label: v })) }],
   };
+  const pending = loaded ? loaded.byStatus.pending + loaded.byStatus.in_progress : 0;
+  const unverified = loaded ? loaded.byStatus.not_started + loaded.byStatus.rejected : 0;
+  const pct = (n: number) => (loaded && loaded.total > 0 ? (n / loaded.total) * 100 : 0);
 
   return (
     <>
-      <section aria-labelledby="customer-glance" className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <h2 id="customer-glance" className="sr-only">
-          Customers at a glance
-        </h2>
-        <StatCard
-          label="Customers"
-          icon={UsersRound}
-          value={counts === "error" ? "Not available" : shownCount === null ? null : typeof shownCount === "number" ? shownCount.toLocaleString("en-US") : shownCount}
-          hint="Signed up in the app"
-        />
-        <StatCard
-          label="ID verified"
-          icon={ShieldCheck}
-          tile="green"
-          value={loaded ? verified.toLocaleString("en-US") : counts === "error" ? "Not available" : null}
-          footer={loaded ? <StatProgress label="Verification rate" value={verified} max={loaded.total} /> : undefined}
-          badge={loaded ? { text: `${verifiedShare}%`, tone: "success" } : undefined}
-        />
-        {readsMoney ? <StatCard label="With a loan now" icon={Wallet} value={book ? String(book.loans_by_status?.active ?? 0) : null} hint="Repaying a loan" /> : null}
-        {readsMoney ? (
-          <StatCard
-            label="Behind on payments"
-            icon={CircleAlert}
-            tile="rose"
-            tone={late ? "attention" : "default"}
-            value={late === null ? null : String(late)}
-            hint={late ? "Late on a weekly payment" : "Nobody is late"}
-          />
-        ) : null}
+      <PageHeader title="All customers" description="Manage borrower profiles, borrowing levels and identity status." />
+      <section aria-label="Customers at a glance" className="mb-8 grid gap-6 lg:grid-cols-[328fr_680fr]">
+        <div className="lw-rise flex min-h-[176px] flex-col rounded-2xl bg-primary px-6 py-6 text-white">
+          <div className="flex items-start justify-between">
+            <p className="text-sm font-medium">Total customers</p>
+            <Icon name="customers" className="text-white" />
+          </div>
+          <p className="mt-4 text-[40px] font-bold leading-tight tabular-nums">
+            {counts === "error" ? "—" : shownCount === null ? "…" : typeof shownCount === "number" ? shownCount.toLocaleString("en-US") : shownCount}
+          </p>
+          <p className="mt-auto text-xs">Registered borrowers</p>
+        </div>
+        <div className="rounded-2xl bg-card px-6 py-6">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-foreground">Identity verification</h2>
+            <span className="text-xs text-muted-foreground">{loaded ? `${loaded.total.toLocaleString("en-US")} customers` : ""}</span>
+          </div>
+          <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-[#e6e6ee]" role="img" aria-label={`Verified ${verified}, pending ${pending}, not verified ${unverified}`}>
+            <span className="h-full bg-[#16834a] transition-[width] duration-700" style={{ width: `${pct(verified)}%` }} />
+            <span className="h-full bg-[#e8b84a] transition-[width] duration-700" style={{ width: `${pct(pending)}%` }} />
+          </div>
+          <dl className="mt-4 grid grid-cols-3 gap-4">
+            {[
+              ["Verified", verified],
+              ["Pending", pending],
+              ["Not verified", unverified],
+            ].map(([label, value]) => (
+              <div key={label as string}>
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="mt-1 text-2xl font-bold text-foreground tabular-nums">{loaded ? (value as number).toLocaleString("en-US") : counts === "error" ? "—" : "…"}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       </section>
       {tab === "all" ? (
         <DataTable
@@ -306,7 +288,6 @@ export function CustomerList({ initialQuery = "" }: { initialQuery?: string }) {
           loading={counts === "loading"}
           error={counts === "error" ? COUNT_FAILED : null}
           paging={{ mode: "client", pageSize: PAGE }}
-          footer={loaded?.capped ? <p className="text-sm text-muted-foreground">These tabs cover the newest {loaded.total.toLocaleString("en-US")} customers.</p> : undefined}
           empty={{ icon: UsersRound, title: "Nobody here", description: "No customer is in this list right now." }}
         />
       )}

@@ -103,9 +103,9 @@ describe("Loans: All loans", () => {
     const { container } = renderAs(<LoansView initial={view()} />, staffMe(["admin"]));
     const table = await screen.findByRole("table", { name: "All loans" });
     expect(within(table).getAllByRole("row")).toHaveLength(6);
-    expect(within(table).getByText("Overdue, 9 days")).toBeInTheDocument();
+    expect(within(table).getByText("Overdue")).toBeInTheDocument();
     expect(within(table).getByText("Payout failed")).toBeInTheDocument();
-    expect(within(table).getByText("Repaid")).toBeInTheDocument();
+    expect(within(table).getAllByText("Repaid")).toHaveLength(2); // column and pill
     expect(await within(table).findByText("Sarah Namutebi")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "All loans" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Loan book" })).toBeInTheDocument();
@@ -128,7 +128,7 @@ describe("Loans: All loans", () => {
     stub((url) => (url.pathname === "/api/loans" ? jsonResponse(200, url.searchParams.get("status") ? [] : BOOK) : jsonResponse(200, customer())));
     renderAs(<LoansView initial={view({ status: "repaid" })} />, staffMe(["admin"]));
     expect(await screen.findByText("No loan has been paid off yet.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Repaid/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Repaid" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("finds loans by reference here and by customer name through the customer search", async () => {
@@ -161,8 +161,7 @@ describe("Loans: All loans", () => {
     renderAs(<LoansView initial={view()} />, staffMe(["admin"]));
     await screen.findByRole("table", { name: "All loans" });
     await screen.findByText("Sarah Namutebi");
-    await user.click(await screen.findByRole("button", { name: "Open menu for loan loan-d" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Details for loan loan-d" }));
+    await user.click(await screen.findByText("Sarah Namutebi"));
     const drawer = await screen.findByRole("dialog");
     expect(await within(drawer).findByText(/^loan-d ·/, { selector: "h2:not(.sr-only)" })).toBeInTheDocument();
     expect(within(drawer).getByRole("link", { name: /Open full loan/ })).toHaveAttribute("href", "/loans/loan-d");
@@ -183,7 +182,6 @@ describe("Loans: All loans", () => {
     expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Go to last page" }));
     expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
-    expect(screen.getByText("0 of 30 row(s) selected.")).toBeInTheDocument();
   });
 
   it("shows a failed load with Retry", async () => {

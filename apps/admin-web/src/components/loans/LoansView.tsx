@@ -1,12 +1,12 @@
 "use client";
 
 import type { PortfolioFigures } from "@lendwise/api-types";
-import { CalendarX, TriangleAlert, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { PageHeader } from "@/components/app/PageHeader";
-import { KpiCard, shortMoney } from "@/components/lw/kit";
+import { Icon } from "@/components/lw/Icon";
+import { plainMoney, shortMoney } from "@/components/lw/kit";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { loansHref, type LoansTab } from "@/lib/loans";
@@ -85,12 +85,12 @@ export function LoansView({ initial }: { initial: LoansViewState }) {
     <div className="grid gap-8">
       {overdue ? (
         <>
-          <PageHeader title="Overdue loans" description="Customers who have missed a payment." />
+          <PageHeader title="Overdue loans" description="Track missed repayments and prioritize outstanding balances." />
           <OverdueSummary figures={f} failed={failed} />
         </>
       ) : (
         <>
-          <PageHeader title="All loans" description="Every loan after the customer accepts the offer." />
+          <PageHeader title="All loans" description="Monitor and manage customer loans throughout their lifecycle." />
           <PortfolioSummary figures={f} failed={failed} byStatus={byStatus} />
         </>
       )}
@@ -99,63 +99,59 @@ export function LoansView({ initial }: { initial: LoansViewState }) {
   );
 }
 
-const pct = (part: string, whole: string) => {
-  const w = Number(whole);
-  return w > 0 ? Math.min(100, Math.round((Number(part) / w) * 100)) : 0;
-};
+const full = (amount: string | number, currency = "UGX") => `${currency} ${plainMoney(amount)}`;
 
 /** Figma "All loans": the purple outstanding-balance card and the loan portfolio counts. */
 function PortfolioSummary({ figures: f, failed, byStatus }: { figures: PortfolioFigures | null; failed: boolean; byStatus: Record<string, number> | null }) {
-  const show = (v: (x: PortfolioFigures) => string) => (failed ? "—" : f ? v(f) : null);
-  const repaidPct = f ? pct(f.repaid_total, f.disbursed_total) : 0;
-  const counts: { label: string; key: string; dot: string }[] = [
-    { label: "Active", key: "active", dot: "bg-[#16834a]" },
-    { label: "Repaid", key: "repaid", dot: "bg-[#9a9aa6]" },
-    { label: "Awaiting payout", key: "awaiting_payout", dot: "bg-[#e0a100]" },
-    { label: "Payout failed", key: "payout_failed", dot: "bg-[#c62828]" },
+  const total = f ? Number(f.disbursed_total) : 0;
+  const repaidPct = f && total > 0 ? Math.min(100, Math.round((Number(f.repaid_total) / total) * 100)) : 0;
+  const overdueCount = f?.overdue_count ?? null;
+  const count = (key: string) => (byStatus ? (byStatus[key] ?? 0) : null);
+  const activeCount = count("active");
+  const rows: { label: string; value: number | null; tone: string }[] = [
+    { label: "Active loans", value: activeCount === null ? null : activeCount - (overdueCount ?? 0), tone: "text-foreground" },
+    { label: "Overdue loans", value: overdueCount, tone: "text-[#c62828]" },
+    { label: "Repaid loans", value: count("repaid"), tone: "text-[#16834a]" },
   ];
   return (
-    <section aria-label="Loan book" className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-      <div className="lw-rise grid gap-6 rounded-2xl bg-primary p-6 text-white">
-        <div className="flex items-center gap-3">
-          <span className="flex size-9 items-center justify-center rounded-full bg-[#4944df]">
-            <Wallet aria-hidden="true" className="size-5" strokeWidth={1.5} />
-          </span>
-          <p className="text-sm">Outstanding balance</p>
+    <section aria-label="Loan book" className="grid gap-6 lg:grid-cols-[648fr_360fr]">
+      <div className="lw-rise flex min-h-[236px] flex-col rounded-2xl bg-primary px-6 py-6 text-white">
+        <div className="flex items-start justify-between">
+          <p className="text-sm font-medium">Outstanding balance</p>
+          <Icon name="wallet-3" className="text-white" />
         </div>
-        {show((x) => shortMoney(x.outstanding_balance, x.currency)) === null ? (
-          <Skeleton className="h-9 w-40 bg-white/30" />
+        {f ? (
+          <p className="mt-4 text-[32px] font-bold leading-tight tabular-nums">{full(f.outstanding_balance, f.currency)}</p>
+        ) : failed ? (
+          <p className="mt-4 text-[32px] font-bold">—</p>
         ) : (
-          <p className="text-3xl font-bold tabular-nums">{show((x) => shortMoney(x.outstanding_balance, x.currency))}</p>
+          <Skeleton className="mt-4 h-10 w-64 bg-white/30" />
         )}
-        <div className="grid gap-2">
-          <div className="flex justify-between text-xs">
-            <span>Portfolio repaid</span>
-            <span className="font-semibold tabular-nums">{failed ? "—" : `${repaidPct}%`}</span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-white/25" role="progressbar" aria-label="Portfolio repaid" aria-valuenow={repaidPct} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full rounded-full bg-white transition-[width] duration-700" style={{ width: `${repaidPct}%` }} />
-          </div>
+        <div className="mt-5 flex justify-between text-xs">
+          <span>Portfolio repaid</span>
+          <span className="font-medium tabular-nums">{failed ? "—" : `${repaidPct}%`}</span>
         </div>
-        <div className="grid grid-cols-2 gap-4 border-t border-white/20 pt-4">
+        <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-[#8d8aff]" role="progressbar" aria-label="Portfolio repaid" aria-valuenow={repaidPct} aria-valuemin={0} aria-valuemax={100}>
+          <div className="h-full rounded-full bg-white transition-[width] duration-700" style={{ width: `${repaidPct}%` }} />
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-4">
           <div>
-            <p className="text-xs text-white/80">Total disbursed</p>
-            <p className="text-lg font-semibold tabular-nums">{show((x) => shortMoney(x.disbursed_total, x.currency)) ?? "…"}</p>
+            <p className="text-xs">Total disbursed</p>
+            <p className="mt-1 text-lg font-bold tabular-nums">{f ? shortMoney(f.disbursed_total, f.currency) : "—"}</p>
           </div>
           <div>
-            <p className="text-xs text-white/80">Total repaid</p>
-            <p className="text-lg font-semibold tabular-nums">{show((x) => shortMoney(x.repaid_total, x.currency)) ?? "…"}</p>
+            <p className="text-xs">Total repaid</p>
+            <p className="mt-1 text-lg font-bold tabular-nums">{f ? shortMoney(f.repaid_total, f.currency) : "—"}</p>
           </div>
         </div>
       </div>
-      <div className="rounded-2xl bg-card p-6">
-        <h2 className="mb-4 text-base font-semibold text-foreground">Loan portfolio</h2>
-        <ul className="grid gap-4">
-          {counts.map((c) => (
-            <li key={c.key} className="flex items-center gap-3 text-sm">
-              <span aria-hidden="true" className={cn("size-2.5 rounded-full", c.dot)} />
-              <span className="text-muted-foreground">{c.label}</span>
-              <span className="ml-auto font-semibold tabular-nums text-foreground">{byStatus ? (byStatus[c.key] ?? 0).toLocaleString("en-US") : failed ? "—" : "…"}</span>
+      <div className="rounded-2xl bg-card px-6 py-6">
+        <h2 className="text-base font-semibold text-foreground">Loan portfolio</h2>
+        <ul className="mt-2 divide-y divide-border">
+          {rows.map((r) => (
+            <li key={r.label} className="flex items-center justify-between py-3.5">
+              <span className="text-sm text-muted-foreground">{r.label}</span>
+              <span className={cn("text-2xl font-bold tabular-nums", r.tone)}>{r.value === null ? (failed ? "—" : "…") : Math.max(0, r.value).toLocaleString("en-US")}</span>
             </li>
           ))}
         </ul>
@@ -164,53 +160,60 @@ function PortfolioSummary({ figures: f, failed, byStatus }: { figures: Portfolio
   );
 }
 
-/** Figma "Overdue loans": total overdue, over 30 days, and the 1–7 / 8–30 / 31+ day breakdown. */
+/** Figma "Overdue loans": the pink total-overdue card and the 1–7 / 8–30 / 31+ breakdown bar. */
 function OverdueSummary({ figures: f, failed }: { figures: PortfolioFigures | null; failed: boolean }) {
   const bucket = (b: string) => f?.buckets?.find((x) => x.bucket === b);
   const over30 = bucket("31+");
-  const total = f ? Number(f.overdue_amount) : 0;
-  const rows: { key: string; label: string; risk: string; bar: string }[] = [
-    { key: "1-7", label: "1–7 days", risk: "Low risk", bar: "bg-[#e0a100]" },
-    { key: "8-30", label: "8–30 days", risk: "Medium risk", bar: "bg-[#f97316]" },
-    { key: "31+", label: "31+ days", risk: "High risk", bar: "bg-[#c62828]" },
+  const parts: { key: string; label: string; color: string }[] = [
+    { key: "1-7", label: "1–7 days", color: "#e8b84a" },
+    { key: "8-30", label: "8–30 days", color: "#e5883e" },
+    { key: "31+", label: "31+ days", color: "#c8384a" },
   ];
-  const v = (x: string | null) => (failed ? "—" : x);
+  const counts = parts.map((p) => bucket(p.key)?.count ?? 0);
+  const sum = counts.reduce((a, b) => a + b, 0);
+  const loans = (n: number) => `${n} ${n === 1 ? "loan" : "loans"}`;
   return (
-    <section aria-label="Overdue figures" className="grid gap-6 lg:grid-cols-[1fr_1fr_1.4fr]">
-      <KpiCard
-        featured
-        icon={TriangleAlert}
-        label="Total overdue amount"
-        value={v(f ? shortMoney(f.overdue_amount, f.currency) : null)}
-        note={f ? `${f.overdue_count} ${f.overdue_count === 1 ? "loan" : "loans"}` : undefined}
-      />
-      <KpiCard
-        icon={CalendarX}
-        label="Over 30 days"
-        value={v(f ? shortMoney(over30?.amount ?? 0, f.currency) : null)}
-        note={f ? `${over30?.count ?? 0} ${over30?.count === 1 ? "loan" : "loans"}` : undefined}
-      />
-      <div className="rounded-2xl bg-card p-6">
-        <h2 className="mb-4 text-base font-semibold text-foreground">Overdue breakdown</h2>
-        <ul className="grid gap-4">
-          {rows.map((r) => {
-            const b = bucket(r.key);
-            const share = total > 0 && b ? Math.round((Number(b.amount) / total) * 100) : 0;
-            return (
-              <li key={r.key} className="grid gap-1.5">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-foreground">
-                    {r.label} <span className="text-xs text-muted-foreground">· {r.risk}</span>
-                  </span>
-                  <span className="font-semibold tabular-nums">{failed ? "—" : f ? `${b?.count ?? 0} · ${shortMoney(b?.amount ?? 0, f.currency)}` : "…"}</span>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full bg-background">
-                  <div className={cn("h-full rounded-full transition-[width] duration-700", r.bar)} style={{ width: `${share}%` }} />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+    <section aria-label="Overdue figures" className="grid gap-6 lg:grid-cols-[360fr_648fr]">
+      <div className="lw-rise flex min-h-[208px] flex-col rounded-2xl bg-[#fdecec] px-6 py-6 text-[#b3261e]">
+        <div className="flex items-start justify-between">
+          <p className="text-sm font-medium">Total overdue amount</p>
+          <Icon name="warning-2" className="text-foreground" />
+        </div>
+        {f ? (
+          <p className="mt-4 text-[32px] font-bold leading-tight tabular-nums">{full(f.overdue_amount, f.currency)}</p>
+        ) : failed ? (
+          <p className="mt-4 text-[32px] font-bold">—</p>
+        ) : (
+          <Skeleton className="mt-4 h-10 w-56" />
+        )}
+        <p className="mt-4 text-sm">{f ? `${loans(f.overdue_count)} require attention` : " "}</p>
+        <div className="mt-auto flex items-center justify-between border-t border-[#f2c4c4] pt-4">
+          <span className="text-xs">Over 30 days</span>
+          <span className="text-base font-bold">{f ? loans(over30?.count ?? 0) : "—"}</span>
+        </div>
+      </div>
+      <div className="rounded-2xl bg-card px-6 py-6">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-foreground">Overdue breakdown</h2>
+          <span className="text-xs text-muted-foreground">By number of loans</span>
+        </div>
+        <div className="mt-4 flex h-4 overflow-hidden rounded-full bg-background" role="img" aria-label={parts.map((p, i) => `${p.label}: ${loans(counts[i]!)}`).join(", ")}>
+          {parts.map((p, i) =>
+            sum > 0 && counts[i]! > 0 ? <span key={p.key} className="h-full transition-[width] duration-700" style={{ width: `${(counts[i]! / sum) * 100}%`, background: p.color }} /> : null,
+          )}
+        </div>
+        <div className="mt-4 grid grid-cols-3 gap-4">
+          {parts.map((p, i) => (
+            <div key={p.key}>
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span aria-hidden="true" className="size-2 rounded-full" style={{ background: p.color }} />
+                {p.label}
+              </p>
+              <p className="mt-1.5 text-2xl font-bold text-foreground tabular-nums">{failed ? "—" : f ? loans(counts[i]!) : "…"}</p>
+            </div>
+          ))}
+        </div>
+        <p className="mt-6 text-xs text-muted-foreground">Prioritize accounts with the longest missed repayment periods.</p>
       </div>
     </section>
   );

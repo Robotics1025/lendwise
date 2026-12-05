@@ -15,11 +15,12 @@ import {
   type SortingState,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { Eye, MoreHorizontal, Search, X, type LucideIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
+import { Icon } from "@/components/lw/Icon";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -129,6 +130,8 @@ export interface DataTableProps<T> {
     icon?: LucideIcon;
     action?: ReactNode;
   };
+  /** "All dates" filter (Figma): the row's date; options Today, Last 7 days, Last 30 days. */
+  dates?: { get: (row: T) => string | null | undefined };
   /** Extra controls at the right of the toolbar (export, a bulk action). */
   toolbar?: ReactNode;
   /** The title above the table ("Customers"). */
@@ -186,7 +189,7 @@ export function DataTable<T>({
   details = true,
   selectable = false,
   onSelectionChange,
-  viewOptions = true,
+  viewOptions = false,
   pagination: showPagination = true,
   empty,
   toolbar,
@@ -199,8 +202,11 @@ export function DataTable<T>({
   footer,
   className,
   split = false,
+  dates,
 }: DataTableProps<T>) {
   const router = useRouter();
+  const [range, setRange] = useState<DateRange>("all");
+  const rangeData = useMemo(() => (dates && range !== "all" ? data.filter((row) => inRange(dates.get(row), range)) : data), [data, dates, range]);
   const searchId = useId();
   const server = paging.mode === "server";
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -241,22 +247,16 @@ export function DataTable<T>({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="size-8 text-muted-foreground data-[state=open]:bg-muted">
-            <MoreHorizontal aria-hidden="true" />
+            <Icon name="more" className="size-5 text-foreground" />
             <span className="sr-only">Open menu for {nameOf(row)}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
           {onOpen ? (
-            <DropdownMenuItem onSelect={() => onOpen(row.original)}>
-              <Eye aria-hidden="true" className="text-muted-foreground" />
-              Details for {nameOf(row)}
-            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onOpen(row.original)}>Details for {nameOf(row)}</DropdownMenuItem>
           ) : (
             <DropdownMenuItem asChild>
-              <Link href={rowHref!(row.original)}>
-                <Eye aria-hidden="true" className="text-muted-foreground" />
-                Details for {nameOf(row)}
-              </Link>
+              <Link href={rowHref!(row.original)}>Details for {nameOf(row)}</Link>
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
@@ -267,7 +267,7 @@ export function DataTable<T>({
   const allColumns: ColumnDef<T, unknown>[] = [...(selectable ? [selectColumn] : []), ...columns, ...((rowHref || onOpen) && details ? [detailsColumn] : [])];
 
   const table = useReactTable({
-    data: data as T[],
+    data: rangeData as T[],
     columns: allColumns,
     getRowId: getRowId ? (row) => getRowId(row) : undefined,
     state: server ? { sorting, columnVisibility, rowSelection } : { sorting, globalFilter, columnFilters, pagination, columnVisibility, rowSelection },
@@ -329,7 +329,7 @@ export function DataTable<T>({
   }
 
   const hasHeader = title !== undefined || actions !== undefined || description !== undefined;
-  const hasToolbar = !!search || filters.length > 0 || !!toolbar || viewOptions;
+  const hasToolbar = !!search || filters.length > 0 || !!toolbar || viewOptions || !!dates;
 
   // Pagination numbers for both modes.
   let pageIndex: number;
@@ -357,7 +357,7 @@ export function DataTable<T>({
     const start = state.pageIndex * state.pageSize + 1;
     shownText = `Showing ${start}–${start + rows.length - 1} of ${formatCount(total)}`;
   }
-  const left = selectable ? `${selectedRows.length} of ${formatCount(server ? data.length : table.getFilteredRowModel().rows.length)} row(s) selected.` : shownText;
+  const left = shownText;
 
   const tableEl = (
     <Table aria-busy={loading || undefined}>
@@ -438,61 +438,52 @@ export function DataTable<T>({
 
   return (
     <section data-slot="data-table" aria-label={hasHeader ? undefined : caption} className={cn("grid min-w-0 gap-5 rounded-2xl bg-card p-4 sm:p-6", className)}>
-      {hasHeader ? (
+      {hasHeader && (description !== undefined || actions !== undefined) ? (
         <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
-            {title !== undefined ? (
-              <TitleTag className={cn("text-foreground", split || TitleTag === "h1" ? "text-2xl font-bold" : "text-sm font-medium")}>
-                {title}
-                {count !== undefined && count !== null ? (
-                  <>
-                    {" "}
-                    <span className="font-normal text-muted-foreground tabular-nums">({formatCount(count)})</span>
-                  </>
-                ) : null}
-              </TitleTag>
-            ) : null}
-            {description ? <p className="mt-1 max-w-prose text-sm text-muted-foreground">{description}</p> : null}
-          </div>
+          <div className="min-w-0">{description ? <p className="max-w-prose text-sm text-muted-foreground">{description}</p> : null}</div>
           {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
         </header>
       ) : null}
 
       {subheader}
 
-      {hasToolbar ? (
-        <div role="search" aria-label={`Search and filter ${caption.toLowerCase()}`} className="flex flex-wrap items-center gap-2">
-          {search ? (
-            <div className="relative w-full min-w-0 sm:w-80">
-              <label htmlFor={searchId} className="sr-only">
-                {search.label ?? search.placeholder}
-              </label>
-              <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-foreground" />
-              <Input
-                id={searchId}
-                type="search"
-                placeholder={search.placeholder}
-                value={searchValue}
-                onChange={(e) => (outsideSearch ? search.onChange?.(e.target.value) : table.setGlobalFilter(e.target.value))}
-                className="h-12 rounded-lg border-input bg-card pl-11 text-sm shadow-none"
-              />
-            </div>
-          ) : null}
-          {filters.map((f) => (
-            <FacetedFilter key={f.id} label={f.label} allLabel={f.allLabel} options={f.options} value={filterValue(f)} onChange={(v) => setFilter(f, v)} />
-          ))}
-          {narrowed ? (
-            <Button variant="ghost" size="sm" className="h-9 px-2.5" onClick={resetAll}>
-              Reset
-              <X aria-hidden="true" />
-            </Button>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-            {toolbar}
-            {viewOptions ? <ViewOptions table={table} /> : null}
+      <div role={hasToolbar ? "search" : undefined} aria-label={hasToolbar ? `Search and filter ${caption.toLowerCase()}` : undefined} className="flex flex-wrap items-center gap-4">
+        {title !== undefined ? (
+          <TitleTag className={cn("mr-auto text-foreground", split || TitleTag === "h1" ? "text-2xl font-bold" : "text-sm font-medium")}>
+            {title}
+            {count !== undefined && count !== null ? (
+              <>
+                {" "}
+                <span className="font-normal text-muted-foreground tabular-nums">({formatCount(count)})</span>
+              </>
+            ) : null}
+          </TitleTag>
+        ) : (
+          <span className="mr-auto" />
+        )}
+        {search ? (
+          <div className="relative w-full min-w-0 sm:w-80">
+            <label htmlFor={searchId} className="sr-only">
+              {search.label ?? search.placeholder}
+            </label>
+            <Icon name="search-normal" className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-foreground" />
+            <Input
+              id={searchId}
+              type="search"
+              placeholder={search.placeholder}
+              value={searchValue}
+              onChange={(e) => (outsideSearch ? search.onChange?.(e.target.value) : table.setGlobalFilter(e.target.value))}
+              className="h-12 rounded-lg border-input bg-card pl-11 text-sm shadow-none"
+            />
           </div>
-        </div>
-      ) : null}
+        ) : null}
+        {dates ? <DatesFilter value={range} onChange={setRange} /> : null}
+        {filters.map((f) => (
+          <FacetedFilter key={f.id} label={f.label} allLabel={f.allLabel} options={f.options} value={filterValue(f)} onChange={(v) => setFilter(f, v)} />
+        ))}
+        {toolbar}
+        {viewOptions ? <ViewOptions table={table} /> : null}
+      </div>
 
       {error ? (
         <ErrorState error={error} onRetry={onRetry} title={`Couldn't load ${caption.toLowerCase()}`} />
@@ -575,9 +566,7 @@ export function initialsOf(name: string): string {
 export function PersonCell({ name, detail, href, badge }: { name: string; detail?: ReactNode; href?: string; badge?: ReactNode }) {
   return (
     <span className="flex min-w-44 max-w-72 items-center gap-3">
-      <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#bebbff] text-xs font-semibold text-white">
-        {initialsOf(name) || "?"}
-      </span>
+      <span aria-hidden="true" className="size-9 shrink-0 rounded-full bg-[#bebbff]" />
       <span className="grid min-w-0">
         <span className="flex min-w-0 items-center gap-2">
           {href ? (
@@ -620,5 +609,45 @@ export function DateCell({ iso, text, detail }: { iso: string; text: string; det
       </time>
       {detail}
     </span>
+  );
+}
+
+type DateRange = "all" | "today" | "7" | "30";
+const RANGES: { value: DateRange; label: string }[] = [
+  { value: "all", label: "All dates" },
+  { value: "today", label: "Today" },
+  { value: "7", label: "Last 7 days" },
+  { value: "30", label: "Last 30 days" },
+];
+
+function inRange(iso: string | null | undefined, range: DateRange): boolean {
+  if (!iso) return false;
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return false;
+  const now = new Date();
+  if (range === "today") return new Date(iso).toDateString() === now.toDateString();
+  return now.getTime() - t <= Number(range) * 86_400_000;
+}
+
+/** Figma "All dates" dropdown: a calendar icon, the range and a down arrow. */
+function DatesFilter({ value, onChange }: { value: DateRange; onChange: (v: DateRange) => void }) {
+  const picked = RANGES.find((r) => r.value === value) ?? RANGES[0]!;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" className="h-12 gap-2 rounded-lg border-input bg-card px-5 text-sm font-medium text-foreground shadow-none" aria-label={`Dates: ${picked.label}`}>
+          <Icon name="calendar" className="size-5" />
+          {picked.label}
+          <Icon name="arrow-down" className="size-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        {RANGES.map((r) => (
+          <DropdownMenuItem key={r.value} role="menuitemradio" aria-checked={r.value === value} onSelect={() => onChange(r.value)}>
+            {r.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

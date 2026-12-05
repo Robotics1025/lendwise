@@ -1,10 +1,11 @@
 "use client";
 
-import { ChevronRight, Menu } from "lucide-react";
+import { Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Fragment } from "react";
 
+import { Icon } from "@/components/lw/Icon";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { breadcrumbsFor } from "@/lib/nav";
@@ -56,7 +57,7 @@ export function AppHeader() {
                     </li>
                     {last ? null : (
                       <li aria-hidden="true" className="hidden md:block">
-                        <ChevronRight className="size-4 text-foreground" />
+                        <Icon name="arrow-down" className="size-4 -rotate-90 text-foreground" />
                       </li>
                     )}
                   </Fragment>

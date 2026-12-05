@@ -3,133 +3,175 @@
 import type { IdentityReview } from "@lendwise/api-types";
 import type { ColumnDef } from "@tanstack/react-table";
 import { IdCard } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { DataTable, DateCell, PersonCell } from "@/components/app/DataTable";
-import { StatusBadge } from "@/components/app/StatusBadge";
-import { ViewLinks } from "@/components/app/ViewLinks";
-import { LoadMore } from "@/components/lists/LoadMore";
+import { ChipTabs } from "@/components/app/ChipTabs";
+import { DataTable, PersonCell } from "@/components/app/DataTable";
+import { Icon } from "@/components/lw/Icon";
+import { StatusPill } from "@/components/lw/kit";
+import { Skeleton } from "@/components/ui/skeleton";
 import { listIdentityReviews, type ApiFailure } from "@/lib/client-api";
-import { formatDay, waitingLabel } from "@/lib/format";
-import { reasonLabel } from "@/lib/identity";
+import type { DisplayStatus } from "@/lib/display-status";
+import { shortId } from "@/lib/servicing";
 import type { IdentityTab } from "@/lib/views";
 
-const TABS: { id: IdentityTab; label: string; empty: string }[] = [
-  { id: "pending", label: "To check", empty: "No IDs are waiting. Submitted IDs appear here, oldest first." },
-  { id: "verified", label: "Verified", empty: "No identities have been verified yet." },
-  { id: "rejected", label: "Rejected", empty: "No identities have been rejected." },
-];
+type Tab = "all" | "pending" | "verified" | "rejected";
+type Row = IdentityReview;
+type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; items: Row[]; more: Record<IdentityTab, boolean> };
 
-/** An ID check has been waiting too long after a day (the backend sets no deadline for IDs). */
-const LATE_MS = 24 * 3_600_000;
+const STATUS: Record<string, DisplayStatus> = {
+  pending: { label: "Processing", tone: "amber" },
+  verified: { label: "Verified", tone: "green" },
+  rejected: { label: "Not completed", tone: "grey" },
+};
+const statusOf = (s: string): DisplayStatus => STATUS[s] ?? { label: s, tone: "grey" };
 
-type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; items: IdentityReview[]; next: string | null };
+const dayYear = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Kampala", day: "numeric", month: "short", year: "numeric" });
+const phoneText = (p: string | null | undefined) => (p ? p.replace(/^\+?256/, "0") : "—");
 
 export const idCheckHref = (accountId: string) => `/requests/id-checks/${encodeURIComponent(accountId)}`;
 
-/** ID checks on the Requests page (ADR 0006): national ID submissions, oldest first (the backend's order). */
+const COLUMNS: ColumnDef<Row, unknown>[] = [
+  {
+    id: "customer",
+    header: "Customer",
+    accessorFn: (r) => `${r.full_name ?? ""} ${r.account_id}`,
+    cell: ({ row: { original: r } }) => <PersonCell name={r.full_name ?? shortId(r.account_id)} detail={shortId(r.account_id)} />,
+  },
+  {
+    id: "phone",
+    header: "Phone number",
+    accessorFn: (r) => r.mobile_money_number ?? "",
+    meta: { className: "hidden md:table-cell" },
+    cell: ({ row: { original: r } }) => <span className="whitespace-nowrap text-sm">{phoneText(r.mobile_money_number)}</span>,
+  },
+  {
+    id: "date",
+    header: "Date received",
+    accessorFn: (r) => r.submitted_at ?? "",
+    meta: { className: "hidden sm:table-cell" },
+    cell: ({ row: { original: r } }) => <span className="whitespace-nowrap text-sm">{r.submitted_at ? dayYear.format(new Date(r.submitted_at)) : "—"}</span>,
+  },
+  {
+    id: "status",
+    header: "Status",
+    accessorFn: (r) => statusOf(r.status).label,
+    filterFn: (row, id, value) => !value || row.getValue(id) === value,
+    cell: ({ row: { original: r } }) => <StatusPill status={statusOf(r.status)} />,
+  },
+  {
+    id: "action",
+    header: "Action",
+    enableSorting: false,
+    cell: ({ row: { original: r } }) => (
+      <Link
+        href={idCheckHref(r.account_id)}
+        aria-label={`View ${r.full_name ?? r.account_id}`}
+        className="inline-flex h-9 w-28 items-center justify-center rounded-md bg-[#efedff] text-sm font-medium text-primary transition-colors hover:bg-[#dedbff]"
+      >
+        View
+      </Link>
+    ),
+  },
+];
+
+/**
+ * Figma "Identity verification": checks run automatically; staff see what is processing and the
+ * outcomes, then open a record with View.
+ */
 export function IdentityList({ status }: { status: IdentityTab }) {
-  const def = TABS.find((t) => t.id === status) ?? TABS[0]!;
+  const [tab, setTab] = useState<Tab>(status === "pending" ? "all" : status);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
-  const [more, setMore] = useState<{ busy: boolean; error: ApiFailure | null }>({ busy: false, error: null });
-  const [now, setNow] = useState(() => new Date());
 
-  const fetchFirst = useCallback(async () => {
+  const fetchAll = useCallback(async () => {
     setLoad({ kind: "loading" });
-    const result = await listIdentityReviews(def.id);
-    setNow(new Date());
-    setLoad(result.ok ? { kind: "loaded", items: result.data.items, next: result.data.next_cursor } : { kind: "error", error: result });
-  }, [def.id]);
-
+    const results = await Promise.all((["pending", "verified", "rejected"] as const).map((s) => listIdentityReviews(s)));
+    const failed = results.find((r) => !r.ok);
+    if (failed && !failed.ok) {
+      setLoad({ kind: "error", error: failed });
+      return;
+    }
+    const pages = results.map((r) => (r.ok ? r.data : { items: [], next_cursor: null }));
+    setLoad({
+      kind: "loaded",
+      items: pages.flatMap((p) => p.items).sort((a, b) => ((a.submitted_at ?? "") < (b.submitted_at ?? "") ? 1 : -1)),
+      more: { pending: !!pages[0]?.next_cursor, verified: !!pages[1]?.next_cursor, rejected: !!pages[2]?.next_cursor },
+    });
+  }, []);
   useEffect(() => {
-    void fetchFirst();
-  }, [fetchFirst]);
+    void fetchAll();
+  }, [fetchAll]);
 
-  async function loadMore() {
-    if (load.kind !== "loaded" || !load.next) return;
-    setMore({ busy: true, error: null });
-    const result = await listIdentityReviews(def.id, load.next);
-    if (result.ok) {
-      setLoad({ kind: "loaded", items: [...load.items, ...result.data.items], next: result.data.next_cursor });
-      setMore({ busy: false, error: null });
-    } else setMore({ busy: false, error: result });
-  }
-
-  const columns = useMemo<ColumnDef<IdentityReview, unknown>[]>(
-    () => [
-      {
-        id: "borrower",
-        header: "Borrower",
-        accessorFn: (r) => `${r.full_name ?? ""} ${r.email ?? ""} ${r.nin ?? ""}`,
-        cell: ({ row: { original: r } }) => <PersonCell name={r.full_name ?? r.account_id} detail={r.email ?? r.mobile_money_number ?? undefined} href={idCheckHref(r.account_id)} />,
-      },
-      {
-        id: "nin",
-        header: "NIN",
-        accessorFn: (r) => r.nin ?? "",
-        meta: { className: "hidden md:table-cell" },
-        cell: ({ getValue }) => <span className="font-mono text-xs text-muted-foreground">{String(getValue()) || "—"}</span>,
-      },
-      {
-        id: "submitted",
-        header: "Sent in",
-        accessorFn: (r) => r.submitted_at ?? "",
-        meta: { className: "hidden sm:table-cell" },
-        cell: ({ row: { original: r } }) => (r.submitted_at ? <DateCell iso={r.submitted_at} text={formatDay(r.submitted_at)} /> : <span className="text-muted-foreground">—</span>),
-      },
-      def.id === "pending"
-        ? {
-            id: "waiting",
-            header: "Waiting",
-            accessorFn: (r) => r.submitted_at ?? "",
-            cell: ({ row: { original: r } }) => {
-              const late = r.submitted_at !== null && now.getTime() - new Date(r.submitted_at).getTime() > LATE_MS;
-              const label = waitingLabel(r.submitted_at, now);
-              return <StatusBadge variant="dot" tone={late ? "danger" : "neutral"} label={late ? `Waiting too long · ${label}` : label} />;
-            },
-          }
-        : {
-            id: "outcome",
-            header: "Reason",
-            accessorFn: (r) => reasonLabel(r.reason_code),
-            meta: { className: "hidden md:table-cell" },
-          },
-      {
-        id: "status",
-        header: "Status",
-        accessorFn: (r) => r.status,
-        cell: ({ row: { original: r } }) => <StatusBadge variant="dot" kind="identity" status={r.status} />,
-      },
-    ],
-    [def.id, now],
-  );
+  const items = useMemo(() => (load.kind === "loaded" ? load.items : []), [load]);
+  const count = (s: IdentityTab) => items.filter((r) => r.status === s).length;
+  const plus = (s: IdentityTab) => (load.kind === "loaded" && load.more[s] ? "+" : "");
+  const rows = useMemo(() => (tab === "all" ? items : items.filter((r) => r.status === tab)), [items, tab]);
+  const loaded = load.kind === "loaded";
 
   return (
-    <DataTable
-      title={`ID checks: ${def.label.toLowerCase()}`}
-      count={load.kind === "loaded" ? (load.next ? `${load.items.length}+` : load.items.length) : undefined}
-      caption={`ID checks: ${def.label.toLowerCase()}`}
-      columns={columns}
-      data={load.kind === "loaded" ? load.items : []}
-      getRowId={(r) => r.account_id}
-      loading={load.kind === "loading"}
-      error={load.kind === "error" ? load.error : null}
-      onRetry={() => void fetchFirst()}
-      rowHref={(r) => idCheckHref(r.account_id)}
-      rowLabel={(r) => r.full_name ?? r.account_id}
-      subheader={
-        <ViewLinks
-          label="ID check status"
-          items={TABS.map((t) => ({ key: t.id, href: `/requests?tab=id-checks${t.id === "pending" ? "" : `&status=${t.id}`}`, active: t.id === def.id, label: t.label }))}
-        />
-      }
-      search={{ placeholder: "Name, email or NIN", label: "Search loaded ID checks" }}
-      empty={{ icon: IdCard, title: `${def.label}: nothing here`, description: def.empty }}
-      footer={
-        load.kind === "loaded" && (load.next || more.error) ? (
-          <LoadMore noun="ID checks" loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} />
-        ) : undefined
-      }
-    />
+    <>
+      <section aria-label="Identity checks at a glance" className="mb-8 grid gap-6 lg:grid-cols-[648fr_360fr]">
+        <div className="lw-rise flex min-h-[176px] flex-col rounded-2xl bg-[#fff4d9] px-6 py-6">
+          <div className="flex items-center gap-3">
+            <Icon name="security-user" className="text-foreground" />
+            <p className="text-base font-semibold text-foreground">Automatic identity verification</p>
+          </div>
+          {loaded ? (
+            <p className="mt-4 text-[32px] font-bold leading-tight text-[#956400]">
+              {count("pending")}
+              {plus("pending")} {count("pending") === 1 ? "check" : "checks"} processing
+            </p>
+          ) : (
+            <Skeleton className="mt-4 h-10 w-72" />
+          )}
+          <p className="mt-auto pt-4 text-sm text-foreground">Identity checks run automatically. Staff can view outcomes.</p>
+        </div>
+        <div className="rounded-2xl bg-card px-6 py-6">
+          <h2 className="text-base font-semibold text-foreground">Verification outcomes</h2>
+          <dl className="mt-4 grid gap-4">
+            <div className="flex items-center justify-between">
+              <dt className="text-sm text-foreground">Verified</dt>
+              <dd className="text-2xl font-bold text-[#16834a] tabular-nums">{loaded ? `${count("verified")}${plus("verified")}` : "…"}</dd>
+            </div>
+            <div className="flex items-center justify-between">
+              <dt className="text-sm text-foreground">Failed / incomplete</dt>
+              <dd className="text-2xl font-bold text-[#c62828] tabular-nums">{loaded ? `${count("rejected")}${plus("rejected")}` : "…"}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+      <DataTable
+        title={loaded ? `${rows.length} verification ${rows.length === 1 ? "record" : "records"}` : "Verification records"}
+        caption="Identity verification records"
+        subheader={
+          <ChipTabs
+            label="Verification lists"
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { value: "all", label: "All records" },
+              { value: "pending", label: "Processing" },
+              { value: "verified", label: "Verified" },
+              { value: "rejected", label: "Not completed" },
+            ]}
+          />
+        }
+        columns={COLUMNS}
+        data={rows}
+        getRowId={(r) => r.account_id}
+        loading={load.kind === "loading"}
+        error={load.kind === "error" ? load.error : null}
+        onRetry={() => void fetchAll()}
+        rowHref={(r) => idCheckHref(r.account_id)}
+        details={false}
+        rowLabel={(r) => r.full_name ?? r.account_id}
+        search={{ placeholder: "Search name or customer ID...", label: "Search verification records" }}
+        dates={{ get: (r) => r.submitted_at }}
+        filters={[{ id: "status", label: "Status", options: ["Processing", "Verified", "Not completed"].map((v) => ({ value: v, label: v })) }]}
+        paging={{ mode: "client", pageSize: 10 }}
+        empty={{ icon: IdCard, title: "No verification records", description: "Identity checks appear here as customers submit their ID." }}
+      />
+    </>
   );
 }

@@ -1,12 +1,12 @@
 "use client";
 
 import type { ApplicationView, OriginationMetrics, Portfolio } from "@lendwise/api-types";
-import { ChevronRight, Clock, FileText, HandCoins, TriangleAlert, Wallet, WalletCards, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { useBorrowerNames } from "@/components/BorrowerName";
 import { ErrorState } from "@/components/app/ErrorState";
+import { Icon, type IconName } from "@/components/lw/Icon";
 import { IconCircle, KpiCard, PageHeading, Panel, StatusPill, TABLE, plainMoney, shortMoney } from "@/components/lw/kit";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getMetrics, listApplications, type ApiFailure } from "@/lib/client-api";
@@ -80,10 +80,10 @@ export function HomeView() {
             <ErrorState error={book.error} onRetry={reloadBook} title="Couldn't load the money figures" />
           ) : (
             <section aria-label="Financial summary" className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
-              <KpiCard featured icon={Wallet} label="Total money lent" value={money((f) => f.disbursed_total)} />
-              <KpiCard icon={WalletCards} label="Outstanding balance" value={money((f) => f.outstanding_balance)} />
-              <KpiCard icon={HandCoins} label="Total repaid" value={money((f) => f.repaid_total)} />
-              <KpiCard icon={Clock} label="Overdue amount" value={money((f) => f.overdue_amount)} />
+              <KpiCard featured icon="wallet-3" label="Total money lent" value={money((f) => f.disbursed_total)} />
+              <KpiCard icon="empty-wallet" label="Outstanding balance" value={money((f) => f.outstanding_balance)} />
+              <KpiCard icon="money-recive" label="Total repaid" value={money((f) => f.repaid_total)} />
+              <KpiCard icon="clock" label="Overdue amount" value={money((f) => f.overdue_amount)} />
             </section>
           )
         ) : null}
@@ -219,14 +219,14 @@ function LoanBreakdown({ book }: { book: Portfolio | null }) {
 
 // --- Needs attention ----------------------------------------------------------------------------
 
-function AttentionItem({ icon, label, count, href }: { icon: LucideIcon; label: string; count: number | null; href: string }) {
+function AttentionItem({ icon, label, count, href }: { icon: IconName; label: string; count: number | null; href: string }) {
   return (
     <li>
       <Link href={href} className="relative flex h-[72px] items-center gap-2 rounded-lg bg-background px-3 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
         <IconCircle icon={icon} size="lg" />
         <span className="flex-1 text-xs font-medium text-foreground">{label}</span>
         {count === null ? <Skeleton className="h-5 w-8" /> : <span className="text-base font-bold text-primary tabular-nums">{count}</span>}
-        <ChevronRight aria-hidden="true" className="absolute right-3 top-2.5 size-3 text-foreground" />
+        <Icon name="arrow-down" className="absolute right-3 top-2.5 size-3 -rotate-90 text-foreground" />
       </Link>
     </li>
   );
@@ -236,9 +236,9 @@ function NeedsAttention({ metrics, overdue }: { metrics: OriginationMetrics | nu
   return (
     <Panel title="Needs attention" labelledBy="needs-attention">
       <ul className="grid gap-4">
-        <AttentionItem icon={FileText} label="Open applications" count={metrics?.open_applications ?? null} href="/requests" />
-        <AttentionItem icon={Clock} label="Delayed applications" count={metrics?.sla_breaches ?? null} href="/requests?view=late" />
-        <AttentionItem icon={TriangleAlert} label="Overdue loans" count={overdue} href="/loans?status=overdue" />
+        <AttentionItem icon="document-text" label="Open applications" count={metrics?.open_applications ?? null} href="/requests" />
+        <AttentionItem icon="clock" label="Delayed applications" count={metrics?.sla_breaches ?? null} href="/requests?view=late" />
+        <AttentionItem icon="warning-2" label="Overdue loans" count={overdue} href="/loans?status=overdue" />
       </ul>
     </Panel>
   );

@@ -1,5 +1,5 @@
 import type { Role } from "@lendwise/api-types";
-import { House, MessageSquareText, Settings, SlidersHorizontal, UsersRound, Wallet, type LucideIcon } from "lucide-react";
+import type { IconName } from "@/components/lw/Icon";
 
 import { PORTFOLIO_READERS } from "./portfolio";
 import { ACCESS, hasAny } from "./roles";
@@ -35,7 +35,7 @@ export interface NavSection {
   label: string;
   /** Which labelled block of the menu it sits in. */
   group: "main" | "others";
-  icon: LucideIcon;
+  icon: IconName;
   link?: NavLink;
   items?: NavLink[];
   /** Shown as one menu entry that opens its first page (Settings has its own page menu). */
@@ -50,14 +50,14 @@ export const NAV: NavSection[] = [
     key: "home",
     group: "main",
     label: "Overview",
-    icon: House,
+    icon: "overview",
     link: { href: "/", label: "Overview", roles: ACCESS.metrics, keywords: "dashboard overview home today" },
   },
   {
     key: "loans",
     group: "main",
     label: "Loans",
-    icon: Wallet,
+    icon: "wallet-3",
     items: [
       {
         href: "/requests",
@@ -76,7 +76,7 @@ export const NAV: NavSection[] = [
     key: "customers",
     group: "main",
     label: "Customers",
-    icon: UsersRound,
+    icon: "customers",
     items: [
       { href: "/customers", label: "All customers", roles: CUSTOMER_READERS, keywords: "borrowers customers phone nin email" },
       {
@@ -93,7 +93,7 @@ export const NAV: NavSection[] = [
     key: "lending",
     group: "main",
     label: "Lending rules",
-    icon: SlidersHorizontal,
+    icon: "settings",
     items: [
       { href: "/settings/limits", label: "Borrowing levels", roles: ACCESS.limitPolicies, keywords: "levels limits interest rate fee price borrow" },
       { href: "/lending/terms", label: "Loan terms", roles: ACCESS.limitPolicies, keywords: "duration weeks repayment frequency weekly schedule" },
@@ -103,14 +103,14 @@ export const NAV: NavSection[] = [
     key: "chats",
     group: "main",
     label: "Support",
-    icon: MessageSquareText,
+    icon: "message",
     link: { href: "/chats", label: "Support", roles: SUPPORT_READERS, keywords: "support help messages chats borrower questions inbox", badge: "support" },
   },
   {
     key: "settings",
     group: "others",
     label: "Settings",
-    icon: Settings,
+    icon: "settings",
     single: true,
     items: [
       { href: "/settings", label: "All settings", roles: SETTINGS_READERS, keywords: "settings overview", overview: true },

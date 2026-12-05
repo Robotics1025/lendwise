@@ -6,9 +6,10 @@
  * the "Rows per page · Page x of y · first/prev/next/last" pagination. Used by DataTable.
  */
 import type { Column, Table as TanTable } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronsUpDown, EyeOff, PlusCircle, Settings2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, EyeOff, Settings2, X } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { Icon } from "@/components/lw/Icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -29,15 +30,9 @@ export function ColumnHeader<T>({ column, title }: { column: Column<T, unknown>;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="-ml-2.5 h-8 gap-1.5 px-2.5 font-medium text-muted-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground">
+        <Button variant="ghost" size="sm" className="-ml-2.5 h-8 gap-1 px-2.5 text-sm font-semibold text-muted-foreground hover:bg-transparent data-[state=open]:text-foreground">
           {title}
-          {sorted === "desc" ? (
-            <ArrowDown aria-hidden="true" className="size-3.5 text-foreground" />
-          ) : sorted === "asc" ? (
-            <ArrowUp aria-hidden="true" className="size-3.5 text-foreground" />
-          ) : (
-            <ChevronsUpDown aria-hidden="true" className="size-3.5 opacity-60" />
-          )}
+          <Icon name="arrow-down" className={cn("size-3 transition-transform", sorted === "asc" && "rotate-180", sorted ? "text-foreground" : "text-muted-foreground")} />
           <span className="sr-only">, sort or hide {label}</span>
         </Button>
       </DropdownMenuTrigger>
@@ -91,9 +86,9 @@ export function FacetedFilter({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="h-9 border-dashed bg-card shadow-none" aria-label={picked ? `${label}: ${picked.label}` : label}>
-          <PlusCircle aria-hidden="true" />
-          {label}
+        <Button variant="outline" className="h-12 gap-2 rounded-lg border-input bg-card px-5 text-sm font-medium text-foreground shadow-none" aria-label={picked ? `${label}: ${picked.label}` : label}>
+          <Icon name="filter" className="size-5" />
+          Filters
           {picked ? (
             <>
               <Separator orientation="vertical" className="mx-0.5 h-4" />

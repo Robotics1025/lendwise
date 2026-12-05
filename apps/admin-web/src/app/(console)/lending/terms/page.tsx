@@ -1,5 +1,3 @@
-import { CalendarClock, Repeat, WalletCards } from "lucide-react";
-
 import { IconCircle, PageHeading, Panel } from "@/components/lw/kit";
 
 export const metadata = { title: "Loan terms" };
@@ -31,7 +29,7 @@ export default function LoanTermsPage() {
             </div>
           </dl>
           <p className="mt-6 flex items-center gap-3 text-sm text-foreground">
-            <IconCircle icon={CalendarClock} />
+            <IconCircle icon="calendar" />
             Allowed borrowing period: 7 to 28 days
           </p>
         </Panel>
@@ -43,11 +41,11 @@ export default function LoanTermsPage() {
           </div>
           <ul className="mt-6 grid gap-4 text-sm text-foreground">
             <li className="flex items-center gap-3">
-              <IconCircle icon={Repeat} />
+              <IconCircle icon="money-time" />
               One instalment a week, the same amount each week.
             </li>
             <li className="flex items-center gap-3">
-              <IconCircle icon={WalletCards} />
+              <IconCircle icon="card" />
               Automatic collection: the system asks for each missed instalment on the customer&apos;s mobile money.
             </li>
           </ul>

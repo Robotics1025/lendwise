@@ -1,7 +1,7 @@
 "use client";
 
 import type { ApplicationView } from "@lendwise/api-types";
-import { ChevronRight, Search } from "lucide-react";
+import { Icon } from "@/components/lw/Icon";
 import { useRouter } from "next/navigation";
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 
@@ -97,7 +97,7 @@ export const ConsoleSearch = forwardRef<{ focus: () => void }, { className?: str
       <label htmlFor={`${listId}-input`} className="sr-only">
         {canCustomers ? "Search customers, applications by id, or pages" : canApps ? "Search applications by id, or pages" : "Search pages"}
       </label>
-      <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-foreground" />
+      <Icon name="search-normal" className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-foreground" />
       <input
         ref={inputRef}
         id={`${listId}-input`}
@@ -158,7 +158,7 @@ export const ConsoleSearch = forwardRef<{ focus: () => void }, { className?: str
                     {result.detail ? `, ${result.detail}` : ""}
                   </span>
                 </span>
-                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                <Icon name="arrow-down" className="size-4 -rotate-90 text-muted-foreground" />
               </li>
             ))
           : null}

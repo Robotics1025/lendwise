@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import type { OriginationMetrics } from "@lendwise/api-types";
-import { CircleCheck, Clock, FileText } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { PageHeader } from "@/components/app/PageHeader";
@@ -40,7 +39,7 @@ export function RequestsView({ tab, view, idStatus }: { tab: RequestsTab; view: 
       {current === "applications" ? (
         <PageHeader title="Loan applications" description="Review and manage customer loan requests." />
       ) : (
-        <PageHeader title="Identity verification" description="Check customers' identity documents and record the outcome." />
+        <PageHeader title="Identity verification" description="Monitor automatic identity checks and view verification results." />
       )}
       {current === "applications" && apps ? <ApplicationKpis /> : null}
       <Tabs
@@ -82,9 +81,9 @@ function ApplicationKpis() {
   const value = (pick: (d: OriginationMetrics) => string) => (metrics === "error" ? "—" : m ? pick(m) : null);
   return (
     <section aria-label="Application figures" className="mb-8 grid gap-6 md:grid-cols-3">
-      <KpiCard featured icon={FileText} label="Open applications" value={value((d) => String(d.open_applications))} />
-      <KpiCard icon={Clock} label="Delayed applications" value={value((d) => String(d.sla_breaches))} />
-      <KpiCard icon={CircleCheck} label="Approval rate (30 days)" value={value((d) => (d.approval_rate_30d === null ? "—" : `${Math.round(Number(d.approval_rate_30d))}%`))} />
+      <KpiCard featured icon="document-text" label="Open applications" value={value((d) => String(d.open_applications))} />
+      <KpiCard icon="clock" label="Delayed applications" value={value((d) => String(d.sla_breaches))} />
+      <KpiCard icon="tick-circle" label="Approval rate (30 days)" value={value((d) => (d.approval_rate_30d === null ? "—" : `${Math.round(Number(d.approval_rate_30d))}%`))} />
     </section>
   );
 }

@@ -1,17 +1,17 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowDownLeft, ArrowUpRight, Receipt } from "lucide-react";
+import { Receipt } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ChipTabs } from "@/components/app/ChipTabs";
 import { DataTable, PersonCell } from "@/components/app/DataTable";
 import { PageHeader } from "@/components/app/PageHeader";
-import { StatusBadge } from "@/components/app/StatusBadge";
-import { shortMoney } from "@/components/lw/kit";
+import { StatusBadge, statusStyle } from "@/components/app/StatusBadge";
+import { Icon, type IconName } from "@/components/lw/Icon";
+import { plainMoney } from "@/components/lw/kit";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ApiFailure } from "@/lib/client-api";
-import { formatDay, money } from "@/lib/format";
 import { KIND_WORDS } from "@/lib/loans";
 import { getPortfolio, primaryFigures } from "@/lib/portfolio";
 import { canReadCustomers, type PaymentKind, type StaffPaymentView } from "@/lib/servicing";
@@ -25,22 +25,23 @@ type Row = StaffPaymentView & { borrowerName: string | null };
 type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind: "loaded"; items: StaffPaymentView[]; next: number | null };
 
 const PAGE = 100;
+const dayYear = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Kampala", day: "numeric", month: "short", year: "numeric" });
 
 const COLUMNS: ColumnDef<Row, unknown>[] = [
   {
     id: "customer",
     header: "Customer",
     accessorFn: (p) => `${p.borrowerName ?? ""} ${p.loan_id}`,
-    cell: ({ row: { original: p } }) => <PersonCell name={p.borrowerName || p.borrower_id} detail={`Loan ${p.loan_id}`} />,
+    cell: ({ row: { original: p } }) => <PersonCell name={p.borrowerName || p.borrower_id} detail={p.id} />,
   },
   {
     id: "amount",
-    header: "Amount",
+    header: "Amount (UGX)",
     accessorFn: (p) => Number(p.amount),
     cell: ({ row: { original: p } }) => (
-      <span className={cn("font-semibold tabular-nums", p.kind === "repayment" ? "text-[#16834a]" : "text-foreground")} data-money>
-        {p.kind === "repayment" ? "+" : "−"}
-        {money(p.amount)}
+      <span className={cn("text-sm tabular-nums", p.kind === "repayment" ? "text-[#16834a]" : "text-foreground")} data-money>
+        {p.kind === "repayment" ? "+" : "-"}
+        {plainMoney(p.amount)}
       </span>
     ),
   },
@@ -56,12 +57,13 @@ const COLUMNS: ColumnDef<Row, unknown>[] = [
     header: "Date",
     accessorFn: (p) => p.created_at,
     meta: { className: "hidden sm:table-cell" },
-    cell: ({ row: { original: p } }) => <span className="whitespace-nowrap text-sm text-muted-foreground">{formatDay(p.created_at)}</span>,
+    cell: ({ row: { original: p } }) => <span className="whitespace-nowrap text-sm text-foreground">{dayYear.format(new Date(p.created_at))}</span>,
   },
   {
     id: "status",
     header: "Status",
     accessorFn: (p) => p.status,
+    filterFn: (row, id, value) => !value || row.getValue(id) === value,
     cell: ({ row: { original: p } }) => <StatusBadge variant="dot" kind="payment" status={p.status} />,
   },
 ];
@@ -78,7 +80,7 @@ export function PaymentsView({ initialKind }: { initialKind: PaymentKind | "" })
     void getPortfolio().then((r) => {
       if (!live) return;
       const f = r.ok ? primaryFigures(r.data) : null;
-      setFigures(f ? { received: shortMoney(f.repaid_total, f.currency), disbursed: shortMoney(f.disbursed_total, f.currency) } : "error");
+      setFigures(f ? { received: `${f.currency} ${plainMoney(f.repaid_total)}`, disbursed: `${f.currency} ${plainMoney(f.disbursed_total)}` } : "error");
     });
     return () => {
       live = false;
@@ -107,13 +109,13 @@ export function PaymentsView({ initialKind }: { initialKind: PaymentKind | "" })
 
   return (
     <>
-      <PageHeader title="Payments" description="Track money coming in and going out." />
+      <PageHeader title="Payments" description="Monitor automatic loan disbursements and customer repayments." />
       <section aria-label="Money in and out" className="mb-8 grid gap-6 md:grid-cols-2">
-        <MoneyCard tone="green" icon={ArrowDownLeft} label="Money received" value={received} note="Repayments from customers" />
-        <MoneyCard tone="lavender" icon={ArrowUpRight} label="Money disbursed" value={disbursed} note="Loans paid out to customers" />
+        <MoneyCard tone="green" icon="money-recive" label="Money received" tag="Incoming" value={received} note="Successful customer repayments" />
+        <MoneyCard tone="lavender" icon="money-send" label="Money disbursed" tag="Outgoing" value={disbursed} note="Successful automatic loan payouts" />
       </section>
       <DataTable
-        title={load.kind === "loaded" ? `${load.next !== null ? `${rows.length}+` : rows.length} transactions` : "Transactions"}
+        title={load.kind === "loaded" ? `${load.next !== null ? `${rows.length}+` : rows.length} ${rows.length === 1 ? "payment" : "payments"}` : "Payments"}
         caption="Payments"
         subheader={
           <ChipTabs
@@ -133,7 +135,9 @@ export function PaymentsView({ initialKind }: { initialKind: PaymentKind | "" })
         loading={load.kind === "loading"}
         error={load.kind === "error" ? load.error : null}
         onRetry={() => void fetchFirst()}
-        search={{ placeholder: "Search name or loan ID...", label: "Search payments" }}
+        search={{ placeholder: "Search name or reference...", label: "Search payments" }}
+        dates={{ get: (p) => p.created_at }}
+        filters={[{ id: "status", label: "Status", options: ["held", "pending", "succeeded", "failed", "unknown"].map((v) => ({ value: v, label: statusStyle("payment", v).label })) }]}
         paging={{ mode: "client", pageSize: 10 }}
         empty={{ icon: Receipt, title: "No transactions yet", description: "Payouts and repayments appear here as money moves." }}
       />
@@ -141,17 +145,19 @@ export function PaymentsView({ initialKind }: { initialKind: PaymentKind | "" })
   );
 }
 
-function MoneyCard({ tone, icon: Icon, label, value, note }: { tone: "green" | "lavender"; icon: typeof Receipt; label: string; value: string | null; note: string }) {
+function MoneyCard({ tone, icon, label, tag, value, note }: { tone: "green" | "lavender"; icon: IconName; label: string; tag: string; value: string | null; note: string }) {
+  const green = tone === "green";
   return (
-    <div className={cn("lw-rise flex min-h-[145px] flex-col justify-between gap-4 rounded-2xl px-5 py-4", tone === "green" ? "bg-[#eaf7ef]" : "bg-[#efedff]")}>
-      <span className={cn("flex size-9 items-center justify-center rounded-full bg-white", tone === "green" ? "text-[#16834a]" : "text-primary")}>
-        <Icon aria-hidden="true" className="size-5" strokeWidth={1.75} />
-      </span>
-      <div className="grid gap-1">
-        <p className="text-sm text-muted-foreground">{label}</p>
-        {value === null ? <Skeleton className="h-7 w-28" /> : <p className={cn("text-2xl font-bold tabular-nums", tone === "green" ? "text-[#16834a]" : "text-primary")}>{value}</p>}
-        <p className="text-xs text-muted-foreground">{note}</p>
+    <div className={cn("lw-rise flex min-h-[188px] flex-col rounded-2xl px-6 py-6", green ? "bg-[#eaf7ef] text-[#16834a]" : "bg-[#efedff] text-primary")}>
+      <div className="flex items-center gap-3">
+        <span className={cn("flex size-11 items-center justify-center rounded-xl", green ? "bg-[#d5efdf]" : "bg-[#dedbff]")}>
+          <Icon name={icon} className="text-foreground" />
+        </span>
+        <p className="text-base font-medium">{label}</p>
+        <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide">{tag}</span>
       </div>
+      {value === null ? <Skeleton className="mt-6 h-10 w-56" /> : <p className="mt-6 text-[32px] font-bold leading-tight tabular-nums">{value}</p>}
+      <p className="mt-auto pt-4 text-sm">{note}</p>
     </div>
   );
 }

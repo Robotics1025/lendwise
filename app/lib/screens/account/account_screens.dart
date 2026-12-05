@@ -561,7 +561,7 @@ class SettingsScreen extends StatefulWidget {
   final Future<NotificationPrefs> Function(NotificationPrefs) savePrefs;
   final VoidCallback onBack;
 
-  /// ai, data, correct, delete, privacy, terms, agreement, dataNotice, rate.
+  /// data, delete, privacy, terms.
   final ValueChanged<String> onOpen;
   final String version;
 
@@ -679,20 +679,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   toggle: p.marketing, on: set((p, v) => p.copyWith(marketing: v))),
             ],
           ),
-        heading('AI'),
-        SettingsCard(
-          children: [
-            row('st_spark', const Color(0xFF6D2699), 'AI features',
-                d: 'Assistant access and chat history', key: 'ai'),
-          ],
-        ),
         heading('PRIVACY AND YOUR DATA'),
         SettingsCard(
           children: [
             row('st_download', grey, 'Request my data',
                 d: 'Get a copy of the data we hold about you', key: 'data'),
-            row('st_pencil', grey, 'Correct my details',
-                d: 'Ask us to fix something that is wrong', key: 'correct'),
             row('st_trash', red, 'Delete my account',
                 d: 'Close your account and erase your data', key: 'delete', danger: true),
           ],
@@ -702,14 +693,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             row('st_shield', grey, 'Privacy policy', key: 'privacy'),
             row('st_doc', grey, 'Terms of service', key: 'terms'),
-            row('st_doc', grey, 'Loan agreement', key: 'agreement'),
-            row('st_shield', grey, 'Data protection notice', key: 'dataNotice'),
           ],
         ),
         heading('ABOUT'),
         SettingsCard(
           children: [
-            row('st_star', amber, 'Rate LendWise', key: 'rate'),
             SettingsRow(
               icon: 'st_info',
               tile: grey,
@@ -739,12 +727,10 @@ class PaymentMethodsScreen extends StatelessWidget {
     super.key,
     required this.numbers,
     required this.onBack,
-    required this.onAdd,
   });
 
   final List<PaymentNumber> numbers;
   final VoidCallback onBack;
-  final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -796,26 +782,9 @@ class PaymentMethodsScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
-        LwPressable(
-          onTap: onAdd,
-          child: Container(
-            height: 54,
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              '+  Add a number for repaying',
-              style: lwText(
-                15,
-                weight: FontWeight.w700,
-                color: context.isDark
-                    ? const Color(0xFFDCB0F4)
-                    : const Color(0xFF612785),
-              ),
-            ),
-          ),
+        Text(
+          'Loans are sent to the number you signed in with, and you repay from any MTN or Airtel number when you pay.',
+          style: lwText(13, color: context.c(0x655B6D), height: 1.4),
         ),
       ],
     );

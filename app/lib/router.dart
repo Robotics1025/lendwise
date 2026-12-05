@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'design/lw_colors.dart';
 import 'design/lw_theme.dart';
@@ -506,7 +505,7 @@ List<RouteBase> _verifyRoutes(Session session, VerifyFlow v) => [
       VerifyConsentScreen(
         onBack: () => context.pop(),
         onHelp: () => _help(context),
-        onPrivacy: () => context.push('/legal/dataNotice'),
+        onPrivacy: () => context.push('/legal/privacy'),
         onAgree: () => context.push('/verify/tips'),
       ),
     ),
@@ -1414,17 +1413,8 @@ List<RouteBase> _accountRoutes(
               if (ok && context.mounted && await _dataRequest(context, 'deletion') && context.mounted) {
                 context.push('/account/deletion-requested');
               }
-            case 'privacy' || 'terms' || 'agreement' || 'dataNotice':
+            case 'privacy' || 'terms':
               context.push('/legal/$key');
-            case 'correct':
-              _help(context);
-            case 'ai':
-              context.push('/ai');
-            case 'rate':
-              await launchUrl(
-                Uri.parse('market://details?id=com.lendwise.lendwise_mobile'),
-                mode: LaunchMode.externalApplication,
-              ).catchError((_) => false);
           }
         },
       ),
@@ -1444,7 +1434,6 @@ List<RouteBase> _accountRoutes(
           ),
         ],
         onBack: () => context.pop(),
-        onAdd: () {},
       ),
     ),
   ),
@@ -1645,7 +1634,6 @@ List<RouteBase> _supportRoutes(Session session, BorrowFlow borrow) => [
           final q = borrow.quote;
           final doc = switch (state.pathParameters['doc']) {
             'terms' => LegalDocs.terms,
-            'dataNotice' => LegalDocs.dataNotice,
             'draft' => LegalDocs.draftAgreement(
                 borrower: session.fullName,
                 phone: displayMsisdn(session.phone),

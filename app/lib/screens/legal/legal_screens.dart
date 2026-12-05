@@ -18,15 +18,20 @@ class LegalDoc {
 
 /// The texts from LEG1–LEG4. Draft wording, marked for client and legal review.
 abstract final class LegalDocs {
-  static const privacy = LegalDoc('Privacy policy', 'Last updated 2 November 2026', [
+  /// The privacy policy and the notice the Data Protection and Privacy Act, 2019 asks for, in one.
+  static const privacy = LegalDoc('Privacy policy', 'Last updated 5 December 2026', [
+    ('Under the Data Protection and Privacy Act, 2019',
+        'LendWise Ltd collects and uses your personal data only for the purposes below, with your consent.'),
     ('What we collect',
         'Your phone number, National ID details and photos, your selfie, your answers about income and work, and your loans and payments.'),
     ('Why we use it',
-        'To confirm who you are, decide on your loan, send and collect money, and remind you about payments.'),
+        'ID and selfie: to confirm who you are. Answers about you: to decide your limit. Loans and payments: to send and collect money, remind you about payments and keep records.'),
     ('Who we share it with',
-        'The ID registry, a credit reference bureau, MTN, Airtel and our card provider, only as needed to give you the service.'),
+        'The national ID registry, a licensed credit reference bureau, MTN, Airtel and our card provider, only as needed to give you the service.'),
+    ('How long we keep it', 'For as long as the law requires for loan records, then it is deleted.'),
     ('Your rights',
-        'You can ask for a copy of your data, ask us to correct it, or close your account. Go to Settings › Privacy and your data.'),
+        'You can ask for a copy of your data or close your account from Settings › Privacy and your data, and ask us to fix wrong details from Account › Personal details. You can also complain to the Personal Data Protection Office.'),
+    ('Contact', 'Data protection officer: [to be added].'),
   ], footnote: 'Draft text for review by the client and legal counsel.');
 
   static const terms = LegalDoc('Terms of service', 'Version 1 · draft for client and legal review', [
@@ -43,20 +48,6 @@ abstract final class LegalDocs {
     ('Closing your account',
         'You can close your account from Settings once you have no open loan.'),
   ]);
-
-  static const dataNotice = LegalDoc('Data protection notice', 'Version 1 · draft for client and legal review', [
-    ('Under the Data Protection and Privacy Act, 2019',
-        'LendWise Ltd collects and uses your personal data only for the purposes below, with your consent.'),
-    ('What and why',
-        'ID and selfie: to confirm who you are. Answers about you: to decide your limit. Loans and payments: to send and collect money and keep records.'),
-    ('Who receives it',
-        'The national ID registry, a licensed credit reference bureau, MTN, Airtel and our card provider, only as needed.'),
-    ('How long we keep it',
-        'For as long as the law requires for loan records, then it is deleted.'),
-    ('Your rights',
-        'Ask for a copy, ask for corrections, or ask us to delete your data from Settings › Privacy and your data. You can also complain to the Personal Data Protection Office.'),
-    ('Contact', 'Data protection officer: [to be added].'),
-  ], footnote: 'Draft text for review by the client and legal counsel.');
 
   /// B4a, the agreement as proposed before the borrower sends the request.
   static LegalDoc draftAgreement({

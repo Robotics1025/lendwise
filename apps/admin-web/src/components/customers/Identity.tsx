@@ -8,6 +8,7 @@ import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Drawer } from "@/components/ui/Drawer";
 import { Icon } from "@/components/ui/Icon";
 import { Button, PageHeading, Person, Skeleton, StatusPill, Tabs, type Pill } from "@/components/ui/kit";
+import { toast } from "@/lib/alerts";
 import { decideIdentity, getIdentityReview, identityDocumentUrl } from "@/lib/client-api";
 import { DOCUMENT_LABELS, REJECT_CODES, VERIFY_CODE, reasonLabel } from "@/lib/identity";
 import { newIdempotencyKey } from "@/lib/idempotency";
@@ -20,6 +21,23 @@ type Stage = "processing" | "verified" | "incomplete";
 const stageOf = (c: CustomerSummary): Stage => (c.identity_status === "verified" ? "verified" : c.identity_status === "pending" ? "processing" : "incomplete");
 const stagePill = (s: Stage): Pill =>
   s === "verified" ? { label: "Verified", tone: "green" } : s === "processing" ? { label: "Processing", tone: "amber" } : { label: "Not completed", tone: "grey" };
+
+function IdPhoto({ src, label }: { src: string; label: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <figure className="grid gap-1.5">
+      {failed ? (
+        <span className="flex aspect-[4/3] w-full items-center justify-center rounded-xl bg-canvas px-2 text-center text-[11px] text-ink-2">Photo not available</span>
+      ) : (
+        <a href={src} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl bg-canvas">
+          {/* eslint-disable-next-line @next/next/no-img-element -- private, session-bound image */}
+          <img src={src} alt={label} onError={() => setFailed(true)} className="aspect-[4/3] w-full object-cover transition-transform hover:scale-105" />
+        </a>
+      )}
+      <figcaption className="text-xs text-ink-2">{label}</figcaption>
+    </figure>
+  );
+}
 
 /** The ID record behind a "View": photos, details and the outcome. */
 function IdentityDrawer({ c, onClose, onDecided }: { c: CustomerSummary; onClose: () => void; onDecided: () => void }) {
@@ -45,6 +63,7 @@ function IdentityDrawer({ c, onClose, onDecided }: { c: CustomerSummary; onClose
     if (!x.ok) return setError(x.message);
     setR(x.data);
     onDecided();
+    void toast(outcome === "verify" ? "Identity verified" : "Identity rejected");
   }
 
   return (
@@ -107,11 +126,7 @@ function IdentityDrawer({ c, onClose, onDecided }: { c: CustomerSummary; onClose
             {r.documents
               .filter((d) => d.kind === "id_front" || d.kind === "id_back" || d.kind === "selfie")
               .map((d) => (
-                <figure key={d.kind} className="grid gap-1.5">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- private, session-bound image */}
-                  <img src={identityDocumentUrl(c.id, d.kind)} alt={DOCUMENT_LABELS[d.kind]} className="aspect-[4/3] w-full rounded-xl bg-canvas object-cover" />
-                  <figcaption className="text-xs text-ink-2">{DOCUMENT_LABELS[d.kind]}</figcaption>
-                </figure>
+                <IdPhoto key={d.kind} src={identityDocumentUrl(c.id, d.kind)} label={DOCUMENT_LABELS[d.kind]} />
               ))}
           </div>
           <dl className="mt-6 grid gap-4 text-sm">

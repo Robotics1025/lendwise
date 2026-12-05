@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { displayName, useMe } from "@/components/shell/MeContext";
 import { useBorrowerNames } from "@/components/useBorrowerNames";
 import { Icon, type IconName } from "@/components/ui/Icon";
-import { KpiCard, PageHeading, Skeleton, StatusPill } from "@/components/ui/kit";
+import { KpiCard, PageHeading, Person, Skeleton, StatusPill } from "@/components/ui/kit";
 import { getMetrics, listApplications } from "@/lib/client-api";
 import { dayText, plainMoney, shortMoney } from "@/lib/money";
 import { getPortfolio, primaryFigures } from "@/lib/portfolio";
@@ -189,13 +189,13 @@ function NeedsAttention({ open, delayed, overdue }: { open: number | null; delay
     <section aria-label="Needs attention" className="lw-rise flex flex-col gap-4 rounded-2xl bg-surface px-5 py-6">
       <h2 className="text-base font-semibold text-ink">Needs attention</h2>
       {items.map((i) => (
-        <Link key={i.label} href={i.href} className="relative flex h-[72px] items-center gap-2 rounded-lg bg-canvas px-3 hover:bg-lavender-100">
-          <span className="flex size-10 items-center justify-center rounded-full bg-canvas">
+        <Link key={i.label} href={i.href} className="group flex h-[72px] items-center gap-3 rounded-xl bg-canvas px-3 transition-colors hover:bg-lavender-100">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface">
             <Icon name={i.icon} className="text-ink" />
           </span>
-          <span className="flex-1 text-xs font-medium text-ink">{i.label}</span>
-          <span className="pr-6 text-base font-bold text-brand">{i.value ?? "…"}</span>
-          <Icon name="arrow-down" className="absolute right-3 top-2.5 size-3 -rotate-90 text-ink" />
+          <span className="flex-1 text-sm font-medium text-ink">{i.label}</span>
+          <span className="text-lg font-bold text-brand tabular-nums">{i.value ?? "…"}</span>
+          <Icon name="arrow-down" className="size-4 shrink-0 -rotate-90 text-ink-2 transition-transform group-hover:translate-x-0.5" />
         </Link>
       ))}
     </section>
@@ -214,7 +214,13 @@ function RecentApplications({ apps, loans }: { apps: ApplicationView[] | null; l
         </Link>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] text-left">
+        <table className="w-full min-w-[560px] table-fixed text-left">
+          <colgroup>
+            <col className="w-[40%]" />
+            <col className="w-[20%]" />
+            <col className="w-[18%]" />
+            <col className="w-[22%]" />
+          </colgroup>
           <thead>
             <tr className="bg-canvas text-sm font-semibold text-ink-2">
               {["Applicant", "Date", "Amount (UGX)", "Status"].map((h) => (
@@ -234,11 +240,10 @@ function RecentApplications({ apps, loans }: { apps: ApplicationView[] | null; l
                   </tr>
                 ))
               : recent.map((a) => (
-                  <tr key={a.id} className="h-14">
+                  <tr key={a.id} className="h-16 border-b border-[#e7e5ed] last:border-b-0">
                     <td className="px-4">
-                      <Link href={`/applications?open=${encodeURIComponent(a.id)}`} className="flex items-center gap-2 text-sm font-medium text-ink hover:underline">
-                        <span aria-hidden="true" className="size-6 shrink-0 rounded-full bg-lavender-300" />
-                        {names[a.borrower_id] ?? "Customer"}
+                      <Link href={`/applications?open=${encodeURIComponent(a.id)}`} className="block rounded-lg hover:opacity-80">
+                        <Person name={names[a.borrower_id] ?? "Customer"} />
                       </Link>
                     </td>
                     <td className="whitespace-nowrap px-4 text-sm text-ink">{dayText(a.submitted_at)}</td>

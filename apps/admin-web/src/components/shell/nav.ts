@@ -73,7 +73,7 @@ export function crumbsFor(pathname: string): { section: string; page: string } |
   for (const s of NAV) {
     const link = s.links?.find((l) => l.href === href);
     if (link) return { section: s.label, page: link.label };
-    if (s.href && s.href === href) return { section: s.label, page: s.label };
+    if (s.href && s.href === href) return { section: "Workspace", page: s.label };
   }
   return null;
 }

@@ -8,6 +8,7 @@ import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Button, PageHeading, Skeleton } from "@/components/ui/kit";
 import { Modal } from "@/components/ui/Modal";
+import { alertDone } from "@/lib/alerts";
 import { draftLimitPolicy, listLimitPolicies, publishLimitPolicy, reviseLimitPolicy } from "@/lib/client-api";
 import { newIdempotencyKey } from "@/lib/idempotency";
 import { dayText, fullMoney, plainMoney } from "@/lib/money";
@@ -41,6 +42,7 @@ function LevelDialog({ base, index, onClose, onSaved }: { base: LimitPolicyView;
     setBusy(false);
     if (!r.ok) return setError(r.message);
     onSaved();
+    void alertDone("Saved as a draft", "Another admin must publish the change before customers see it.");
   }
 
   return (
@@ -144,6 +146,7 @@ export function Levels() {
     setBusy(false);
     if (!r.ok) return setError(r.message);
     setKey(newIdempotencyKey("publish"));
+    void alertDone("Levels published", "Every customer now gets the new limits and prices.");
     void fetchAll();
   }
 

@@ -78,3 +78,7 @@ body {
 .lw-draw {
   animation: lw-draw 1.2s ease-out both;
 }
+
+html {
+  scrollbar-gutter: stable;
+}

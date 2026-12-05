@@ -6,6 +6,7 @@ import { displayName, initials, roleLabel, useMe } from "@/components/shell/MeCo
 import { signOut } from "@/components/shell/signOut";
 import { Field } from "@/components/ui/Field";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { toast } from "@/lib/alerts";
 import { ALERT_LABELS, readPrefs, writePrefs, type AlertKind } from "@/lib/notification-prefs";
 import { cn } from "@/lib/utils";
 
@@ -78,14 +79,16 @@ export function Security() {
 /** Figma "LendWise / Settings / Notifications": what the bell in the top bar shows. */
 export function NotificationSettings() {
   const [prefs, setPrefs] = useState<Record<AlertKind, boolean> | null>(null);
-  useEffect(() => setPrefs(readPrefs()), []);
-  const toggle = (k: AlertKind) =>
-    setPrefs((p) => {
-      if (!p) return p;
-      const next = { ...p, [k]: !p[k] };
-      writePrefs(next);
-      return next;
-    });
+  useEffect(() => {
+    setPrefs(readPrefs());
+  }, []);
+  const toggle = (k: AlertKind) => {
+    if (!prefs) return;
+    const next = { ...prefs, [k]: !prefs[k] };
+    setPrefs(next);
+    writePrefs(next);
+    void toast("Preferences saved");
+  };
   return (
     <SettingsPage title="Notifications" description="Manage how you receive alerts.">
       <SettingsCard>

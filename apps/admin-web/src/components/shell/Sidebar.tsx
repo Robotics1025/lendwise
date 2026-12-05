@@ -21,7 +21,9 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
   const [expanded, setExpanded] = useState<string | null>(owner);
   const [unread, setUnread] = useState(0);
 
-  useEffect(() => setExpanded(owner), [owner]);
+  useEffect(() => {
+    setExpanded(owner);
+  }, [owner]);
   useEffect(() => {
     let live = true;
     void listTickets("open", null, 50).then((r) => {

@@ -21,7 +21,15 @@ export function AccountMenu() {
   const { open, setOpen, ref } = usePopover();
   return (
     <div ref={ref} className="relative">
-      <button type="button" aria-expanded={open} aria-label={`Account menu for ${name}`} className="flex items-center gap-3 text-left" onClick={() => setOpen(!open)}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={`Account menu for ${name}`}
+        aria-haspopup="menu"
+        title="Open account menu"
+        className={`flex items-center gap-3 rounded-2xl py-1.5 pl-1.5 pr-3 text-left transition-colors hover:bg-canvas ${open ? "bg-canvas" : ""}`}
+        onClick={() => setOpen(!open)}
+      >
         <span className="relative flex size-[50px] items-center justify-center rounded-full bg-lavender-100 text-base font-semibold text-brand">
           {initials(name)}
           <span className="absolute left-[38px] top-[38px] size-3 rounded-full border-2 border-white bg-green" />
@@ -30,6 +38,7 @@ export function AccountMenu() {
           <span className="text-base font-medium text-ink">{name}</span>
           <span className="text-sm text-ink-2">{roleLabel(me)}</span>
         </span>
+        <Icon name="arrow-down" className={`size-4 text-ink-2 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open ? (
         <div
@@ -53,7 +62,7 @@ export function AccountMenu() {
           ))}
           <div className="h-px bg-[#e7e5ed]" />
           <button type="button" role="menuitem" onClick={() => void signOut()} className="flex h-11 items-center gap-3 rounded-lg pl-3 text-left text-sm font-medium text-[#c43b49] hover:bg-canvas">
-            <Icon name="logout" className="size-5 text-ink" />
+            <Icon name="logout" className="size-5" />
             Log out
           </button>
         </div>

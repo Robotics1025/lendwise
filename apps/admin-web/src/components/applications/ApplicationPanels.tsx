@@ -8,6 +8,7 @@ import { Drawer } from "@/components/ui/Drawer";
 import { Icon } from "@/components/ui/Icon";
 import { Bar, Button, LevelPill, Skeleton, StatusPill, type Pill } from "@/components/ui/kit";
 import { Modal } from "@/components/ui/Modal";
+import { alertDone } from "@/lib/alerts";
 import { getActivity, getBorrowerLimit, getCreditCheck, getReasonCodes, submitDecision, type CreditCheckResponse } from "@/lib/client-api";
 import { newIdempotencyKey } from "@/lib/idempotency";
 import { dayText, fullMoney, phoneText } from "@/lib/money";
@@ -231,8 +232,12 @@ export function ConfirmDecision({
     setError(null);
     const r = await submitDecision(a.id, { outcome, reason_codes: [chosen], note: "" }, key);
     setBusy(false);
-    if (r.ok) onDone(r.data);
-    else setError(r.message);
+    if (!r.ok) return setError(r.message);
+    onDone(r.data);
+    void alertDone(
+      outcome === "approve" ? "Application approved" : "Application rejected",
+      outcome === "approve" ? `${name} will get an offer for ${fullMoney(a.amount, a.currency)}.` : `${name} will be told the reason.`,
+    );
   }
   const approve = outcome === "approve";
   return (

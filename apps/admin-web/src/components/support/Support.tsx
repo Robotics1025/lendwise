@@ -8,6 +8,7 @@ import { useBorrowerNames } from "@/components/useBorrowerNames";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/kit";
 import { customerRef } from "@/components/customers/data";
+import { toast } from "@/lib/alerts";
 import { newIdempotencyKey } from "@/lib/idempotency";
 import { CATEGORY_LABELS, INBOX_POLL_MS, MAX_MESSAGE, THREAD_POLL_MS, canAnswerSupport, changeStatus, dayKey, getTicket, listTickets, mergeMessages, postReply, timeOf } from "@/lib/support";
 import { cn } from "@/lib/utils";
@@ -77,7 +78,9 @@ export function Support({ initial }: { initial?: string }) {
       clearInterval(t);
     };
   }, [openId]);
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [messages.length]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [messages.length]);
 
   const list = useMemo(() => (Array.isArray(tickets) ? tickets : []), [tickets]);
   const names = useBorrowerNames(list.map((t) => t.borrower_id));
@@ -110,6 +113,7 @@ export function Support({ initial }: { initial?: string }) {
     setBusy(false);
     if (!r.ok) return setError(r.message);
     setThread((t) => (t ? { ...t, status: r.data.status } : t));
+    void toast(r.data.status === "closed" ? "Conversation resolved" : "Conversation reopened");
     void fetchInbox();
   }
 
@@ -169,7 +173,7 @@ export function Support({ initial }: { initial?: string }) {
                 className={cn("flex w-full items-center gap-3 px-5 py-5 text-left", openId === t.id ? "bg-lavender-100" : "hover:bg-canvas")}
               >
                 <Avatar id={t.borrower_id} name={nameOf(t)} />
-                <span className="grid min-w-0 flex-1 gap-2">
+                <span className="flex min-w-0 flex-1 flex-col gap-2">
                   <span className="flex items-center justify-between gap-2">
                     <span className="min-w-0 truncate text-sm font-semibold text-ink">{nameOf(t)}</span>
                     <span className="shrink-0 text-[10px] text-ink-2">{listTime(t.last_message?.created_at ?? t.updated_at, now)}</span>

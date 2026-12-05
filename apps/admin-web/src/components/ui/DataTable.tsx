@@ -193,7 +193,7 @@ export function DataTable<T>(p: Props<T>) {
                   <tr
                     key={p.rowKey(r)}
                     onClick={clickable ? (e) => !(e.target as HTMLElement).closest("a,button,input") && open(r) : undefined}
-                    className={cn("bg-surface", clickable && "cursor-pointer hover:bg-[#fbfaff]")}
+                    className={cn("bg-surface", clickable && "cursor-pointer transition-colors hover:bg-[#f5f4ff]")}
                   >
                     {p.columns.map((c, i) => (
                       <td key={c.id} className={cn("h-20 border-b-[0.5px] border-[#e7e5ed] px-6 text-sm text-ink", i > 0 && "border-l-[0.5px]", c.className)}>

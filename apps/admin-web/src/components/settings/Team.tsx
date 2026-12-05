@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Button, Skeleton } from "@/components/ui/kit";
 import { Modal } from "@/components/ui/Modal";
 import { RowMenu } from "@/components/ui/RowMenu";
+import { alertDone, toast } from "@/lib/alerts";
 import { inviteStaff, listStaff, updateStaff } from "@/lib/client-api";
 import { newIdempotencyKey } from "@/lib/idempotency";
 import { ROLE_HINTS, ROLE_LABELS, STAFF_ROLES, can } from "@/lib/roles";
@@ -50,6 +51,7 @@ function AddStaff({ onClose, onDone }: { onClose: () => void; onDone: () => void
     setBusy(false);
     if (!r.ok) return setError(r.message);
     onDone();
+    void alertDone("Invite sent", `${email.trim()} will get a link to set their password.`);
   }
   return (
     <Modal title="Add staff" description="They get an email with a link to set their password." onClose={onClose} width={500}>
@@ -87,6 +89,7 @@ function ChangeRole({ m, onClose, onDone }: { m: StaffMember; onClose: () => voi
     setBusy(false);
     if (!r.ok) return setError(r.message);
     onDone();
+    void toast("Role changed");
   }
   return (
     <Modal title="Change role" description={m.full_name} onClose={onClose} width={500}>
@@ -120,6 +123,7 @@ function ConfirmActive({ m, onClose, onDone }: { m: StaffMember; onClose: () => 
     setBusy(false);
     if (!r.ok) return setError(r.message);
     onDone();
+    void toast(off ? "Account deactivated" : "Account reactivated");
   }
   return (
     <Modal title={off ? "Deactivate account" : "Reactivate account"} description={m.full_name} onClose={onClose} width={484}>

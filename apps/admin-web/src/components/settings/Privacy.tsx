@@ -8,6 +8,7 @@ import { useBorrowerNames } from "@/components/useBorrowerNames";
 import { Icon } from "@/components/ui/Icon";
 import { Button, Skeleton } from "@/components/ui/kit";
 import { Modal } from "@/components/ui/Modal";
+import { toast } from "@/lib/alerts";
 import { newIdempotencyKey } from "@/lib/idempotency";
 import { dayText } from "@/lib/money";
 import { hasAny } from "@/lib/roles";
@@ -36,6 +37,7 @@ function RequestDialog({ r, name, canDecide, onClose, onDone }: { r: StaffDataRe
     setBusy(false);
     if (!x.ok) return setError(x.message);
     onDone();
+    void toast("Request closed");
   }
   return (
     <Modal title={KIND[r.kind]} description={`${name} · ${reqRef(r.id)}`} onClose={onClose} width={520}>

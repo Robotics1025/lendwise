@@ -8,6 +8,7 @@ import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Icon } from "@/components/ui/Icon";
 import { Button, PageHeading, Person, StatusPill, Tabs, type Pill } from "@/components/ui/kit";
 import { Modal } from "@/components/ui/Modal";
+import { toast } from "@/lib/alerts";
 import { listApplications } from "@/lib/client-api";
 import { phoneText } from "@/lib/money";
 import { can } from "@/lib/roles";
@@ -54,7 +55,11 @@ function FollowUp({ c, onClose, onSave }: { c: CustomerSummary; onClose: () => v
         <button
           type="button"
           onClick={() => {
-            if (c.phone) void navigator.clipboard?.writeText(c.phone).then(() => setCopied(true));
+            if (c.phone)
+              void navigator.clipboard?.writeText(c.phone).then(() => {
+                setCopied(true);
+                void toast("Phone number copied");
+              });
           }}
           className="h-9 rounded-lg bg-lavender-100 px-4 text-xs font-medium text-brand hover:bg-lavender-200"
         >
@@ -117,6 +122,7 @@ export function Activation() {
     setOutcomes(next);
     localStorage.setItem(STORE, JSON.stringify(next));
     setOpen(null);
+    void toast("Outcome saved");
   }
 
   const columns: Column<CustomerSummary>[] = [

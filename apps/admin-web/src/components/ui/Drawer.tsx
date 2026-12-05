@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { useEffect, type ReactNode } from "react";
 
 import { Icon } from "./Icon";
@@ -11,7 +12,7 @@ export function Drawer({ title, subtitle, onClose, children, footer }: { title: 
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 bg-black/35" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         role="dialog"
@@ -31,6 +32,7 @@ export function Drawer({ title, subtitle, onClose, children, footer }: { title: 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
         {footer ? <div className="px-6 pb-6">{footer}</div> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

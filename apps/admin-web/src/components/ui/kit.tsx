@@ -109,10 +109,29 @@ export function Tabs<T extends string>({ label, value, onChange, tabs }: { label
 }
 
 /** A plain lavender avatar circle with a name and a muted id under it. */
-export function Person({ name, detail, size = 36 }: { name: string; detail?: ReactNode; size?: 24 | 36 }) {
+const AVATAR_TONES = ["bg-lavender-100 text-brand", "bg-green-bg text-green", "bg-[#fff4dc] text-[#8a5a00]", "bg-[#fde8ec] text-[#c43b49]", "bg-[#e6f2fb] text-[#1d6fa5]"];
+const initialsOf = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("") || "?";
+
+/** Initials in a coloured circle; the colour stays the same for the same name. */
+export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+  const tone = AVATAR_TONES[[...name].reduce((s, c) => s + c.charCodeAt(0), 0) % AVATAR_TONES.length];
+  return (
+    <span aria-hidden="true" className={cn("flex shrink-0 items-center justify-center rounded-full font-semibold", tone)} style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }}>
+      {initialsOf(name)}
+    </span>
+  );
+}
+
+export function Person({ name, detail, size = 40 }: { name: string; detail?: ReactNode; size?: number }) {
   return (
     <span className="flex min-w-0 items-center gap-3">
-      <span aria-hidden="true" className={cn("shrink-0 rounded-full bg-lavender-300", size === 24 ? "size-6" : "size-9")} />
+      <Avatar name={name} size={size} />
       <span className="grid min-w-0 gap-0.5">
         <span className="truncate text-sm font-medium text-ink">{name}</span>
         {detail ? <span className="truncate text-xs text-ink-2">{detail}</span> : null}

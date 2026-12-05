@@ -70,23 +70,18 @@ describe("old addresses redirect to the new ones", () => {
 });
 
 describe("settings pages: role gates (the backend enforces the same sets)", () => {
-  it.each([
-    ["Levels", ["operations"], () => LimitsPage()],
-    ["Staff", ["credit_manager"], () => StaffPage()],
-    ["Audit log", ["loan_officer", "operations"], () => AuditLogPage(none)],
-    ["Reports", ["admin", "product_manager"], () => ReportsPage()],
-  ] as const)("%s is closed to %j", async (area, roles, make) => {
-    render(await pageFor([...roles], make));
-    expect(screen.getByText(`${area} isn't available for your role`)).toBeInTheDocument();
+  it("Staff is closed to auditors", async () => {
+    render(await pageFor(["auditor"], () => StaffPage()));
+    expect(screen.getByText("Staff isn't available for your role")).toBeInTheDocument();
   });
 
   it("opens each page for the roles that may use it", async () => {
     for (const [roles, make] of [
-      [["product_approver"], () => LimitsPage()],
+      [["admin"], () => LimitsPage()],
       [["admin"], () => StaffPage()],
-      [["credit_manager"], () => AuditLogPage({ searchParams: Promise.resolve({ account: "x".repeat(80) }) })],
-      [["operations"], () => ReportsPage()],
-      [["operations"], () => SettingsPage()],
+      [["admin"], () => AuditLogPage({ searchParams: Promise.resolve({ account: "x".repeat(80) }) })],
+      [["admin"], () => ReportsPage()],
+      [["admin"], () => SettingsPage()],
     ] as const) {
       const element = await pageFor([...roles], make);
       expect((element.props as { area?: string }).area).toBeUndefined();
@@ -112,14 +107,13 @@ describe("Settings overview", () => {
     expect(screen.getByRole("heading", { name: /^Staff & access/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^Roles & permissions/ })).toBeInTheDocument();
     expect(await screen.findByText("Bob Okello")).toBeInTheDocument();
-    expect(settingsLinks()).toEqual(["/settings/audit-log"]);
+    expect(settingsLinks()).toEqual(["/settings/limits", "/settings/audit-log", "/settings/reports"]);
     await expectNoAxeViolations(container);
     vi.unstubAllGlobals();
   });
 
-  it("levels people see the levels and the roles grid but not staff", () => {
-    renderAs(<SettingsOverview />, staffMe(["product_approver"]));
-    expect(settingsLinks()).toEqual(["/settings/limits"]);
+  it("auditors see the roles grid but not staff", () => {
+    renderAs(<SettingsOverview />, staffMe(["auditor"]));
     expect(screen.queryByRole("heading", { name: /^Staff & access/ })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^Roles & permissions/ })).toBeInTheDocument();
   });

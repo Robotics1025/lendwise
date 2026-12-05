@@ -55,10 +55,10 @@ def actor(actor_id: str, *roles: Role) -> Actor:
     return Actor(actor_id, frozenset(roles))
 
 
-PM = actor("pm-1", Role.PRODUCT_MANAGER)
-APPROVER = actor("ap-1", Role.PRODUCT_APPROVER)
-PM_AND_APPROVER = actor("pm-1", Role.PRODUCT_MANAGER, Role.PRODUCT_APPROVER)
-CREDIT_MANAGER = actor("cm-1", Role.CREDIT_MANAGER)
-OFFICER = actor("lo-1", Role.LOAN_OFFICER)
+PM = actor("pm-1", Role.ADMIN)
+APPROVER = actor("ap-1", Role.ADMIN)
+PM_AND_APPROVER = actor("pm-1", Role.ADMIN, Role.ADMIN)
+CREDIT_MANAGER = actor("cm-1", Role.ADMIN)
+OFFICER = actor("lo-1", Role.ADMIN)
 AUDITOR = actor("au-1", Role.AUDITOR)
 BORROWER = actor("b-1", Role.BORROWER)

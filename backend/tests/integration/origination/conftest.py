@@ -82,17 +82,17 @@ def other_borrower() -> Actor:
 
 @pytest.fixture
 def officer() -> Actor:
-    return Actor("officer-1", frozenset({Role.LOAN_OFFICER}))
+    return Actor("officer-1", frozenset({Role.ADMIN}))
 
 
 @pytest.fixture
 def other_officer() -> Actor:
-    return Actor("officer-2", frozenset({Role.LOAN_OFFICER}))
+    return Actor("officer-2", frozenset({Role.ADMIN}))
 
 
 @pytest.fixture
 def manager() -> Actor:
-    return Actor("manager-1", frozenset({Role.CREDIT_MANAGER}))
+    return Actor("manager-1", frozenset({Role.ADMIN}))
 
 
 @pytest.fixture

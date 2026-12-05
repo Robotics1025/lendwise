@@ -19,15 +19,7 @@ router = APIRouter(prefix="/v1", tags=["staff"])
 
 CurrentActor = Annotated[Actor, Depends(current_actor)]
 IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)]
-StaffRole = Literal[
-    "loan_officer",
-    "credit_manager",
-    "product_manager",
-    "product_approver",
-    "operations",
-    "auditor",
-    "admin",
-]
+StaffRole = Literal["admin", "auditor"]
 NO_STORE = {"Cache-Control": "no-store"}
 
 
@@ -38,11 +30,11 @@ class _Strict(BaseModel):
 class CreateStaffRequest(_Strict):
     email: str = Field(min_length=1, max_length=320)
     full_name: str = Field(max_length=200)
-    roles: list[StaffRole] = Field(min_length=1, max_length=7)
+    roles: list[StaffRole] = Field(min_length=1, max_length=2)
 
 
 class UpdateStaffRequest(_Strict):
-    roles: list[StaffRole] | None = Field(default=None, min_length=1, max_length=7)
+    roles: list[StaffRole] | None = Field(default=None, min_length=1, max_length=2)
     active: bool | None = None
 
 

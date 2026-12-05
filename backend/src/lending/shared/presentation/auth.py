@@ -24,7 +24,7 @@ class DevHeaderAuthenticator:
     """DEVELOPMENT AND TESTS ONLY. NEVER USE IN PRODUCTION.
 
     Trusts the caller-supplied `X-Dev-Actor-Id` and `X-Dev-Actor-Roles` headers verbatim, so
-    anyone can claim any identity and any role, including `loan_officer`. A real deployment
+    anyone can claim any identity and any role, including `admin`. A real deployment
     must use an authenticator that verifies signed credentials.
 
     `allowed_roles` limits which roles may be claimed this way; the dev app allows only staff

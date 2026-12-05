@@ -46,17 +46,17 @@ export type { CollectionItem, OverdueBucket, PaymentKind, PaymentStatus };
 // --- Who may do what (mirrors the backend role sets; the backend still enforces every rule) ----
 
 /** `LOAN_READERS` in servicing: loans, payments, collections, portfolio. */
-export const LOAN_READERS: readonly Role[] = ["loan_officer", "credit_manager", "operations", "auditor"];
+export const LOAN_READERS: readonly Role[] = ["admin", "auditor"];
 /** `PAYOUT_RELEASERS`: send a held payout or retry a failed one. */
-export const PAYOUT_RELEASERS: readonly Role[] = ["operations"];
+export const PAYOUT_RELEASERS: readonly Role[] = ["admin"];
 /** `RECONCILERS`: ask the provider again about a loan's open payments. */
-export const RECONCILERS: readonly Role[] = ["operations"];
+export const RECONCILERS: readonly Role[] = ["admin"];
 /** `CUSTOMER_READERS` in identity. */
-export const CUSTOMER_READERS: readonly Role[] = ["loan_officer", "credit_manager", "operations", "auditor"];
+export const CUSTOMER_READERS: readonly Role[] = ["admin", "auditor"];
 /** `AUDIT_READERS` in identity. */
-export const AUDIT_READERS: readonly Role[] = ["auditor", "admin", "credit_manager"];
+export const AUDIT_READERS: readonly Role[] = ["admin", "auditor"];
 /** `GET /v1/data-requests` readers (privacy, ADR 0013). */
-export const DATA_REQUEST_READERS: readonly Role[] = ["admin", "operations", "auditor"];
+export const DATA_REQUEST_READERS: readonly Role[] = ["admin", "auditor"];
 
 export const canReadLoans = (roles: readonly Role[]) => hasAny(roles, LOAN_READERS);
 export const canReleasePayouts = (roles: readonly Role[]) => hasAny(roles, PAYOUT_RELEASERS);
@@ -64,8 +64,8 @@ export const canReconcile = (roles: readonly Role[]) => hasAny(roles, RECONCILER
 export const canReadCustomers = (roles: readonly Role[]) => hasAny(roles, CUSTOMER_READERS);
 export const canReadAuditLog = (roles: readonly Role[]) => hasAny(roles, AUDIT_READERS);
 export const canReadDataRequests = (roles: readonly Role[]) => hasAny(roles, DATA_REQUEST_READERS);
-/** Full mobile money numbers are shown only to operations; everyone else sees `*********456`. */
-export const seesFullNumbers = (roles: readonly Role[]) => roles.includes("operations");
+/** Full mobile money numbers are shown only to admins; everyone else sees `*********456`. */
+export const seesFullNumbers = (roles: readonly Role[]) => roles.includes("admin");
 
 // --- Loans --------------------------------------------------------------------------------
 

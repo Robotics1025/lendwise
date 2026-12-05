@@ -10,7 +10,6 @@ from lending.origination.application.ports import (
     BorrowerIdentity,
     BorrowerLimit,
     ProductCatalog,
-    StaffMember,
     UnitOfWork,
 )
 from lending.origination.application.service import OriginationService
@@ -93,22 +92,6 @@ class StubIdentities:
         return self.by_borrower.get(borrower_id, self.default)
 
 
-class StubStaff:
-    """Any `officer-*` or `manager-*` id is an active reviewer unless set in `members`."""
-
-    def __init__(self) -> None:
-        self.members: dict[str, StaffMember | None] = {}
-
-    def get(self, staff_id: str) -> StaffMember | None:
-        if staff_id in self.members:
-            return self.members[staff_id]
-        if staff_id.startswith("officer-"):
-            return StaffMember(staff_id, True, frozenset({"loan_officer"}))
-        if staff_id.startswith("manager-"):
-            return StaffMember(staff_id, True, frozenset({"credit_manager"}))
-        return None
-
-
 def make_origination_service(
     *,
     uow_factory: Callable[[], UnitOfWork],
@@ -121,7 +104,6 @@ def make_origination_service(
         "reason_codes": reason_code_catalog(),
         "identities": StubIdentities(),
         "limits": FixedBorrowingLimits(GENEROUS_LIMIT),
-        "staff": StubStaff(),
     }
     kwargs.update(overrides)
     return OriginationService(uow_factory=uow_factory, catalog=catalog, clock=clock, **kwargs)

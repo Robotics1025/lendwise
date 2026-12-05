@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, Handshake, MessageSquare, NotebookPen, Phone, Plus, UserCheck, UserMinus, Footprints } from "lucide-react";
+import { CalendarClock, Handshake, MessageSquare, NotebookPen, Phone, Plus, Footprints } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { StatusBadge, type StatusTone } from "@/components/app/StatusBadge";
@@ -14,21 +14,11 @@ import type { ApiFailure } from "@/lib/client-api";
 import { formatDateTime, formatDay, money } from "@/lib/format";
 import { newIdempotencyKey } from "@/lib/idempotency";
 import { hasAny } from "@/lib/roles";
-import {
-  assignLoan,
-  getFollowUps,
-  recordFollowUp,
-  type FollowUpChannel,
-  type FollowUpOutcome,
-  type FollowUpReason,
-  type FollowUpView,
-  type LoanFollowUpView,
-  type PromiseView,
-} from "@/lib/servicing-api";
+import { getFollowUps, recordFollowUp, type FollowUpChannel, type FollowUpOutcome, type FollowUpReason, type FollowUpView, type LoanFollowUpView, type PromiseView } from "@/lib/servicing-api";
 import { cn } from "@/lib/utils";
 
 /** Mirrors `WRITERS` in servicing.application.follow_ups (the backend still checks). */
-export const FOLLOW_UP_WRITERS = ["loan_officer", "credit_manager", "operations"] as const;
+export const FOLLOW_UP_WRITERS = ["admin"] as const;
 
 export const CHANNEL_WORDS: Record<FollowUpChannel, string> = { call: "Call", sms: "SMS", visit: "Visit", note: "Note" };
 const CHANNEL_ICON: Record<FollowUpChannel, ReactNode> = {
@@ -75,8 +65,6 @@ export function FollowUpPanel({ loanId, currency, limit }: { loanId: string; cur
   const mayWrite = hasAny(me.roles, FOLLOW_UP_WRITERS);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [adding, setAdding] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
     const r = await getFollowUps(loanId);
@@ -85,15 +73,6 @@ export function FollowUpPanel({ loanId, currency, limit }: { loanId: string; cur
   useEffect(() => {
     void fetchAll();
   }, [fetchAll]);
-
-  async function take(mine: boolean) {
-    setBusy(true);
-    setProblem(null);
-    const r = await assignLoan(loanId, mine ? me.id : null, null, newIdempotencyKey("assign"));
-    setBusy(false);
-    if (r.ok) setLoad({ kind: "loaded", data: r.data });
-    else setProblem(r.message);
-  }
 
   if (load.kind === "loading") {
     return (
@@ -108,39 +87,11 @@ export function FollowUpPanel({ loanId, currency, limit }: { loanId: string; cur
     return <p className="text-sm text-muted-foreground">Couldn&apos;t load follow-ups. {load.error.message}</p>;
   }
 
-  const { assignee, promise, items } = load.data;
+  const { promise, items } = load.data;
   const shown = limit ? items.slice(0, limit) : items;
-  const mineNow = assignee?.staff_id === me.id;
 
   return (
     <div className="grid gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3.5 py-2.5 text-sm">
-        <span className="flex items-center gap-2 text-foreground">
-          <UserCheck aria-hidden="true" className="size-4 text-muted-foreground" />
-          {assignee ? (
-            <>
-              <span className="text-muted-foreground">Followed up by</span>
-              <span className="font-semibold">{mineNow ? "you" : (assignee.staff_name ?? assignee.staff_id)}</span>
-            </>
-          ) : (
-            <span className="text-muted-foreground">Nobody is on this loan yet</span>
-          )}
-        </span>
-        {mayWrite ? (
-          mineNow ? (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void take(false)}>
-              <UserMinus aria-hidden="true" />
-              Let go
-            </Button>
-          ) : (
-            <Button size="sm" variant="outline" className="bg-card" disabled={busy} onClick={() => void take(true)}>
-              <UserCheck aria-hidden="true" />
-              {assignee ? "Take over" : "Take it"}
-            </Button>
-          )
-        ) : null}
-      </div>
-
       {promise ? (
         <div className="grid gap-1 rounded-xl border border-border px-3.5 py-3">
           <span className="flex items-center justify-between gap-2">
@@ -157,12 +108,6 @@ export function FollowUpPanel({ loanId, currency, limit }: { loanId: string; cur
             Paid since the promise: <span data-money>{money(promise.paid_since)}</span>
           </span>
         </div>
-      ) : null}
-
-      {problem ? (
-        <p role="alert" className="text-sm text-status-danger">
-          {problem}
-        </p>
       ) : null}
 
       {mayWrite && !adding ? (

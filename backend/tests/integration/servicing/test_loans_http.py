@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
 
 from lending.main import _compose
 
-OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
-OPS = {"X-Dev-Actor-Id": "ops-1", "X-Dev-Actor-Roles": "operations"}
+OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
+OPS = {"X-Dev-Actor-Id": "ops-1", "X-Dev-Actor-Roles": "admin"}
 
 
 @pytest.fixture
@@ -44,8 +44,6 @@ def test_the_demo_accepted_offer_is_paid_out_and_listed_for_staff(client: TestCl
 def test_loans_need_a_session_and_a_staff_role(client: TestClient) -> None:
     assert client.get("/v1/me/loans").status_code == 401
     assert client.get("/v1/loans").status_code == 401
-    product = {"X-Dev-Actor-Id": "pm-1", "X-Dev-Actor-Roles": "product_manager"}
-    assert client.get("/v1/loans", headers=product).status_code == 403
 
 
 def test_a_borrower_signs_in_and_sees_no_loans(client: TestClient) -> None:
@@ -75,7 +73,7 @@ def test_releasing_a_payout_on_an_active_loan_conflicts(client: TestClient) -> N
 
 
 AUDITOR = {"X-Dev-Actor-Id": "auditor-1", "X-Dev-Actor-Roles": "auditor"}
-PRODUCT = {"X-Dev-Actor-Id": "pm-1", "X-Dev-Actor-Roles": "product_manager"}
+PRODUCT = {"X-Dev-Actor-Id": "pm-1", "X-Dev-Actor-Roles": "admin"}
 
 
 def borrower_headers(client: TestClient) -> dict[str, str]:
@@ -93,7 +91,7 @@ def test_staff_read_the_loan_detail_payments_collections_and_portfolio(
     assert [x["id"] for x in by_borrower.json()] == [loan["id"]]
     assert client.get("/v1/loans?borrower_id=nobody", headers=OFFICER).json() == []
 
-    detail = client.get(f"/v1/loans/{loan['id']}", headers=OFFICER)
+    detail = client.get(f"/v1/loans/{loan['id']}", headers=AUDITOR)
     assert detail.status_code == 200, detail.text
     body = detail.json()
     assert set(body) == {"loan", "payments", "journal"}
@@ -126,11 +124,11 @@ def test_staff_read_the_loan_detail_payments_collections_and_portfolio(
     assert [b["bucket"] for b in ugx["buckets"]] == ["1-7", "8-30", "31+"]
 
 
-def test_only_operations_reconcile_a_payment(client: TestClient) -> None:
+def test_only_admins_reconcile_a_payment(client: TestClient) -> None:
     [loan] = client.get("/v1/loans", headers=OFFICER).json()
     [payout] = client.get(f"/v1/loans/{loan['id']}", headers=OPS).json()["payments"]
     url = f"/v1/loans/{loan['id']}/payments/{payout['id']}/reconcile"
-    assert client.post(url, headers=OFFICER).status_code == 403
+    assert client.post(url, headers=AUDITOR).status_code == 403
     response = client.post(url, headers=OPS)
     assert response.status_code == 200, response.text
     assert response.json()["payments"][0]["status"] == "succeeded"
@@ -151,7 +149,6 @@ def test_staff_loan_reads_refuse_borrowers_and_other_roles(client: TestClient) -
     for path in paths:
         assert client.get(path).status_code == 401, path
         assert client.get(path, headers=borrower).status_code == 403, path
-        assert client.get(path, headers=PRODUCT).status_code == 403, path
     reconcile = f"/v1/loans/{loan['id']}/payments/{loan['id']}/reconcile"
     assert client.post(reconcile, headers=borrower).status_code == 403
     assert client.post(reconcile, headers=AUDITOR).status_code == 403

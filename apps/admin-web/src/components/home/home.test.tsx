@@ -74,7 +74,7 @@ const called = (part: string) => fetchMock.mock.calls.some((c) => String(c[0]).i
 
 describe("HomeView", () => {
   it("is titled Overview and greets by first name", () => {
-    renderAs(<HomeView />, staffMe(["credit_manager"]));
+    renderAs(<HomeView />, staffMe(["admin"]));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Overview");
     expect(screen.getByText(/, Ann\. Here's what needs your attention today\./)).toBeInTheDocument();
     expect(greeting(new Date("2026-11-12T05:00:00Z"))).toBe("Good morning"); // 08:00 in Kampala
@@ -82,8 +82,8 @@ describe("HomeView", () => {
     expect(greeting(new Date("2026-11-12T16:00:00Z"))).toBe("Good evening");
   });
 
-  it("a credit manager sees loans to approve, IDs to check and chats as stat cards that link to the work", async () => {
-    renderAs(<HomeView />, staffMe(["credit_manager"]));
+  it("admins see loans to approve, IDs to check, chats and money not sent as stat cards that link to the work", async () => {
+    renderAs(<HomeView />, staffMe(["admin"]));
     expect(await within(stat("Loans to approve")).findByText("14")).toBeInTheDocument();
     expect(within(stat("Loans to approve")).getByText("2 late")).toBeInTheDocument();
     expect(within(stat("Loans to approve")).getByRole("link")).toHaveAttribute("href", "/requests?view=open");
@@ -91,21 +91,21 @@ describe("HomeView", () => {
     expect(within(stat("IDs to check")).getByRole("link")).toHaveAttribute("href", "/requests?tab=id-checks&status=pending");
     expect(await within(stat("Chats to answer")).findByText("3")).toBeInTheDocument();
     expect(within(stat("Chats to answer")).getByText("1 new")).toBeInTheDocument();
-    // Only operations can resend money.
-    expect(screen.queryByRole("heading", { name: "Money not sent" })).not.toBeInTheDocument();
+    expect(await within(stat("Money not sent")).findByText("1")).toBeInTheDocument();
+    expect(within(stat("Money not sent")).getByRole("link")).toHaveAttribute("href", "/loans?status=payout_failed");
   });
 
-  it("outlines only one card: late requests come first", async () => {
-    renderAs(<HomeView />, staffMe(["credit_manager"]));
+  it("outlines only one card: money not sent comes first", async () => {
+    renderAs(<HomeView />, staffMe(["admin"]));
     await within(stat("Loans to approve")).findByText("14");
     await within(stat("Chats to answer")).findByText("3");
     const loud = Array.from(document.querySelectorAll('[data-slot="stat-card"][data-loud]'));
     expect(loud).toHaveLength(1);
-    expect(loud[0]).toHaveTextContent("Loans to approve");
+    expect(loud[0]).toHaveTextContent("Money not sent");
   });
 
   it("quick actions follow the roles", async () => {
-    renderAs(<HomeView />, staffMe(["credit_manager"]));
+    renderAs(<HomeView />, staffMe(["admin"]));
     const actions = screen.getByRole("region", { name: "Quick links" });
     expect(within(actions).getByRole("link", { name: /^Review loan requests/ })).toHaveAttribute("href", "/requests?view=open");
     expect(within(actions).queryByRole("link", { name: /Check new IDs/ })).toBeNull();
@@ -113,20 +113,12 @@ describe("HomeView", () => {
   });
 
   it("shows the latest requests, ID checks and chats as a list", async () => {
-    renderAs(<HomeView />, staffMe(["credit_manager"]));
+    renderAs(<HomeView />, staffMe(["admin"]));
     expect(await screen.findByRole("heading", { name: "Your work queue" })).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: /Question A1\s*New chat message/ })).toHaveAttribute("href", "/chats/A1");
     expect(screen.getAllByRole("link", { name: /New loan request/ }).length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: /Sarah Namutebi\s*ID sent for checking/ })).toHaveAttribute("href", "/requests/id-checks/acc-sarah");
     expect(screen.getByRole("link", { name: "View all requests" })).toHaveAttribute("href", "/requests");
-  });
-
-  it("people who only answer chats get a View all link to Chats", async () => {
-    renderAs(<HomeView />, staffMe(["admin"]));
-    expect(await screen.findByRole("link", { name: "View all chats" })).toHaveAttribute("href", "/chats");
-    // Admins read no money.
-    expect(screen.queryByRole("heading", { name: "Lent out" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Portfolio overview" })).not.toBeInTheDocument();
   });
 
   it("sums new loan requests for the period", async () => {
@@ -138,14 +130,11 @@ describe("HomeView", () => {
     expect(within(card).getByRole("link", { name: "View requests" })).toHaveAttribute("href", "/requests");
   });
 
-  it("operations see money not sent and chats, not loans or IDs", async () => {
-    renderAs(<HomeView />, staffMe(["operations"]));
-    expect(await within(stat("Money not sent")).findByText("1")).toBeInTheDocument();
-    expect(within(stat("Money not sent")).getByRole("link")).toHaveAttribute("href", "/loans?status=payout_failed");
-    expect(screen.getByRole("link", { name: /^Resend failed payouts/ })).toHaveAttribute("href", "/loans?status=payout_failed");
+  it("auditors see the figures but no action cards", async () => {
+    renderAs(<HomeView />, staffMe(["auditor"]));
+    await waitFor(() => expect(stat("Lent out")).toHaveTextContent("UGX 125,000,000"));
     expect(screen.queryByRole("heading", { name: "Loans to approve" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "IDs to check" })).not.toBeInTheDocument();
-    expect(called("/api/origination/metrics")).toBe(false);
+    expect(screen.queryByRole("heading", { name: "Money not sent" })).not.toBeInTheDocument();
     expect(called("/api/identity-reviews")).toBe(false);
   });
 
@@ -187,20 +176,13 @@ describe("HomeView", () => {
       if (u.startsWith("/api/origination/metrics")) return jsonResponse(502, { error: "backend_unavailable" });
       return u.startsWith("/api/portfolio") ? jsonResponse(200, PORTFOLIO) : jsonResponse(200, page([]));
     });
-    renderAs(<HomeView />, staffMe(["loan_officer"]));
+    renderAs(<HomeView />, staffMe(["admin"]));
     expect(await within(stat("Loans to approve")).findByText("Not available")).toBeInTheDocument();
     expect(within(stat("Loans to approve")).getByRole("link")).toHaveAttribute("href", "/requests?view=open");
   });
 
-  it("product managers see no queue and no money, and are pointed to their pages", () => {
-    renderAs(<HomeView />, staffMe(["product_manager"]));
-    expect(screen.getByRole("heading", { name: "Nothing needs you right now" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Levels" })).toHaveAttribute("href", "/settings/limits");
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
   it("is axe clean", async () => {
-    const { container } = renderAs(<HomeView />, staffMe(["credit_manager", "operations"]));
+    const { container } = renderAs(<HomeView />, staffMe(["admin", "admin"]));
     await screen.findByRole("link", { name: /New chat message/ });
     await expectNoAxeViolations(container);
   });

@@ -144,7 +144,7 @@ def test_adds_and_removes_are_audited(
 
 
 def test_staff_and_unknown_accounts_have_no_payment_methods(service: PaymentMethodService) -> None:
-    staff = Actor("ops-1", frozenset({Role.OPERATIONS}))
+    staff = Actor("ops-1", frozenset({Role.ADMIN}))
     with pytest.raises(AccountRequired):
         service.my_payment_methods(staff)
     with pytest.raises(AccountRequired):

@@ -23,7 +23,7 @@ describe("CustomerList", () => {
 
   it("lists customers with avatar, phone, identity and joined date, axe clean", async () => {
     stub(() => jsonResponse(200, { items: people, next_cursor: null }));
-    const { container } = renderAs(<CustomerList />, staffMe(["loan_officer"]));
+    const { container } = renderAs(<CustomerList />, staffMe(["admin"]));
     const table = await screen.findByRole("table", { name: "Customers" });
     await within(table).findByText("Sarah Namutebi");
     expect(within(table).getAllByRole("row")).toHaveLength(3);
@@ -41,7 +41,7 @@ describe("CustomerList", () => {
       if (url.searchParams.get("query") === "zzz") return jsonResponse(200, { items: [], next_cursor: null });
       return jsonResponse(200, { items: people, next_cursor: null });
     });
-    renderAs(<CustomerList />, staffMe(["operations"]));
+    renderAs(<CustomerList />, staffMe(["admin"]));
     await screen.findByText("James Okello");
     await user.type(screen.getByRole("searchbox", { name: "Find a customer" }), "0772");
     await waitFor(() => expect(screen.queryByText("James Okello")).not.toBeInTheDocument());
@@ -63,7 +63,7 @@ describe("CustomerList", () => {
         return url.searchParams.get("cursor") === "p2" ? jsonResponse(200, { items: page2, next_cursor: null }) : jsonResponse(200, { items: people, next_cursor: "p2" });
       return jsonResponse(200, { items: people, next_cursor: null });
     });
-    const { container } = renderAs(<CustomerList />, staffMe(["loan_officer"]));
+    const { container } = renderAs(<CustomerList />, staffMe(["admin"]));
     expect(await screen.findByRole("heading", { level: 1, name: "Customers (5)" })).toBeInTheDocument();
     expect(
       screen
@@ -85,7 +85,7 @@ describe("CustomerList", () => {
 
   it("explains a rejected search and other errors", async () => {
     stub(() => jsonResponse(422, { error: "invalid_request", detail: "bad cursor" }));
-    renderAs(<CustomerList />, staffMe(["loan_officer"]));
+    renderAs(<CustomerList />, staffMe(["admin"]));
     expect(await screen.findByText(/That search wasn't accepted/)).toBeInTheDocument();
   });
 });
@@ -142,7 +142,7 @@ describe("CustomerProfile", () => {
 
   it("shows the borrower's chosen photo with its not-verified label", async () => {
     stub(handler({ "/api/customers/acc-sarah": () => jsonResponse(200, customer({ avatar_version: 2 })) }));
-    renderAs(<CustomerProfile customerId="acc-sarah" />, staffMe(["credit_manager"]));
+    renderAs(<CustomerProfile customerId="acc-sarah" />, staffMe(["admin"]));
     expect(await screen.findByRole("heading", { level: 1, name: "Sarah Namutebi" })).toBeInTheDocument();
     expect(screen.getByTestId("person-avatar-photo")).toHaveAttribute("src", "/api/customers/acc-sarah/avatar?v=2");
     expect(screen.getByText("Profile photo (chosen by borrower, not verified)")).toBeInTheDocument();
@@ -150,7 +150,7 @@ describe("CustomerProfile", () => {
 
   it("shows initials and no photo label when the borrower has no photo", async () => {
     stub(handler());
-    renderAs(<CustomerProfile customerId="acc-sarah" />, staffMe(["credit_manager"]));
+    renderAs(<CustomerProfile customerId="acc-sarah" />, staffMe(["admin"]));
     expect(await screen.findByRole("heading", { level: 1, name: "Sarah Namutebi" })).toBeInTheDocument();
     expect(screen.queryByTestId("person-avatar-photo")).toBeNull();
     expect(screen.queryByText("Profile photo (chosen by borrower, not verified)")).toBeNull();
@@ -159,7 +159,7 @@ describe("CustomerProfile", () => {
   it("shows the header, figures, identity and payment methods, axe clean", async () => {
     const user = userEvent.setup();
     stub(handler());
-    const { container } = renderAs(<CustomerProfile customerId="acc-sarah" />, staffMe(["credit_manager"]));
+    const { container } = renderAs(<CustomerProfile customerId="acc-sarah" />, staffMe(["admin"]));
     expect(await screen.findByRole("heading", { level: 1, name: "Sarah Namutebi" })).toBeInTheDocument();
     expect(screen.getAllByText("sarah@example.com").length).toBeGreaterThan(0);
     const figures = screen.getByRole("region", { name: "Customer figures" });
@@ -176,15 +176,13 @@ describe("CustomerProfile", () => {
     expect(methods).toHaveTextContent("**********999");
     expect(methods).toHaveTextContent("Has paid by card");
     expect(called("/api/loans?borrower_id=acc-sarah")).toBe(true);
-    // Credit managers don't read data requests (admin, operations, auditor do).
-    expect(screen.queryByRole("tab", { name: /Data requests/ })).not.toBeInTheDocument();
-    expect(called("/api/data-requests")).toBe(false);
+    expect(called("/api/data-requests")).toBe(true);
   });
 
   it("shows loans with links, the limit panel and a merged timeline", async () => {
     const user = userEvent.setup();
     stub(handler());
-    renderAs(<CustomerProfile customerId="acc-sarah" />, staffMe(["credit_manager"]));
+    renderAs(<CustomerProfile customerId="acc-sarah" />, staffMe(["admin"]));
     await screen.findByRole("heading", { level: 1 });
     await user.click(await screen.findByRole("tab", { name: /^Loans\s*2$/ }));
     expect(screen.getByRole("link", { name: "Loan loan-now" })).toHaveAttribute("href", "/loans/loan-now");
@@ -201,13 +199,11 @@ describe("CustomerProfile", () => {
     expect(timeline).toHaveTextContent("Loan loan-old closed");
   });
 
-  it("shows this borrower's data requests to roles that may read them, without the limit tab", async () => {
+  it("shows this borrower's data requests and every tab", async () => {
     const user = userEvent.setup();
     stub(handler());
-    renderAs(<CustomerProfile customerId="acc-sarah" />, staffMe(["operations"]));
+    renderAs(<CustomerProfile customerId="acc-sarah" />, staffMe(["admin"]));
     await screen.findByRole("heading", { level: 1 });
-    expect(screen.queryByRole("tab", { name: "Borrowing limit" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Applications" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("tab", { name: /^Data requests\s*1$/ }));
     expect(screen.getByTestId("data-request-dr-1")).toHaveTextContent("Copy of my data");
     expect(screen.queryByTestId("data-request-dr-other")).not.toBeInTheDocument();
@@ -244,7 +240,7 @@ describe("CustomerQuickView", () => {
       return jsonResponse(404, { error: "not_found" });
     });
     const onOpenLoan = vi.fn();
-    const { container } = renderAs(<CustomerQuickView customerId="acc-sarah" onOpenLoan={onOpenLoan} />, staffMe(["operations"]));
+    const { container } = renderAs(<CustomerQuickView customerId="acc-sarah" onOpenLoan={onOpenLoan} />, staffMe(["admin"]));
     expect(await screen.findByRole("heading", { level: 2, name: "Sarah Namutebi" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("Paid").closest("div")).toHaveTextContent("UGX"));
     expect(screen.getByText("Late").closest("div")).toHaveTextContent("9 days");

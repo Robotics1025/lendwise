@@ -10,7 +10,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from lending.main import create_app
-from lending.origination.application.commands import AssignApplication
 from lending.origination.application.ports import UnitOfWork
 from lending.origination.application.service import OriginationService
 from lending.origination.infrastructure.in_memory import InMemoryProductCatalog
@@ -20,7 +19,7 @@ from lending.shared.presentation.auth import DevHeaderAuthenticator
 from tests.support import FixedClock, make_origination_service
 
 from .test_http_api import BORROWER, OFFICER
-from .test_origination_service import submit_cmd
+from .test_origination_service import decide_cmd, submit_cmd
 
 
 @pytest.fixture
@@ -84,38 +83,28 @@ def test_identical_submitted_at_pages_without_duplicates_or_gaps(
     assert ids == sorted(ids, key=lambda i: int(i.replace("-", ""), 16), reverse=True)
 
     def staff_fetch(cursor: str | None) -> tuple[list[str], str | None]:
-        page = any_service.list_applications(
-            officer, statuses=(), assignee=None, cursor=cursor, limit=10
-        )
+        page = any_service.list_applications(officer, statuses=(), cursor=cursor, limit=10)
         return [v.id for v in page.items], page.next_cursor
 
     assert page_ids(all_pages(staff_fetch)) == ids
 
 
-def test_officer_list_filters_by_status_and_assignee(
+def test_officer_list_filters_by_status(
     any_service: OriginationService, clock: FixedClock, borrower: Actor, officer: Actor
 ) -> None:
     a = any_service.submit(borrower, submit_cmd("k-1"))
     clock.current += timedelta(minutes=1)
-    b = any_service.submit(borrower, submit_cmd("k-2"))
-    any_service.assign(
-        officer,
-        AssignApplication(idempotency_key="as-1", application_id=b.id, assignee_id="officer-1"),
-    )
+    b = any_service.decide(officer, decide_cmd(any_service.submit(borrower, submit_cmd("k-2")).id))
 
     submitted = any_service.list_applications(
-        officer, statuses=("submitted",), assignee=None, cursor=None, limit=20
+        officer, statuses=("submitted",), cursor=None, limit=20
     )
-    mine = any_service.list_applications(officer, statuses=(), assignee="me", cursor=None, limit=20)
-    open_items = any_service.list_applications(
-        officer, statuses=("submitted", "in_review"), assignee=None, cursor=None, limit=20
-    )
+    everything = any_service.list_applications(officer, statuses=(), cursor=None, limit=20)
 
     assert [v.id for v in submitted.items] == [a.id]
-    assert [v.id for v in mine.items] == [b.id]
-    assert [v.id for v in open_items.items] == [b.id, a.id]
+    assert [v.id for v in everything.items] == [b.id, a.id]
     # Staff list items include the applicant profile and staff decision fields.
-    assert all(v.applicant is not None for v in open_items.items)
+    assert all(v.applicant is not None for v in everything.items)
 
 
 @pytest.mark.parametrize(
@@ -147,18 +136,16 @@ def test_limit_outside_1_to_100_is_rejected(
 
 def test_unknown_status_filter_is_rejected(any_service: OriginationService, officer: Actor) -> None:
     with pytest.raises(InvalidRequest, match="status"):
-        any_service.list_applications(
-            officer, statuses=("pending",), assignee=None, cursor=None, limit=10
-        )
+        any_service.list_applications(officer, statuses=("pending",), cursor=None, limit=10)
 
 
-@pytest.mark.parametrize("roles", [{Role.BORROWER}, {Role.PRODUCT_MANAGER}, set()])
+@pytest.mark.parametrize("roles", [{Role.BORROWER}, set()])
 def test_only_origination_staff_list_all_applications(
     any_service: OriginationService, roles: set[Role]
 ) -> None:
     with pytest.raises(PermissionDenied):
         any_service.list_applications(
-            Actor("x", frozenset(roles)), statuses=(), assignee=None, cursor=None, limit=10
+            Actor("x", frozenset(roles)), statuses=(), cursor=None, limit=10
         )
 
 

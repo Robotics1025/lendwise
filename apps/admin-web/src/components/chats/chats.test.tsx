@@ -78,7 +78,13 @@ beforeEach(() => {
   vi.mocked(notify.success).mockClear();
   vi.mocked(celebrate).mockClear();
   router.push.mockClear();
-  fetchMock = vi.fn(async (url: string) => {
+  fetchMock = vi.fn(base);
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+/** Customer and loan lookups every staff role makes beside the chat. */
+async function base(url: string) {
+  {
     const u = String(url);
     if (u === "/api/customers/acc-john") return jsonResponse(200, customer({ id: "acc-john", full_name: "John Okello", profile: null }));
     if (u.startsWith("/api/customers/")) return jsonResponse(200, customer());
@@ -89,9 +95,8 @@ beforeEach(() => {
     }
     if (u.startsWith("/api/support/tickets/")) return jsonResponse(200, detail());
     throw new Error(`unexpected ${u}`);
-  });
-  vi.stubGlobal("fetch", fetchMock);
-});
+  }
+}
 afterEach(() => {
   vi.unstubAllGlobals();
   nav.pathname = "/";
@@ -104,7 +109,7 @@ const row = (name: RegExp) => within(inbox()).getByRole("link", { name });
 describe("HelpDesk inbox", () => {
   it("lists every conversation with the borrower's name, the last message, unread count or read ticks, and is axe clean", async () => {
     nav.pathname = "/chats";
-    const { container } = renderAs(<HelpDesk />, staffMe(["operations"]));
+    const { container } = renderAs(<HelpDesk />, staffMe(["admin"]));
     expect(await screen.findByRole("heading", { level: 1, name: /Inbox$/ })).toBeInTheDocument();
     const first = await within(inbox()).findByRole("link", { name: /Paid but the app still shows overdue/ });
     expect(first).toHaveAttribute("href", "/chats/t-1");
@@ -124,7 +129,7 @@ describe("HelpDesk inbox", () => {
 
   it("filters by tab and by search, and sorts", async () => {
     const user = userEvent.setup();
-    renderAs(<HelpDesk />, staffMe(["operations"]));
+    renderAs(<HelpDesk />, staffMe(["admin"]));
     await within(inbox()).findByRole("link", { name: /Change my number/ });
     await user.click(screen.getByRole("tab", { name: "Answered" }));
     await waitFor(() => expect(fetchMock.mock.calls.some((c) => c[0] === "/api/support/tickets?status=answered&limit=20")).toBe(true));
@@ -174,13 +179,16 @@ describe("HelpDesk inbox", () => {
 
   it("pages with Load more", async () => {
     const user = userEvent.setup();
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, { items: [ticket()], next_cursor: "c2" }));
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, { items: [ticket({ id: "t-9", subject: "Older one" })], next_cursor: null }));
-    // Admins read chats but not customers, so no name lookups take the queued responses.
+    fetchMock.mockImplementation(async (url: string) => {
+      const u = String(url);
+      if (u === "/api/support/tickets?limit=20") return jsonResponse(200, { items: [ticket()], next_cursor: "c2" });
+      if (u === "/api/support/tickets?limit=20&cursor=c2") return jsonResponse(200, { items: [ticket({ id: "t-9", subject: "Older one" })], next_cursor: null });
+      return base(u);
+    });
     renderAs(<HelpDesk />, staffMe(["admin"]));
     await user.click(await screen.findByRole("button", { name: "Load more" }));
     expect(await within(inbox()).findByRole("link", { name: /Older one/ })).toBeInTheDocument();
-    expect(fetchMock.mock.calls[1][0]).toBe("/api/support/tickets?limit=20&cursor=c2");
+    expect(fetchMock.mock.calls.map((c) => c[0])).toContain("/api/support/tickets?limit=20&cursor=c2");
   });
 });
 
@@ -188,7 +196,7 @@ describe("HelpDesk conversation", () => {
   it("selecting a conversation updates the URL, shows the thread and details, and marks it read in the inbox", async () => {
     const user = userEvent.setup();
     nav.pathname = "/chats";
-    const { container } = renderAs(<HelpDesk />, staffMe(["operations"]));
+    const { container } = renderAs(<HelpDesk />, staffMe(["admin"]));
     await user.click(await within(inbox()).findByRole("link", { name: /Paid but/ }));
     expect(router.push).toHaveBeenCalledWith("/chats/t-1", { scroll: false });
     const log = await screen.findByRole("log", { name: "Messages in LW-7K2Q9P" });
@@ -219,7 +227,8 @@ describe("HelpDesk conversation", () => {
     fetchMock.mockImplementation(async (url: string) => {
       const u = String(url);
       if (u.startsWith("/api/support/tickets?")) return jsonResponse(200, { items: [ticket(), SECOND], next_cursor: null });
-      if (u === "/api/support/tickets/t-2") return jsonResponse(200, { ...SECOND, messages: [{ id: "x", author: "staff", author_name: "Grace Akello", body: "Update it under Profile.", created_at: "2026-11-12T08:00:00Z" }] });
+      if (u === "/api/support/tickets/t-2")
+        return jsonResponse(200, { ...SECOND, messages: [{ id: "x", author: "staff", author_name: "Grace Akello", body: "Update it under Profile.", created_at: "2026-11-12T08:00:00Z" }] });
       return jsonResponse(404, { error: "not_found" });
     });
     renderAs(<HelpDesk />, staffMe(["admin"]));
@@ -230,7 +239,7 @@ describe("HelpDesk conversation", () => {
   it("the details pane closes and comes back; on narrower screens it opens as a sheet", async () => {
     const user = userEvent.setup();
     nav.pathname = "/chats/t-1";
-    renderAs(<HelpDesk />, staffMe(["operations"]));
+    renderAs(<HelpDesk />, staffMe(["admin"]));
     const details = await screen.findByRole("complementary", { name: "Details" });
     await user.click(within(details).getByRole("button", { name: "Close details" }));
     expect(screen.queryByRole("complementary", { name: "Details" })).not.toBeInTheDocument();
@@ -250,22 +259,12 @@ describe("HelpDesk conversation", () => {
   it("phones go back to the inbox", async () => {
     const user = userEvent.setup();
     nav.pathname = "/chats/t-1";
-    renderAs(<HelpDesk />, staffMe(["operations"]));
+    renderAs(<HelpDesk />, staffMe(["admin"]));
     await screen.findByRole("log");
     await user.click(screen.getByRole("button", { name: "Back to inbox" }));
     expect(router.push).toHaveBeenCalledWith("/chats", { scroll: false });
     expect(screen.queryByRole("log")).not.toBeInTheDocument();
     expect(screen.getByText("Pick a conversation")).toBeInTheDocument();
-  });
-
-  it("roles that cannot read customers see the chat without a profile link", async () => {
-    nav.pathname = "/chats/t-1";
-    renderAs(<HelpDesk />, staffMe(["admin"]));
-    const details = await screen.findByRole("complementary", { name: "Details" });
-    expect(within(details).queryByRole("link", { name: "View profile" })).not.toBeInTheDocument();
-    expect(within(details).getByText("acc-sarah")).toBeInTheDocument();
-    expect(within(details).getByText("LW-7K2Q9P")).toBeInTheDocument();
-    expect(fetchMock.mock.calls.some((c) => String(c[0]).startsWith("/api/customers/") || String(c[0]).startsWith("/api/loans"))).toBe(false);
   });
 });
 
@@ -275,12 +274,13 @@ describe("ChatThread", () => {
     const onChanged = vi.fn();
     const reply: SupportMessage = { id: "m4", author: "staff", author_name: "Ann Mukasa", body: "Found it: the payment is now applied.", created_at: "2026-11-12T10:00:00Z" };
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (!String(url).startsWith("/api/support")) return base(String(url));
       if (String(url).endsWith("/messages") && init?.method === "POST") return jsonResponse(201, reply);
       if (String(url).startsWith("/api/customers/")) return jsonResponse(200, customer());
       if (String(url).startsWith("/api/loans")) return jsonResponse(200, []);
       return jsonResponse(200, detail());
     });
-    renderAs(<ChatThread ticketId="t-1" onChanged={onChanged} />, staffMe(["loan_officer"]));
+    renderAs(<ChatThread ticketId="t-1" onChanged={onChanged} />, staffMe(["admin"]));
     const box = await screen.findByLabelText("Reply to the borrower");
     await user.type(box, "  Found it: the payment is now applied.  ");
     await user.click(screen.getByRole("button", { name: "Send" }));
@@ -301,6 +301,7 @@ describe("ChatThread", () => {
     const user = userEvent.setup();
     const sent: RequestInit[] = [];
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (!String(url).startsWith("/api/support")) return base(String(url));
       if (String(url).endsWith("/messages")) {
         sent.push(init!);
         if (sent.length === 1) throw new TypeError("network down");
@@ -325,6 +326,7 @@ describe("ChatThread", () => {
   it("explains a reply to a conversation closed meanwhile", async () => {
     const user = userEvent.setup();
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (!String(url).startsWith("/api/support")) return base(String(url));
       if (String(url).endsWith("/messages") && init?.method === "POST") return jsonResponse(409, { error: "support_ticket_closed", detail: "closed" });
       return jsonResponse(200, detail());
     });
@@ -338,6 +340,7 @@ describe("ChatThread", () => {
     const user = userEvent.setup();
     let status: StaffSupportTicket["status"] = "open";
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (!String(url).startsWith("/api/support")) return base(String(url));
       if (String(url).endsWith("/status")) {
         status = JSON.parse(String(init!.body)).status;
         return jsonResponse(200, ticket({ status }));
@@ -394,11 +397,11 @@ describe("ChatThread", () => {
   });
 
   it("does not poll a closed conversation", async () => {
-    fetchMock.mockImplementation(async () => jsonResponse(200, detail({ status: "closed" })));
+    fetchMock.mockImplementation(async (url: string) => (String(url).startsWith("/api/support") ? jsonResponse(200, detail({ status: "closed" })) : base(url)));
     renderAs(<ChatThread ticketId="t-1" pollMs={20} />, staffMe(["admin"]));
     await screen.findByRole("log");
     await new Promise((r) => setTimeout(r, 120));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.filter((c) => String(c[0]).startsWith("/api/support"))).toHaveLength(1);
   });
 
   it("an unknown conversation says so without Retry and offers the way back", async () => {

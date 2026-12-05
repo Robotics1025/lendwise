@@ -28,7 +28,7 @@ from lending.main import (
 )
 from tests.integration.conftest import truncate_all
 
-OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
+OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
 # Nothing listens on port 1: connecting fails at once, without touching a real database.
 UNREACHABLE_DB = "postgresql+psycopg://lending:secret-password@127.0.0.1:1/lending"
 OPTIONAL_ENV = (
@@ -149,7 +149,7 @@ def test_migrate_needs_a_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_alembic_head_is_the_newest_migration() -> None:
-    assert alembic_head() == "0027"
+    assert alembic_head() == "0028"
 
 
 # --- Against PostgreSQL ---------------------------------------------------------------------
@@ -167,7 +167,7 @@ def production_db(production_env: pytest.MonkeyPatch, engine: Engine) -> Iterato
 def test_migrate_command_is_idempotent_at_head(production_db: Engine) -> None:
     out = io.StringIO()
     assert migrate_command(out) == 0
-    assert out.getvalue().strip() == "database migrated to 0027"
+    assert out.getvalue().strip() == "database migrated to 0028"
 
 
 @pytest.mark.postgres
@@ -186,10 +186,10 @@ def test_production_app_is_ready_without_dev_headers_or_seed_data(production_db:
 @pytest.mark.postgres
 def test_readyz_reports_pending_migrations(production_db: Engine) -> None:
     history = migration_history()
-    assert history is not None and history.head == "0027" and "0011" in history.older
+    assert history is not None and history.head == "0028" and "0011" in history.older
     assert database_readiness(production_db, history)() is None
     # This code is newer than the database: wait for `migrate`.
-    ahead = MigrationHistory(head="9999", older=history.older | {"0024", "0027"})
+    ahead = MigrationHistory(head="9999", older=history.older | {"0024", "0028"})
     assert database_readiness(production_db, ahead)() == "migrations_pending"
 
 

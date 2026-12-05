@@ -5,7 +5,6 @@ vi.mock("@/lib/server/session", () => ({ getSessionToken: async () => auth.token
 
 import { GET as listApplications } from "./applications/route";
 import { POST as decide } from "./applications/[id]/decision/route";
-import { POST as assign } from "./applications/[id]/assignment/route";
 import { GET as getApplication } from "./applications/[id]/route";
 import { GET as listReviews } from "./identity-reviews/route";
 import { POST as decideIdentity } from "./identity-reviews/[id]/decision/route";
@@ -37,10 +36,10 @@ const write = (method: string, headers: Record<string, string>, body: unknown) =
   new Request("http://localhost/api/x", { method, headers: { ...same, ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
 
 describe("application proxies", () => {
-  it("forward only status, assignee, cursor and limit with the bearer token", async () => {
+  it("forward only status, cursor and limit with the bearer token", async () => {
     const res = await listApplications(new Request("http://localhost/api/applications?status=submitted,in_review&assignee=me&limit=25&evil=1&cursor=abc"));
     expect(res.status).toBe(200);
-    expect(calledUrl()).toBe("http://localhost:8000/v1/loan-applications?status=submitted%2Cin_review&assignee=me&cursor=abc&limit=25");
+    expect(calledUrl()).toBe("http://localhost:8000/v1/loan-applications?status=submitted%2Cin_review&cursor=abc&limit=25");
     expect(calledHeaders().Authorization).toBe("Bearer staff-session-token-0123456789");
     expect(calledHeaders()["X-Dev-Actor-Id"]).toBeUndefined();
   });
@@ -77,12 +76,6 @@ describe("application proxies", () => {
     const res = await decide(write("POST", { "idempotency-key": "decision-key-123" }, { outcome: "approve", reason_codes: ["A01"], note: "" }), params({ id: "app-1" }));
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "identity_not_verified", detail: "Borrower identity is not verified." });
-  });
-
-  it("assignment forwards {assignee_id}", async () => {
-    await assign(write("POST", { "idempotency-key": "assign-key-123" }, { assignee_id: "me-1" }), params({ id: "app-1" }));
-    expect(calledUrl()).toBe("http://localhost:8000/v1/loan-applications/app-1/assignment");
-    expect(JSON.parse(String(calledInit().body))).toEqual({ assignee_id: "me-1" });
   });
 
   it("maps an unreachable backend to 502", async () => {

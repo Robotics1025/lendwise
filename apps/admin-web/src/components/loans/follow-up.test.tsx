@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -9,10 +9,9 @@ import { jsonResponse, renderAs } from "@/test/render";
 
 import { FollowUpPanel } from "./FollowUpPanel";
 
-const EMPTY: LoanFollowUpView = { loan_id: "loan-d", assignee: null, promise: null, items: [] };
+const EMPTY: LoanFollowUpView = { loan_id: "loan-d", promise: null, items: [] };
 const AFTER: LoanFollowUpView = {
   loan_id: "loan-d",
-  assignee: { staff_id: "staff-ann", staff_name: "Ann", at: "2026-12-11T09:00:00Z" },
   promise: { amount: "20000", currency: "UGX", by: "2026-12-13", made_at: "2026-12-11T09:00:00Z", state: "waiting", paid_since: "0" },
   items: [
     {
@@ -40,24 +39,19 @@ afterEach(() => {
 });
 
 describe("FollowUpPanel", () => {
-  it("records a call with a reason and a promise, and takes the loan", async () => {
+  it("records a call with a reason and a promise", async () => {
     let state = EMPTY;
     stub((url, init) => {
       if (url.pathname === "/api/loans/loan-d/follow-ups" && init?.method === "POST") {
-        state = { ...AFTER, assignee: null };
-        return jsonResponse(201, state);
-      }
-      if (url.pathname === "/api/loans/loan-d/assignee") {
         state = AFTER;
-        return jsonResponse(200, state);
+        return jsonResponse(201, state);
       }
       return jsonResponse(200, state);
     });
     const user = userEvent.setup();
     const { container } = renderAs(<FollowUpPanel loanId="loan-d" currency="UGX" />);
 
-    expect(await screen.findByText("Nobody is on this loan yet")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add follow-up" }));
+    await user.click(await screen.findByRole("button", { name: "Add follow-up" }));
     await user.click(screen.getByRole("button", { name: "Save follow-up" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Say whether you reached them.");
 
@@ -80,18 +74,12 @@ describe("FollowUpPanel", () => {
       promise_amount: "20000",
       promise_by: "2030-12-13",
     });
-
-    await user.click(screen.getByRole("button", { name: "Take it" }));
-    await waitFor(() => expect(screen.getByText("you")).toBeInTheDocument());
-    const put = fetchMock.mock.calls.find((c) => c[1]?.method === "PUT");
-    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ staff_id: "staff-ann", staff_name: null });
   });
 
-  it("auditors read but cannot add or take", async () => {
+  it("auditors read but cannot add", async () => {
     stub(() => jsonResponse(200, AFTER));
     renderAs(<FollowUpPanel loanId="loan-d" currency="UGX" />, staffMe(["auditor"]));
     expect(await screen.findByText("Pays on Saturday")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add follow-up" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Take|Let go/ })).toBeNull();
   });
 });

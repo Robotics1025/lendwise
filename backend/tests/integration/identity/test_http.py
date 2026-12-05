@@ -53,7 +53,7 @@ ME_FIELDS = {
     "profile",
     "avatar_version",
 }
-OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
+OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
 DEV_BORROWER = {"X-Dev-Actor-Id": "borrower-1", "X-Dev-Actor-Roles": "borrower"}
 ONBOARDING = {
     "full_name": "Amina Nakato",

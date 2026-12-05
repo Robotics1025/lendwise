@@ -50,8 +50,8 @@ from tests.support_kyc import (
     review_codes,
 )
 
-OFFICER = Actor("officer-1", frozenset({Role.LOAN_OFFICER}))
-MANAGER = Actor("manager-1", frozenset({Role.CREDIT_MANAGER}))
+OFFICER = Actor("officer-1", frozenset({Role.ADMIN}))
+MANAGER = Actor("manager-1", frozenset({Role.ADMIN}))
 AUDITOR = Actor("auditor-1", frozenset({Role.AUDITOR}))
 PHOTO = image_bytes()
 BACK_PHOTO = image_bytes(color=BACK)
@@ -526,7 +526,7 @@ def test_staff_cannot_review_their_own_identity(
     kyc: IdentityVerificationService, borrower: Actor
 ) -> None:
     submitted(kyc, borrower)
-    both = Actor(borrower.id, frozenset({Role.BORROWER, Role.LOAN_OFFICER}))
+    both = Actor(borrower.id, frozenset({Role.BORROWER, Role.ADMIN}))
     with pytest.raises(PermissionDenied):
         decide(kyc, borrower, actor=both)
 
@@ -535,9 +535,6 @@ def test_staff_cannot_review_their_own_identity(
     "actor",
     [
         Actor("b", frozenset({Role.BORROWER})),
-        Actor("p", frozenset({Role.PRODUCT_MANAGER})),
-        Actor("o", frozenset({Role.OPERATIONS})),
-        Actor("a", frozenset({Role.ADMIN})),
     ],
     ids=lambda a: next(iter(a.roles)).value,
 )

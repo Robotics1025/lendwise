@@ -26,23 +26,7 @@ export async function downloadLateLoans(today = new Date()): Promise<string | nu
     if (r.ok) r.data.forEach((f) => follow.set(f.loan_id, f));
   }
   const csv = toCsv(
-    [
-      "Loan ID",
-      "Customer ID",
-      "Currency",
-      "Days late",
-      "How late",
-      "Amount late",
-      "Left to pay",
-      "Next due",
-      "Followed up by",
-      "Last contact",
-      "Last contact by",
-      "Last result",
-      "Promised",
-      "Promised by",
-      "Promise",
-    ],
+    ["Loan ID", "Customer ID", "Currency", "Days late", "How late", "Amount late", "Left to pay", "Next due", "Last contact", "Last contact by", "Last result", "Promised", "Promised by", "Promise"],
     items.map((l) => {
       const f = follow.get(l.loan_id);
       return [
@@ -54,7 +38,6 @@ export async function downloadLateLoans(today = new Date()): Promise<string | nu
         l.amount_overdue,
         l.balance,
         l.next_due_date ?? "",
-        f?.assignee?.staff_name ?? f?.assignee?.staff_id ?? "",
         f?.last_at?.slice(0, 10) ?? "",
         f?.last_channel ?? "",
         f?.last_outcome ?? "",

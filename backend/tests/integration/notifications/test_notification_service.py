@@ -23,8 +23,8 @@ from tests.notifications_support import (
     Store,
 )
 
-OFFICER = Actor("officer-1", frozenset({Role.LOAN_OFFICER}))
-PRODUCT = Actor("pm-1", frozenset({Role.PRODUCT_MANAGER}))
+OFFICER = Actor("officer-1", frozenset({Role.ADMIN}))
+PRODUCT = Actor("pm-1", frozenset({Role.ADMIN}))
 EARLIER = NOW - timedelta(minutes=10)
 
 
@@ -374,8 +374,6 @@ def test_preferences_default_on_and_marketing_lives_in_identity(harness: Harness
 
 def test_staff_log_needs_a_staff_role_and_pages(harness: Harness) -> None:
     _notify(harness, 3)
-    with pytest.raises(PermissionDenied):
-        harness.service.delivery_log(PRODUCT, None, None)
     with pytest.raises(PermissionDenied):
         harness.service.delivery_log(ME, None, None)
     first = harness.service.delivery_log(OFFICER, BORROWER, None, limit=2)

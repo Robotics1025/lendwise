@@ -1,7 +1,7 @@
 "use client";
 
 import type { ActivityItem as BackendActivity, ApplicationView, DecisionView, IdentityStatus, Offer, ReasonCode } from "@lendwise/api-types";
-import { ArrowRight, Banknote, CalendarClock, CircleCheck, CircleX, Eye, History, Inbox, Lock, TrendingUp, UserPlus, UserRound, type LucideIcon } from "lucide-react";
+import { ArrowRight, Banknote, CalendarClock, CircleCheck, CircleX, Eye, History, Inbox, Lock, TrendingUp, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -28,7 +28,6 @@ import { useBorrowerNames } from "../BorrowerName";
 import { BorrowerLimitPanel, LimitsNotSetUp, limitSummary, type LimitLoad } from "../borrower-limit/BorrowerLimitPanel";
 import { useMe } from "../shell/MeContext";
 import { productName } from "./ApplicationList";
-import { AssignDialog } from "./AssignDialog";
 import { DecisionForm } from "./DecisionForm";
 import { idCheckHref } from "./IdentityList";
 import { WaitBadge } from "./parts";
@@ -61,7 +60,6 @@ export function ApplicationDetail({ applicationId }: { applicationId: string }) 
   const [identity, setIdentity] = useState<Identity>({ kind: "loading" });
   const [limit, setLimit] = useState<LimitLoad>({ kind: "loading" });
   const [tab, setTab] = useState("overview");
-  const [assigning, setAssigning] = useState(false);
   const [version, setVersion] = useState(0);
   const [now] = useState(() => new Date());
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -136,7 +134,6 @@ export function ApplicationDetail({ applicationId }: { applicationId: string }) 
   const decided = isDecided(app);
   const reasonCodes = Array.isArray(codes) ? codes : [];
   const borrowerName = names[app.borrower_id];
-  const owner = app.assignee_id ? (app.assignee_id === me.id ? "You" : app.assignee_id) : "Unassigned";
   const aboveLimit = limit.kind === "loaded" && compareAmount(app.amount, limit.limit.limit) > 0;
 
   return (
@@ -168,16 +165,8 @@ export function ApplicationDetail({ applicationId }: { applicationId: string }) 
           {productName(app.product_id)} prices, version {app.product_version} · sent in {formatDateTime(app.submitted_at)}
         </>
       }
-      actions={
-        canDecide && isOpen(app.status) ? (
-          <Button variant="outline" className="bg-card" onClick={() => setAssigning(true)}>
-            <UserPlus aria-hidden="true" />
-            {app.assignee_id === me.id ? "Reassign" : "Assign"}
-          </Button>
-        ) : null
-      }
     >
-      <section aria-label="Application figures" className={cn("grid gap-4 sm:grid-cols-2", canSeeLimit ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
+      <section aria-label="Application figures" className={cn("grid gap-4 sm:grid-cols-2", canSeeLimit ? "xl:grid-cols-3" : "xl:grid-cols-2")}>
         <StatCard label="Amount asked for" icon={Banknote} value={money(app.amount)} hint={formatTerm(app.term, app.term_unit)} />
         {canSeeLimit ? (
           <StatCard
@@ -188,7 +177,6 @@ export function ApplicationDetail({ applicationId }: { applicationId: string }) 
           />
         ) : null}
         <StatCard label="Answer by" icon={CalendarClock} value={formatDay(app.sla_due_at)} hint={decided ? "Decided" : `${timeIn(app.sla_due_at)} Kampala time`} />
-        <StatCard label="Owner" icon={UserRound} value={owner} hint={app.assignee_id ? undefined : "Nobody has taken it yet"} />
       </section>
 
       {canSeeLimit && (aboveLimit || limit.kind === "not_set_up" || (limit.kind === "loaded" && limit.limit.status === "frozen")) ? (
@@ -253,7 +241,6 @@ export function ApplicationDetail({ applicationId }: { applicationId: string }) 
                     },
                     { label: "Sent in", value: formatDateTime(app.submitted_at) },
                     { label: "Answer by", value: formatDateTime(app.sla_due_at) },
-                    { label: "Owner", value: app.assignee_id && app.assignee_id !== me.id ? <span className="font-mono">{app.assignee_id}</span> : owner },
                   ]}
                 />
               </DetailCard>
@@ -313,16 +300,6 @@ export function ApplicationDetail({ applicationId }: { applicationId: string }) 
           ) : null}
         </aside>
       </div>
-
-      <AssignDialog
-        open={assigning}
-        applicationIds={[app.id]}
-        onClose={() => setAssigning(false)}
-        onAssigned={(updated) => {
-          setLoad({ kind: "loaded", app: updated[0]! });
-          setVersion((v) => v + 1);
-        }}
-      />
     </DetailLayout>
   );
 }
@@ -378,7 +355,6 @@ function ApplicantCard({ app }: { app: ApplicationView }) {
 
 const EVENT_ICONS: { match: RegExp; icon: LucideIcon; tone: "info" | "success" | "danger" | "warning" | "neutral" }[] = [
   { match: /submit/i, icon: Inbox, tone: "info" },
-  { match: /assign/i, icon: UserPlus, tone: "neutral" },
   { match: /approv|accept/i, icon: CircleCheck, tone: "success" },
   { match: /reject|declin/i, icon: CircleX, tone: "danger" },
   { match: /expire/i, icon: CalendarClock, tone: "warning" },

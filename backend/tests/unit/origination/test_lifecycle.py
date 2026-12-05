@@ -1,4 +1,4 @@
-"""Task B4 domain rules: applicant profile, SLA deadlines, assignment, reason codes, offers.
+"""Task B4 domain rules: applicant profile, SLA deadlines, reason codes, offers.
 
 Rates and fees are TEST FIXTURES, not approved lending policy.
 """
@@ -16,7 +16,6 @@ import pytest
 
 from lending.origination.domain.applicant import ApplicantProfile, IncomeSource
 from lending.origination.domain.events import (
-    ApplicationAssigned,
     ApplicationRejected,
     LoanApproved,
     OfferAccepted,
@@ -302,56 +301,13 @@ def test_naive_start_is_rejected() -> None:
         business_deadline(datetime(2026, 10, 26, 8, 0), 1, CALENDAR)  # noqa: DTZ001
 
 
-# --- Assignment ----------------------------------------------------------------------------
-
-
-def test_assign_moves_submitted_to_in_review(personal_loan_v1: ProductTerms) -> None:
-    application = new_application(personal_loan_v1)
-
-    application.assign("officer-1", at=DECIDED, assigned_by="manager-1")
-
-    assert application.status is ApplicationStatus.IN_REVIEW
-    assert application.assignee_id == "officer-1"
-    [event] = application.pull_events()
-    assert isinstance(event, ApplicationAssigned)
-    assert (event.assignee_id, event.assigned_by, event.previous_assignee_id) == (
-        "officer-1",
-        "manager-1",
-        None,
-    )
-
-
-def test_reassign_while_in_review(personal_loan_v1: ProductTerms) -> None:
-    application = new_application(personal_loan_v1)
-    application.assign("officer-1", at=DECIDED, assigned_by="officer-1")
-    application.assign("officer-2", at=DECIDED, assigned_by="manager-1")
-
-    assert (application.status, application.assignee_id) == (
-        ApplicationStatus.IN_REVIEW,
-        "officer-2",
-    )
-
-
-def test_decided_application_cannot_be_assigned(personal_loan_v1: ProductTerms) -> None:
-    with pytest.raises(StateConflict):
-        approved(personal_loan_v1).assign("officer-2", at=EXPIRES, assigned_by="manager-1")
-
-
-def test_applicant_cannot_be_assigned_their_own_application(
-    personal_loan_v1: ProductTerms,
-) -> None:
-    with pytest.raises(SelfDecisionNotAllowed):
-        new_application(personal_loan_v1).assign("borrower-1", at=DECIDED, assigned_by="manager-1")
-
-
 # --- Decisions with reason codes -----------------------------------------------------------
 
 
-def test_approve_from_in_review_issues_offer_expiring_after_validity(
+def test_approve_issues_offer_expiring_after_validity(
     personal_loan_v1: ProductTerms,
 ) -> None:
     application = new_application(personal_loan_v1)
-    application.assign("officer-1", at=DECIDED, assigned_by="officer-1")
     application.pull_events()
     quote = compute_quote(personal_loan_v1, Money.of("1000000", "UGX"), 6, date(2026, 10, 25))
 
@@ -615,24 +571,6 @@ def test_offer_cannot_expire_early_or_twice(personal_loan_v1: ProductTerms) -> N
 
 
 # --- Reconstitution ------------------------------------------------------------------------
-
-
-def test_reconstitution_rejects_in_review_without_assignee(personal_loan_v1: ProductTerms) -> None:
-    application = new_application(personal_loan_v1)
-    with pytest.raises(DomainError, match="assignee"):
-        LoanApplication(
-            id=application.id,
-            borrower_id="borrower-1",
-            product_id="personal-loan",
-            product_version=1,
-            amount=application.amount,
-            term=6,
-            term_unit="month",
-            submitted_at=SUBMITTED,
-            sla_due_at=application.sla_due_at,
-            status=ApplicationStatus.IN_REVIEW,
-            decision=None,
-        )
 
 
 def test_reconstitution_rejects_accepted_status_without_acceptance(

@@ -99,7 +99,6 @@ describe("Reports", () => {
     const follow = [
       {
         loan_id: "loan-x",
-        assignee: { staff_id: "s-1", staff_name: "Ann", at: "2026-11-11T09:00:00Z" },
         last_at: "2026-11-11T09:00:00Z",
         last_channel: "call",
         last_outcome: "reached",
@@ -121,7 +120,7 @@ describe("Reports", () => {
     const user = userEvent.setup();
     renderAs(<Reports />, staffMe(["auditor"]));
     await user.click(await screen.findByRole("button", { name: "Download late loans" }));
-    await vi.waitFor(() => expect(csv).toContain("loan-x,acc-1,UGX,9,8-30,20000,60000,2026-11-03,Ann,2026-11-11,call,reached,20000,2026-11-14,waiting"));
-    expect(csv.split("\r\n")[0]).toContain("Followed up by");
+    await vi.waitFor(() => expect(csv).toContain("loan-x,acc-1,UGX,9,8-30,20000,60000,2026-11-03,2026-11-11,call,reached,20000,2026-11-14,waiting"));
+    expect(csv.split("\r\n")[0]).not.toContain("Followed up by");
   });
 });

@@ -29,8 +29,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("CreditScoreCard", () => {
   it("shows the bureau score, its rating and the chance of not repaying, axe clean", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(200, SCORED)));
-    const { container } = renderAs(<CreditScoreCard applicationId="app-1" canRecheck />, staffMe(["loan_officer"]));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(200, SCORED)),
+    );
+    const { container } = renderAs(<CreditScoreCard applicationId="app-1" canRecheck />, staffMe(["admin"]));
     expect(await screen.findByText("722")).toBeInTheDocument();
     expect(screen.getByText("Excellent")).toBeInTheDocument();
     expect(screen.getByText("6.3% chance of not repaying")).toBeInTheDocument();
@@ -44,14 +47,17 @@ describe("CreditScoreCard", () => {
       init?.method === "POST" ? jsonResponse(200, SCORED) : jsonResponse(200, { enabled: true, check: { ...SCORED.check, status: "unavailable", scores: [] } }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    renderAs(<CreditScoreCard applicationId="app-1" canRecheck />, staffMe(["loan_officer"]));
+    renderAs(<CreditScoreCard applicationId="app-1" canRecheck />, staffMe(["admin"]));
     expect(await screen.findByText(/didn.t answer/)).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: /Check again/ }));
     expect(await screen.findByText("722")).toBeInTheDocument();
   });
 
   it("is hidden when no bureau is set up", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(200, { enabled: false, check: null })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(200, { enabled: false, check: null })),
+    );
     const { container } = renderAs(<CreditScoreCard applicationId="app-1" canRecheck={false} />, staffMe(["auditor"]));
     await vi.waitFor(() => expect(container).toBeEmptyDOMElement());
   });

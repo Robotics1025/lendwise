@@ -39,13 +39,7 @@ from lending.shared.application.serialization import to_primitive
 logger = logging.getLogger(__name__)
 
 # The customer readers (customer_service.CUSTOMER_READERS) and admins.
-STAFF_READERS = (
-    Role.LOAN_OFFICER,
-    Role.CREDIT_MANAGER,
-    Role.OPERATIONS,
-    Role.AUDITOR,
-    Role.ADMIN,
-)
+STAFF_READERS = (Role.ADMIN, Role.AUDITOR)
 
 
 @dataclass(frozen=True, slots=True)

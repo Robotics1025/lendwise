@@ -281,7 +281,7 @@ describe("ApplicationDetail", () => {
 
   it("shows the borrower's limit and level, warns above it and opens the limit tab", async () => {
     const user = userEvent.setup();
-    renderAs(<ApplicationDetail applicationId="app-1001" />, staffMe(["loan_officer"]));
+    renderAs(<ApplicationDetail applicationId="app-1001" />, staffMe(["admin"]));
     await waitFor(() => expect(screen.getByTestId("review-limit")).toHaveTextContent("UGX 400,000"));
     expect(screen.getByText("Level 3")).toBeInTheDocument();
     expect(screen.getByTestId("above-limit")).toHaveTextContent("above this borrower's current limit of UGX 400,000");
@@ -293,7 +293,7 @@ describe("ApplicationDetail", () => {
 
   it("says calmly when limits aren't set up yet", async () => {
     serve({ limit: jsonResponse(503, { error: "limit_policy_missing", detail: "No policy." }) });
-    renderAs(<ApplicationDetail applicationId="app-1001" />, staffMe(["loan_officer"]));
+    renderAs(<ApplicationDetail applicationId="app-1001" />, staffMe(["admin"]));
     await waitFor(() => expect(screen.getByTestId("review-limit")).toHaveTextContent("Not set up"));
     expect(screen.getByTestId("limits-not-set-up")).toBeInTheDocument();
   });

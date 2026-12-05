@@ -314,7 +314,7 @@ def test_a_google_account_without_a_password_may_set_one(
 
 def test_dev_header_actors_cannot_set_a_password(identity: IdentityService) -> None:
     with pytest.raises(AccountRequired):
-        identity.set_first_password(Actor("officer-1", frozenset({Role.LOAN_OFFICER})), PASSWORD)
+        identity.set_first_password(Actor("officer-1", frozenset({Role.ADMIN})), PASSWORD)
 
 
 # --- Login ---------------------------------------------------------------------------------
@@ -515,7 +515,7 @@ def test_onboarding_completes_the_profile(
 def test_staff_dev_actor_gets_a_me_without_account_and_cannot_onboard(
     identity: IdentityService,
 ) -> None:
-    officer = Actor("officer-1", frozenset({Role.LOAN_OFFICER}))
+    officer = Actor("officer-1", frozenset({Role.ADMIN}))
     assert identity.me(officer).id == "officer-1"
     with pytest.raises(AccountRequired):
         identity.complete_onboarding(

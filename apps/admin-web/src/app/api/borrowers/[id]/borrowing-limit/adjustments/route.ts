@@ -2,7 +2,7 @@ import { badId, proxyWrite, validIds } from "@/lib/server/routes";
 
 export const dynamic = "force-dynamic";
 
-/** POST …/borrowing-limit/adjustments: `{limit, reason}` + Idempotency-Key (credit_manager; audited). */
+/** POST …/borrowing-limit/adjustments: `{limit, reason}` + Idempotency-Key (admin; audited). */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!validIds(id)) return badId();

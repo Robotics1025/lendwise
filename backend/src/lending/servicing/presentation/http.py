@@ -216,14 +216,6 @@ class FollowUpRequest(BaseModel):
     promise_by: date | None = None
 
 
-class AssignRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    # None takes the loan off whoever had it.
-    staff_id: str | None = Field(default=None, max_length=128)
-    staff_name: str | None = Field(default=None, max_length=200)
-
-
 @staff_router.get("/{loan_id}/follow-ups", response_model=LoanFollowUpView)
 def follow_ups(loan_id: str, actor: CurrentActor, service: FollowUps) -> LoanFollowUpView:
     return service.for_loan(actor, loan_id)
@@ -245,13 +237,6 @@ def record_follow_up(
             promise_by=body.promise_by,
         ),
     )
-
-
-@staff_router.put("/{loan_id}/assignee", response_model=LoanFollowUpView)
-def assign(
-    loan_id: str, body: AssignRequest, actor: CurrentActor, service: FollowUps
-) -> LoanFollowUpView:
-    return service.assign(actor, loan_id, body.staff_id, body.staff_name)
 
 
 @reports_router.get("/follow-ups", response_model=list[FollowUpSummary])

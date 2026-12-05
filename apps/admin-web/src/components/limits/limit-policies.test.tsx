@@ -55,7 +55,7 @@ describe("LimitPolicies", () => {
   });
 
   it("disables Publish for the author with an explanation (maker-checker)", async () => {
-    renderAs(<LimitPolicies />, staffMe(["product_manager", "product_approver"], { id: "staff-pm" }));
+    renderAs(<LimitPolicies />, staffMe(["admin", "admin"], { id: "staff-pm" }));
     const v2 = await screen.findByTestId("policy-2");
     const publish = within(v2).getByRole("button", { name: "Publish…" });
     expect(publish).toBeDisabled();
@@ -65,7 +65,7 @@ describe("LimitPolicies", () => {
 
   it("a different approver publishes with an Idempotency-Key", async () => {
     const user = userEvent.setup();
-    renderAs(<LimitPolicies />, staffMe(["product_approver"], { id: "staff-checker" }));
+    renderAs(<LimitPolicies />, staffMe(["admin"], { id: "staff-checker" }));
     await user.click(within(await screen.findByTestId("policy-2")).getByRole("button", { name: "Publish…" }));
     const dialog = screen.getByRole("alertdialog", { name: "Publish levels version 2?" });
     expect(within(dialog).getByText("Checker (you)")).toBeInTheDocument();
@@ -79,7 +79,7 @@ describe("LimitPolicies", () => {
 
   it("a levels manager drafts levels: limits, prices, start level and default days", async () => {
     const user = userEvent.setup();
-    renderAs(<LimitPolicies />, staffMe(["product_manager"], { id: "staff-pm" }));
+    renderAs(<LimitPolicies />, staffMe(["admin"], { id: "staff-pm" }));
     await user.click(await screen.findByRole("button", { name: "New draft" }));
     const dialog = screen.getByRole("dialog", { name: "New draft levels" });
     // Prefilled from the published policy (6 levels).
@@ -127,7 +127,7 @@ describe("LimitPolicies", () => {
 
   it("the author edits their draft with PATCH", async () => {
     const user = userEvent.setup();
-    renderAs(<LimitPolicies />, staffMe(["product_manager"], { id: "staff-pm" }));
+    renderAs(<LimitPolicies />, staffMe(["admin"], { id: "staff-pm" }));
     await user.click(within(await screen.findByTestId("policy-2")).getByRole("button", { name: "Edit draft" }));
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(writes()).toHaveLength(1));

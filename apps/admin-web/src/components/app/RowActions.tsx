@@ -9,7 +9,7 @@ import { dialable } from "./QuickView";
 
 /**
  * The row's ⋯ menu (shadcn DataTableRowActions): open the side panel, call and SMS. Call and SMS
- * show only when the whole number is visible to this person (Operations); masked numbers can't be
+ * show only when the whole number is visible to this person (admins); masked numbers can't be
  * dialled.
  */
 export function RowActions({ name, phone, onView }: { name: string; phone: string | null | undefined; onView: () => void }) {

@@ -24,11 +24,11 @@ def who(actor_id: str, roles: str) -> dict[str, str]:
     return {"X-Dev-Actor-Id": actor_id, "X-Dev-Actor-Roles": roles}
 
 
-PM = who("pm-1", "product_manager")
-PM_APPROVER = who("pm-1", "product_manager,product_approver")
-APPROVER = who("ap-1", "product_approver")
-CREDIT_MANAGER = who("cm-1", "credit_manager")
-OFFICER = who("lo-1", "loan_officer")
+PM = who("pm-1", "admin")
+PM_APPROVER = who("pm-1", "admin,admin")
+APPROVER = who("ap-1", "admin")
+CREDIT_MANAGER = who("cm-1", "admin")
+OFFICER = who("lo-1", "admin")
 AUDITOR = who("au-1", "auditor")
 BORROWER = who("b-1", "borrower")
 POLICIES = "/v1/limit-policies"
@@ -138,7 +138,7 @@ def test_author_cannot_publish_their_own_policy(client: TestClient) -> None:
 def test_another_product_manager_cannot_edit_the_draft(client: TestClient) -> None:
     client.post(POLICIES, json=POLICY_BODY, headers=key(PM, "draft-key-1"))
     response = client.patch(
-        f"{POLICIES}/1", json=POLICY_BODY, headers=key(who("pm-2", "product_manager"), "rev-key-1")
+        f"{POLICIES}/1", json=POLICY_BODY, headers=key(who("pm-2", "admin"), "rev-key-1")
     )
     assert response.status_code == 403
 
@@ -225,8 +225,8 @@ def test_borrowers_cannot_reach_staff_endpoints(client: TestClient) -> None:
     assert response.status_code == 403
 
 
-@pytest.mark.parametrize("headers", [OFFICER, AUDITOR, PM, APPROVER])
-def test_only_credit_managers_adjust_limits(client: TestClient, headers: dict[str, str]) -> None:
+@pytest.mark.parametrize("headers", [AUDITOR])
+def test_only_admins_adjust_limits(client: TestClient, headers: dict[str, str]) -> None:
     publish_seed(client)
     assert adjust(client, headers=headers).status_code == 403
 

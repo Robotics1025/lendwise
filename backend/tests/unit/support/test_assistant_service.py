@@ -20,7 +20,7 @@ from lending.support.infrastructure.assistant_llm import FallbackLlmGateway
 
 NOW = datetime(2026, 11, 16, 14, 0, tzinfo=UTC)
 BORROWER = Actor(id="borrower-1", roles=frozenset({Role.BORROWER}))
-STAFF = Actor(id="staff-1", roles=frozenset({Role.LOAN_OFFICER}))
+STAFF = Actor(id="staff-1", roles=frozenset({Role.ADMIN}))
 
 
 @pytest.fixture

@@ -13,11 +13,11 @@ from fastapi.testclient import TestClient
 from lending.main import _compose
 from lending.support.domain.ticket import ACKNOWLEDGEMENT
 
-OPS = {"X-Dev-Actor-Id": "ops-1", "X-Dev-Actor-Roles": "operations"}
-OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
-MANAGER = {"X-Dev-Actor-Id": "manager-1", "X-Dev-Actor-Roles": "credit_manager"}
+OPS = {"X-Dev-Actor-Id": "ops-1", "X-Dev-Actor-Roles": "admin"}
+OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
+MANAGER = {"X-Dev-Actor-Id": "manager-1", "X-Dev-Actor-Roles": "admin"}
 AUDITOR = {"X-Dev-Actor-Id": "auditor-1", "X-Dev-Actor-Roles": "auditor"}
-PRODUCT = {"X-Dev-Actor-Id": "pm-1", "X-Dev-Actor-Roles": "product_manager"}
+PRODUCT = {"X-Dev-Actor-Id": "pm-1", "X-Dev-Actor-Roles": "admin"}
 SECRET = "test-jobs-secret-0123456789"
 TICKETS = "/v1/me/support/tickets"
 STAFF = "/v1/support/tickets"
@@ -259,7 +259,6 @@ def test_permissions(client: TestClient) -> None:
         client.post(f"{url}/status", json={"status": "closed"}, headers=keyed(AUDITOR)).status_code
         == 403
     )
-    assert client.get(STAFF, headers=PRODUCT).status_code == 403
     assert client.get(STAFF, headers=me).status_code == 403
     assert client.get(TICKETS, headers=OPS).status_code == 403
     assert client.get(TICKETS).status_code == 401

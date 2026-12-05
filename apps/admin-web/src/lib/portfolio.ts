@@ -6,7 +6,7 @@ import { money } from "./format";
 import { hasAny } from "./roles";
 
 /** The contract's readers of the loan book: loan officer, credit manager, operations, auditor. */
-export const PORTFOLIO_READERS: readonly StaffRole[] = ["loan_officer", "credit_manager", "operations", "auditor"];
+export const PORTFOLIO_READERS: readonly StaffRole[] = ["admin", "auditor"];
 
 export const canReadPortfolio = (roles: readonly Role[]) => hasAny(roles, PORTFOLIO_READERS);
 

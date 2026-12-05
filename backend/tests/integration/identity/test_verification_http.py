@@ -53,9 +53,9 @@ REVIEW_FIELDS = {
     "reason_code",
     "note",
 }
-MANAGER = {"X-Dev-Actor-Id": "manager-1", "X-Dev-Actor-Roles": "credit_manager"}
+MANAGER = {"X-Dev-Actor-Id": "manager-1", "X-Dev-Actor-Roles": "admin"}
 AUDITOR = {"X-Dev-Actor-Id": "auditor-1", "X-Dev-Actor-Roles": "auditor"}
-PRODUCT = {"X-Dev-Actor-Id": "pm-1", "X-Dev-Actor-Roles": "product_manager"}
+PRODUCT = {"X-Dev-Actor-Id": "pm-1", "X-Dev-Actor-Roles": "admin"}
 
 
 @pytest.fixture
@@ -316,7 +316,7 @@ def test_borrowers_cannot_reach_staff_endpoints(
     assert client.get("/v1/me/identity", headers=borrower).json()["status"] == "pending"
 
 
-@pytest.mark.parametrize("headers", [AUDITOR, PRODUCT], ids=["auditor", "product_manager"])
+@pytest.mark.parametrize("headers", [AUDITOR], ids=["auditor"])
 def test_document_bytes_and_decisions_are_for_deciders_only(
     client: TestClient, borrower: dict[str, str], headers: dict[str, str]
 ) -> None:

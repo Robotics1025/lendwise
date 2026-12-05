@@ -81,8 +81,8 @@ from lending.shared.domain.national_id import NIN_GENDER_MISMATCH, nin_matches_g
 
 logger = logging.getLogger(__name__)
 
-REVIEWER_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.AUDITOR)
-DECIDER_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER)
+REVIEWER_ROLES = (Role.ADMIN, Role.AUDITOR)
+DECIDER_ROLES = (Role.ADMIN,)
 MAX_LIMIT = 100
 UNIQUE_IMAGE_KINDS = frozenset({DocumentKind.ID_FRONT, DocumentKind.ID_BACK, DocumentKind.SELFIE})
 

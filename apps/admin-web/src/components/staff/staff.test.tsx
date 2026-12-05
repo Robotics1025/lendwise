@@ -43,7 +43,7 @@ describe("StaffManager", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("/api/staff?limit=50");
     expect(within(row("Cate Achieng")).getByText("Invite sent")).toBeInTheDocument();
     expect(within(row("Bob Okello")).getByText("Active")).toBeInTheDocument();
-    expect(within(row("Bob Okello")).getByText("Loan officer")).toBeInTheDocument();
+    expect(within(row("Bob Okello")).getByText("Admin")).toBeInTheDocument();
     expect(within(row("Ann Mukasa")).getByText("You")).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
@@ -65,13 +65,12 @@ describe("StaffManager", () => {
     expect(within(dialog).getByText("Choose at least one role.")).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText("Work email"), " Dan@LendWise.ug ");
     await user.type(within(dialog).getByLabelText("Full name"), "Dan Kato");
-    await user.click(within(dialog).getByRole("checkbox", { name: /Credit manager/ }));
-    await user.click(within(dialog).getByRole("checkbox", { name: /Loan officer/ }));
+    await user.click(within(dialog).getByRole("checkbox", { name: /Admin/ }));
     await user.click(within(dialog).getByRole("button", { name: "Send invite" }));
     await waitFor(() => expect(celebrate).toHaveBeenCalledWith(expect.objectContaining({ title: "Invite sent", description: expect.stringContaining("dan@lendwise.ug") })));
     const [url, init] = writes()[0];
     expect(url).toBe("/api/staff");
-    expect(JSON.parse(init.body)).toEqual({ email: "dan@lendwise.ug", full_name: "Dan Kato", roles: ["loan_officer", "credit_manager"] });
+    expect(JSON.parse(init.body)).toEqual({ email: "dan@lendwise.ug", full_name: "Dan Kato", roles: ["admin"] });
     expect(init.headers["Idempotency-Key"]).toMatch(/^.{8,128}$/);
     expect(await screen.findByText("Dan Kato")).toBeInTheDocument();
   });
@@ -96,15 +95,15 @@ describe("StaffManager", () => {
     await user.click(await screen.findByRole("button", { name: "Edit roles for Bob Okello" }));
     await user.click(screen.getByRole("button", { name: "Review change…" }));
     expect(screen.getByText("Nothing has changed.")).toBeInTheDocument();
-    await user.click(screen.getByRole("checkbox", { name: /Credit manager/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Auditor/ }));
     await user.click(screen.getByRole("button", { name: "Review change…" }));
     const confirm = screen.getByRole("alertdialog", { name: "Save the role change?" });
-    expect(within(confirm).getByText("Credit manager")).toBeInTheDocument();
+    expect(within(confirm).getByText("Auditor")).toBeInTheDocument();
     await user.click(within(confirm).getByRole("button", { name: "Save roles" }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0][0]).toBe("/api/staff/staff-bob");
     expect(writes()[0][1].method).toBe("PATCH");
-    expect(JSON.parse(writes()[0][1].body)).toEqual({ roles: ["loan_officer", "credit_manager"] });
+    expect(JSON.parse(writes()[0][1].body)).toEqual({ roles: ["admin", "auditor"] });
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Roles updated for Bob Okello"));
   });
 

@@ -127,14 +127,3 @@ class FollowUp:
             note=note,
             promise=promise,
         )
-
-
-@dataclass(frozen=True, slots=True)
-class Assignment:
-    """Who on the team is following up this late loan. None when nobody is."""
-
-    loan_id: UUID
-    staff_id: str | None
-    staff_name: str | None
-    by: str
-    at: datetime

@@ -27,28 +27,28 @@ describe("servicing pages: role gates (the backend enforces the same sets)", () 
     ["Loans", () => LoanDetailPage(id)],
     ["Customers", () => CustomersPage(none)],
     ["Customers", () => CustomerPage(id)],
-  ] as const)("%s is closed to product managers and admins", async (area, make) => {
-    render(await pageFor(["product_manager", "admin"], make));
+  ] as const)("%s is closed to non-staff", async (area, make) => {
+    render(await pageFor(["borrower"], make));
     expect(screen.getByText(`${area} isn't available for your role`)).toBeInTheDocument();
   });
 
   it("opens each page for the roles that may read it", async () => {
     for (const [roles, make] of [
-      [["loan_officer"], () => LoansPage({ searchParams: Promise.resolve({ status: "overdue" }) })],
-      [["operations"], () => LoansPage({ searchParams: Promise.resolve({ tab: "payments" }) })],
-      [["credit_manager"], () => CustomersPage(none)],
+      [["admin"], () => LoansPage({ searchParams: Promise.resolve({ status: "overdue" }) })],
+      [["admin"], () => LoansPage({ searchParams: Promise.resolve({ tab: "payments" }) })],
+      [["admin"], () => CustomersPage(none)],
     ] as const) {
       const element = await pageFor([...roles], make);
       expect(element.type).not.toBe("div");
       expect((element.props as { area?: string }).area).toBeUndefined();
     }
-    const loans = await pageFor(["loan_officer"], () => LoansPage({ searchParams: Promise.resolve({ status: "overdue" }) }));
+    const loans = await pageFor(["admin"], () => LoansPage({ searchParams: Promise.resolve({ status: "overdue" }) }));
     expect((loans.props as { initial: object }).initial).toEqual({ tab: "all", status: "overdue", kind: "" });
-    const payouts = await pageFor(["operations"], () => LoansPage({ searchParams: Promise.resolve({ tab: "payments", kind: "payout" }) }));
+    const payouts = await pageFor(["admin"], () => LoansPage({ searchParams: Promise.resolve({ tab: "payments", kind: "payout" }) }));
     expect((payouts.props as { initial: object }).initial).toEqual({ tab: "payments", status: "all", kind: "payout" });
     const found = await pageFor(["auditor"], () => CustomersPage({ searchParams: Promise.resolve({ query: "  Sarah  " }) }));
     expect((found.props as { initialQuery: string }).initialQuery).toBe("Sarah");
-    const bad = await pageFor(["loan_officer"], () => LoansPage({ searchParams: Promise.resolve({ tab: "nope", status: "nope", kind: "nope" }) }));
+    const bad = await pageFor(["admin"], () => LoansPage({ searchParams: Promise.resolve({ tab: "nope", status: "nope", kind: "nope" }) }));
     expect((bad.props as { initial: object }).initial).toEqual({ tab: "all", status: "all", kind: "" });
   });
 });

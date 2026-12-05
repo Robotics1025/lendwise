@@ -54,17 +54,7 @@ SESSION_TTL = timedelta(days=30)
 STAFF_SESSION_TTL = timedelta(hours=12)
 BORROWER_ROLE = "borrower"
 # Mirrors `StaffRole` in packages/api-types (every `Role` except `borrower`).
-STAFF_ROLES = frozenset(
-    {
-        "loan_officer",
-        "credit_manager",
-        "product_manager",
-        "product_approver",
-        "operations",
-        "auditor",
-        "admin",
-    }
-)
+STAFF_ROLES = frozenset({"admin", "auditor"})
 ADMIN_ROLE = "admin"
 # Consents an onboarding recorded before the borrower profile existed (no `profile`) required.
 LEGACY_REQUIRED_CONSENTS = ("privacy_notice", "credit_reference_check")

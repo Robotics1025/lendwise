@@ -22,7 +22,7 @@ describe("BorrowerLimitPanel and Adjust limit", () => {
   });
 
   it("shows the limit, source, status and the history timeline", async () => {
-    const { container } = renderAs(<BorrowerLimitPanel borrowerId="acc-sarah" load={{ kind: "loaded", limit: borrowerLimit() }} onRetry={() => {}} onAdjusted={() => {}} />, staffMe(["loan_officer"]));
+    const { container } = renderAs(<BorrowerLimitPanel borrowerId="acc-sarah" load={{ kind: "loaded", limit: borrowerLimit() }} onRetry={() => {}} onAdjusted={() => {}} />, staffMe(["auditor"]));
     expect(screen.getByTestId("panel-limit")).toHaveTextContent("UGX 400,000");
     expect(screen.getByText("Policy · level 3")).toBeInTheDocument();
     expect(screen.getByText("Active")).toBeInTheDocument();
@@ -46,7 +46,7 @@ describe("BorrowerLimitPanel and Adjust limit", () => {
   it("credit managers adjust with a reason, a confirmation step and an Idempotency-Key", async () => {
     const user = userEvent.setup();
     const onAdjusted = vi.fn();
-    renderAs(<BorrowerLimitPanel borrowerId="acc-sarah" load={{ kind: "loaded", limit: borrowerLimit() }} onRetry={() => {}} onAdjusted={onAdjusted} />, staffMe(["credit_manager"]));
+    renderAs(<BorrowerLimitPanel borrowerId="acc-sarah" load={{ kind: "loaded", limit: borrowerLimit() }} onRetry={() => {}} onAdjusted={onAdjusted} />, staffMe(["admin"]));
     await user.click(screen.getByRole("button", { name: "Adjust limit" }));
     const dialog = screen.getByRole("dialog", { name: "Adjust borrowing limit" });
     await user.type(within(dialog).getByLabelText("New limit (UGX)"), "550,000");
@@ -72,7 +72,7 @@ describe("BorrowerLimitPanel and Adjust limit", () => {
   it("reuses the Idempotency-Key on a transient failure and explains a 403 (self-adjustment)", async () => {
     const user = userEvent.setup();
     fetchMock.mockResolvedValueOnce(jsonResponse(502, { error: "backend_unavailable" })).mockResolvedValueOnce(jsonResponse(403, { error: "forbidden", detail: "Cannot adjust your own limit." }));
-    renderAs(<BorrowerLimitPanel borrowerId="acc-sarah" load={{ kind: "loaded", limit: borrowerLimit() }} onRetry={() => {}} onAdjusted={() => {}} />, staffMe(["credit_manager"]));
+    renderAs(<BorrowerLimitPanel borrowerId="acc-sarah" load={{ kind: "loaded", limit: borrowerLimit() }} onRetry={() => {}} onAdjusted={() => {}} />, staffMe(["admin"]));
     await user.click(screen.getByRole("button", { name: "Adjust limit" }));
     await user.type(screen.getByLabelText("New limit (UGX)"), "500000");
     await user.type(screen.getByLabelText("Reason"), "Reviewed by committee");
@@ -86,7 +86,7 @@ describe("BorrowerLimitPanel and Adjust limit", () => {
   });
 
   it("disables Adjust on the credit manager's own account", () => {
-    renderAs(<BorrowerLimitPanel borrowerId="staff-ann" load={{ kind: "loaded", limit: borrowerLimit() }} onRetry={() => {}} onAdjusted={() => {}} />, staffMe(["credit_manager"]));
+    renderAs(<BorrowerLimitPanel borrowerId="staff-ann" load={{ kind: "loaded", limit: borrowerLimit() }} onRetry={() => {}} onAdjusted={() => {}} />, staffMe(["admin"]));
     expect(screen.getByRole("button", { name: "Adjust limit" })).toBeDisabled();
     expect(screen.getByText(/You can't adjust your own limit/)).toBeInTheDocument();
   });

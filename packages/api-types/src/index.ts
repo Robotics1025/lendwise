@@ -22,7 +22,7 @@ export interface DecisionView { outcome: "approve" | "reject"; reason_codes: str
   actor_id?: string; note?: string } // actor_id/note: staff responses only
 export interface ApplicationView { id: string; borrower_id: string; product_id: string; product_version: number;
   amount: Money; currency: "UGX"; term: number; term_unit: TermUnit; status: ApplicationStatus; submitted_at: string;
-  sla_due_at: string; assignee_id: string | null; applicant: ApplicantProfile | null; // null for borrower list items
+  sla_due_at: string; applicant: ApplicantProfile | null; // null for borrower list items
   decision: DecisionView | null; offer: Offer | null }
 export interface Page<T> { items: T[]; next_cursor: string | null }
 export interface ReasonCode { code: string; label: string; borrower_text: string; outcome: "approve" | "reject" }
@@ -50,7 +50,7 @@ export interface BorrowerProfile { nationality: string; district: string;
   /** Decimal string of whole UGX, e.g. "1200000"; 0 to 1,000,000,000. */
   monthly_income: string   /** Home map pin from the phone (WGS 84), inside Uganda; both or neither. */
   home_latitude?: number | null; home_longitude?: number | null }
-export type Role = "borrower" | "loan_officer" | "credit_manager" | "product_manager" | "product_approver" | "operations" | "auditor" | "admin";
+export type Role = "borrower" | "admin" | "auditor";
 export interface OriginationMetrics { open_applications: number; sla_breaches: number;
   approval_rate_30d: string | null; median_hours_to_decision_30d: string | null;
   p90_hours_to_decision_30d: string | null; submitted_per_day: { date: string; count: number }[] }

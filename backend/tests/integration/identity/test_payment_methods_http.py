@@ -19,7 +19,7 @@ from .test_phone_sign_in_http import PIN, Phones
 
 URL = "/v1/me/payment-methods"
 PHONE = "+256772123456"
-STAFF = {"X-Dev-Actor-Id": "ops-1", "X-Dev-Actor-Roles": "operations"}
+STAFF = {"X-Dev-Actor-Id": "ops-1", "X-Dev-Actor-Roles": "admin"}
 
 
 @pytest.fixture

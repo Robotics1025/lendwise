@@ -92,7 +92,7 @@ def test_demo_seed_creates_one_application_in_each_status(
         items = client.get("/v1/loan-applications", headers=OFFICER).json()["items"]
 
     assert sorted(item["status"] for item in items) == sorted(
-        ["submitted", "in_review", "approved", "offer_accepted", "rejected", "offer_expired"]
+        ["submitted", "approved", "offer_accepted", "rejected", "offer_expired"]
     )
 
 

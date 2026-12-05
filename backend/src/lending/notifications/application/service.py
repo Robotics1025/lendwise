@@ -27,7 +27,7 @@ from lending.shared.application.errors import InvalidRequest, NotFound, Permissi
 from lending.shared.application.ports import Clock
 from lending.shared.application.security import Actor, Role, require_role
 
-LOG_READERS = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.OPERATIONS, Role.AUDITOR)
+LOG_READERS = (Role.ADMIN, Role.AUDITOR)
 PLATFORMS = ("android", "ios", "web")
 MAX_LIMIT = 100
 MAX_TOKEN_LENGTH = 4096

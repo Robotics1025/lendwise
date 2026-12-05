@@ -72,11 +72,11 @@ from lending.shared.domain.money import InvalidMoney, Money
 
 log = logging.getLogger(__name__)
 
-LOAN_READERS = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.OPERATIONS, Role.AUDITOR)
-PAYOUT_RELEASERS = (Role.OPERATIONS,)
-RECONCILERS = (Role.OPERATIONS,)
+LOAN_READERS = (Role.ADMIN, Role.AUDITOR)
+PAYOUT_RELEASERS = (Role.ADMIN,)
+RECONCILERS = (Role.ADMIN,)
 # Staff who see whole mobile money numbers; everyone else sees the last three digits.
-FULL_NUMBER_READERS = (Role.OPERATIONS,)
+FULL_NUMBER_READERS = (Role.ADMIN,)
 MAX_PAGE = 200
 PAYMENT_KINDS = frozenset({"payout", "repayment"})
 # Flutterwave asks for a name on the hosted page; no borrower's name is shared.

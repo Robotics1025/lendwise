@@ -25,14 +25,6 @@ class ApplicationSubmitted(DomainEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
-class ApplicationAssigned(DomainEvent):
-    application_id: UUID
-    assignee_id: str
-    assigned_by: str
-    previous_assignee_id: str | None
-
-
-@dataclass(frozen=True, kw_only=True)
 class LoanApproved(DomainEvent):
     application_id: UUID
     borrower_id: str

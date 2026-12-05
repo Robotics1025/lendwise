@@ -17,8 +17,8 @@ from fastapi.testclient import TestClient
 
 from lending.main import _compose
 
-OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
-OPERATIONS = {"X-Dev-Actor-Id": "ops-1", "X-Dev-Actor-Roles": "operations"}
+OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
+OPERATIONS = {"X-Dev-Actor-Id": "ops-1", "X-Dev-Actor-Roles": "admin"}
 
 
 def load_seeder() -> ModuleType:
@@ -57,8 +57,7 @@ def test_seed_creates_every_stage_staff_work_with(client: TestClient) -> None:
 
     applications = client.get("/v1/loan-applications?limit=100", headers=OFFICER).json()["items"]
     statuses = Counter(a["status"] for a in applications)
-    assert statuses["submitted"] >= 2
-    assert statuses["in_review"] >= 1
+    assert statuses["submitted"] >= 3
     assert statuses["approved"] >= 1
     assert statuses["rejected"] >= 1
     assert statuses["offer_accepted"] >= 4

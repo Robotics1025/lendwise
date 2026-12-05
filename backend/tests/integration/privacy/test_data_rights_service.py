@@ -24,10 +24,10 @@ from lending.shared.domain.model import StateConflict
 T0 = datetime(2026, 11, 11, 8, 0, tzinfo=UTC)
 BORROWER = Actor("borrower-1", frozenset({Role.BORROWER}))
 OTHER = Actor("borrower-2", frozenset({Role.BORROWER}))
-OPS = Actor("ops-1", frozenset({Role.OPERATIONS}))
+OPS = Actor("ops-1", frozenset({Role.ADMIN}))
 ADMIN = Actor("admin-1", frozenset({Role.ADMIN}))
 AUDITOR = Actor("auditor-1", frozenset({Role.AUDITOR}))
-OFFICER = Actor("officer-1", frozenset({Role.LOAN_OFFICER}))
+OFFICER = Actor("officer-1", frozenset({Role.ADMIN}))
 
 
 class Clock:
@@ -136,13 +136,11 @@ def test_staff_see_who_decided_and_overdue_requests(
     assert (mine.status, mine.note) == ("refused", "We could not confirm it is you")
 
 
-def test_only_admin_and_operations_decide(service: DataRightsService) -> None:
+def test_only_admins_decide(service: DataRightsService) -> None:
     request = service.submit(BORROWER, "access", None, None)
-    for actor in (AUDITOR, OFFICER, BORROWER):
+    for actor in (AUDITOR, BORROWER):
         with pytest.raises(PermissionDenied):
             service.decide(actor, request.id, "completed", "done", "key-00004-auto")
-    with pytest.raises(PermissionDenied):
-        service.list_requests(OFFICER, None)
     with pytest.raises(PermissionDenied):
         service.list_requests(BORROWER, None)
 

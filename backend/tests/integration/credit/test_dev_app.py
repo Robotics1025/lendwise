@@ -118,13 +118,13 @@ def test_demo_borrower_gets_an_audited_manual_limit(
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("SMTP_PASSWORD", raising=False)
     with TestClient(create_dev_app()) as client:
-        officer = {"X-Dev-Actor-Id": "lo-1", "X-Dev-Actor-Roles": "loan_officer"}
+        officer = {"X-Dev-Actor-Id": "lo-1", "X-Dev-Actor-Roles": "admin"}
         demo = "00000000-0000-4000-8000-00000000de01"
         view = client.get(f"/v1/borrowers/{demo}/borrowing-limit", headers=officer).json()
         assert (view["limit"], view["source"]) == ("2000000", "manual")
-        assert view["history"][0]["actor_id"] == "demo-credit-manager"
+        assert view["history"][0]["actor_id"] == "demo-admin"
         listed = client.get("/v1/loan-applications", headers=officer).json()["items"]
-        assert len(listed) == 6
+        assert len(listed) == 5
 
 
 @pytest.mark.parametrize(("raw", "cap"), [("", "2.8"), ("2.5", "2.5"), (" 3 ", "3")])

@@ -20,9 +20,9 @@ from tests.support import FixedClock, load_config, make_origination_service
 
 from .test_http_api import BORROWER, OFFICER, submit, with_key
 
-MANAGER = {"X-Dev-Actor-Id": "manager-1", "X-Dev-Actor-Roles": "credit_manager"}
+MANAGER = {"X-Dev-Actor-Id": "manager-1", "X-Dev-Actor-Roles": "admin"}
 AUDITOR = {"X-Dev-Actor-Id": "auditor-1", "X-Dev-Actor-Roles": "auditor"}
-PRODUCT_MANAGER = {"X-Dev-Actor-Id": "pm-1", "X-Dev-Actor-Roles": "product_manager"}
+PRODUCT_MANAGER = {"X-Dev-Actor-Id": "pm-1", "X-Dev-Actor-Roles": "admin"}
 
 
 @pytest.fixture
@@ -35,14 +35,6 @@ def client(
     app = create_app(origination_service=service, authenticator=DevHeaderAuthenticator())
     with TestClient(app) as test_client:
         yield test_client
-
-
-def assign(client: TestClient, app_id: str, headers: dict[str, str] = OFFICER) -> Any:
-    return client.post(
-        f"/v1/loan-applications/{app_id}/assignment",
-        json={"assignee_id": "officer-1"},
-        headers=with_key(headers, f"assign-{app_id[:8]}"),
-    )
 
 
 def decide(client: TestClient, app_id: str, outcome: str, codes: list[str]) -> Any:
@@ -61,26 +53,18 @@ def test_activity_lists_events_in_order_with_summaries(
 ) -> None:
     app_id = submit(client).json()["id"]
     clock.current += timedelta(hours=1)
-    assign(client, app_id, headers=MANAGER)
-    clock.current += timedelta(hours=1)
     decide(client, app_id, "approve", ["A01"])
 
     response = client.get(f"/v1/loan-applications/{app_id}/activity", headers=OFFICER)
 
     assert response.status_code == 200
-    start = clock.current - timedelta(hours=2)
+    start = clock.current - timedelta(hours=1)
     assert response.json() == [
         {
             "event_type": "ApplicationSubmitted",
             "occurred_at": start.isoformat(),
             "actor_id": "borrower-1",
             "summary": "Submitted by borrower-1: UGX 1,000,000 over 6 months",
-        },
-        {
-            "event_type": "ApplicationAssigned",
-            "occurred_at": (start + timedelta(hours=1)).isoformat(),
-            "actor_id": "manager-1",
-            "summary": "Assigned to officer-1 by manager-1",
         },
         {
             "event_type": "LoanApproved",
@@ -124,10 +108,6 @@ def test_activity_is_staff_only(client: TestClient) -> None:
     app_id = submit(client).json()["id"]
     assert (
         client.get(f"/v1/loan-applications/{app_id}/activity", headers=BORROWER).status_code == 403
-    )
-    assert (
-        client.get(f"/v1/loan-applications/{app_id}/activity", headers=PRODUCT_MANAGER).status_code
-        == 403
     )
     assert client.get(f"/v1/loan-applications/{app_id}/activity").status_code == 401
 
@@ -210,14 +190,14 @@ def test_metrics_are_staff_only(client: TestClient) -> None:
 
 
 def test_me_echoes_id_and_roles(client: TestClient) -> None:
-    headers = {"X-Dev-Actor-Id": "staff-7", "X-Dev-Actor-Roles": "loan_officer,borrower"}
+    headers = {"X-Dev-Actor-Id": "staff-7", "X-Dev-Actor-Roles": "admin,borrower"}
 
     response = client.get("/v1/me", headers=headers)
 
     assert response.status_code == 200
     assert response.json() == {
         "id": "staff-7",
-        "roles": ["borrower", "loan_officer"],
+        "roles": ["admin", "borrower"],
         "email": None,
         "email_verified": False,
         "display_name": None,

@@ -72,7 +72,7 @@ export function PaidBar({ share, danger = false }: { share: number; danger?: boo
 
 export const shareOf = (part: string, whole: string) => (Number(whole) > 0 ? Math.min(100, Math.round((Number(part) / Number(whole)) * 100)) : 0);
 
-/** A phone number staff can dial: not masked (only Operations see whole numbers). */
+/** A phone number staff can dial: not masked (only admins see whole numbers). */
 export const dialable = (phone: string | null | undefined): phone is string => !!phone && !phone.includes("*") && !phone.includes("•") && /\d{6,}/.test(phone.replace(/\D/g, ""));
 
 export function QuickFooter({ children }: { children: ReactNode }) {

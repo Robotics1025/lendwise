@@ -139,7 +139,6 @@ from lending.notifications.presentation.http import staff_router as notification
 from lending.origination.application.commands import (
     AcceptOffer,
     ApplicantInput,
-    AssignApplication,
     DecideApplication,
     SubmitApplication,
 )
@@ -148,7 +147,6 @@ from lending.origination.application.expire_offers import OfferExpiryJob
 from lending.origination.application.ports import (
     BorrowerIdentity,
     BorrowerLimit,
-    StaffMember,
     UnitOfWork,
 )
 from lending.origination.application.service import OriginationService
@@ -326,34 +324,6 @@ class AccountIdentityDirectory:
             mobile_money_number=facts.mobile_money_number,
             payout_number_proven=facts.payout_number is not None,
         )
-
-
-class AccountStaffDirectory:
-    """Origination's `StaffDirectory` port, served by the identity context's accounts.
-
-    With development headers on, a non-UUID id (such as `officer-1`) is a header-claimed
-    staff member who has no account; it counts as an active reviewer. Real account ids are
-    always looked up. The production app has no development headers.
-    """
-
-    REVIEW_ROLES = frozenset({Role.LOAN_OFFICER.value, Role.CREDIT_MANAGER.value})
-
-    def __init__(
-        self, uow_factory: Callable[[], IdentityUnitOfWork], *, dev_headers: bool = False
-    ) -> None:
-        self._uow_factory = uow_factory
-        self._dev_headers = dev_headers
-
-    def get(self, staff_id: str) -> StaffMember | None:
-        try:
-            account_id = UUID(staff_id)
-        except ValueError:
-            return StaffMember(staff_id, True, self.REVIEW_ROLES) if self._dev_headers else None
-        with self._uow_factory() as uow:
-            account = uow.accounts.get(account_id)
-        if account is None or not account.is_staff:
-            return None
-        return StaffMember(str(account.id), account.active, frozenset(account.roles))
 
 
 class CreditLimitDirectory:
@@ -1041,8 +1011,8 @@ def interest_cap_monthly() -> Decimal:
 
 
 # Placeholder seed policy: author and approver are system accounts, never real staff.
-SEED_POLICY_AUTHOR = Actor("system-seed", frozenset({Role.PRODUCT_MANAGER}))
-SEED_POLICY_APPROVER = Actor("system-seed-approver", frozenset({Role.PRODUCT_APPROVER}))
+SEED_POLICY_AUTHOR = Actor("system-seed", frozenset({Role.ADMIN}))
+SEED_POLICY_APPROVER = Actor("system-seed-approver", frozenset({Role.ADMIN}))
 
 
 def seed_limit_policy(credit: CreditService, data: dict[str, Any]) -> bool:
@@ -1453,7 +1423,7 @@ class _ShiftedClock:
 
 # Obviously fake data for local demos only. Never real customer data.
 DEMO_BORROWER_ID = UUID("00000000-0000-4000-8000-00000000de01")
-DEMO_OFFICER = Actor("demo-officer-1", frozenset({Role.LOAN_OFFICER}))
+DEMO_OFFICER = Actor("demo-officer-1", frozenset({Role.ADMIN}))
 _DEMO_PROFILE = ApplicantInput(
     income_source="salary",
     monthly_income="1500000",
@@ -1544,13 +1514,13 @@ def seed_demo_borrower(
     return borrower
 
 
-DEMO_CREDIT_MANAGER = Actor("demo-credit-manager", frozenset({Role.CREDIT_MANAGER}))
+DEMO_ADMIN = Actor("demo-admin", frozenset({Role.ADMIN}))
 
 
 def seed_demo_limit(credit: CreditService, borrower: Actor) -> None:
     """Raise the fake demo borrower's limit by hand (audited) so every demo amount fits."""
     credit.adjust_limit(
-        DEMO_CREDIT_MANAGER,
+        DEMO_ADMIN,
         AdjustLimit(
             idempotency_key="demo-borrower-limit",
             borrower_id=borrower.id,
@@ -1601,15 +1571,6 @@ def seed_demo_applications(
         return svc.decide(officer, command)
 
     submit(service, "submitted", "500000")
-    in_review = submit(service, "in-review", "750000")
-    service.assign(
-        officer,
-        AssignApplication(
-            idempotency_key="demo-assign-in-review",
-            application_id=in_review,
-            assignee_id=officer.id,
-        ),
-    )
     decide(service, "approved", submit(service, "approved", "1000000"), "approve")
     accepted = decide(service, "accepted", submit(service, "accepted", "1200000"), "approve")
     if accepted.status == "approved" and accepted.offer is not None:
@@ -1751,11 +1712,11 @@ def _compose(
     authenticator: Authenticator = sessions
     if dev_headers:
         # Borrowers and staff sign in with accounts (bearer sessions); a bearer token always
-        # wins. Without one, development headers may still claim operational staff roles
-        # (scripts and tests), but never `borrower` and never `admin`.
+        # wins. Without one, development headers may still claim staff roles (scripts and
+        # tests), but never `borrower`.
         authenticator = CompositeAuthenticator(
             sessions,
-            DevHeaderAuthenticator(allowed_roles=frozenset(Role) - {Role.BORROWER, Role.ADMIN}),
+            DevHeaderAuthenticator(allowed_roles=frozenset(Role) - {Role.BORROWER}),
         )
     settings = OriginationSettings.from_dict(load_config("origination.json"))
     # DRAFT catalogue: needs client approval before real use (see the file).
@@ -1772,9 +1733,6 @@ def _compose(
             reason_codes=reason_codes,
             identities=AccountIdentityDirectory(verification),
             limits=CreditLimitDirectory(credit),
-            # The demo seed (the only service built with one_at_a_time off) assigns to the
-            # fake demo officer, who has no account.
-            staff=AccountStaffDirectory(identity_uow, dev_headers=dev_headers or not one_at_a_time),
             open_loans=open_loans,
             one_loan_at_a_time=one_at_a_time,
             test_auto_approve=loan_test_numbers_from_env(),
@@ -2161,7 +2119,7 @@ def _cli_parser() -> argparse.ArgumentParser:
     staff.add_argument("--email", required=True)
     staff.add_argument("--name", required=True, help="full name, 2 to 100 characters")
     staff.add_argument(
-        "--roles", required=True, help="comma-separated staff roles, e.g. admin or loan_officer"
+        "--roles", required=True, help="comma-separated staff roles, admin or auditor"
     )
     return parser
 

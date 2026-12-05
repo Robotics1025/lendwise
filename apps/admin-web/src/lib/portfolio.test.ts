@@ -25,8 +25,9 @@ describe("portfolio helpers", () => {
     expect(payoutsToWatch(book(["UGX"]))).toBe(3);
   });
   it("only the contract's readers see the book", () => {
-    expect(canReadPortfolio(["operations"])).toBe(true);
-    expect(canReadPortfolio(["admin", "product_manager"])).toBe(false);
+    expect(canReadPortfolio(["admin"])).toBe(true);
+    expect(canReadPortfolio(["auditor"])).toBe(true);
+    expect(canReadPortfolio(["borrower"])).toBe(false);
   });
   it("never animates from a malformed amount", () => {
     expect(displayNumber("12.5")).toBe(12.5);

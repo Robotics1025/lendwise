@@ -28,7 +28,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getMetrics, listApplications, listIdentityReviews, type ApiFailure } from "@/lib/client-api";
 import { money } from "@/lib/format";
-import { linksFor } from "@/lib/nav";
 import { canReadPortfolio, getPortfolio, moneyIn, primaryFigures } from "@/lib/portfolio";
 import { can } from "@/lib/roles";
 import { canReadLoans, canReleasePayouts } from "@/lib/servicing";
@@ -208,8 +207,6 @@ export function HomeView() {
             {links.length ? <QuickLinks links={links} /> : null}
           </div>
         ) : null}
-
-        {!stats.length && !readsMoney ? <NothingHere /> : null}
       </div>
     </>
   );
@@ -685,25 +682,4 @@ function latest(o: { apps: Load<Listed<ApplicationView>>; ids: Load<Listed<Ident
     }
   }
   return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
-}
-
-/** For roles with no queue and no money figures (levels managers and approvers): point at their pages. */
-function NothingHere() {
-  const me = useMe();
-  const pages = linksFor(me.roles).filter((l) => l.href !== "/");
-  return (
-    <section aria-labelledby="start-heading" className={cn(CARD, "grid gap-4 p-6")}>
-      <h2 id="start-heading" className="text-lg font-bold tracking-tight">
-        Nothing needs you right now
-      </h2>
-      <p className="text-sm text-muted-foreground">Your work is in these pages:</p>
-      <div className="flex flex-wrap gap-2">
-        {pages.map((p) => (
-          <Button key={p.href} asChild variant="outline">
-            <Link href={p.href}>{p.label}</Link>
-          </Button>
-        ))}
-      </div>
-    </section>
-  );
 }

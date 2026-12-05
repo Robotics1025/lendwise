@@ -168,7 +168,6 @@ class ApplicationView:
     status: str
     submitted_at: str
     sla_due_at: str
-    assignee_id: str | None
     applicant: ApplicantView | None
     decision: DecisionView | None
     offer: OfferView | None
@@ -195,7 +194,6 @@ class ApplicationView:
             status=application.status.value,
             submitted_at=application.submitted_at.isoformat(),
             sla_due_at=application.sla_due_at.isoformat(),
-            assignee_id=application.assignee_id,
             applicant=None if applicant is None else ApplicantView.of(applicant),
             decision=None if decision is None else DecisionView.of(decision, staff=staff),
             offer=None

@@ -32,12 +32,12 @@ export function getLoan(id: string): Promise<ApiResult<LoanDetailView>> {
   return request(`/api/loans/${enc(id)}`);
 }
 
-/** Operations: send a held payout, or retry a failed one under a new reference. */
+/** Admins: send a held payout, or retry a failed one under a new reference. */
 export function releasePayout(id: string, idempotencyKey: string): Promise<ApiResult<LoanView>> {
   return request(`/api/loans/${enc(id)}/payout`, post(idempotencyKey));
 }
 
-/** Operations: ask the provider again about the loan's open payments (never a new reference). */
+/** Admins: ask the provider again about the loan's open payments (never a new reference). */
 export function reconcilePayment(loanId: string, paymentId: string, idempotencyKey: string): Promise<ApiResult<LoanDetailView>> {
   return request(`/api/loans/${enc(loanId)}/payments/${enc(paymentId)}/reconcile`, post(idempotencyKey));
 }
@@ -116,22 +116,14 @@ export interface FollowUpView {
   promise: PromiseView | null;
 }
 
-export interface AssigneeView {
-  staff_id: string;
-  staff_name: string | null;
-  at: string;
-}
-
 export interface LoanFollowUpView {
   loan_id: string;
-  assignee: AssigneeView | null;
   promise: PromiseView | null;
   items: FollowUpView[];
 }
 
 export interface FollowUpSummary {
   loan_id: string;
-  assignee: AssigneeView | null;
   last_at: string | null;
   last_channel: FollowUpChannel | null;
   last_outcome: FollowUpOutcome | null;
@@ -161,11 +153,6 @@ export function getFollowUps(loanId: string): Promise<ApiResult<LoanFollowUpView
 
 export function recordFollowUp(loanId: string, body: RecordFollowUp, idempotencyKey: string): Promise<ApiResult<LoanFollowUpView>> {
   return request(`/api/loans/${enc(loanId)}/follow-ups`, write("POST", body, idempotencyKey));
-}
-
-/** `staffId: null` takes the loan off whoever had it. */
-export function assignLoan(loanId: string, staffId: string | null, staffName: string | null, idempotencyKey: string): Promise<ApiResult<LoanFollowUpView>> {
-  return request(`/api/loans/${enc(loanId)}/assignee`, write("PUT", { staff_id: staffId, staff_name: staffName }, idempotencyKey));
 }
 
 export function getFollowUpSummaries(loanIds: string[]): Promise<ApiResult<FollowUpSummary[]>> {

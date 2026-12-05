@@ -10,15 +10,14 @@ Types: `packages/api-types/src/index.ts`. Amounts are decimal strings in UGX; ti
 | `POST /v1/loan-quotes` | public | `{product_id, product_version, amount, term_months}` → `Quote` |
 | `POST /v1/loan-applications` | borrower | existing + `applicant: ApplicantDetails` → `ApplicationView`; the backend copies `nin`, `date_of_birth` and `mobile_money_number` into the stored `ApplicantProfile` from the borrower's account; only `applicant.purpose` is required, and `income_source`, `monthly_income`, `existing_loans` and `weekly_affordable_repayment` are optional and returned as `null` when not sent (ADR 0014); `income_source` is one of `salary`, `business`, `farming`, `casual`, `remittances`, `pension`, `other` (the older `salaried` is still accepted and returned as `salary`); each declared amount is at most `1000000000` (`422`, naming the field) (ADR 0025); identity must be `pending` or `verified` (else `403 {error: "identity_not_submitted"}`); one loan at a time: `409 {error: "loan_in_progress"}` while an application is submitted or in review, an offer is open, or a loan is awaiting payout or active (ADR 0018) |
 | `GET /v1/me/loan-applications?cursor&limit` | borrower | → `Page<ApplicationView>` |
-| `GET /v1/loan-applications?status&assignee&cursor&limit` | loan_officer, credit_manager, auditor | → `Page<ApplicationView>` |
-| `POST /v1/loan-applications/{id}/assignment` | loan_officer (self), credit_manager (anyone) | `{assignee_id}` + Idempotency-Key → `ApplicationView`. The assignee must be a staff account (`422 {error: "assignee_not_found"}`) with the loan_officer or credit_manager role (`422 {error: "assignee_cannot_review"}`) that is switched on (`409 {error: "assignee_inactive"}`) (ADR 0025) |
-| `POST /v1/loan-applications/{id}/decision` | loan_officer, credit_manager | `{outcome, reason_codes: string[1..4], note}` + Idempotency-Key → `ApplicationView` (approve issues offer; approve → `409 {error: "identity_not_verified"}` unless the borrower's identity is `verified`; approve checks the borrower's current limit again: `403 {error: "borrowing_frozen"}`, `422 {error: "amount_above_limit", limit}`, `409 {error: "limit_currency_mismatch"}` when the limit is in another currency (also on submit), ADR 0025) |
+| `GET /v1/loan-applications?status&cursor&limit` | admin, auditor | → `Page<ApplicationView>` |
+| `POST /v1/loan-applications/{id}/decision` | admin | `{outcome, reason_codes: string[1..4], note}` + Idempotency-Key → `ApplicationView` (approve issues offer; approve → `409 {error: "identity_not_verified"}` unless the borrower's identity is `verified`; approve checks the borrower's current limit again: `403 {error: "borrowing_frozen"}`, `422 {error: "amount_above_limit", limit}`, `409 {error: "limit_currency_mismatch"}` when the limit is in another currency (also on submit), ADR 0025) |
 | `POST /v1/loan-applications/{id}/offer/acceptance` | borrower (owner) | `{quote_total_repayable, confirmation_text}` + Idempotency-Key → `ApplicationView` |
 | `GET /v1/loan-applications/{id}/activity` | staff | → `ActivityItem[]` |
 | `GET /v1/reason-codes` | staff | → `ReasonCode[]` |
 | `GET /v1/origination/metrics` | staff | → `OriginationMetrics` |
 | `GET /v1/me` | any authenticated | → `Me` |
-| `GET/POST/PATCH /v1/loan-products…` | product_manager, product_approver | per Task B3 |
+| `GET/POST/PATCH /v1/loan-products…` | admin | per Task B3 |
 
 Borrower-facing responses never include `decision.actor_id` or `decision.note`.
 
@@ -102,10 +101,10 @@ controlled by Firebase Auth authorised domains). If unset, the Google button ren
 | `PUT /v1/me/identity` | borrower + `{nin, card_number, date_of_birth}` → `IdentityView`. A NIN (any case) or card number already on another account whose identity is `pending` or `verified` → `409 {error: "nin_in_use", detail: "This National ID is already linked to another LendWise account. Contact support."}` (audited as `identity.nin_in_use`); a NIN whose sex letter disagrees with the onboarding gender → `422 nin_gender_mismatch`. `nin`: 14 characters, upper-cased, `^C[MF][A-Z0-9]{12}$`; `card_number`: `^[0-9]{9}$`; `date_of_birth`: ISO date, age 18–75 today (Africa/Kampala). Allowed while status is `not_started`, `in_progress` or `rejected` (else `409 {error: "identity_locked"}`); sets status `in_progress` |
 | `POST /v1/me/identity/documents` | borrower, `multipart/form-data` with `kind` (`id_front`, `id_back`, `selfie`, `profile_photo`, `income_proof`) and `file` (JPEG, PNG or WebP by magic bytes, ≤ 5 MB, ≥ 600 px on the short side; `income_proof` may instead be a PDF, recognised by its leading bytes `%PDF-`, ≤ 5 MB) → `201 IdentityView`. Replaces the earlier document of the same kind. Images are re-encoded to JPEG (metadata stripped); PDFs are stored as sent; both are encrypted at rest. `profile_photo` and `income_proof` are optional and never required for submission. Same locking as PUT. `413 {error: "file_too_large"}`, `415 {error: "unsupported_image"}` (also a PDF for any kind other than `income_proof`), `422 {error: "image_too_small"}`, `422 {error: "duplicate_document"}` when the image is already this identity's `id_front`, `id_back` or `selfie`. Bodies over 6 MB are refused before parsing with `413 file_too_large`. Staff PDF downloads come with `Content-Disposition: attachment` and `Content-Security-Policy: sandbox` |
 | `POST /v1/me/identity/submission` | borrower → `IdentityView` with status `pending`; requires details + `id_front` + `id_back` (+ `selfie` when `KYC_REQUIRE_SELFIE=true`), else `422 {error: "identity_incomplete", missing: string[]}`. `KYC_REQUIRE_SELFIE` defaults to `true` in the production app. The NIN is re-checked here (`409 nin_in_use`) |
-| `GET /v1/identity-reviews?status&cursor&limit` | loan_officer, credit_manager, auditor → `Page<IdentityReview>` (oldest submitted first) |
-| `GET /v1/identity-reviews/{account_id}` | loan_officer, credit_manager, auditor → `IdentityReview` |
-| `GET /v1/identity-reviews/{account_id}/documents/{kind}` | loan_officer, credit_manager → `image/jpeg` bytes, or `application/pdf` for a PDF `income_proof`; `Cache-Control: no-store`; every read is recorded in the audit log |
-| `POST /v1/identity-reviews/{account_id}/decision` | loan_officer, credit_manager + `{outcome: "verify" \| "reject", reason_code, note}` + Idempotency-Key → `IdentityReview`. Only from `pending` (else `409`). Reject reason codes (draft, `config/identity_reason_codes.json`): `ID_UNREADABLE`, `ID_DETAILS_MISMATCH`, `NAME_MISMATCH`, `SELFIE_MISMATCH`, `ID_EXPIRED_OR_INVALID`; verify uses `ID_OK`. A rejected borrower can correct and resubmit |
+| `GET /v1/identity-reviews?status&cursor&limit` | admin, auditor → `Page<IdentityReview>` (oldest submitted first) |
+| `GET /v1/identity-reviews/{account_id}` | admin, auditor → `IdentityReview` |
+| `GET /v1/identity-reviews/{account_id}/documents/{kind}` | admin → `image/jpeg` bytes, or `application/pdf` for a PDF `income_proof`; `Cache-Control: no-store`; every read is recorded in the audit log |
+| `POST /v1/identity-reviews/{account_id}/decision` | admin + `{outcome: "verify" \| "reject", reason_code, note}` + Idempotency-Key → `IdentityReview`. Only from `pending` (else `409`). Reject reason codes (draft, `config/identity_reason_codes.json`): `ID_UNREADABLE`, `ID_DETAILS_MISMATCH`, `NAME_MISMATCH`, `SELFIE_MISMATCH`, `ID_EXPIRED_OR_INVALID`; verify uses `ID_OK`. A rejected borrower can correct and resubmit |
 
 Status flow: `not_started` → `in_progress` (details or a document saved) → `pending` (submitted) → `verified` | `rejected` (→ `in_progress` on any change).
 Testing aid (2026-11-23): `KYC_TEST_AUTO_APPROVE` (comma-separated `+2567XXXXXXXX` sign-in numbers) verifies those numbers at submission (`decided_by` `verifier:test-numbers`, reason `ID_OK`); `POST /v1/me/identity/submission` while `pending` re-checks only those numbers and is otherwise unchanged. Use Firebase test numbers or the team's phones only; clear it before launch.
@@ -117,7 +116,7 @@ Testing aid (2026-11-23): `KYC_TEST_AUTO_APPROVE` (comma-separated `+2567XXXXXXX
 ## Staff accounts and admin sign-in (added 2026-10-25)
 
 Staff use the same accounts, sessions and `POST /v1/auth/login` as borrowers; their `Me.roles` hold staff roles
-(`loan_officer`, `credit_manager`, `product_manager`, `product_approver`, `operations`, `auditor`, `admin`) and never
+(`admin` or `auditor`, ADR 0035) and never
 `borrower`. There is no public staff sign-up and no Google sign-in for staff.
 
 | Endpoint | Rule |
@@ -146,12 +145,12 @@ Day products: interest = principal × monthly_interest_rate × term / 30 (flat, 
 | `GET /v1/me/borrowing-limit` | borrower → `BorrowingLimit` |
 | `POST /v1/loan-quotes` | public; unchanged apart from `term`/`term_unit`; `422 term_not_allowed` if the term is not in `allowed_terms` |
 | `POST /v1/loan-applications` | as before; `422 {error: "amount_above_limit", limit}` when amount > the borrower's current limit; `403 {error: "borrowing_frozen"}` when frozen |
-| `GET /v1/borrowers/{id}/borrowing-limit` | loan_officer, credit_manager, auditor → `BorrowingLimit` + `history: LimitChange[]` (newest first) |
-| `POST /v1/borrowers/{id}/borrowing-limit/adjustments` | credit_manager + `{limit, reason}` (reason 5–500 chars) + Idempotency-Key → `BorrowingLimit`; limit must be ≥ 0 and ≤ the highest product maximum; audited |
-| `GET /v1/limit-policies` | product_manager, product_approver, credit_manager, auditor → `LimitPolicyView[]` (all versions) |
-| `POST /v1/limit-policies` | product_manager + `LimitPolicyTerms` + Idempotency-Key → draft `LimitPolicyView` |
-| `PATCH /v1/limit-policies/{version}` | product_manager (author) edits a draft |
-| `POST /v1/limit-policies/{version}/publication` | product_approver who is not the author + Idempotency-Key → published (previous published version retired) |
+| `GET /v1/borrowers/{id}/borrowing-limit` | admin, auditor → `BorrowingLimit` + `history: LimitChange[]` (newest first) |
+| `POST /v1/borrowers/{id}/borrowing-limit/adjustments` | admin + `{limit, reason}` (reason 5–500 chars) + Idempotency-Key → `BorrowingLimit`; limit must be ≥ 0 and ≤ the highest product maximum; audited |
+| `GET /v1/limit-policies` | admin, auditor → `LimitPolicyView[]` (all versions) |
+| `POST /v1/limit-policies` | admin + `LimitPolicyTerms` + Idempotency-Key → draft `LimitPolicyView` |
+| `PATCH /v1/limit-policies/{version}` | admin (author) edits a draft |
+| `POST /v1/limit-policies/{version}/publication` | an admin who is not the author + Idempotency-Key → published (previous published version retired) |
 | Product publication | `422 {error: "rate_above_cap", cap}` when `monthly_interest_rate` > `INTEREST_CAP_MONTHLY` (backend env, default `2.8`) |
 | Product draft, revision and publication | `422 {error: "fee_above_limit", detail}` when a fixed fee is not below `min_amount`, a percentage fee or all percentage fees together exceed 30%, or the fees on `min_amount` would take the whole amount (ADR 0025; a sanity limit, not approved fee policy) |
 | Product draft, revision and publication | `422 {error: "term_too_short", minimum, term_unit, detail}` when an allowed term gives less than 61 days to repay in full: day terms below 61, month terms below 3 (week terms below 9 if a week unit is added). Owner decision 2026-11-15 for the Google Play Personal Loan policy (ADR 0026). Stored versions still load; publication re-checks them |
@@ -267,16 +266,16 @@ strings in `currency`.
   card provider's `checkout_url`) with "Pay with test card" and "Decline"; `POST` with form field
   `outcome=success|decline` settles it and redirects to the return page. No card is charged.
   The production app never serves it.
-- `GET /v1/loans?status=&borrower_id=&limit=` (loan officer, credit manager, operations, auditor)
+- `GET /v1/loans?status=&borrower_id=&limit=` (admin, auditor)
   lists loans, newest first (`limit` 1-200, default 100).
-- `POST /v1/loans/{id}/payout` (operations) sends a held payout, or retries a failed one with a
+- `POST /v1/loans/{id}/payout` (admin) sends a held payout, or retries a failed one with a
   new reference. `422` while payouts are switched off, `409` for a loan already paid out.
 
 ### Staff reads of the loan book (added 2026-11-11)
 
-Readers: loan officer, credit manager, operations, auditor. Anyone else (borrowers included) gets
+Readers: admin, auditor. Anyone else (borrowers included) gets
 `403`; no session `401`. Mobile money numbers in staff responses (`pay_to`, `msisdn`) show only
-their last three digits, e.g. `**********456`, unless the reader has the `operations` role. These
+their last three digits, e.g. `**********456`, unless the reader has the `admin` role. These
 reads never call the provider. Offset pages are `{items, next_offset: number | null}`
 (`limit` 1-200, `offset` ≥ 0).
 
@@ -297,7 +296,7 @@ reads never call the provider. Offset pages are `{items, next_offset: number | n
   currencies: {currency, disbursed_total, outstanding_balance, repaid_total, overdue_amount,
   overdue_count, buckets: {bucket, count, amount}[]}[]}`. `disbursed_total` is the amount sent
   on loans that were paid out; `outstanding_balance` and `overdue_amount` cover active loans.
-- `POST /v1/loans/{id}/payments/{payment_id}/reconcile` (operations only) asks the provider again
+- `POST /v1/loans/{id}/payments/{payment_id}/reconcile` (admin only) asks the provider again
   about the loan's open payments and records any final answer; returns `LoanDetail`. It never
   sends a new reference: one the provider never saw is resent under the same reference, so money
   cannot move twice. Unknown loan or payment `404`.
@@ -308,9 +307,9 @@ equal credits in every entry.
 ## Customers and audit log (staff, added 2026-11-11)
 
 Responses carry `Cache-Control: no-store`. NINs show only their last four characters to every
-role; phone numbers show their last three digits unless the reader has the `operations` role.
+role; phone numbers show their last three digits unless the reader has the `admin` role.
 
-- `GET /v1/customers?query=&cursor=&limit=` (loan officer, credit manager, operations, auditor)
+- `GET /v1/customers?query=&cursor=&limit=` (admin, auditor)
   → `Page<CustomerSummary>` `{id, full_name, phone, identity_status, created_at}`: borrower
   accounts only, newest first (`limit` 1-100, default 20). `query` (≤100 characters) matches part
   of the name or email, part of a phone number when it has 3+ digits (`0772...`, `256...` and
@@ -325,7 +324,7 @@ role; phone numbers show their last three digits unless the reader has the `oper
   unknown ids `404`. The admin console reads the customer's loans with `GET /v1/loans?borrower_id=`.
 - `GET /v1/customers/{id}/avatar` (same readers and admin) → the borrower's profile photo, see
   "Profile photo" below.
-- `GET /v1/audit-log?account_id=&cursor=&limit=` (auditor, admin, credit manager) →
+- `GET /v1/audit-log?account_id=&cursor=&limit=` (admin, auditor) →
   `Page<AuditLogEntry>` `{id, occurred_at, actor_id, action, account_id, detail}`, newest first
   (`limit` 1-100, default 50). Covers identity and staff-account actions. A non-UUID
   `account_id` or bad `cursor` is `422`.
@@ -349,7 +348,7 @@ verified)". Stored encrypted like ID documents, as a metadata-free 512x512 JPEG.
 | `PUT /v1/me/avatar` | borrower, `multipart/form-data` with `file` (JPEG, PNG or WebP by magic bytes, ≤ 5 MB, ≤ 40 MP, ≥ 128 px on the short side) → `200 {version, updated_at, width, height}`. Re-encoded (EXIF/GPS stripped), centre-cropped square, 512x512 JPEG q85. Replaces the earlier photo and bumps `version`. `413 {error: "file_too_large"}`, `415 {error: "unsupported_image"}`, `422 {error: "image_too_small"}`; staff or development callers without an account `403 {error: "account_required"}` |
 | `GET /v1/me/avatar` | borrower → `image/jpeg` with `Cache-Control: private, no-cache`, `ETag: "v<version>"`, `X-Content-Type-Options: nosniff`; a matching `If-None-Match` → `304`; `404` when there is none |
 | `DELETE /v1/me/avatar` | borrower → `204` (also when there is none) |
-| `GET /v1/customers/{id}/avatar` | loan_officer, credit_manager, operations, auditor, admin → as `GET /v1/me/avatar`; staff accounts, unknown ids and borrowers without a photo `404`. Views are not audited |
+| `GET /v1/customers/{id}/avatar` | admin, auditor → as `GET /v1/me/avatar`; staff accounts, unknown ids and borrowers without a photo `404`. Views are not audited |
 
 `Me` and `Customer` gain `avatar_version: int | null` (null when there is no photo); apps fetch
 the image again when it changes. Uploads and deletes are recorded in the audit log as
@@ -376,8 +375,8 @@ borrower's notification id is `404`.
   `POST /v1/me/marketing`, which also records the marketing consent with its notice version.
   Money movement SMS (money sent, payout problem, repayment received, loan repaid) is sent even
   with `sms: false`.
-- `GET /v1/notifications/log?borrower_id=&cursor=&limit=` (loan officer, credit manager,
-  operations, auditor) returns `{items: NotificationDelivery[], next_cursor}`, newest first.
+- `GET /v1/notifications/log?borrower_id=&cursor=&limit=` (admin,
+  auditor) returns `{items: NotificationDelivery[], next_cursor}`, newest first.
 
 `Notification` is `{id, kind, title, body, data: {route, kind, loan_id?, application_id?,
 ticket_id?}, created_at, read_at: string | null}`. `data.route` is the app screen to open, for
@@ -414,10 +413,10 @@ answers within 30 days (`due_at`). Wording and deadlines are DRAFT until counsel
   `409 idempotency_conflict`; the same body replays the first response.
 - `GET /v1/me/data-requests` (borrower session) returns the borrower's `DataRequest[]`, newest
   first.
-- `GET /v1/data-requests?status=&limit=` (admin, operations, auditor) returns
+- `GET /v1/data-requests?status=&limit=` (admin, auditor) returns
   `StaffDataRequest[]`, soonest due first. `status` is `received`, `completed` or `refused`
   (`422` otherwise).
-- `POST /v1/data-requests/{id}/decision` (admin, operations; `Idempotency-Key` required: the
+- `POST /v1/data-requests/{id}/decision` (admin; `Idempotency-Key` required: the
   same key and body replays the first answer, another body is `409 idempotency_conflict`) takes `{outcome: "completed" |
   "refused", note: string 1–1000}` (the note is shown to the borrower) and returns the
   `StaffDataRequest`. A decided request is `409`; an unknown id is `404`. Each submission and
@@ -452,13 +451,12 @@ or websocket delivery of messages is later work.
   `409 {error: "support_ticket_closed"}`.
 - `POST /v1/me/support/tickets/{id}/close` returns the `Ticket` with `status: "closed"` (closing
   a closed ticket changes nothing).
-- `GET /v1/support/tickets?status=&cursor=&limit=` (operations, loan officer, credit manager,
-  admin, auditor; limit 1–100, default 20) returns `{items: StaffTicket[], next_cursor}`, most
+- `GET /v1/support/tickets?status=&cursor=&limit=` (admin, auditor; limit 1–100, default 20) returns `{items: StaffTicket[], next_cursor}`, most
   recent activity first. Pass `next_cursor` back as `cursor` for the next page. `status` is
   `open`, `answered` or `closed` (`422` otherwise); a malformed cursor is `422`.
 - `GET /v1/support/tickets/{id}` (same roles) returns `StaffTicketDetail`. When a responder reads
   it, the borrower's messages are marked read for staff; an auditor's read changes nothing.
-- `POST /v1/support/tickets/{id}/messages` (operations, loan officer, credit manager, admin;
+- `POST /v1/support/tickets/{id}/messages` (admin;
   `Idempotency-Key` required, replays as above) takes `{body: string 1–2000}` and returns `201 SupportMessage` with `author: "staff"` and
   `author_name` the staff member's display name, or "LendWise support" without one. The ticket
   becomes `answered`; a closed ticket is `409 support_ticket_closed`. The borrower gets a

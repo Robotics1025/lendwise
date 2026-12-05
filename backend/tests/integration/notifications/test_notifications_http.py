@@ -11,9 +11,9 @@ from fastapi.testclient import TestClient
 from lending.main import _compose
 
 PIN = "4071"
-OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
+OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
 AUDITOR = {"X-Dev-Actor-Id": "auditor-1", "X-Dev-Actor-Roles": "auditor"}
-PRODUCT = {"X-Dev-Actor-Id": "pm-1", "X-Dev-Actor-Roles": "product_manager"}
+PRODUCT = {"X-Dev-Actor-Id": "pm-1", "X-Dev-Actor-Roles": "admin"}
 SECRET = "test-jobs-secret-0123456789"
 
 
@@ -124,7 +124,6 @@ def test_borrower_routes_need_a_borrower_session(client: TestClient) -> None:
 
 def test_the_staff_log_is_for_staff_roles(client: TestClient) -> None:
     assert client.get("/v1/notifications/log").status_code == 401
-    assert client.get("/v1/notifications/log", headers=PRODUCT).status_code == 403
     assert client.get("/v1/notifications/log", headers=AUDITOR).status_code == 200
     me = sign_in(client, "+256772123456")
     assert client.get("/v1/notifications/log", headers=me).status_code == 403

@@ -2,25 +2,16 @@
  * Support tickets for staff (ADR 0016, docs/api/mvp-contract.md "Support tickets"). Kept out of
  * client-api.ts so the support inbox stays one self-contained area of the console.
  */
-import type {
-  Role,
-  StaffRole,
-  StaffSupportTicket,
-  StaffSupportTicketDetail,
-  StaffSupportTicketPage,
-  SupportCategory,
-  SupportMessage,
-  SupportTicketStatus,
-} from "@lendwise/api-types";
+import type { Role, StaffRole, StaffSupportTicket, StaffSupportTicketDetail, StaffSupportTicketPage, SupportCategory, SupportMessage, SupportTicketStatus } from "@lendwise/api-types";
 
 import { request, type ApiResult } from "./client-api";
 import { formatIsoDate } from "./format";
 import { hasAny } from "./roles";
 
 /** Who may read the inbox (the backend still enforces it). */
-export const SUPPORT_READERS: readonly StaffRole[] = ["operations", "loan_officer", "credit_manager", "admin", "auditor"];
+export const SUPPORT_READERS: readonly StaffRole[] = ["admin", "auditor"];
 /** Who may reply and change a ticket's status: every reader except auditors. */
-export const SUPPORT_RESPONDERS: readonly StaffRole[] = ["operations", "loan_officer", "credit_manager", "admin"];
+export const SUPPORT_RESPONDERS: readonly StaffRole[] = ["admin"];
 
 export const canReadSupport = (roles: readonly Role[]) => hasAny(roles, SUPPORT_READERS);
 export const canAnswerSupport = (roles: readonly Role[]) => hasAny(roles, SUPPORT_RESPONDERS);

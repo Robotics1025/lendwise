@@ -26,7 +26,6 @@ export interface Permission {
  */
 export const PERMISSIONS: readonly Permission[] = [
   { task: "Loan requests", hint: "Applications the system can't decide alone", view: ACCESS.applications, work: ACCESS.decideApplications },
-  { task: "Hand out work", hint: "Give a request or ID check to another officer", work: ACCESS.assignAnyone },
   { task: "ID checks", hint: "Confirm IDs the system flags", view: ACCESS.identityReviews, work: ACCESS.decideIdentity },
   { task: "ID photos", hint: "See the uploaded ID documents", view: ACCESS.identityDocuments },
   { task: "Loans and payments", hint: "The loan book, schedules, payouts and repayments", view: LOAN_READERS },
@@ -34,7 +33,7 @@ export const PERMISSIONS: readonly Permission[] = [
   { task: "Customers", hint: "Profiles, levels and history", view: CUSTOMER_READERS },
   { task: "One customer's limit", hint: "Raise or lower what one person can borrow", view: ACCESS.borrowerLimits, work: ACCESS.adjustLimits },
   { task: "Chats and tickets", hint: "Borrower questions and complaints", view: SUPPORT_READERS, work: SUPPORT_RESPONDERS },
-  { task: "Levels", hint: "Each level's limit, interest and fee", view: ACCESS.limitPolicies, work: ACCESS.draftLimitPolicies, approve: ACCESS.approveLimitPolicies },
+  { task: "Levels", hint: "Each level's limit, interest and fee. A second admin publishes a draft", view: ACCESS.limitPolicies, work: ACCESS.draftLimitPolicies, approve: ACCESS.approveLimitPolicies },
   { task: "Staff and access", hint: "Invite staff and change their roles", view: ACCESS.staff, work: ACCESS.staff },
   { task: "Audit log", hint: "Who did what, and when", view: AUDIT_READERS },
   { task: "Reports", hint: "The loan book in figures", view: PORTFOLIO_READERS },
@@ -80,7 +79,7 @@ function MarkIcon({ mark, small }: { mark: Mark; small?: boolean }) {
 export function RolesMatrix() {
   const me = useMe();
   const mine = me.roles.filter(isStaffRole);
-  const [role, setRole] = useState<StaffRole>(mine[0] ?? "loan_officer");
+  const [role, setRole] = useState<StaffRole>(mine[0] ?? "admin");
 
   return (
     <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">

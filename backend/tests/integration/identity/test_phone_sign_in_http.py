@@ -216,7 +216,7 @@ def test_marketing_choice_starts_at_sign_up_and_can_change(client: TestClient) -
 def test_marketing_needs_a_borrower_session(client: TestClient) -> None:
     body = {"subscribed": True}
     assert client.post("/v1/me/marketing", json=body).status_code == 401
-    staff = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
+    staff = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
     assert client.post("/v1/me/marketing", json=body, headers=staff).status_code == 403
 
 
@@ -272,7 +272,7 @@ def test_credit_profile_keeps_one_contact_and_ignores_an_old_apps_second_contact
 
 def test_credit_profile_needs_a_borrower_session(client: TestClient) -> None:
     assert client.put("/v1/me/credit-profile", json=CREDIT_PROFILE).status_code == 401
-    staff = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
+    staff = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
     response = client.put("/v1/me/credit-profile", json=CREDIT_PROFILE, headers=staff)
     assert response.status_code == 403
 

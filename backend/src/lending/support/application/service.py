@@ -49,8 +49,8 @@ from lending.support.domain.ticket import (
     generate_reference,
 )
 
-READERS = (Role.OPERATIONS, Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.ADMIN, Role.AUDITOR)
-RESPONDERS = (Role.OPERATIONS, Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.ADMIN)
+READERS = (Role.ADMIN, Role.AUDITOR)
+RESPONDERS = (Role.ADMIN,)
 MAX_LIMIT = 100
 REFERENCE_ATTEMPTS = 10
 READ_ATTEMPTS = 3

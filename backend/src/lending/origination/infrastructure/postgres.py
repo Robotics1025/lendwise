@@ -136,7 +136,6 @@ loan_applications = Table(
     Column("version", Integer, nullable=False),
     Column("applicant", JSONB(none_as_null=True), nullable=True),
     Column("sla_due_at", DateTime(timezone=True), nullable=False),
-    Column("assignee_id", Text, nullable=True),
     Column("reason_codes", ARRAY(Text), nullable=True),
     Column("offer", JSONB(none_as_null=True), nullable=True),
     Column("offer_expires_at", DateTime(timezone=True), nullable=True),
@@ -154,10 +153,6 @@ loan_applications = Table(
     ),
     CheckConstraint(DECISION_IFF_DECIDED, name="ck_loan_applications_decision_iff_decided"),
     CheckConstraint(STATUS_MATCHES_OUTCOME, name="ck_loan_applications_status_matches_outcome"),
-    CheckConstraint(
-        "status <> 'in_review' OR assignee_id IS NOT NULL",
-        name="ck_loan_applications_in_review_assigned",
-    ),
     CheckConstraint(OFFER_CONSISTENT, name="ck_loan_applications_offer_consistent"),
     CheckConstraint(ACCEPTANCE_IFF_ACCEPTED, name="ck_loan_applications_acceptance_iff_accepted"),
     # Keyset pagination: newest first, ties broken by id (Task B5).
@@ -407,7 +402,6 @@ def _application_from_row(row: Row[Any]) -> LoanApplication:
         status=ApplicationStatus(m["status"]),
         decision=decision,
         applicant=None if m["applicant"] is None else _applicant_from(m["applicant"]),
-        assignee_id=m["assignee_id"],
         offer=None if m["offer"] is None else _offer_from(m["offer"]),
         acceptance=None if m["acceptance"] is None else _acceptance_from(m["acceptance"]),
         version=m["version"],
@@ -423,7 +417,6 @@ def _mutable_columns(application: LoanApplication) -> dict[str, Any]:
     )
     return {
         "status": application.status.value,
-        "assignee_id": application.assignee_id,
         "decision_outcome": None if decision is None else decision.outcome.value,
         "decision_actor_id": None if decision is None else decision.actor_id,
         "decision_note": None if decision is None else decision.note,
@@ -553,8 +546,6 @@ class _PostgresQueries:
             query = query.where(c.borrower_id == filter.borrower_id)
         if filter.statuses:
             query = query.where(c.status.in_(filter.statuses))
-        if filter.assignee_id is not None:
-            query = query.where(c.assignee_id == filter.assignee_id)
         if cursor is not None:
             after = decode_cursor(cursor)
             query = query.where(tuple_(c.submitted_at, c.id) < tuple_(after.submitted_at, after.id))

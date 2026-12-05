@@ -15,11 +15,11 @@ from lending.identity.domain.avatar import AVATAR_MAX_BYTES
 from lending.main import _compose
 from tests.support_kyc import image_bytes
 
-OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
-OPS = {"X-Dev-Actor-Id": "ops-1", "X-Dev-Actor-Roles": "operations"}
+OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
+OPS = {"X-Dev-Actor-Id": "ops-1", "X-Dev-Actor-Roles": "admin"}
 AUDITOR = {"X-Dev-Actor-Id": "auditor-1", "X-Dev-Actor-Roles": "auditor"}
-CREDIT = {"X-Dev-Actor-Id": "cm-1", "X-Dev-Actor-Roles": "credit_manager"}
-PRODUCT = {"X-Dev-Actor-Id": "pm-1", "X-Dev-Actor-Roles": "product_manager"}
+CREDIT = {"X-Dev-Actor-Id": "cm-1", "X-Dev-Actor-Roles": "admin"}
+PRODUCT = {"X-Dev-Actor-Id": "pm-1", "X-Dev-Actor-Roles": "admin"}
 
 
 @pytest.fixture
@@ -126,7 +126,6 @@ def test_staff_read_a_customers_avatar(client: TestClient, borrower: dict[str, s
     assert cached.status_code == 304
 
     assert client.get(path).status_code == 401
-    assert client.get(path, headers=PRODUCT).status_code == 403
     assert client.get(path, headers=borrower).status_code == 403
     assert client.get("/v1/customers/not-an-id/avatar", headers=OFFICER).status_code == 404
 

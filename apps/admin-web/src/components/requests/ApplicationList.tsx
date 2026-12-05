@@ -2,9 +2,9 @@
 
 import type { ApplicationView } from "@lendwise/api-types";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Clock, Inbox, UserPlus } from "lucide-react";
+import { Clock, Inbox } from "lucide-react";
 import Link from "next/link";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AmountCell, DataTable, DateCell, PersonCell, statusColumn, statusOptions } from "@/components/app/DataTable";
 import { StatusBadge } from "@/components/app/StatusBadge";
@@ -12,17 +12,14 @@ import { ViewLinks } from "@/components/app/ViewLinks";
 import { LoadMore } from "@/components/lists/LoadMore";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { listApplications, type ApiFailure, type ApplicationQuery } from "@/lib/client-api";
 import { formatDay, formatTerm, money } from "@/lib/format";
-import { can } from "@/lib/roles";
 import { canReadCustomers } from "@/lib/servicing";
 import { isDueToday, isOpen } from "@/lib/sla";
 import type { QueueView } from "@/lib/views";
 
 import { useBorrowerNames } from "../BorrowerName";
 import { useMe } from "../shell/MeContext";
-import { AssignDialog } from "./AssignDialog";
 import { isWaitingTooLong, WaitBadge } from "./parts";
 
 interface ViewDef {
@@ -39,8 +36,6 @@ const OPEN = "submitted,in_review";
 export const APPLICATION_VIEWS: ViewDef[] = [
   { id: "open", label: "All open", query: { status: OPEN }, empty: "No applications are waiting. New ones appear here as borrowers apply." },
   { id: "late", label: "Waiting too long", query: { status: OPEN }, empty: "Nothing is past its deadline.", keep: (a, now) => isWaitingTooLong(a.sla_due_at, now) },
-  { id: "mine", label: "My queue", query: { assignee: "me" }, empty: "Nothing is assigned to you. Take work from Unassigned." },
-  { id: "unassigned", label: "Unassigned", query: { status: "submitted" }, empty: "Every new application has an owner." },
   { id: "due", label: "Due today", query: { status: OPEN }, empty: "Nothing is due today (Kampala time).", keep: (a, now) => isDueToday(a.sla_due_at, now) },
   { id: "decided", label: "Decided", query: { status: "approved,rejected,offer_accepted,offer_expired" }, empty: "No decisions yet." },
 ];
@@ -49,27 +44,8 @@ const PAGE = 25;
 
 type Row = ApplicationView & { borrowerName: string | null };
 
-interface Selection {
-  selected: ReadonlySet<string>;
-  allSelected: boolean;
-  none: boolean;
-  toggle: (id: string) => void;
-  toggleAll: () => void;
-}
-const SelectionContext = createContext<Selection | null>(null);
-
-function SelectAllBox() {
-  const s = useContext(SelectionContext)!;
-  return <Checkbox aria-label="Select all open applications" checked={s.allSelected} disabled={s.none} onCheckedChange={s.toggleAll} />;
-}
-
-function SelectBox({ id }: { id: string }) {
-  const s = useContext(SelectionContext)!;
-  return <Checkbox aria-label={`Select ${id}`} checked={s.selected.has(id)} onCheckedChange={() => s.toggle(id)} />;
-}
-
-function applicationColumns({ meId, canAssign, now }: { meId: string; canAssign: boolean; now: Date }): ColumnDef<Row, unknown>[] {
-  const cols: ColumnDef<Row, unknown>[] = [
+function applicationColumns({ now }: { now: Date }): ColumnDef<Row, unknown>[] {
+  return [
     {
       id: "applicant",
       header: "Applicant",
@@ -102,33 +78,6 @@ function applicationColumns({ meId, canAssign, now }: { meId: string; canAssign:
       cell: ({ row: { original: a } }) => <DateCell iso={a.submitted_at} text={formatDay(a.submitted_at)} detail={isOpen(a.status) ? <WaitBadge dueAt={a.sla_due_at} now={now} /> : null} />,
     },
     { ...statusColumn<Row>({ id: "status", header: "Status", kind: "application", get: (a) => a.status }), meta: { className: "hidden sm:table-cell" } },
-    {
-      id: "assignee",
-      header: "Owner",
-      accessorFn: (a) => (a.assignee_id ? (a.assignee_id === meId ? "You" : a.assignee_id) : "Unassigned"),
-      meta: { className: "hidden lg:table-cell" },
-      cell: ({ row: { original: a } }) =>
-        a.assignee_id ? (
-          a.assignee_id === meId ? (
-            <span className="font-medium text-foreground">You</span>
-          ) : (
-            <span className="font-mono text-xs text-muted-foreground">{a.assignee_id}</span>
-          )
-        ) : (
-          <span className="text-muted-foreground">Unassigned</span>
-        ),
-    },
-  ];
-  if (!canAssign) return cols;
-  return [
-    {
-      id: "select",
-      enableSorting: false,
-      meta: { className: "w-10" },
-      header: () => <SelectAllBox />,
-      cell: ({ row: { original: a } }) => (isOpen(a.status) ? <SelectBox id={a.id} /> : null),
-    },
-    ...cols,
   ];
 }
 
@@ -146,22 +95,17 @@ export const applicationHref = (id: string) => `/requests/applications/${encodeU
  * Loan applications on the Requests page: saved views (each a backend query, some narrowed in the
  * browser), a searchable, filterable table with the borrower's name, the amount on the right and
  * how long each open one has left. No decisions here: they happen on the application's page.
- * Officers and credit managers can select open rows and assign them in one go.
  */
 export function ApplicationList({ view }: { view: QueueView }) {
   const me = useMe();
-  const canAssign = can(me.roles, "decideApplications");
-  const views = APPLICATION_VIEWS.filter((v) => v.id !== "mine" || canAssign);
+  const views = APPLICATION_VIEWS;
   const def = views.find((v) => v.id === view) ?? views[0]!;
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [more, setMore] = useState<{ busy: boolean; error: ApiFailure | null }>({ busy: false, error: null });
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [assigning, setAssigning] = useState(false);
   const [now, setNow] = useState(() => new Date());
 
   const fetchFirst = useCallback(async () => {
     setLoad({ kind: "loading" });
-    setSelected(new Set());
     const result = await listApplications({ ...def.query, limit: PAGE });
     setNow(new Date());
     setLoad(result.ok ? { kind: "loaded", items: result.data.items, next: result.data.next_cursor } : { kind: "error", error: result });
@@ -187,32 +131,10 @@ export function ApplicationList({ view }: { view: QueueView }) {
     canReadCustomers(me.roles),
   );
   // Names ride on the rows (so search finds them once they arrive); the columns stay the same
-  // object, so cells are not remounted and focus stays put while names and selection change.
+  // object, so cells are not remounted and focus stays put while names change.
   const rows = useMemo<Row[]>(() => kept.map((a) => ({ ...a, borrowerName: names[a.borrower_id] ?? null })), [kept, names]);
   const late = def.id === "open" ? rows.filter((a) => isOpen(a.status) && isWaitingTooLong(a.sla_due_at, now)).length : 0;
-  const selectable = rows.filter((a) => isOpen(a.status));
-  const allSelected = selectable.length > 0 && selectable.every((a) => selected.has(a.id));
-  const selection: Selection = {
-    selected,
-    allSelected,
-    none: selectable.length === 0,
-    toggle: (id) =>
-      setSelected((s) => {
-        const next = new Set(s);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        return next;
-      }),
-    toggleAll: () => setSelected(allSelected ? new Set() : new Set(selectable.map((a) => a.id))),
-  };
-  const columns = useMemo(() => applicationColumns({ meId: me.id, canAssign, now }), [me.id, canAssign, now]);
-
-  function onAssigned(updated: ApplicationView[]) {
-    if (load.kind !== "loaded") return;
-    const byId = new Map(updated.map((a) => [a.id, a]));
-    setLoad({ ...load, items: load.items.map((a) => byId.get(a.id) ?? a) });
-    setSelected(new Set());
-  }
+  const columns = useMemo(() => applicationColumns({ now }), [now]);
 
   const lateAlert =
     late > 0 ? (
@@ -230,58 +152,46 @@ export function ApplicationList({ view }: { view: QueueView }) {
 
   return (
     <>
-      <SelectionContext.Provider value={selection}>
-        <DataTable
-          title={def.label}
-          count={load.kind === "loaded" ? (load.next ? `${rows.length}+` : rows.length) : undefined}
-          caption={`${def.label} applications`}
-          columns={columns}
-          data={rows}
-          getRowId={(a) => a.id}
-          loading={load.kind === "loading"}
-          error={load.kind === "error" ? load.error : null}
-          onRetry={() => void fetchFirst()}
-          rowHref={(a) => applicationHref(a.id)}
-          rowLabel={(a) => a.borrowerName || a.id}
-          subheader={
-            <>
-              <ViewLinks
-                label="Application views"
-                items={views.map((v) => ({
-                  key: v.id,
-                  href: v.id === "open" ? "/requests" : `/requests?view=${v.id}`,
-                  active: v.id === def.id,
-                  label: (
-                    <>
-                      {v.id === "late" ? <Clock aria-hidden="true" className="size-3.5" /> : null}
-                      {v.label}
-                    </>
-                  ),
-                }))}
-              />
-              {lateAlert}
-            </>
-          }
-          search={{ placeholder: "Name, number or level", label: "Search loaded applications" }}
-          filters={[{ id: "status", label: "Status", options: statusOptions("application") }]}
-          empty={{ icon: Inbox, title: `${def.label}: nothing here`, description: def.empty }}
-          toolbar={
-            canAssign && selectable.length > 0 ? (
-              <Button size="sm" disabled={selected.size === 0} onClick={() => setAssigning(true)}>
-                <UserPlus aria-hidden="true" />
-                Assign selected{selected.size > 0 ? ` (${selected.size})` : ""}
-              </Button>
-            ) : null
-          }
-          footer={
-            load.kind === "loaded" && (load.next || more.error) ? (
-              <LoadMore noun="applications" loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} />
-            ) : undefined
-          }
-        />
-      </SelectionContext.Provider>
-
-      <AssignDialog open={assigning} applicationIds={[...selected]} onClose={() => setAssigning(false)} onAssigned={onAssigned} />
+      <DataTable
+        title={def.label}
+        count={load.kind === "loaded" ? (load.next ? `${rows.length}+` : rows.length) : undefined}
+        caption={`${def.label} applications`}
+        columns={columns}
+        data={rows}
+        getRowId={(a) => a.id}
+        loading={load.kind === "loading"}
+        error={load.kind === "error" ? load.error : null}
+        onRetry={() => void fetchFirst()}
+        rowHref={(a) => applicationHref(a.id)}
+        rowLabel={(a) => a.borrowerName || a.id}
+        subheader={
+          <>
+            <ViewLinks
+              label="Application views"
+              items={views.map((v) => ({
+                key: v.id,
+                href: v.id === "open" ? "/requests" : `/requests?view=${v.id}`,
+                active: v.id === def.id,
+                label: (
+                  <>
+                    {v.id === "late" ? <Clock aria-hidden="true" className="size-3.5" /> : null}
+                    {v.label}
+                  </>
+                ),
+              }))}
+            />
+            {lateAlert}
+          </>
+        }
+        search={{ placeholder: "Name, number or level", label: "Search loaded applications" }}
+        filters={[{ id: "status", label: "Status", options: statusOptions("application") }]}
+        empty={{ icon: Inbox, title: `${def.label}: nothing here`, description: def.empty }}
+        footer={
+          load.kind === "loaded" && (load.next || more.error) ? (
+            <LoadMore noun="applications" loaded={load.items.length} hasMore={!!load.next} busy={more.busy} error={more.error} onMore={() => void loadMore()} />
+          ) : undefined
+        }
+      />
     </>
   );
 }

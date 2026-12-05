@@ -23,8 +23,8 @@ from lending.shared.application.security import Actor, Role
 
 log = logging.getLogger(__name__)
 
-READERS = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.AUDITOR)
-CHECKERS = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER)
+READERS = (Role.ADMIN, Role.AUDITOR)
+CHECKERS = (Role.ADMIN,)
 
 
 @dataclass(frozen=True, slots=True)

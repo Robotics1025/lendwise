@@ -16,8 +16,8 @@ describe("the five-item menu", () => {
     expect(NAV.map((s) => s.label)).toEqual(["Home", "Loans", "Customers", "Chats", "Settings"]);
   });
 
-  it("maps every page to today's routes", () => {
-    expect(linksFor(["loan_officer", "credit_manager", "operations", "auditor", "admin", "product_manager", "product_approver"]).map((l) => [l.label, l.href])).toEqual([
+  it("admins get every page", () => {
+    expect(linksFor(["admin"]).map((l) => [l.label, l.href])).toEqual([
       ["Home", "/"],
       ["All loans", "/loans"],
       ["New requests", "/requests"],
@@ -29,54 +29,18 @@ describe("the five-item menu", () => {
       ["Audit log", "/settings/audit-log"],
       ["Reports", "/settings/reports"],
     ]);
-  });
-
-  it("loan officers get requests, loans, customers and chats, but not Staff or the audit log", () => {
-    expect(sections(["loan_officer"])).toEqual(["Home", "Loans", "Customers", "Chats", "Settings"]);
-    expect(itemsOf(["loan_officer"], "Loans")?.map(([label]) => label)).toContain("New requests");
-    expect(itemsOf(["loan_officer"], "Settings")).toEqual([
-      ["All settings", "/settings"],
-      ["Levels", "/settings/limits"],
-      ["Reports", "/settings/reports"],
-    ]);
-    expect(pages(["loan_officer"])).not.toContain("Staff");
-    expect(pages(["loan_officer"])).not.toContain("Audit log");
-  });
-
-  it("auditors read requests and the audit log but cannot act", () => {
-    expect(pages(["auditor"])).toEqual(expect.arrayContaining(["New requests", "Audit log", "Levels", "Chats"]));
-    expect(can(["auditor"], "draftLimitPolicies")).toBe(false);
-    expect(can(["auditor"], "decideApplications")).toBe(false);
-    expect(can(["auditor"], "identityDocuments")).toBe(false);
-  });
-
-  it("only admins see Staff; admins see no loans", () => {
-    expect(pages(["admin"])).toEqual(expect.arrayContaining(["Staff", "Audit log", "Chats"]));
-    expect(sections(["admin"])).not.toContain("Loans");
-    expect(pages(["credit_manager", "product_approver"])).not.toContain("Staff");
-  });
-
-  it("levels people get Settings only (plus Home), with Levels", () => {
-    expect(sections(["product_manager"])).toEqual(["Home", "Settings"]);
-    expect(itemsOf(["product_approver"], "Settings")).toEqual([
-      ["All settings", "/settings"],
-      ["Levels", "/settings/limits"],
-    ]);
-    expect(can(["product_manager"], "approveLimitPolicies")).toBe(false);
-    expect(can(["credit_manager"], "adjustLimits")).toBe(true);
-    expect(can(["loan_officer"], "adjustLimits")).toBe(false);
-    expect(can(["loan_officer"], "borrowerLimits")).toBe(true);
-  });
-
-  it("Chats reach every support reader, auditors included, and no product role", () => {
-    for (const role of ["operations", "loan_officer", "credit_manager", "admin", "auditor"] as const) {
-      expect(pages([role])).toContain("Chats");
+    for (const area of ["decideApplications", "decideIdentity", "identityDocuments", "draftLimitPolicies", "approveLimitPolicies", "adjustLimits", "staff"] as const) {
+      expect(can(["admin"], area)).toBe(true);
     }
-    expect(pages(["product_manager"])).not.toContain("Chats");
   });
 
-  it("operations get every loan page, labelled in plain words", () => {
-    expect(itemsOf(["operations"], "Loans")).toEqual([["All loans", "/loans"]]);
+  it("auditors see every page except Staff, and cannot act", () => {
+    expect(sections(["auditor"])).toEqual(["Home", "Loans", "Customers", "Chats", "Settings"]);
+    expect(pages(["auditor"])).toEqual(expect.arrayContaining(["New requests", "All loans", "Audit log", "Levels", "Chats", "Reports"]));
+    expect(pages(["auditor"])).not.toContain("Staff");
+    for (const area of ["decideApplications", "decideIdentity", "identityDocuments", "draftLimitPolicies", "approveLimitPolicies", "adjustLimits", "staff"] as const) {
+      expect(can(["auditor"], area)).toBe(false);
+    }
   });
 
   it("borrowers see nothing", () => {

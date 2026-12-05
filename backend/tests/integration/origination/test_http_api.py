@@ -26,7 +26,7 @@ BASE = "/v1/loan-applications"
 
 BORROWER = {"X-Dev-Actor-Id": "borrower-1", "X-Dev-Actor-Roles": "borrower"}
 OTHER_BORROWER = {"X-Dev-Actor-Id": "borrower-2", "X-Dev-Actor-Roles": "borrower"}
-OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
+OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
 
 
 APPLICANT = {
@@ -353,7 +353,7 @@ def test_dev_app_starts_in_development(
 
 # --- Lifecycle over HTTP (Task B4) --------------------------------------------------------
 
-MANAGER = {"X-Dev-Actor-Id": "manager-1", "X-Dev-Actor-Roles": "credit_manager"}
+MANAGER = {"X-Dev-Actor-Id": "manager-1", "X-Dev-Actor-Roles": "admin"}
 
 
 def accept(client: TestClient, app_id: str, body: dict[str, Any], key: str = "accept-key-1") -> Any:
@@ -409,30 +409,6 @@ def test_numeric_profile_income_is_rejected(client: TestClient) -> None:
     assert submit(client, applicant={**APPLICANT, "monthly_income": 1500000}).status_code == 422
 
 
-def test_assignment_endpoint(client: TestClient) -> None:
-    app_id = submit(client).json()["id"]
-
-    own = client.post(
-        f"{BASE}/{app_id}/assignment",
-        json={"assignee_id": "officer-1"},
-        headers=with_key(OFFICER, "assign-key-1"),
-    )
-    other = client.post(
-        f"{BASE}/{app_id}/assignment",
-        json={"assignee_id": "officer-9"},
-        headers=with_key(OFFICER, "assign-key-2"),
-    )
-    by_manager = client.post(
-        f"{BASE}/{app_id}/assignment",
-        json={"assignee_id": "officer-9"},
-        headers=with_key(MANAGER, "assign-key-3"),
-    )
-
-    assert (own.status_code, own.json()["status"]) == (200, "in_review")
-    assert other.status_code == 403
-    assert (by_manager.status_code, by_manager.json()["assignee_id"]) == (200, "officer-9")
-
-
 @pytest.mark.parametrize("codes", [[], ["R01", "R02", "R03", "R04", "R05"]])
 def test_decision_needs_one_to_four_codes(client: TestClient, codes: list[str]) -> None:
     app_id = submit(client).json()["id"]
@@ -472,7 +448,6 @@ def test_borrower_get_omits_staff_fields(client: TestClient) -> None:
         "status",
         "submitted_at",
         "sla_due_at",
-        "assignee_id",
         "applicant",
         "decision",
         "offer",

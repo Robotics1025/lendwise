@@ -53,7 +53,7 @@ def invite(
     staff: StaffService,
     admin: Actor,
     email: str = "officer@lendwise.test",
-    roles: tuple[str, ...] = ("loan_officer",),
+    roles: tuple[str, ...] = ("admin",),
     key: str = "invite-key-0001",
 ) -> str:
     member = staff.create(
@@ -238,7 +238,7 @@ def test_staff_never_get_the_borrower_role(
 
 @pytest.mark.parametrize(
     "roles",
-    [{Role.BORROWER}, {Role.LOAN_OFFICER}, {Role.AUDITOR}, {Role.CREDIT_MANAGER}],
+    [{Role.BORROWER}, {Role.AUDITOR}],
 )
 def test_only_admins_invite_and_change_staff(
     staff: StaffService, mailbox: InMemoryEmailSender, roles: set[Role]
@@ -270,7 +270,7 @@ def test_admins_and_auditors_list_staff_in_pages(
     with pytest.raises(InvalidRequest):
         staff.list_staff(admin, cursor="not-a-cursor", limit=2)
     with pytest.raises(PermissionDenied):
-        staff.list_staff(Actor("officer-1", frozenset({Role.LOAN_OFFICER})), cursor=None, limit=2)
+        staff.list_staff(Actor("borrower-1", frozenset({Role.BORROWER})), cursor=None, limit=2)
 
 
 def test_list_staff_leaves_out_borrowers(
@@ -290,11 +290,11 @@ def test_admin_changes_roles_and_the_change_applies_to_live_sessions(
     member = invite(staff, admin)
     session = staff.set_password(last_invite_token(mailbox), STAFF_PASSWORD)
 
-    updated = staff.update(admin, member, roles=["credit_manager", "auditor"])
+    updated = staff.update(admin, member, roles=["auditor"])
 
-    assert updated.roles == ("auditor", "credit_manager")
+    assert updated.roles == ("auditor",)
     actor = identity.resolve(session.token)
-    assert actor is not None and actor.roles == {Role.AUDITOR, Role.CREDIT_MANAGER}
+    assert actor is not None and actor.roles == {Role.AUDITOR}
 
 
 def test_an_admin_cannot_remove_their_own_admin_role(
@@ -334,7 +334,7 @@ def test_deactivation_revokes_every_session_and_blocks_sign_in(
         identity.login("officer@lendwise.test", "wrong password!!")
 
     staff.update(admin, member, active=True)
-    assert identity.login("officer@lendwise.test", STAFF_PASSWORD).me.roles == ("loan_officer",)
+    assert identity.login("officer@lendwise.test", STAFF_PASSWORD).me.roles == ("admin",)
 
 
 def test_deactivation_kills_a_pending_invite(
@@ -447,8 +447,8 @@ def test_audit_log_records_invite_roles_deactivation_password_and_sign_in(
     with identity_uow() as uow:
         entries = uow.audit.for_account(UUID(member))
     invited, *_, roles_changed, deactivated = entries
-    assert invited.actor_id == admin.id and invited.detail == {"roles": "loan_officer"}
-    assert roles_changed.detail == {"from": "loan_officer", "to": "auditor"}
+    assert invited.actor_id == admin.id and invited.detail == {"roles": "admin"}
+    assert roles_changed.detail == {"from": "admin", "to": "auditor"}
     assert deactivated.actor_id == admin.id
     assert deactivated.detail == {"sessions_revoked": "2"}
     with identity_uow() as uow:

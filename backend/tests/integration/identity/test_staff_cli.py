@@ -52,11 +52,9 @@ def test_create_staff_prints_the_one_time_link_and_emails_it(
 
 
 def test_create_staff_accepts_several_roles(staff: StaffService) -> None:
-    code, output = run(
-        staff, email="ops@lendwise.test", name="Ops Lead", roles="operations, auditor"
-    )
+    code, output = run(staff, email="ops@lendwise.test", name="Ops Lead", roles="admin, auditor")
     assert code == 0
-    assert "(auditor,operations)" in output
+    assert "(admin,auditor)" in output
 
 
 @pytest.mark.parametrize(

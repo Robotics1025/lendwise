@@ -43,14 +43,8 @@ from lending.shared.domain.money import InvalidMoney, Money
 # Legal cap on the monthly interest rate in percent (Tier 4 lenders; env INTEREST_CAP_MONTHLY).
 DEFAULT_INTEREST_CAP_MONTHLY = Decimal("2.8")
 
-POLICY_READERS = (
-    Role.PRODUCT_MANAGER,
-    Role.PRODUCT_APPROVER,
-    Role.LOAN_OFFICER,
-    Role.CREDIT_MANAGER,
-    Role.AUDITOR,
-)
-LIMIT_READERS = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.AUDITOR)
+POLICY_READERS = (Role.ADMIN, Role.AUDITOR)
+LIMIT_READERS = (Role.ADMIN, Role.AUDITOR)
 
 
 def _require_any(actor: Actor, roles: tuple[Role, ...]) -> None:
@@ -88,7 +82,7 @@ class CreditService:
         return [] if policy is None else [LimitPolicyView.of(v) for v in policy.versions]
 
     def draft_policy(self, actor: Actor, command: DraftPolicy) -> LimitPolicyView:
-        require_role(actor, Role.PRODUCT_MANAGER)
+        require_role(actor, Role.ADMIN)
 
         def attempt(uow: UnitOfWork) -> _Outcome:
             terms = self._priced_terms(command.terms)
@@ -107,7 +101,7 @@ class CreditService:
 
     def revise_policy(self, actor: Actor, command: RevisePolicy) -> LimitPolicyView:
         """Only the author edits their draft."""
-        require_role(actor, Role.PRODUCT_MANAGER)
+        require_role(actor, Role.ADMIN)
 
         def attempt(uow: UnitOfWork) -> _Outcome:
             terms = self._priced_terms(command.terms)
@@ -132,7 +126,7 @@ class CreditService:
     def publish_policy(self, actor: Actor, command: PublishPolicy) -> LimitPolicyView:
         """Maker-checker publication. Retires the previous version, and every borrower keeps
         their level index, priced by the new ladder (a `policy_change` history entry each)."""
-        require_role(actor, Role.PRODUCT_APPROVER)
+        require_role(actor, Role.ADMIN)
 
         def attempt(uow: UnitOfWork) -> _Outcome:
             policy = self._policy(uow, command.version)
@@ -179,8 +173,8 @@ class CreditService:
         return self._view(borrower_id, staff=True)
 
     def adjust_limit(self, actor: Actor, command: AdjustLimit) -> BorrowingLimitView:
-        """A credit manager sets a borrower's limit by hand; audited in the history."""
-        require_role(actor, Role.CREDIT_MANAGER)
+        """An admin sets a borrower's limit by hand; audited in the history."""
+        require_role(actor, Role.ADMIN)
         self._require_borrower(command.borrower_id)
         if command.borrower_id == actor.id:
             raise PermissionDenied("staff cannot set their own borrowing limit")

@@ -74,12 +74,12 @@ def test_only_the_author_edits_a_draft(credit: CreditService) -> None:
 
 def test_policy_roles(credit: CreditService) -> None:
     with pytest.raises(PermissionDenied):
-        credit.draft_policy(APPROVER, DraftPolicy("draft-1", terms_input()))
+        credit.draft_policy(AUDITOR, DraftPolicy("draft-1", terms_input()))
     credit.draft_policy(PM, DraftPolicy("draft-1", terms_input()))
+    # Maker-checker: the admin who drafted cannot publish; auditors never publish.
     with pytest.raises(PermissionDenied):
-        credit.publish_policy(PM, PublishPolicy("publish-1", 1))
-    # Loan officers read the levels too: they explain prices to customers (ADR 0032).
-    for reader in (PM, APPROVER, OFFICER, CREDIT_MANAGER, AUDITOR):
+        credit.publish_policy(AUDITOR, PublishPolicy("publish-1", 1))
+    for reader in (PM, APPROVER, AUDITOR):
         assert len(credit.list_policies(reader)) == 1
     with pytest.raises(PermissionDenied):
         credit.list_policies(BORROWER)
@@ -192,13 +192,13 @@ def test_manual_adjustment_bounds(credit: CreditService, limit: str, reason: str
         credit.adjust_limit(CREDIT_MANAGER, AdjustLimit("adj-1", "b-1", limit, reason))
 
 
-def test_only_credit_managers_adjust_and_only_staff_read_others(credit: CreditService) -> None:
+def test_only_admins_adjust_and_only_staff_read_others(credit: CreditService) -> None:
     publish_seed(credit)
     command = AdjustLimit("adj-1", "b-1", "500000", "Good history")
-    for outsider in (OFFICER, AUDITOR, PM, APPROVER, BORROWER):
+    for outsider in (AUDITOR, BORROWER):
         with pytest.raises(PermissionDenied):
             credit.adjust_limit(outsider, command)
-    for outsider in (BORROWER, PM, APPROVER):
+    for outsider in (BORROWER,):
         with pytest.raises(PermissionDenied):
             credit.borrower_limit(outsider, "b-1")
     with pytest.raises(PermissionDenied):

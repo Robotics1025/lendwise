@@ -106,7 +106,7 @@ const SCHEDULE_COLUMNS: ColumnDef<Instalment, unknown>[] = [
 
 /**
  * A loan (staff): a deep-green card with what is still owed, the money that came and went, the
- * schedule, the payments timeline (method and number used) and the journal. Operations can send
+ * schedule, the payments timeline (method and number used) and the journal. Admins can send
  * held or failed money and ask the provider again about open payments; everyone else reads.
  */
 export function LoanDetail({ loanId, embedded = false }: { loanId: string; embedded?: boolean }) {
@@ -169,7 +169,7 @@ export function LoanDetail({ loanId, embedded = false }: { loanId: string; embed
       {action && !mayRelease ? (
         <Alert variant="info" role="note">
           <Info aria-hidden="true" />
-          <AlertDescription>{action === "retry" ? "The money did not reach the customer." : "The money is on hold."} Operations staff can send it.</AlertDescription>
+          <AlertDescription>{action === "retry" ? "The money did not reach the customer." : "The money is on hold."} An admin can send it.</AlertDescription>
         </Alert>
       ) : null}
       <section aria-labelledby="loan-figures" className="grid gap-4">

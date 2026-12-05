@@ -34,7 +34,7 @@ describe("AuditLog", () => {
 
   it("lists who did what and when, linking customer accounts only, axe clean", async () => {
     stub(() => jsonResponse(200, { items: ENTRIES, next_cursor: null }));
-    const { container } = renderAs(<AuditLog />, staffMe(["credit_manager"], { id: "staff-ann" }));
+    const { container } = renderAs(<AuditLog />, staffMe(["admin"], { id: "staff-ann" }));
     await screen.findByRole("table", { name: "Audit log entries" });
     expect(rows()).toHaveLength(4);
     const first = row("Identity verified");

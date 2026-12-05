@@ -13,7 +13,7 @@ export interface SearchResult {
 const APPLICATION_ID = /^[A-Za-z0-9_-]{3,128}$/;
 
 /** Roles that may search borrowers (GET /v1/customers). */
-export const CUSTOMER_READERS: readonly StaffRole[] = ["loan_officer", "credit_manager", "operations", "auditor"];
+export const CUSTOMER_READERS: readonly StaffRole[] = ["admin", "auditor"];
 /** The contract caps `query` at 100 characters. */
 const CUSTOMER_QUERY_MAX = 100;
 
@@ -24,13 +24,7 @@ const CUSTOMER_QUERY_MAX = 100;
  * customers, any query also offers "Search customers", which opens /customers?query=… (name,
  * phone, email or the end of a NIN; the backend does the matching).
  */
-export function search(
-  query: string,
-  roles: readonly Role[],
-  applications: readonly ApplicationView[],
-  canOpenApplications: boolean,
-  canSearchCustomers = false,
-): SearchResult[] {
+export function search(query: string, roles: readonly Role[], applications: readonly ApplicationView[], canOpenApplications: boolean, canSearchCustomers = false): SearchResult[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const pages: SearchResult[] = linksFor(roles)

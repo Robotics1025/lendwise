@@ -82,7 +82,7 @@ function Progress({ loan }: { loan: LoanView }) {
   );
 }
 
-/** Late loans: who is on it, the last contact and any promise to pay (ADR 0031). */
+/** Late loans: the last contact and any promise to pay (ADR 0031). */
 function followUpColumn(followUps: Map<string, FollowUpSummary>): ColumnDef<LoanView, unknown> {
   return {
     id: "follow-up",
@@ -90,11 +90,10 @@ function followUpColumn(followUps: Map<string, FollowUpSummary>): ColumnDef<Loan
     enableSorting: false,
     cell: ({ row }) => {
       const f = followUps.get(row.original.id);
-      if (!f || (!f.assignee && !f.last_at && !f.promise)) return <span className="text-sm text-muted-foreground">Not followed up</span>;
+      if (!f || (!f.last_at && !f.promise)) return <span className="text-sm text-muted-foreground">Not followed up</span>;
       return (
         <span className="grid gap-1 text-sm">
           {f.promise ? promiseBadge(f.promise) : null}
-          <span className="text-foreground">{f.assignee ? (f.assignee.staff_name ?? f.assignee.staff_id) : "Nobody on it"}</span>
           {f.last_at && f.last_channel ? (
             <span className="text-xs text-muted-foreground">
               {CHANNEL_WORDS[f.last_channel]}

@@ -8,7 +8,7 @@ export async function GET() {
   return proxyGet("/v1/limit-policies");
 }
 
-/** POST /v1/limit-policies: LimitPolicyTerms + Idempotency-Key → draft (product_manager). */
+/** POST /v1/limit-policies: LimitPolicyTerms + Idempotency-Key → draft (admin). */
 export async function POST(request: Request) {
   return proxyWrite(request, "/v1/limit-policies", { fields: POLICY_FIELDS });
 }

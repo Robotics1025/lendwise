@@ -24,9 +24,8 @@ from PIL import Image
 
 PIN = "2580"
 STAFF_REPLY = "Thanks for telling us. We are checking this now and will update you here."
-OFFICER = {"X-Dev-Actor-Id": "seed-officer", "X-Dev-Actor-Roles": "loan_officer"}
-MANAGER = {"X-Dev-Actor-Id": "seed-manager", "X-Dev-Actor-Roles": "credit_manager"}
-SUPPORT = {"X-Dev-Actor-Id": "seed-support", "X-Dev-Actor-Roles": "operations"}
+OFFICER = {"X-Dev-Actor-Id": "seed-officer", "X-Dev-Actor-Roles": "admin"}
+SUPPORT = {"X-Dev-Actor-Id": "seed-support", "X-Dev-Actor-Roles": "admin"}
 CONSENTS = {
     "privacy_notice": True,
     "credit_reference_check": True,
@@ -112,7 +111,7 @@ PEOPLE = [
         "+256700000107",
         "Mukono",
         "Hairdresser",
-        "in_review",
+        "submitted",
         purpose="Business",
     ),
     Person(
@@ -271,17 +270,6 @@ def _apply(client: httpx.Client, me: dict[str, str], person: Person) -> dict[str
     )
 
 
-def _assign(client: httpx.Client, application_id: str) -> None:
-    _ok(
-        client.post(
-            f"/v1/loan-applications/{application_id}/assignment",
-            headers={**OFFICER, **_key()},
-            json={"assignee_id": OFFICER["X-Dev-Actor-Id"]},
-        ),
-        "assign",
-    )
-
-
 def _decide(client: httpx.Client, application_id: str, outcome: str) -> dict[str, Any]:
     return _ok(
         client.post(
@@ -334,9 +322,6 @@ def _take_to_stage(client: httpx.Client, me: dict[str, str], person: Person) -> 
         return  # already seeded on an earlier run
     application = _apply(client, me, person)
     if person.stage == "submitted":
-        return
-    _assign(client, application["id"])
-    if person.stage == "in_review":
         return
     if person.stage == "rejected":
         _decide(client, application["id"], "reject")

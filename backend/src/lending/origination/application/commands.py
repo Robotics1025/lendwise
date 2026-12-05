@@ -49,13 +49,6 @@ class SubmitApplication(_Fingerprinted):
 
 
 @dataclass(frozen=True, slots=True)
-class AssignApplication(_Fingerprinted):
-    idempotency_key: str
-    application_id: str
-    assignee_id: str
-
-
-@dataclass(frozen=True, slots=True)
 class DecideApplication(_Fingerprinted):
     idempotency_key: str
     application_id: str

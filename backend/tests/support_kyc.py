@@ -25,7 +25,7 @@ from lending.identity.infrastructure.images import PillowImageSanitizer
 from lending.identity.infrastructure.verifiers import ManualReviewVerifier
 from tests.support import ONBOARDING_CONSENTS, ONBOARDING_PROFILE, FixedClock, load_config
 
-OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
+OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
 ONBOARDING = {
     "full_name": "Amina Nakato",
     "mobile_money_number": "256772123456",

@@ -1,4 +1,4 @@
-"""Use cases for quoting, submitting, assigning, deciding and accepting loan applications."""
+"""Use cases for quoting, submitting, deciding and accepting loan applications."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from uuid import UUID, uuid4
 
 from lending.origination.application.commands import (
     AcceptOffer,
-    AssignApplication,
     DecideApplication,
     QuoteLoan,
     SubmitApplication,
@@ -23,9 +22,6 @@ from lending.origination.application.contracts import (
 )
 from lending.origination.application.errors import (
     AmountAboveLimit,
-    AssigneeCannotReview,
-    AssigneeInactive,
-    AssigneeNotFound,
     BorrowingFrozen,
     IdentityNotSubmitted,
     IdentityNotVerified,
@@ -43,7 +39,6 @@ from lending.origination.application.ports import (
     BorrowingLimits,
     OpenLoans,
     ProductCatalog,
-    StaffDirectory,
     UnitOfWork,
 )
 from lending.origination.application.queries import (
@@ -87,12 +82,12 @@ from lending.shared.application.security import Actor, Role, require_role
 from lending.shared.domain.model import DomainError
 from lending.shared.domain.money import Money
 
-# Staff who may read applications; deciding and assigning need one of DECIDER_ROLES.
-STAFF_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.AUDITOR)
-DECIDER_ROLES = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER)
+# Staff who may read applications; deciding needs one of DECIDER_ROLES.
+STAFF_ROLES = (Role.ADMIN, Role.AUDITOR)
+DECIDER_ROLES = (Role.ADMIN,)
 
 # The system decider for test numbers (LOAN_TEST_AUTO_APPROVE) and its approve reason code.
-TEST_AUTO_APPROVER = Actor(id="system:test-auto-approve", roles=frozenset({Role.LOAN_OFFICER}))
+TEST_AUTO_APPROVER = Actor(id="system:test-auto-approve", roles=frozenset({Role.ADMIN}))
 TEST_AUTO_APPROVE_CODE = "A01"
 
 
@@ -125,7 +120,6 @@ class OriginationService:
         reason_codes: ReasonCodeCatalog,
         identities: BorrowerIdentities,
         limits: BorrowingLimits,
-        staff: StaffDirectory,
         open_loans: OpenLoans | None = None,
         one_loan_at_a_time: bool = True,
         new_id: Callable[[], UUID] = uuid4,
@@ -135,7 +129,6 @@ class OriginationService:
         # Testing only; must be empty in production.
         self._test_numbers = frozenset(n.lstrip("+") for n in test_auto_approve)
         self._uow_factory = uow_factory
-        self._staff = staff
         self._open_loans = open_loans
         # Off only for the demo seed, which shows one application in every status.
         self._one_at_a_time = one_loan_at_a_time
@@ -313,21 +306,6 @@ class OriginationService:
 
     # --- Staff commands ------------------------------------------------------------------
 
-    def assign(self, actor: Actor, command: AssignApplication) -> ApplicationView:
-        """Officers take applications for themselves; credit managers assign anyone."""
-        require_any_role(actor, DECIDER_ROLES)
-        if not actor.has(Role.CREDIT_MANAGER) and command.assignee_id != actor.id:
-            raise PermissionDenied("loan officers may only assign applications to themselves")
-
-        def attempt(uow: UnitOfWork) -> LoanApplication:
-            self._check_assignee(command.assignee_id)
-            application = self._load(uow, command.application_id)
-            application.assign(command.assignee_id, at=self._clock.now(), assigned_by=actor.id)
-            uow.applications.update(application)
-            return application
-
-        return self._run_idempotent(f"origination.assign:{actor.id}", command, attempt, staff=True)
-
     def decide(self, actor: Actor, command: DecideApplication) -> ApplicationView:
         """Record a human decision (ADR 0005). Approval issues a binding offer."""
         require_any_role(actor, DECIDER_ROLES)
@@ -406,19 +384,16 @@ class OriginationService:
         actor: Actor,
         *,
         statuses: tuple[str, ...],
-        assignee: str | None,
         cursor: str | None,
         limit: int,
     ) -> ApplicationPage:
-        """Staff queue. `assignee="me"` means the caller."""
+        """Staff queue."""
         require_any_role(actor, STAFF_ROLES)
         known = {s.value for s in ApplicationStatus}
         unknown = sorted(set(statuses) - known)
         if unknown:
             raise InvalidRequest(f"unknown status filter {unknown}; expected {sorted(known)}")
-        filter = ApplicationFilter(
-            statuses=statuses, assignee_id=actor.id if assignee == "me" else assignee
-        )
+        filter = ApplicationFilter(statuses=statuses)
         with self._uow_factory() as uow:
             items, next_cursor = uow.queries.list(filter, cursor, check_limit(limit))
         # A staff member's own application still appears with the borrower view of it.
@@ -463,7 +438,7 @@ class OriginationService:
     def _run_idempotent(
         self,
         scope: str,
-        command: SubmitApplication | AssignApplication | DecideApplication | AcceptOffer,
+        command: SubmitApplication | DecideApplication | AcceptOffer,
         attempt: Callable[[UnitOfWork], LoanApplication],
         *,
         staff: bool,
@@ -540,19 +515,6 @@ class OriginationService:
                 )
         if self._open_loans is not None and self._open_loans.has_open_loan(borrower_id):
             raise LoanInProgress("repay your current loan before taking another one")
-
-    def _check_assignee(self, assignee_id: str) -> None:
-        """Only an active loan officer or credit manager can take an application."""
-        member = self._staff.get(assignee_id)
-        if member is None:
-            raise AssigneeNotFound("no staff member has that id")
-        if not member.roles & {Role.LOAN_OFFICER.value, Role.CREDIT_MANAGER.value}:
-            raise AssigneeCannotReview(
-                "this staff member cannot review applications; choose a loan officer "
-                "or a credit manager"
-            )
-        if not member.active:
-            raise AssigneeInactive("this staff member's account is switched off")
 
     def _check_limit(
         self, borrower_id: str, amount: Money, *, staff: bool = False

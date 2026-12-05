@@ -16,7 +16,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from lending.origination.application.commands import (
     AcceptOffer,
     ApplicantInput,
-    AssignApplication,
     DecideApplication,
     SubmitApplication,
 )
@@ -76,10 +75,6 @@ class SubmitApplicationRequest(_Strict):
     term: int = Field(ge=1, le=600)
     term_unit: Literal["day", "month"]
     applicant: ApplicantRequest
-
-
-class AssignmentRequest(_Strict):
-    assignee_id: str = Field(min_length=1, max_length=128)
 
 
 class DecisionRequest(_Strict):
@@ -167,14 +162,11 @@ def list_applications(
         str | None,
         Query(alias="status", max_length=200, description="comma-separated statuses"),
     ] = None,
-    assignee: Annotated[str | None, Query(max_length=128, description='an id, or "me"')] = None,
     cursor: Cursor = None,
     limit: Limit = 20,
 ) -> JSONResponse:
     statuses = tuple(s for s in (status_filter or "").split(",") if s)
-    page = service.list_applications(
-        actor, statuses=statuses, assignee=assignee, cursor=cursor, limit=limit
-    )
+    page = service.list_applications(actor, statuses=statuses, cursor=cursor, limit=limit)
     return JSONResponse(page.to_dict())
 
 
@@ -231,22 +223,6 @@ def run_credit_check(
 @router.get("/{application_id}", response_model=ApplicationView)
 def get_application(application_id: str, actor: CurrentActor, service: Service) -> JSONResponse:
     return render(service.get(actor, application_id))
-
-
-@router.post("/{application_id}/assignment", response_model=ApplicationView)
-def assign_application(
-    application_id: str,
-    body: AssignmentRequest,
-    actor: CurrentActor,
-    service: Service,
-    idempotency_key: IdempotencyKey,
-) -> JSONResponse:
-    command = AssignApplication(
-        idempotency_key=idempotency_key,
-        application_id=application_id,
-        assignee_id=body.assignee_id,
-    )
-    return render(service.assign(actor, command))
 
 
 @router.post("/{application_id}/decision", response_model=ApplicationView)

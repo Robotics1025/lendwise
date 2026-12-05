@@ -30,13 +30,11 @@ def staff(roles: frozenset[str] = frozenset({"admin"})) -> Account:
 
 
 def test_staff_roles_mirror_every_role_except_borrower() -> None:
-    assert frozenset({"admin", "auditor", "operations"}) <= STAFF_ROLES
-    assert "borrower" not in STAFF_ROLES
-    assert len(STAFF_ROLES) == 7
+    assert frozenset({"admin", "auditor"}) == STAFF_ROLES
 
 
 def test_invited_staff_is_unverified_without_password() -> None:
-    member = staff(frozenset({"loan_officer", "auditor"}))
+    member = staff(frozenset({"auditor"}))
     assert member.email == "grace@lendwise.test"
     assert member.display_name == "Grace Achieng"
     assert member.email_verified is False
@@ -60,7 +58,7 @@ def test_an_account_is_never_borrower_and_staff() -> None:
             id=uuid4(),
             email="mixed@example.com",
             email_verified=True,
-            roles=frozenset({"borrower", "loan_officer"}),
+            roles=frozenset({"borrower", "admin"}),
             created_at=NOW,
         )
 

@@ -13,7 +13,7 @@ from lending.shared.application.security import Actor, Role
 from tests.servicing_support import BORROWER, Harness, offer
 
 ME = Actor(BORROWER, frozenset({Role.BORROWER}))
-OPS = Actor("ops-1", frozenset({Role.OPERATIONS}))
+OPS = Actor("ops-1", frozenset({Role.ADMIN}))
 # The first weekly payment (55,000) fell due on 2026-12-01; this is the next morning in Kampala.
 DAY_AFTER = datetime(2026, 12, 2, 6, 0, tzinfo=UTC)
 

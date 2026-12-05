@@ -54,9 +54,9 @@ function shell(ui: ReactElement, me: Me = staffMe(), defaultOpen = true) {
 const menu = () => screen.getByRole("navigation", { name: "Main" });
 
 describe("AppSidebar", () => {
-  it("shows the five sections a credit manager may use, with the current page marked", async () => {
+  it("shows the five sections, with the current page marked", async () => {
     nav.pathname = "/requests/applications/app-1";
-    shell(<AppSidebar />, staffMe(["credit_manager"]));
+    shell(<AppSidebar />, staffMe(["admin"]));
     const main = menu();
     expect(within(main).getByRole("link", { name: /^Home/ })).toHaveAttribute("href", "/");
     // New requests live under Loans; the group opens on its own when you are there.
@@ -66,39 +66,34 @@ describe("AppSidebar", () => {
     expect(requests).toHaveAttribute("aria-current", "page");
     expect(within(main).getByRole("link", { name: /^Customers/ })).toHaveAttribute("href", "/customers");
     expect(within(main).getByRole("link", { name: /^Chats/ })).toHaveAttribute("href", "/chats");
-    expect(within(main).queryByRole("link", { name: "Staff" })).not.toBeInTheDocument();
   });
 
   it("opens a group on click and uses plain names", async () => {
     const user = userEvent.setup();
-    shell(<AppSidebar />, staffMe(["operations"]));
+    shell(<AppSidebar />, staffMe(["admin"]));
     await user.click(within(menu()).getByRole("button", { name: "Loans" }));
     expect(within(menu()).getByRole("link", { name: "All loans" })).toHaveAttribute("href", "/loans");
-    expect(within(menu()).queryByRole("link", { name: /^New requests/ })).not.toBeInTheDocument();
   });
 
-  it("shows Staff and the audit log to admins only, under Settings", async () => {
+  it("shows Staff to admins only, under Settings", async () => {
     const user = userEvent.setup();
-    shell(<AppSidebar />, staffMe(["admin"]));
+    const { unmount } = shell(<AppSidebar />, staffMe(["admin"]));
     await user.click(within(menu()).getByRole("button", { name: "Settings" }));
     expect(within(menu()).getByRole("link", { name: "Staff" })).toHaveAttribute("href", "/settings/staff");
     expect(within(menu()).getByRole("link", { name: "Audit log" })).toHaveAttribute("href", "/settings/audit-log");
-    expect(within(menu()).queryByRole("button", { name: "Loans" })).not.toBeInTheDocument();
+    unmount();
+    shell(<AppSidebar />, staffMe(["auditor"]));
+    await user.click(within(menu()).getByRole("button", { name: "Settings" }));
+    expect(within(menu()).queryByRole("link", { name: "Staff" })).not.toBeInTheDocument();
+    expect(within(menu()).getByRole("link", { name: "Audit log" })).toBeInTheDocument();
   });
 
   it("badges New requests (applications plus ID checks) and Chats with what is waiting", async () => {
     nav.pathname = "/requests";
-    shell(<AppSidebar />, staffMe(["credit_manager"]));
+    shell(<AppSidebar />, staffMe(["admin"]));
     expect(await within(menu()).findByRole("link", { name: /^New requests\s*, 17\+ waiting$/ })).toBeInTheDocument();
     expect(await within(menu()).findByRole("link", { name: /^Chats\s*, 2 unread$/ })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith("/api/support/tickets?status=open&limit=100", expect.anything());
-  });
-
-  it("product roles never ask for support tickets", async () => {
-    shell(<AppSidebar />, staffMe(["product_manager"]));
-    await screen.findByRole("button", { name: "Settings" });
-    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/api/support"))).toBe(false);
-    expect(screen.queryByRole("link", { name: /^Chats/ })).not.toBeInTheDocument();
   });
 
   it("collapses to icons from the header and remembers it in a cookie", async () => {
@@ -116,7 +111,7 @@ describe("AppSidebar", () => {
 
   it("on the icon rail a group opens its pages in a menu", async () => {
     const user = userEvent.setup();
-    shell(<AppSidebar />, staffMe(["operations"]), false);
+    shell(<AppSidebar />, staffMe(["admin"]), false);
     await user.click(within(menu()).getByRole("button", { name: "Loans" }));
     const flyout = await screen.findByRole("menu");
     expect(within(flyout).getByRole("menuitem", { name: "All loans" })).toHaveAttribute("href", "/loans");
@@ -124,7 +119,7 @@ describe("AppSidebar", () => {
 
   it("is axe clean", async () => {
     nav.pathname = "/loans";
-    const { container } = shell(<AppSidebar />, staffMe(["credit_manager"]));
+    const { container } = shell(<AppSidebar />, staffMe(["admin"]));
     await screen.findByRole("link", { name: /^Applications\s*, 14 open$/ }, { timeout: 2000 }).catch(() => null);
     await expectNoAxeViolations(container);
   });
@@ -133,10 +128,10 @@ describe("AppSidebar", () => {
 describe("AccountMenu", () => {
   it("shows the name and roles, switches theme and signs out", async () => {
     const user = userEvent.setup();
-    shell(<AppSidebar />, staffMe(["loan_officer", "auditor"]));
+    shell(<AppSidebar />, staffMe(["admin", "auditor"]));
     await user.click(screen.getByRole("button", { name: /^Your account:\s*Ann Mukasa/ }));
     const roles = screen.getByRole("list", { name: "Your roles" });
-    expect(within(roles).getByText("Loan officer")).toBeInTheDocument();
+    expect(within(roles).getByText("Admin")).toBeInTheDocument();
     expect(within(roles).getByText("Auditor")).toBeInTheDocument();
     await user.click(screen.getByRole("menuitemradio", { name: "Dark" }));
     expect(document.documentElement.classList.contains("dark")).toBe(true);
@@ -153,7 +148,7 @@ describe("AccountMenu", () => {
 describe("AppHeader", () => {
   it("shows where you are as breadcrumbs", () => {
     nav.pathname = "/requests/applications/app-1";
-    shell(<AppHeader />, staffMe(["credit_manager"]));
+    shell(<AppHeader />, staffMe(["admin"]));
     const crumbs = screen.getByRole("navigation", { name: "breadcrumb" });
     expect(within(crumbs).getByRole("link", { name: "New requests" })).toHaveAttribute("href", "/requests");
     expect(within(crumbs).getByRole("link", { name: "Loan applications" })).toHaveAttribute("href", "/requests");
@@ -170,7 +165,7 @@ describe("AppHeader", () => {
         <AppHeader />
         <Page />
       </>,
-      staffMe(["operations"]),
+      staffMe(["admin"]),
     );
     await waitFor(() => expect(screen.getByTestId("page-title")).toHaveTextContent("Sarah Namutebi"));
     expect(within(screen.getByRole("navigation", { name: "breadcrumb" })).getByRole("link", { name: "Chats" })).toHaveAttribute("href", "/chats");
@@ -178,7 +173,7 @@ describe("AppHeader", () => {
 
   it("lists waiting work under the bell in plain words", async () => {
     const user = userEvent.setup();
-    shell(<Notifications />, staffMe(["credit_manager"]));
+    shell(<Notifications />, staffMe(["admin"]));
     const bell = await screen.findByRole("button", { name: /Notifications, \d+ need attention/ });
     await user.click(bell);
     expect(await screen.findByRole("menuitem", { name: /2 applications have been waiting too long/ })).toHaveAttribute("href", "/requests?view=open");
@@ -207,17 +202,9 @@ describe("ConsoleSearch", () => {
     expect(router.push).toHaveBeenCalledWith("/requests/applications/app-1001");
   });
 
-  it("only searches pages for roles without application access", async () => {
-    const user = userEvent.setup();
-    renderAs(<ConsoleSearch />, staffMe(["product_manager"]));
-    await user.type(screen.getByRole("combobox"), "levels");
-    expect(screen.getByRole("option", { name: /Levels/ })).toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
   it("sends a customer query to the customers page", async () => {
     const user = userEvent.setup();
-    renderAs(<ConsoleSearch />, staffMe(["operations"]));
+    renderAs(<ConsoleSearch />, staffMe(["admin"]));
     await user.type(screen.getByRole("combobox"), "Sarah N");
     await user.keyboard("{Enter}");
     expect(router.push).toHaveBeenCalledWith("/customers?query=Sarah%20N");

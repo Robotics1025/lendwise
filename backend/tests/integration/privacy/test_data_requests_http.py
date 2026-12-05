@@ -10,9 +10,9 @@ from fastapi.testclient import TestClient
 
 from lending.main import _compose
 
-OPS = {"X-Dev-Actor-Id": "ops-1", "X-Dev-Actor-Roles": "operations"}
+OPS = {"X-Dev-Actor-Id": "ops-1", "X-Dev-Actor-Roles": "admin"}
 AUDITOR = {"X-Dev-Actor-Id": "auditor-1", "X-Dev-Actor-Roles": "auditor"}
-OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
+OFFICER = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
 _KEYS = iter(range(1, 100_000))
 
 
@@ -107,7 +107,6 @@ def test_staff_list_and_decide_with_permissions(client: TestClient) -> None:
     created = client.post("/v1/me/data-requests", json={"kind": "access"}, headers=me).json()
 
     assert client.get("/v1/data-requests").status_code == 401
-    assert client.get("/v1/data-requests", headers=OFFICER).status_code == 403
     assert client.get("/v1/data-requests", headers=me).status_code == 403
     [listed] = client.get("/v1/data-requests?status=received", headers=AUDITOR).json()
     assert listed["id"] == created["id"] and listed["overdue"] is False

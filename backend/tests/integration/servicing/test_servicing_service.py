@@ -19,8 +19,9 @@ from tests.servicing_support import BORROWER, PHONE, Harness, offer
 
 ME = Actor(BORROWER, frozenset({Role.BORROWER}))
 OTHER = Actor("00000000-0000-4000-8000-000000000002", frozenset({Role.BORROWER}))
-OPS = Actor("ops-1", frozenset({Role.OPERATIONS}))
-OFFICER = Actor("officer-1", frozenset({Role.LOAN_OFFICER}))
+OPS = Actor("ops-1", frozenset({Role.ADMIN}))
+OFFICER = Actor("officer-1", frozenset({Role.ADMIN}))
+AUDITOR = Actor("auditor-1", frozenset({Role.AUDITOR}))
 
 
 def test_an_accepted_offer_becomes_a_paid_out_active_loan(
@@ -72,7 +73,7 @@ def test_a_provider_timeout_is_unknown_and_reconciled_not_resent(
     assert loan.status == "active" and len(h.money.payouts()) == 1
 
 
-def test_a_failed_payout_is_retried_only_by_operations(
+def test_a_failed_payout_is_retried_only_by_admins(
     servicing_uow: Callable[[], UnitOfWork],
 ) -> None:
     h = Harness(uow_factory=servicing_uow)
@@ -81,7 +82,7 @@ def test_a_failed_payout_is_retried_only_by_operations(
     [loan] = h.service.my_loans(ME)
     assert loan.status == "payout_failed"
     with pytest.raises(PermissionDenied):
-        h.service.release_payout(OFFICER, loan.id)
+        h.service.release_payout(AUDITOR, loan.id)
     h.money.failing.clear()
     assert h.service.release_payout(OPS, loan.id).status == "active"
 

@@ -30,7 +30,7 @@ describe("SigninForm", () => {
 
   it("posts the normalised email and goes to next", async () => {
     const user = userEvent.setup();
-    fetchMock.mockResolvedValue(json(200, { me: { id: "s1", roles: ["loan_officer"] } }));
+    fetchMock.mockResolvedValue(json(200, { me: { id: "s1", roles: ["admin"] } }));
     render(<SigninForm next="/applications?view=mine" />);
     await user.type(screen.getByLabelText("Work email"), " Ann@LendWise.ug ");
     await user.type(screen.getByLabelText("Password"), "correct-horse-1");

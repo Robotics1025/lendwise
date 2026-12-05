@@ -103,7 +103,6 @@ const enc = encodeURIComponent;
 
 export interface ApplicationQuery {
   status?: string;
-  assignee?: string;
   cursor?: string | null;
   limit?: number;
 }
@@ -111,7 +110,6 @@ export interface ApplicationQuery {
 export function listApplications(q: ApplicationQuery = {}): Promise<ApiResult<Page<ApplicationView>>> {
   const query = new URLSearchParams();
   if (q.status) query.set("status", q.status);
-  if (q.assignee) query.set("assignee", q.assignee);
   if (q.cursor) query.set("cursor", q.cursor);
   query.set("limit", String(q.limit ?? 25));
   return request(`/api/applications?${query}`);
@@ -137,10 +135,6 @@ export interface DecisionBody {
 
 export function submitDecision(id: string, body: DecisionBody, idempotencyKey: string): Promise<ApiResult<ApplicationView>> {
   return request(`/api/applications/${enc(id)}/decision`, send("POST", body, idempotencyKey));
-}
-
-export function assignApplication(id: string, assigneeId: string, idempotencyKey: string): Promise<ApiResult<ApplicationView>> {
-  return request(`/api/applications/${enc(id)}/assignment`, send("POST", { assignee_id: assigneeId }, idempotencyKey));
 }
 
 /** One score from the credit bureau: CRB (lenders' records) or MNO (mobile money use). */

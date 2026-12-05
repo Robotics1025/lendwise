@@ -114,7 +114,7 @@ def invite(
 ) -> Any:
     return client.post(
         "/v1/staff",
-        json={"email": email, "full_name": "Olive Officer", "roles": roles or ["loan_officer"]},
+        json={"email": email, "full_name": "Olive Officer", "roles": roles or ["admin"]},
         headers={**headers, "Idempotency-Key": key},
     )
 
@@ -204,16 +204,16 @@ def test_staff_session_expires_after_12_hours(
 def test_admin_creates_staff_and_the_invite_is_emailed(
     client: TestClient, admin: dict[str, Any], mailbox: InMemoryEmailSender
 ) -> None:
-    created = invite(client, bearer(admin), roles=["loan_officer", "credit_manager"])
+    created = invite(client, bearer(admin), roles=["admin", "auditor"])
 
     assert created.status_code == 201
     body = created.json()
     assert set(body) == STAFF_MEMBER_FIELDS
-    assert body["roles"] == ["credit_manager", "loan_officer"]
+    assert body["roles"] == ["admin", "auditor"]
     assert body["active"] is True and body["activated_at"] is None
     assert mailbox.sent[-1].to == "officer@lendwise.test"
     assert "http://admin.test/set-password?token=" in mailbox.sent[-1].body
-    replay = invite(client, bearer(admin), roles=["loan_officer", "credit_manager"])
+    replay = invite(client, bearer(admin), roles=["admin", "auditor"])
     assert (replay.status_code, replay.json()) == (201, body)
 
 
@@ -291,7 +291,7 @@ def test_admin_cannot_remove_own_admin_role_or_deactivate_self(
 def test_deactivation_revokes_sessions_and_login_is_account_disabled(
     client: TestClient, admin: dict[str, Any], mailbox: InMemoryEmailSender
 ) -> None:
-    officer = staff_session(client, admin, mailbox, ["loan_officer"])
+    officer = staff_session(client, admin, mailbox, ["admin"])
     assert client.get("/v1/reason-codes", headers=bearer(officer)).status_code == 200
 
     response = client.patch(
@@ -301,7 +301,7 @@ def test_deactivation_revokes_sessions_and_login_is_account_disabled(
     assert (response.status_code, response.json()["active"]) == (200, False)
     assert client.get("/v1/reason-codes", headers=bearer(officer)).status_code == 401
     login = client.post(
-        "/v1/auth/login", json={"email": "loanofficer@lendwise.test", "password": STAFF_PASSWORD}
+        "/v1/auth/login", json={"email": "admin@lendwise.test", "password": STAFF_PASSWORD}
     )
     assert (login.status_code, login.json()["error"]) == (403, "account_disabled")
 
@@ -339,7 +339,7 @@ def test_a_borrower_cannot_call_staff_endpoints(
         assert response.status_code == 403, (method, path, response.text)
 
 
-@pytest.mark.parametrize("roles", [["loan_officer"], ["auditor"], ["credit_manager"]])
+@pytest.mark.parametrize("roles", [["auditor"]])
 def test_non_admin_staff_cannot_manage_staff(
     client: TestClient, admin: dict[str, Any], mailbox: InMemoryEmailSender, roles: list[str]
 ) -> None:
@@ -351,13 +351,6 @@ def test_non_admin_staff_cannot_manage_staff(
         f"/v1/staff/{admin['me']['id']}", json={"active": False}, headers=bearer(member)
     )
     assert patch.status_code == 403
-
-
-def test_loan_officer_cannot_list_staff(
-    client: TestClient, admin: dict[str, Any], mailbox: InMemoryEmailSender
-) -> None:
-    officer = staff_session(client, admin, mailbox, ["loan_officer"])
-    assert client.get("/v1/staff", headers=bearer(officer)).status_code == 403
 
 
 def test_unauthenticated_staff_endpoints_are_401(client: TestClient) -> None:
@@ -376,8 +369,8 @@ def test_staff_sessions_authorize_every_staff_workflow(
 ) -> None:
     """Bearer sessions with staff roles reach identity reviews, the origination queue and
     decisions, metrics and products, with no development headers anywhere."""
-    officer = bearer(staff_session(client, admin, mailbox, ["loan_officer"]))
-    products = bearer(staff_session(client, admin, mailbox, ["product_manager"]))
+    officer = bearer(staff_session(client, admin, mailbox, ["admin"]))
+    products = bearer(staff_session(client, admin, mailbox, ["auditor"]))
     borrower = bearer(borrower_session(client, mailbox))
     borrower_id = client.get("/v1/me", headers=borrower).json()["id"]
     submit_identity(client, borrower)
@@ -419,5 +412,5 @@ def test_staff_sessions_authorize_every_staff_workflow(
     )
     assert client.get("/v1/origination/metrics", headers=officer).status_code == 200
     assert client.get("/v1/limit-policies", headers=products).status_code == 200
-    # Roles still matter: a product manager does not work the application queue.
-    assert client.get("/v1/loan-applications", headers=products).status_code == 403
+    # Roles still matter: an auditor reads the queue but cannot decide.
+    assert client.get("/v1/loan-applications", headers=products).status_code == 200

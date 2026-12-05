@@ -138,7 +138,7 @@ def test_upload_rules(service: AvatarService, me: Actor, raw: InMemoryDocumentSt
 
 
 def test_only_borrower_accounts_have_avatars(service: AvatarService) -> None:
-    officer = Actor("officer-1", frozenset({Role.LOAN_OFFICER}))
+    officer = Actor("officer-1", frozenset({Role.ADMIN}))
     with pytest.raises(AccountRequired):
         service.upload(officer, image_bytes())
     ghost = Actor(str(uuid4()), frozenset({Role.BORROWER}))
@@ -162,9 +162,7 @@ def test_uploads_and_deletes_are_audited_with_the_hash(
     assert entries[0].detail == {"version": "1", "sha256": hashlib.sha256(data).hexdigest()}
 
 
-@pytest.mark.parametrize(
-    "role", [Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.OPERATIONS, Role.AUDITOR, Role.ADMIN]
-)
+@pytest.mark.parametrize("role", [Role.ADMIN, Role.ADMIN, Role.ADMIN, Role.AUDITOR, Role.ADMIN])
 def test_customer_readers_and_admins_see_a_borrowers_avatar(
     service: AvatarService, me: Actor, role: Role
 ) -> None:
@@ -174,7 +172,7 @@ def test_customer_readers_and_admins_see_a_borrowers_avatar(
     assert content.data == service.read_mine(me).data and content.version == 1
 
 
-@pytest.mark.parametrize("role", [Role.BORROWER, Role.PRODUCT_MANAGER])
+@pytest.mark.parametrize("role", [Role.BORROWER])
 def test_other_roles_cannot_read_a_customers_avatar(
     service: AvatarService, me: Actor, role: Role
 ) -> None:
@@ -186,7 +184,7 @@ def test_other_roles_cannot_read_a_customers_avatar(
 def test_unknown_customers_and_missing_avatars_are_not_found(
     service: AvatarService, me: Actor
 ) -> None:
-    officer = Actor("officer-1", frozenset({Role.LOAN_OFFICER}))
+    officer = Actor("officer-1", frozenset({Role.ADMIN}))
     for customer_id in ("not-a-uuid", str(uuid4()), me.id):
         with pytest.raises(NotFound):
             service.read_for_staff(officer, customer_id)
@@ -224,7 +222,7 @@ def test_me_and_the_customer_view_carry_the_avatar_version(
     identity: IdentityService,
     identity_uow: Callable[[], UnitOfWork],
 ) -> None:
-    officer = Actor("officer-1", frozenset({Role.LOAN_OFFICER}))
+    officer = Actor("officer-1", frozenset({Role.ADMIN}))
     customers = CustomerService(uow_factory=identity_uow)
     assert identity.me(me).avatar_version is None
     assert customers.get_customer(officer, me.id).avatar_version is None

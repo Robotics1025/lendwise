@@ -91,7 +91,6 @@ class _Queries:
                 for a in self._store.applications.values()
                 if (filter.borrower_id is None or a.borrower_id == filter.borrower_id)
                 and (not filter.statuses or a.status.value in filter.statuses)
-                and (filter.assignee_id is None or a.assignee_id == filter.assignee_id)
                 and (after is None or Position(a.submitted_at, a.id) < after)
             ]
             candidates.sort(key=lambda a: Position(a.submitted_at, a.id), reverse=True)

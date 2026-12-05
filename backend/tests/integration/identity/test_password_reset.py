@@ -307,9 +307,7 @@ def _deactivate(uow_factory: Callable[[], UnitOfWork], email: str) -> None:
 
 
 def _staff_member(staff: StaffService, mailbox: InMemoryEmailSender) -> str:
-    staff.invite_from_cli(
-        email="officer@example.com", full_name="Ofwono Peter", roles=["loan_officer"]
-    )
+    staff.invite_from_cli(email="officer@example.com", full_name="Ofwono Peter", roles=["admin"])
     staff.set_password(last_invite_token(mailbox), PASSWORD)
     return "officer@example.com"
 
@@ -321,7 +319,7 @@ def test_active_staff_can_reset_their_password(
     identity.forgot_password(email)
     view = identity.verify_reset_code(email, reset_code(mailbox))
     session = identity.reset_password(view.reset_token, NEW_PASSWORD)
-    assert "loan_officer" in session.me.roles
+    assert "admin" in session.me.roles
     assert identity.login(email, NEW_PASSWORD).me.email == email
 
 

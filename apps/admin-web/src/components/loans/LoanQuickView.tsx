@@ -29,7 +29,7 @@ type Load = { kind: "loading" } | { kind: "error"; error: ApiFailure } | { kind:
 /**
  * The loan side panel (Figma "Quick view · Loan"): reference and status, who and when, what is
  * still owed with a paid-back bar, next payment and late, the last three payments, and one action
- * for what to do now (send held or failed money for Operations; call when late and the number is
+ * for what to do now (send held or failed money for admins; call when late and the number is
  * visible). Terms, the full payment list, the schedule and provider checks are on the full page.
  */
 export function LoanQuickView({ loanId }: { loanId: string }) {

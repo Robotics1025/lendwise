@@ -33,12 +33,12 @@ from .test_staff_reads import TEN_DAYS_LATE
 if TYPE_CHECKING:
     from sqlalchemy import Engine
 
-OFFICER = Actor("officer-1", frozenset({Role.LOAN_OFFICER}), display_name="Officer One")
-OFFICER_2 = Actor("officer-2", frozenset({Role.LOAN_OFFICER}))
-MANAGER = Actor("manager-1", frozenset({Role.CREDIT_MANAGER}))
+OFFICER = Actor("officer-1", frozenset({Role.ADMIN}), display_name="Officer One")
+OFFICER_2 = Actor("officer-2", frozenset({Role.ADMIN}))
+MANAGER = Actor("manager-1", frozenset({Role.ADMIN}))
 AUDITOR = Actor("auditor-1", frozenset({Role.AUDITOR}))
 ME = Actor(BORROWER, frozenset({Role.BORROWER}))
-PRODUCT = Actor("pm-1", frozenset({Role.PRODUCT_MANAGER}))
+PRODUCT = Actor("pm-1", frozenset({Role.ADMIN}))
 
 
 @pytest.fixture(params=["memory", pytest.param("postgres", marks=pytest.mark.postgres)])
@@ -52,7 +52,7 @@ def store(request: pytest.FixtureRequest) -> Iterator[FollowUpStore]:
 
     engine: Engine = request.getfixturevalue("engine")
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE servicing.follow_ups, servicing.loan_assignments"))
+        conn.execute(text("TRUNCATE servicing.follow_ups"))
     yield PostgresFollowUpStore(engine)
 
 
@@ -127,35 +127,17 @@ def test_newest_first_and_a_summary_per_loan(
     assert (summary.last_channel, summary.last_outcome, summary.promise) == ("sms", "reached", None)
 
 
-def test_taking_a_loan_and_a_manager_moving_it(
-    servicing_uow: Callable[[], UnitOfWork], store: FollowUpStore
-) -> None:
-    _, service, loan_id = late_loan(servicing_uow, store)
-    taken = service.assign(OFFICER, loan_id, OFFICER.id, None)
-    assert taken.assignee is not None
-    assert (taken.assignee.staff_id, taken.assignee.staff_name) == ("officer-1", "Officer One")
-    with pytest.raises(PermissionDenied):
-        service.assign(OFFICER, loan_id, "officer-2", "Officer Two")
-    moved = service.assign(MANAGER, loan_id, "officer-2", "Officer Two")
-    assert moved.assignee is not None and moved.assignee.staff_id == "officer-2"
-    [summary] = service.summaries(AUDITOR, [loan_id])
-    assert summary.assignee is not None and summary.assignee.staff_name == "Officer Two"
-    assert service.assign(OFFICER_2, loan_id, None, None).assignee is None
-
-
 def test_who_may_read_and_write(
     servicing_uow: Callable[[], UnitOfWork], store: FollowUpStore
 ) -> None:
     _, service, loan_id = late_loan(servicing_uow, store)
     note = RecordFollowUp(channel="note", note="Visited the market stall")
-    for outsider in (ME, PRODUCT):
+    for outsider in (ME,):
         with pytest.raises(PermissionDenied):
             service.for_loan(outsider, loan_id)
-    for reader_only in (AUDITOR, ME, PRODUCT):
+    for reader_only in (AUDITOR, ME):
         with pytest.raises(PermissionDenied):
             service.record(reader_only, loan_id, note)
-        with pytest.raises(PermissionDenied):
-            service.assign(reader_only, loan_id, reader_only.id, None)
 
 
 def test_bad_requests(servicing_uow: Callable[[], UnitOfWork], store: FollowUpStore) -> None:
@@ -194,7 +176,7 @@ def test_migrations_match_servicing_table_definitions(engine: Engine) -> None:
 
 # --- HTTP ----------------------------------------------------------------------------------
 
-OFFICER_H = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "loan_officer"}
+OFFICER_H = {"X-Dev-Actor-Id": "officer-1", "X-Dev-Actor-Roles": "admin"}
 AUDITOR_H = {"X-Dev-Actor-Id": "auditor-1", "X-Dev-Actor-Roles": "auditor"}
 
 
@@ -229,11 +211,6 @@ def test_follow_ups_over_http(client: TestClient) -> None:
         == 403
     )
     assert client.post(url, headers=OFFICER_H, json={"channel": "call"}).status_code in (400, 422)
-
-    taken = client.put(
-        f"/v1/loans/{loan['id']}/assignee", headers=OFFICER_H, json={"staff_id": "officer-1"}
-    )
-    assert taken.status_code == 200 and taken.json()["assignee"]["staff_id"] == "officer-1"
 
     summaries = client.get(f"/v1/follow-ups?loan_id={loan['id']}", headers=AUDITOR_H).json()
     assert [(s["loan_id"], s["last_channel"]) for s in summaries] == [(loan["id"], "note")]

@@ -1,6 +1,5 @@
 """Where collections follow-ups are kept (ADR 0031): in memory for tests and development, two
-tables in the servicing schema for real use. Follow-ups are append-only; the assignment table
-holds one row per loan, replaced when someone else takes it."""
+a table in the servicing schema for real use. Follow-ups are append-only."""
 
 from __future__ import annotations
 
@@ -20,14 +19,12 @@ from sqlalchemy import (
     Numeric,
     Table,
     Text,
-    delete,
     insert,
     select,
 )
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from lending.servicing.domain.follow_up import (
-    Assignment,
     Channel,
     FollowUp,
     Outcome,
@@ -56,16 +53,6 @@ follow_ups = Table(
     CheckConstraint("channel IN ('call', 'sms', 'visit', 'note')", name="ck_follow_ups_channel"),
 )
 Index("ix_follow_ups_loan_at", follow_ups.c.loan_id, follow_ups.c.at.desc())
-
-loan_assignments = Table(
-    "loan_assignments",
-    metadata,
-    Column("loan_id", PG_UUID(as_uuid=True), primary_key=True),
-    Column("staff_id", Text, nullable=False),
-    Column("staff_name", Text),
-    Column("assigned_by", Text, nullable=False),
-    Column("assigned_at", DateTime(timezone=True), nullable=False),
-)
 
 
 def _row(f: FollowUp) -> dict[str, Any]:
@@ -114,7 +101,6 @@ def _newest(items: list[FollowUp]) -> dict[UUID, FollowUp]:
 class InMemoryFollowUpStore:
     def __init__(self) -> None:
         self._items: list[FollowUp] = []
-        self._assigned: dict[UUID, Assignment] = {}
         self._lock = threading.Lock()
 
     def add(self, follow_up: FollowUp) -> None:
@@ -135,17 +121,6 @@ class InMemoryFollowUpStore:
         wanted = set(loan_ids)
         with self._lock:
             return _newest([f for f in self._items if f.loan_id in wanted and f.promise])
-
-    def assign(self, assignment: Assignment) -> None:
-        with self._lock:
-            if assignment.staff_id is None:
-                self._assigned.pop(assignment.loan_id, None)
-            else:
-                self._assigned[assignment.loan_id] = assignment
-
-    def assignments(self, loan_ids: list[UUID]) -> dict[UUID, Assignment]:
-        with self._lock:
-            return {i: self._assigned[i] for i in loan_ids if i in self._assigned}
 
 
 class PostgresFollowUpStore:
@@ -179,35 +154,3 @@ class PostgresFollowUpStore:
 
     def latest_promise_for(self, loan_ids: list[UUID]) -> dict[UUID, FollowUp]:
         return self._for(loan_ids, promises_only=True)
-
-    def assign(self, assignment: Assignment) -> None:
-        with self._engine.begin() as conn:
-            conn.execute(
-                delete(loan_assignments).where(loan_assignments.c.loan_id == assignment.loan_id)
-            )
-            if assignment.staff_id is not None:
-                conn.execute(
-                    insert(loan_assignments).values(
-                        loan_id=assignment.loan_id,
-                        staff_id=assignment.staff_id,
-                        staff_name=assignment.staff_name,
-                        assigned_by=assignment.by,
-                        assigned_at=assignment.at,
-                    )
-                )
-
-    def assignments(self, loan_ids: list[UUID]) -> dict[UUID, Assignment]:
-        if not loan_ids:
-            return {}
-        q = select(loan_assignments).where(loan_assignments.c.loan_id.in_(loan_ids))
-        with self._engine.connect() as conn:
-            return {
-                r.loan_id: Assignment(
-                    loan_id=r.loan_id,
-                    staff_id=r.staff_id,
-                    staff_name=r.staff_name,
-                    by=r.assigned_by,
-                    at=r.assigned_at,
-                )
-                for r in conn.execute(q)
-            }

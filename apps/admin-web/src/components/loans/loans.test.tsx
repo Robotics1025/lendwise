@@ -100,7 +100,7 @@ describe("plain words", () => {
 describe("Loans: All loans", () => {
   it("shows the four counts and the loan book with names, amounts and plain statuses, axe clean", async () => {
     stub(backend());
-    const { container } = renderAs(<LoansView initial={view()} />, staffMe(["loan_officer"]));
+    const { container } = renderAs(<LoansView initial={view()} />, staffMe(["admin"]));
     const table = await screen.findByRole("table", { name: "All loans" });
     expect(within(table).getAllByRole("row")).toHaveLength(6);
     expect(within(table).getByText("Late, 9 days")).toBeInTheDocument();
@@ -127,7 +127,7 @@ describe("Loans: All loans", () => {
 
   it("opens on the status from the address and says when nobody matches", async () => {
     stub((url) => (url.pathname === "/api/loans" ? jsonResponse(200, url.searchParams.get("status") ? [] : BOOK) : jsonResponse(200, customer())));
-    renderAs(<LoansView initial={view({ status: "repaid" })} />, staffMe(["loan_officer"]));
+    renderAs(<LoansView initial={view({ status: "repaid" })} />, staffMe(["admin"]));
     expect(await screen.findByText("No loan has been paid off yet.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Paid off/ })).toHaveAttribute("aria-pressed", "true");
   });
@@ -140,7 +140,7 @@ describe("Loans: All loans", () => {
         throw new Error(`Unexpected fetch ${url}`);
       }),
     );
-    renderAs(<LoansView initial={view()} />, staffMe(["credit_manager"]));
+    renderAs(<LoansView initial={view()} />, staffMe(["admin"]));
     await screen.findByRole("table", { name: "All loans" });
     const box = screen.getByRole("searchbox", { name: "Find a loan" });
     await user.type(box, "loan-c");
@@ -159,7 +159,7 @@ describe("Loans: All loans", () => {
   it("opens a loan in a side drawer over the list, not a new page", async () => {
     const user = userEvent.setup();
     stub(backend((url) => (url.pathname === "/api/loans/loan-d" ? jsonResponse(200, loanDetail(loan({ id: "loan-d", borrower_id: "acc-sarah" }), [])) : jsonResponse(404, { error: "not_found" }))));
-    renderAs(<LoansView initial={view()} />, staffMe(["loan_officer"]));
+    renderAs(<LoansView initial={view()} />, staffMe(["admin"]));
     await screen.findByRole("table", { name: "All loans" });
     await screen.findByText("Sarah Namutebi");
     await user.click(await screen.findByRole("button", { name: "Open menu for loan loan-d" }));
@@ -177,7 +177,7 @@ describe("Loans: All loans", () => {
     const user = userEvent.setup();
     const many = Array.from({ length: 30 }, (_, i) => loan({ id: `loan-${String(i).padStart(3, "0")}`, accepted_at: `2026-10-${String(30 - i).padStart(2, "0")}T08:00:00Z` }));
     stub((url) => (url.pathname === "/api/loans" ? jsonResponse(200, many) : jsonResponse(200, customer())));
-    renderAs(<LoansView initial={view()} />, staffMe(["loan_officer"]));
+    renderAs(<LoansView initial={view()} />, staffMe(["admin"]));
     const table = await screen.findByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(11);
     expect(screen.getByRole("heading", { level: 1, name: "Loans (30)" })).toBeInTheDocument();
@@ -191,7 +191,7 @@ describe("Loans: All loans", () => {
     const user = userEvent.setup();
     let fail = true;
     stub((url) => (url.pathname === "/api/loans" ? (fail ? jsonResponse(502, { error: "backend_unavailable", detail: "down" }) : jsonResponse(200, BOOK)) : jsonResponse(200, customer())));
-    renderAs(<LoansView initial={view()} />, staffMe(["loan_officer"]));
+    renderAs(<LoansView initial={view()} />, staffMe(["admin"]));
     expect(await screen.findByText("Couldn't load all loans")).toBeInTheDocument();
     fail = false;
     await user.click(screen.getByRole("button", { name: "Retry" }));
@@ -280,7 +280,7 @@ describe("Loan detail", () => {
       if (init?.method === "POST") return jsonResponse(200, after);
       return url.pathname === "/api/loans/loan-d" ? jsonResponse(200, detail) : jsonResponse(200, customer());
     });
-    renderAs(<LoanDetail loanId="loan-d" />, staffMe(["operations"]));
+    renderAs(<LoanDetail loanId="loan-d" />, staffMe(["admin"]));
     await user.click(await screen.findByRole("tab", { name: /Payments/ }));
     const check = screen.getByRole("button", { name: /Check with provider.*repayment pay-rep-2/ });
     expect(screen.getAllByRole("button", { name: /Check with provider/ })).toHaveLength(1);
@@ -293,7 +293,7 @@ describe("Loan detail", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: /Check with provider/ })).not.toBeInTheDocument());
   });
 
-  it("only operations can send held money; a refusal while sending is off stays in the dialog", async () => {
+  it("only admins can send held money; a refusal while sending is off stays in the dialog", async () => {
     const user = userEvent.setup();
     const held = loanDetail(
       loan({
@@ -319,12 +319,12 @@ describe("Loan detail", () => {
       if (init?.method === "POST") return jsonResponse(422, { error: "invalid_request", detail: "payouts are switched off; a human must approve enabling them" });
       return url.pathname === "/api/loans/loan-a" ? jsonResponse(200, held) : jsonResponse(200, customer());
     });
-    const first = renderAs(<LoanDetail loanId="loan-a" />, staffMe(["loan_officer"]));
-    expect(await screen.findByText(/Operations staff can send it/)).toBeInTheDocument();
+    const first = renderAs(<LoanDetail loanId="loan-a" />, staffMe(["auditor"]));
+    expect(await screen.findByText(/An admin can send it/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Send the money/ })).not.toBeInTheDocument();
     first.unmount();
 
-    renderAs(<LoanDetail loanId="loan-a" />, staffMe(["operations"]));
+    renderAs(<LoanDetail loanId="loan-a" />, staffMe(["admin"]));
     await user.click(await screen.findByRole("button", { name: "Send the money" }));
     const dialog = screen.getByRole("alertdialog", { name: "Send the money now?" });
     expect(dialog).toHaveTextContent("UGX 490,000");
@@ -344,7 +344,7 @@ describe("Loan detail", () => {
       }
       return url.pathname === "/api/loans/loan-b" ? jsonResponse(200, failed) : jsonResponse(200, customer());
     });
-    renderAs(<LoanDetail loanId="loan-b" />, staffMe(["operations"]));
+    renderAs(<LoanDetail loanId="loan-b" />, staffMe(["admin"]));
     await user.click(await screen.findByRole("button", { name: "Send the money again" }));
     const dialog = screen.getByRole("alertdialog", { name: "Send the money again?" });
     await user.click(within(dialog).getByRole("button", { name: "Send again" }));

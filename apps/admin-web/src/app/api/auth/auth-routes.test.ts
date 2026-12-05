@@ -15,7 +15,7 @@ const { POST: logout } = await import("./logout/route");
 
 const ME = {
   id: "staff-1",
-  roles: ["loan_officer"],
+  roles: ["admin"],
   email: "ann@lendwise.ug",
   email_verified: true,
   display_name: "Ann Mukasa",

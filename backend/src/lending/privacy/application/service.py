@@ -33,8 +33,8 @@ from lending.shared.application.errors import (
 from lending.shared.application.ports import Clock, IdempotencyRecord, fingerprint
 from lending.shared.application.security import Actor, Role, require_role
 
-READERS = (Role.ADMIN, Role.OPERATIONS, Role.AUDITOR)
-DECIDERS = (Role.ADMIN, Role.OPERATIONS)
+READERS = (Role.ADMIN, Role.AUDITOR)
+DECIDERS = (Role.ADMIN,)
 
 
 def _require_any(actor: Actor, roles: tuple[Role, ...]) -> None:

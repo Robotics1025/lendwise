@@ -330,7 +330,7 @@ def test_concurrent_decisions_from_threads_have_exactly_one_winner(
     borrower: Actor,
 ) -> None:
     app_id = pg_service.submit(borrower, submit_cmd()).id
-    officers = [Actor(f"officer-{i}", frozenset({Role.LOAN_OFFICER})) for i in range(8)]
+    officers = [Actor(f"officer-{i}", frozenset({Role.ADMIN})) for i in range(8)]
     barrier = threading.Barrier(len(officers))
     outcomes: list[str] = []
     lock = threading.Lock()
@@ -511,7 +511,6 @@ def _raw_application(**overrides: Any) -> dict[str, Any]:
             "reason_codes": ["R01"],
             "decided_at": SUBMITTED_AT,
         },
-        {"status": "in_review"},  # in review without an assignee
         {"status": "unknown"},
         {  # decided without reason codes
             "status": "rejected",

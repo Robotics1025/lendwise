@@ -17,8 +17,7 @@ import { celebrate } from "@/components/app/SuccessOverlay";
 
 /** An operations command waiting for confirmation (both are `operations`-only in the backend). */
 export type OpsCommand =
-  | { kind: "payout"; mode: "release" | "retry"; loanId: string; amount: string; payTo: string }
-  | { kind: "reconcile"; loanId: string; paymentId: string; paymentKind: PaymentKind; amount: string };
+  { kind: "payout"; mode: "release" | "retry"; loanId: string; amount: string; payTo: string } | { kind: "reconcile"; loanId: string; paymentId: string; paymentKind: PaymentKind; amount: string };
 
 export type OpsOutcome = { command: OpsCommand; message: string; detail: LoanDetailView | null };
 
@@ -31,7 +30,7 @@ export function opsProblem(command: OpsCommand, error: ApiFailure): string {
   if (isTransient(error.status)) {
     return "The lending service could not be reached, so we don't know whether this went through. Confirming again is safe: it reuses the same request.";
   }
-  if (error.status === 403) return "Only operations staff can do this.";
+  if (error.status === 403) return "Only admins can do this.";
   if (command.kind === "payout" && error.status === 422) {
     return `The money was not sent: sending is switched off until a person approves turning it on.${error.detail ? ` (${error.detail})` : ""}`;
   }
@@ -67,7 +66,10 @@ export function OperationsDialog({ command, onClose, onDone }: { command: OpsCom
     attempt.current = null;
     if (command.kind === "payout") {
       const message = command.mode === "retry" ? "Money sent again" : "Money on its way";
-      celebrate({ title: message, description: command.mode === "retry" ? "Sent under a new reference. The status updates when the provider answers." : "The status updates when the provider answers." });
+      celebrate({
+        title: message,
+        description: command.mode === "retry" ? "Sent under a new reference. The status updates when the provider answers." : "The status updates when the provider answers.",
+      });
       onDone({ command, detail: null, message });
     } else {
       const detail = result.data as LoanDetailView;
@@ -93,13 +95,19 @@ export function OperationsDialog({ command, onClose, onDone }: { command: OpsCom
       description={
         command?.kind === "payout" ? (
           <>
-            Sends <strong className="text-foreground" data-money>{money(command.amount)}</strong> to mobile money number <strong className="font-mono text-foreground">{command.payTo}</strong> for loan{" "}
-            <span className="font-mono">{shortId(command.loanId)}</span>.
+            Sends{" "}
+            <strong className="text-foreground" data-money>
+              {money(command.amount)}
+            </strong>{" "}
+            to mobile money number <strong className="font-mono text-foreground">{command.payTo}</strong> for loan <span className="font-mono">{shortId(command.loanId)}</span>.
           </>
         ) : command ? (
           <>
-            Asks the provider again about the {KIND_WORDS[command.paymentKind].toLowerCase()} of <strong className="text-foreground" data-money>{money(command.amount)}</strong> on loan{" "}
-            <span className="font-mono">{shortId(command.loanId)}</span>, and records any final answer.
+            Asks the provider again about the {KIND_WORDS[command.paymentKind].toLowerCase()} of{" "}
+            <strong className="text-foreground" data-money>
+              {money(command.amount)}
+            </strong>{" "}
+            on loan <span className="font-mono">{shortId(command.loanId)}</span>, and records any final answer.
           </>
         ) : undefined
       }

@@ -26,9 +26,9 @@ from lending.identity.domain.customer_search import QUERY_MAX_LENGTH
 from lending.shared.application.errors import InvalidRequest, NotFound, PermissionDenied
 from lending.shared.application.security import Actor, Role
 
-CUSTOMER_READERS = (Role.LOAN_OFFICER, Role.CREDIT_MANAGER, Role.OPERATIONS, Role.AUDITOR)
-AUDIT_READERS = (Role.AUDITOR, Role.ADMIN, Role.CREDIT_MANAGER)
-FULL_NUMBER_READERS = (Role.OPERATIONS,)
+CUSTOMER_READERS = (Role.ADMIN, Role.AUDITOR)
+AUDIT_READERS = (Role.ADMIN, Role.AUDITOR)
+FULL_NUMBER_READERS = (Role.ADMIN,)
 MAX_LIMIT = 100
 REFERRALS_SHOWN = 50
 HISTORY_SHOWN = 200

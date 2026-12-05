@@ -18,10 +18,9 @@ from tests.servicing_support import BORROWER, PHONE, Harness, offer
 OTHER = "00000000-0000-4000-8000-000000000002"
 OTHER_PHONE = "+256701000222"
 ME = Actor(BORROWER, frozenset({Role.BORROWER}))
-OPS = Actor("ops-1", frozenset({Role.OPERATIONS}))
-OFFICER = Actor("officer-1", frozenset({Role.LOAN_OFFICER}))
+OPS = Actor("ops-1", frozenset({Role.ADMIN}))
+OFFICER = Actor("officer-1", frozenset({Role.AUDITOR}))  # reads with masked numbers
 AUDITOR = Actor("auditor-1", frozenset({Role.AUDITOR}))
-PRODUCT = Actor("pm-1", frozenset({Role.PRODUCT_MANAGER}))
 # Ten days after the first instalment (2026-12-01) fell due.
 TEN_DAYS_LATE = datetime(2026, 12, 11, 9, 0, tzinfo=UTC)
 
@@ -174,7 +173,7 @@ def test_operations_reconcile_a_payment_the_provider_left_unclear(
         h.service.reconcile_payment(OPS, loan.id, "nope")
 
 
-@pytest.mark.parametrize("actor", [ME, PRODUCT])
+@pytest.mark.parametrize("actor", [ME])
 def test_borrowers_and_other_roles_cannot_read_the_book(
     servicing_uow: Callable[[], UnitOfWork], actor: Actor
 ) -> None:

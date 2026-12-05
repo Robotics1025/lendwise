@@ -79,24 +79,3 @@ class LoanInProgress(CodedError):
 
     status_code = 409
     error_code = "loan_in_progress"
-
-
-class AssigneeNotFound(CodedError):
-    """The assignee is not a staff account."""
-
-    status_code = 422
-    error_code = "assignee_not_found"
-
-
-class AssigneeCannotReview(CodedError):
-    """The assignee is staff but is neither a loan officer nor a credit manager."""
-
-    status_code = 422
-    error_code = "assignee_cannot_review"
-
-
-class AssigneeInactive(CodedError):
-    """The assignee's staff account is deactivated."""
-
-    status_code = 409
-    error_code = "assignee_inactive"

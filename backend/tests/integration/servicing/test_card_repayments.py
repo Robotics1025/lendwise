@@ -21,7 +21,7 @@ from lending.shared.domain.money import Money
 from tests.servicing_support import BORROWER, PHONE, Harness, offer
 
 ME = Actor(BORROWER, frozenset({Role.BORROWER}))
-OPS = Actor("ops-1", frozenset({Role.OPERATIONS}))
+OPS = Actor("ops-1", frozenset({Role.ADMIN}))
 
 
 def active_loan(servicing_uow: Callable[[], UnitOfWork]) -> tuple[Harness, LoanView]:

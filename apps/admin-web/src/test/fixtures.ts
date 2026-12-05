@@ -1,7 +1,7 @@
 import type { ApplicationView, BorrowerLimitView, IdentityReview, LimitPolicyView, Me, Role, StaffMember } from "@lendwise/api-types";
 
 /** Fixtures only: product terms and amounts here are test data, not approved lending policy. */
-export function staffMe(roles: Role[] = ["loan_officer"], overrides: Partial<Me> = {}): Me {
+export function staffMe(roles: Role[] = ["admin"], overrides: Partial<Me> = {}): Me {
   return {
     id: "staff-ann",
     roles,
@@ -31,7 +31,6 @@ export function application(overrides: Partial<ApplicationView> = {}): Applicati
     status: "submitted",
     submitted_at: "2026-10-27T08:30:00Z",
     sla_due_at: "2026-10-28T13:30:00Z",
-    assignee_id: null,
     applicant: {
       nin: "CM9001234567AB",
       date_of_birth: "1994-03-12",
@@ -77,7 +76,7 @@ export function staffMember(overrides: Partial<StaffMember> = {}): StaffMember {
     id: "staff-bob",
     email: "bob@lendwise.ug",
     full_name: "Bob Okello",
-    roles: ["loan_officer"],
+    roles: ["admin"],
     active: true,
     invited_at: "2026-10-20T08:00:00Z",
     activated_at: "2026-10-20T09:00:00Z",

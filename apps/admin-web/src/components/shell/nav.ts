@@ -42,7 +42,15 @@ export const NAV: NavSection[] = [
       { label: "Loan terms", href: "/lending/terms" },
     ],
   },
-  { label: "Support", icon: "message", href: "/support", badge: "support" },
+  {
+    label: "Support",
+    icon: "message",
+    badge: "support",
+    links: [
+      { label: "Messages", href: "/support" },
+      { label: "Send message", href: "/support/send" },
+    ],
+  },
   { label: "Settings", icon: "settings", href: "/settings" },
 ];
 

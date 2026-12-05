@@ -1,14 +1,19 @@
 "use client";
 
 import type { Customer } from "@lendwise/api-types";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { useMe } from "@/components/shell/MeContext";
+
 import { initials } from "@/components/shell/MeContext";
+import { Icon } from "@/components/ui/Icon";
 import { Drawer } from "@/components/ui/Drawer";
 import { LevelPill, Skeleton, StatusPill } from "@/components/ui/kit";
 import { dayText, fullMoney, phoneText } from "@/lib/money";
 import type { LoanView } from "@/lib/servicing";
 import { getCustomer, listLoans } from "@/lib/servicing-api";
+import { can } from "@/lib/roles";
 import { identityPill, loanPill } from "@/lib/status";
 
 import { customerRef, useBorrowerLimit } from "./data";
@@ -18,12 +23,28 @@ export function CustomerDrawer({ id, name, onClose }: { id: string; name: string
   const [c, setC] = useState<Customer | null>(null);
   const [loans, setLoans] = useState<LoanView[] | null>(null);
   const limit = useBorrowerLimit(id);
+  const texts = can(useMe().roles, "sendMessages");
   useEffect(() => {
     void getCustomer(id).then((r) => r.ok && setC(r.data));
     void listLoans({ borrowerId: id, limit: 50 }).then((r) => setLoans(r.ok && Array.isArray(r.data) ? r.data : []));
   }, [id]);
   return (
-    <Drawer title="Customer details" subtitle={customerRef(id)} onClose={onClose}>
+    <Drawer
+      title="Customer details"
+      subtitle={customerRef(id)}
+      onClose={onClose}
+      footer={
+        texts ? (
+          <Link
+            href={`/support/send?customer=${encodeURIComponent(id)}`}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand text-sm font-medium text-white hover:bg-brand-hover"
+          >
+            <Icon name="send" className="size-4" />
+            Send message
+          </Link>
+        ) : null
+      }
+    >
       <div className="flex items-center gap-3">
         <span className="flex size-12 items-center justify-center rounded-full bg-lavender-100 text-base font-medium text-brand">{initials(name)}</span>
         <div className="grid flex-1 gap-1">

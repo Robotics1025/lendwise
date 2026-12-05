@@ -41,3 +41,21 @@ export async function toast(title: string, kind: Kind = "success") {
     },
   });
 }
+
+/** Asks before an action that reaches outside the console, such as texting a customer. */
+export async function confirmAction(title: string, text: string, confirmButtonText: string): Promise<boolean> {
+  const Swal = await load();
+  const r = await Swal.fire({
+    icon: "question",
+    title,
+    text,
+    showCancelButton: true,
+    confirmButtonText,
+    cancelButtonText: "Cancel",
+    reverseButtons: true,
+    buttonsStyling: false,
+    customClass: popupClass,
+    iconColor: "#5954ff",
+  });
+  return r.isConfirmed;
+}

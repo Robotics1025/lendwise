@@ -184,3 +184,24 @@ export function recordActivationFollowUp(customerId: string, outcome: Activation
     body: JSON.stringify({ outcome }),
   });
 }
+
+export type MessageChannel = "sms" | "push";
+export type StaffMessage = { borrower_id: string; kind: string; channel: MessageChannel; status: "sending" | "sent" | "failed" | "skipped"; detail: string; sent_at: string };
+
+export function listStaffMessages(): Promise<ApiResult<{ items: StaffMessage[]; next_cursor: string | null }>> {
+  return request("/api/notifications/log?kind=staff_message&limit=100");
+}
+
+export type SkipReason = "not_found" | "no_phone" | "no_app" | "push_turned_off" | "no_marketing_consent" | "already_sent";
+export type StaffSendResult = { items: StaffMessage[]; sent: number; failed: number; skipped: { borrower_id: string; reason: SkipReason }[] };
+
+export function sendStaffMessage(
+  body: { borrower_ids: string[]; channel: MessageChannel; title: string; text: string; purpose: "service" | "promotion" },
+  idempotencyKey: string,
+): Promise<ApiResult<StaffSendResult>> {
+  return request("/api/notifications/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(body),
+  });
+}

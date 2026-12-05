@@ -711,6 +711,8 @@ def notifications_context(
             contacts=contacts,
             deliveries=store.deliveries,
             clock=clock,
+            sms=senders.sms,
+            push=senders.push,
         ),
         relay=OutboxRelay(feeds=feeds, cursors=store.cursors, notifier=notifier, clock=clock),
         reminders=ReminderJob(loans=due, offers=offers, notifier=notifier, signups=signups),

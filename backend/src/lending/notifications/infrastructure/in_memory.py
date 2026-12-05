@@ -180,13 +180,16 @@ class _Deliveries:
                     at,
                 )
 
-    def page(self, borrower_id: str | None, before: int | None, limit: int) -> DeliveryPage:
+    def page(
+        self, borrower_id: str | None, before: int | None, limit: int, kind: str | None = None
+    ) -> DeliveryPage:
         with self._store.lock:
             rows = sorted(
                 (
                     d
                     for d in self._store.state.deliveries.values()
                     if (borrower_id is None or d.borrower_id == borrower_id)
+                    and (kind is None or d.kind == kind)
                     and (before is None or d.id < before)
                 ),
                 key=lambda d: d.id,

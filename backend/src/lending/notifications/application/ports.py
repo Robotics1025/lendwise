@@ -148,8 +148,10 @@ class DeliveryLog(Protocol):
         self, source_key: str, channel: str, status: DeliveryStatus, detail: str, at: datetime
     ) -> None: ...
 
-    def page(self, borrower_id: str | None, before: int | None, limit: int) -> DeliveryPage:
-        """Newest first, for staff."""
+    def page(
+        self, borrower_id: str | None, before: int | None, limit: int, kind: str | None = None
+    ) -> DeliveryPage:
+        """Newest first, for staff; optionally only one kind."""
         ...
 
 

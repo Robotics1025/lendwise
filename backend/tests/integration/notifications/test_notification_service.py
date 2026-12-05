@@ -7,8 +7,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from lending.notifications.application.ports import DueLoan, ExpiringOffer, UnfinishedSignup
-from lending.notifications.domain.notification import NotificationKind, Preferences
-from lending.shared.application.errors import InvalidRequest, NotFound, PermissionDenied
+from lending.notifications.domain.notification import Contact, NotificationKind, Preferences
+from lending.shared.application.errors import (
+    InvalidRequest,
+    NotFound,
+    PermissionDenied,
+)
 from lending.shared.application.security import Actor, Role
 from tests.notifications_support import (
     APPLICATION,
@@ -415,3 +419,115 @@ def test_a_staff_support_reply_notifies_the_borrower(harness: Harness) -> None:
     )
     assert item.data["route"] == f"/support/tickets/{ticket}"
     assert item.data["ticket_id"] == ticket
+
+
+# --- Staff messages ------------------------------------------------------------------------
+
+AUDITOR = Actor("auditor-1", frozenset({Role.AUDITOR}))
+
+
+def test_staff_text_a_borrower_and_the_message_is_logged(harness: Harness) -> None:
+    send = harness.service.send_staff_message
+    result = send(OFFICER, [BORROWER], "sms", "", "  Hello, call us back.  ", "key-0001")
+    assert (result.sent, result.failed, result.skipped) == (1, 0, [])
+    [sent] = result.items
+    assert (sent.status, sent.detail, sent.channel) == ("sent", "Hello, call us back.", "sms")
+    assert [(s.phone, s.text) for s in harness.sms.sent] == [
+        ("+256772123456", "Hello, call us back.")
+    ]
+    [logged] = harness.service.delivery_log(AUDITOR, None, None, kind="staff_message").items
+    assert (logged.borrower_id, logged.channel, logged.detail) == (
+        BORROWER,
+        "sms",
+        "Hello, call us back.",
+    )
+    again = send(OFFICER, [BORROWER], "sms", "", "Hello again", "key-0001")
+    assert [(s.borrower_id, s.reason) for s in again.skipped] == [(BORROWER, "already_sent")]
+    assert len(harness.sms.sent) == 1
+
+
+def test_a_group_message_reaches_everyone_it_can_and_says_why_not(harness: Harness) -> None:
+    harness.contacts.contacts[OTHER] = Contact(None, None, False)
+    result = harness.service.send_staff_message(
+        OFFICER, [BORROWER, OTHER, "nobody", BORROWER], "sms", "", "Hello all", "key-0201"
+    )
+    assert result.sent == 1 and [i.borrower_id for i in result.items] == [BORROWER]
+    assert {(s.borrower_id, s.reason) for s in result.skipped} == {
+        (OTHER, "no_phone"),
+        ("nobody", "not_found"),
+    }
+    assert len(harness.sms.sent) == 1
+
+
+def test_a_promotion_reaches_only_customers_who_agreed_to_marketing(harness: Harness) -> None:
+    harness.contacts.contacts[OTHER] = Contact("+256772000002", None, True)
+    result = harness.service.send_staff_message(
+        OFFICER, [BORROWER, OTHER], "sms", "", "New offer", "key-0202", promotion=True
+    )
+    assert [i.borrower_id for i in result.items] == [OTHER]
+    assert [(s.borrower_id, s.reason) for s in result.skipped] == [
+        (BORROWER, "no_marketing_consent")
+    ]
+
+
+def test_staff_push_a_borrower_on_every_device(harness: Harness) -> None:
+    harness.service.register_device(ME, "phone-token", "android")
+    harness.service.register_device(ME, "tablet-token", "ios")
+    result = harness.service.send_staff_message(
+        OFFICER, [BORROWER], "push", " Your  loan ", "We have news for you.", "key-0101"
+    )
+    [sent] = result.items
+    assert (sent.status, sent.channel, sent.detail) == (
+        "sent",
+        "push",
+        "Your loan\nWe have news for you.",
+    )
+    assert sorted(p.token for p in harness.push.sent) == ["phone-token", "tablet-token"]
+
+
+def test_a_staff_push_skips_customers_without_the_app_or_with_push_off(
+    harness: Harness,
+) -> None:
+    send = harness.service.send_staff_message
+    first = send(OFFICER, [BORROWER], "push", "Hi", "No device yet", "key-0102")
+    assert [s.reason for s in first.skipped] == ["no_app"]
+    harness.service.register_device(ME, "phone-token", "android")
+    harness.service.set_preferences(
+        ME, Preferences(push=False, sms=True, email=True, marketing=False)
+    )
+    second = send(OFFICER, [BORROWER], "push", "Hi", "Push is off", "key-0103")
+    assert [s.reason for s in second.skipped] == ["push_turned_off"]
+    assert harness.push.sent == []
+
+
+def test_a_failed_staff_message_is_recorded_as_failed(harness: Harness) -> None:
+    harness.sms.failing = True
+    result = harness.service.send_staff_message(OFFICER, [BORROWER], "sms", "", "Hello", "key-0002")
+    assert (result.sent, result.failed) == (0, 1)
+    [logged] = harness.service.delivery_log(OFFICER, BORROWER, None, kind="staff_message").items
+    assert logged.status == "failed"
+
+
+def test_staff_messages_check_the_content_and_the_recipients(harness: Harness) -> None:
+    send = harness.service.send_staff_message
+    for ids, channel, title, text in (
+        ([BORROWER], "sms", "", "   "),
+        ([BORROWER], "sms", "", "x" * 460),
+        ([BORROWER], "push", "", "Body"),
+        ([BORROWER], "push", "t" * 66, "Body"),
+        ([BORROWER], "push", "Title", "b" * 241),
+        ([BORROWER], "email", "", "Hello"),
+        ([BORROWER], "fax", "", "Hello"),
+        ([], "sms", "", "Hello"),
+        ([f"b-{n}" for n in range(501)], "sms", "", "Hello"),
+    ):
+        with pytest.raises(InvalidRequest):
+            send(OFFICER, ids, channel, title, text, "key-0003")
+    assert harness.sms.sent == []
+
+
+@pytest.mark.parametrize("actor", [AUDITOR, ME])
+def test_only_admins_send_staff_messages(harness: Harness, actor: Actor) -> None:
+    with pytest.raises(PermissionDenied):
+        harness.service.send_staff_message(actor, [BORROWER], "sms", "", "Hello", "key-0007")
+    assert harness.sms.sent == []

@@ -126,6 +126,8 @@ class Harness:
             contacts=self.contacts,
             deliveries=store.deliveries,
             clock=self.clock,
+            sms=self.sms,
+            push=self.push,
         )
         self.feeds: dict[str, OutboxFeed] = feeds or {}
         self.relay = OutboxRelay(

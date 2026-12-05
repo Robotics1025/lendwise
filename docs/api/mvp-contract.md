@@ -382,8 +382,19 @@ borrower's notification id is `404`.
   `POST /v1/me/marketing`, which also records the marketing consent with its notice version.
   Money movement SMS (money sent, payout problem, repayment received, loan repaid) is sent even
   with `sms: false`.
-- `GET /v1/notifications/log?borrower_id=&cursor=&limit=` (admin,
-  auditor) returns `{items: NotificationDelivery[], next_cursor}`, newest first.
+- `GET /v1/notifications/log?borrower_id=&kind=&cursor=&limit=` (admin,
+  auditor) returns `{items: NotificationDelivery[], next_cursor}`, newest first; `kind`
+  narrows it, e.g. `staff_message`.
+- `POST /v1/notifications/messages` (admin, Idempotency-Key; added 2026-12-05) with
+  `{borrower_ids: string[1..500], channel: "sms" | "push", title, text, purpose: "service" |
+  "promotion"}` sends a message staff typed. SMS: `text` 1-459 characters, to the sign-in
+  phone. Push: `title` 1-65 and `text` 1-240, to every registered device, respecting the push
+  toggle. A promotion reaches only borrowers with marketing consent. Returns `201`
+  `{items: NotificationDelivery[], sent, failed, skipped: {borrower_id, reason}[]}` where
+  `reason` is `not_found`, `no_phone`, `no_app`, `push_turned_off`, `no_marketing_consent` or
+  `already_sent` (same key and borrower again). Each message is logged with kind
+  `staff_message` and detail `"title\nbody"` (push) or the SMS text. A channel that is not set
+  up on the server is `409`; bad content or more than 500 recipients `422`.
 
 `Notification` is `{id, kind, title, body, data: {route, kind, loan_id?, application_id?,
 ticket_id?}, created_at, read_at: string | null}`. `data.route` is the app screen to open, for

@@ -60,6 +60,9 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
                     <button type="button" aria-expanded={isOpen} className={cn(ITEM, tone, owner === s.label && "text-white")} onClick={() => setExpanded(isOpen ? null : s.label)}>
                       <Icon name={s.icon} />
                       <span className="w-32">{s.label}</span>
+                      {s.badge === "support" && unread > 0 ? (
+                        <span className="absolute left-[196px] flex size-6 items-center justify-center rounded-full bg-white text-xs font-semibold text-brand">{unread}</span>
+                      ) : null}
                       <Icon name="arrow-down" className={cn("absolute left-[232px] size-4 transition-transform", isOpen && "rotate-180")} />
                     </button>
                   ) : (

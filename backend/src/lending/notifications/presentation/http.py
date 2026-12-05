@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, cast
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from lending.notifications.application.service import NotificationService
@@ -16,6 +16,7 @@ from lending.notifications.application.views import (
     DeliveryLogView,
     NotificationListView,
     PreferencesView,
+    StaffSendView,
 )
 from lending.notifications.domain.notification import Preferences
 from lending.shared.application.security import Actor
@@ -109,5 +110,36 @@ def delivery_log(
     borrower_id: Annotated[str | None, Query(max_length=64)] = None,
     cursor: Cursor = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    kind: Annotated[str | None, Query(max_length=32)] = None,
 ) -> DeliveryLogView:
-    return service.delivery_log(actor, borrower_id, cursor, limit)
+    return service.delivery_log(actor, borrower_id, cursor, limit, kind)
+
+
+class StaffMessageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    borrower_ids: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(
+        min_length=1, max_length=500
+    )
+    channel: Literal["sms", "push"]
+    title: str = Field(default="", max_length=200)
+    text: str = Field(min_length=1, max_length=2000)
+    purpose: Literal["service", "promotion"] = "service"
+
+
+@staff_router.post("/messages", response_model=StaffSendView, status_code=201)
+def send_message(
+    body: StaffMessageRequest,
+    actor: CurrentActor,
+    service: Service,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)],
+) -> StaffSendView:
+    return service.send_staff_message(
+        actor,
+        body.borrower_ids,
+        body.channel,
+        body.title,
+        body.text,
+        idempotency_key,
+        promotion=body.purpose == "promotion",
+    )

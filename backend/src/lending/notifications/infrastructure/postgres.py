@@ -328,11 +328,15 @@ class _Deliveries:
                 .values(status=status.value, detail=detail, sent_at=at)
             )
 
-    def page(self, borrower_id: str | None, before: int | None, limit: int) -> DeliveryPage:
+    def page(
+        self, borrower_id: str | None, before: int | None, limit: int, kind: str | None = None
+    ) -> DeliveryPage:
         c = deliveries.c
         query = select(deliveries).order_by(c.id.desc()).limit(limit + 1)
         if borrower_id is not None:
             query = query.where(c.borrower_id == borrower_id)
+        if kind is not None:
+            query = query.where(c.kind == kind)
         if before is not None:
             query = query.where(c.id < before)
         with self._engine.connect() as connection:

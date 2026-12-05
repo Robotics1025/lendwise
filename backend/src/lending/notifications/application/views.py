@@ -75,3 +75,17 @@ class DeliveryView:
 class DeliveryLogView:
     items: list[DeliveryView]
     next_cursor: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class SkippedView:
+    borrower_id: str
+    reason: str  # not_found, no_phone, no_app, push_turned_off, no_marketing_consent, already_sent
+
+
+@dataclass(frozen=True, slots=True)
+class StaffSendView:
+    items: list[DeliveryView]
+    sent: int
+    failed: int
+    skipped: list[SkippedView]

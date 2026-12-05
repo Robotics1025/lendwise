@@ -57,6 +57,36 @@ class Channel(StrEnum):
     EMAIL = "email"
 
 
+# A message a staff member typed to one borrower (Support > Send message). Not a
+# NotificationKind: no event triggers it and it does not go to the in-app inbox.
+STAFF_MESSAGE_KIND = "staff_message"
+STAFF_SMS_MAX = 459  # three SMS segments
+STAFF_PUSH_TITLE_MAX = 65
+STAFF_PUSH_BODY_MAX = 240
+
+
+@dataclass(frozen=True, slots=True)
+class StaffMessage:
+    title: str  # empty for SMS
+    body: str
+
+    @property
+    def detail(self) -> str:
+        """How the message is kept in the delivery log: "title\nbody", or the SMS body."""
+        return f"{self.title}\n{self.body}" if self.title else self.body
+
+
+def staff_message(channel: Channel, title: str, text: str) -> StaffMessage | None:
+    """The trimmed message to send, or None when it does not fit the channel."""
+    body = text.strip()
+    if channel is Channel.SMS:
+        return StaffMessage("", body) if 0 < len(body) <= STAFF_SMS_MAX else None
+    heading = " ".join(title.split())
+    if 0 < len(heading) <= STAFF_PUSH_TITLE_MAX and 0 < len(body) <= STAFF_PUSH_BODY_MAX:
+        return StaffMessage(heading, body)
+    return None
+
+
 K = NotificationKind
 
 # Money that moved, or failed to: sent by SMS even when the borrower turned SMS off.

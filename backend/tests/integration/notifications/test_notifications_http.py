@@ -148,3 +148,33 @@ def test_the_jobs_endpoint_needs_the_secret(
     monkeypatch.delenv("JOBS_SECRET")
     gone = client.post("/internal/jobs/run", headers={"X-Jobs-Secret": SECRET})
     assert gone.status_code == 404
+
+
+def test_admins_message_customers_over_http(client: TestClient) -> None:
+    me = sign_in(client, "+256772123456")
+    borrower_id = client.get("/v1/me", headers=me).json()["id"]
+    url = "/v1/notifications/messages"
+    body = {"borrower_ids": [borrower_id], "channel": "sms", "text": "Hello from LendWise."}
+    key = {"Idempotency-Key": "msg-key-0001"}
+    sent = client.post(url, json=body, headers={**OFFICER, **key})
+    assert sent.status_code == 201, sent.text
+    assert (sent.json()["sent"], sent.json()["items"][0]["channel"]) == (1, "sms")
+    again = client.post(url, json=body, headers={**OFFICER, **key}).json()
+    assert again["skipped"] == [{"borrower_id": borrower_id, "reason": "already_sent"}]
+    client.post("/v1/me/devices", json={"token": "fcm-1", "platform": "android"}, headers=me)
+    push = {**body, "channel": "push", "title": "Hello", "text": "A push from LendWise."}
+    pushed = client.post(url, json=push, headers={**OFFICER, "Idempotency-Key": "msg-key-0002"})
+    assert pushed.status_code == 201 and pushed.json()["sent"] == 1, pushed.text
+    promo = {**body, "purpose": "promotion"}
+    promoted = client.post(url, json=promo, headers={**OFFICER, "Idempotency-Key": "msg-key-0004"})
+    assert promoted.json()["skipped"][0]["reason"] == "no_marketing_consent"
+    log = client.get("/v1/notifications/log?kind=staff_message", headers=AUDITOR).json()["items"]
+    assert [(d["channel"], d["detail"]) for d in log] == [
+        ("push", "Hello\nA push from LendWise."),
+        ("sms", "Hello from LendWise."),
+    ]
+    other = {"Idempotency-Key": "msg-key-0003"}
+    assert client.post(url, json=body, headers={**AUDITOR, **other}).status_code == 403
+    assert client.post(url, json=body, headers=OFFICER).status_code == 422
+    fax = {**body, "channel": "fax"}
+    assert client.post(url, json=fax, headers={**OFFICER, **other}).status_code == 422

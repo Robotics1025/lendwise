@@ -8,7 +8,7 @@ import { useMe } from "@/components/shell/MeContext";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Avatar, Button, Card, PageHeading, Person, StatusPill, Tabs, type Pill } from "@/components/ui/kit";
-import { alertDone, confirmAction, toast } from "@/lib/alerts";
+import { alertDone, confirmAction, working } from "@/lib/alerts";
 import { listApplications, type ApiFailure } from "@/lib/client-api";
 import { phoneText } from "@/lib/money";
 import { can } from "@/lib/roles";
@@ -315,9 +315,11 @@ export function SendMessage({ initial }: { initial?: string }) {
     if (!(await confirmAction(`Send to ${who}?`, `This sends ${what === "push notifications" && recipients.length === 1 ? "a push notification" : what}. It cannot be taken back.${extra}`, "Send")))
       return;
     setBusy(true);
-    const r = await sendStaffMessage(
-      { borrower_ids: recipients.map((c) => c.id), channel, title: channel === "push" ? head : "", text: body, purpose: promotion ? "promotion" : "service" },
-      crypto.randomUUID(),
+    const r = await working(
+      recipients.length === 1 ? "Sending your message…" : `Sending to ${recipients.length} customers…`,
+      () =>
+        sendStaffMessage({ borrower_ids: recipients.map((c) => c.id), channel, title: channel === "push" ? head : "", text: body, purpose: promotion ? "promotion" : "service" }, crypto.randomUUID()),
+      "send",
     );
     setBusy(false);
     if (!r.ok) {
@@ -327,7 +329,7 @@ export function SendMessage({ initial }: { initial?: string }) {
     const { sent, failed, skipped } = r.data;
     void refresh();
     if (recipients.length === 1 && sent === 1) {
-      void toast(channel === "sms" ? "SMS sent" : "Push notification sent");
+      void alertDone(channel === "sms" ? "SMS sent" : "Notification sent", `${nameOf(recipients[0])} will get it in a moment.`);
       reset();
       return;
     }

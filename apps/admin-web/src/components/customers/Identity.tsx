@@ -8,7 +8,7 @@ import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Drawer } from "@/components/ui/Drawer";
 import { Icon } from "@/components/ui/Icon";
 import { Button, PageHeading, Person, Skeleton, StatusPill, Tabs, type Pill } from "@/components/ui/kit";
-import { toast } from "@/lib/alerts";
+import { alertDone, working } from "@/lib/alerts";
 import { decideIdentity, getIdentityReview, identityDocumentUrl } from "@/lib/client-api";
 import { DOCUMENT_LABELS, REJECT_CODES, VERIFY_CODE, reasonLabel } from "@/lib/identity";
 import { newIdempotencyKey } from "@/lib/idempotency";
@@ -58,12 +58,12 @@ function IdentityDrawer({ c, onClose, onDecided }: { c: CustomerSummary; onClose
     if (!reason) return setError("Choose a reason.");
     setBusy(true);
     setError(null);
-    const x = await decideIdentity(c.id, { outcome, reason_code: reason, note: "" }, key);
+    const x = await working(outcome === "verify" ? "Verifying identity…" : "Rejecting identity…", () => decideIdentity(c.id, { outcome, reason_code: reason, note: "" }, key));
     setBusy(false);
     if (!x.ok) return setError(x.message);
     setR(x.data);
     onDecided();
-    void toast(outcome === "verify" ? "Identity verified" : "Identity rejected");
+    void alertDone(outcome === "verify" ? "Identity verified" : "Identity rejected", outcome === "verify" ? "The customer can now ask for a loan." : "The customer will be told the reason.");
   }
 
   return (

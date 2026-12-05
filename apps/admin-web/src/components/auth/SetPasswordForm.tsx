@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { setFlash } from "@/lib/flash";
 import { navigateHard } from "@/lib/navigate";
 import { PASSWORD_MIN, confirmError, passwordError } from "@/lib/validation";
 
@@ -39,6 +40,7 @@ export function SetPasswordForm({ token }: { token: string }) {
         body: JSON.stringify({ token, password }),
       });
       if (response.ok) {
+        setFlash("password-set");
         navigateHard("/");
         return;
       }

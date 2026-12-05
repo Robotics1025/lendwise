@@ -206,12 +206,13 @@ class AvatarService:
 
     @staticmethod
     def _borrower(uow: UnitOfWork, actor: Actor) -> Account:
-        if not actor.has(Role.BORROWER):
-            raise AccountRequired("profile photos are for borrower accounts")
+        """The caller's own account: a borrower, or a staff member for the console (ADR 0036)."""
+        if not actor.roles & {Role.BORROWER, Role.ADMIN, Role.AUDITOR}:
+            raise AccountRequired("profile photos need a signed-in account")
         key = _uuid(actor.id)
         account = None if key is None else uow.accounts.get(key)
         if account is None:
-            raise AccountRequired("sign in with a borrower account first")
+            raise AccountRequired("sign in with your account first")
         return account
 
     def _discard(self, key: str) -> None:

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useMe } from "@/components/shell/MeContext";
 import { Drawer } from "@/components/ui/Drawer";
 import { Bar, Button, StatusPill } from "@/components/ui/kit";
-import { toast } from "@/lib/alerts";
+import { alertDone, working } from "@/lib/alerts";
 import { newIdempotencyKey } from "@/lib/idempotency";
 import { dayText, fullMoney } from "@/lib/money";
 import { canReleasePayouts, payoutAction, shortId, type LoanView } from "@/lib/servicing";
@@ -25,11 +25,11 @@ export function LoanDrawer({ loan, name, onClose, onChange }: { loan: LoanView; 
   async function release() {
     setBusy(true);
     setError(null);
-    const r = await releasePayout(loan.id, key);
+    const r = await working("Sending the money…", () => releasePayout(loan.id, key), "send");
     setBusy(false);
     if (!r.ok) return setError(r.message);
     onChange(r.data);
-    void toast("Payout sent");
+    void alertDone("Payout sent", "The money is on its way to the customer's mobile money.");
   }
 
   return (

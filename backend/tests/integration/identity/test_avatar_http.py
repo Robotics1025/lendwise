@@ -99,7 +99,7 @@ def test_bad_uploads_use_the_id_document_error_codes(
     assert client.put("/v1/me/avatar", headers=borrower).status_code == 422  # no file
 
 
-def test_avatar_endpoints_need_a_borrower_account(client: TestClient) -> None:
+def test_avatar_endpoints_need_a_real_account(client: TestClient) -> None:
     assert put(client, {}, image_bytes()).status_code == 401
     assert client.get("/v1/me/avatar").status_code == 401
     assert client.delete("/v1/me/avatar").status_code == 401

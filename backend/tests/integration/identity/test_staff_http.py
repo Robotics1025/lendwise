@@ -414,3 +414,55 @@ def test_staff_sessions_authorize_every_staff_workflow(
     assert client.get("/v1/limit-policies", headers=products).status_code == 200
     # Roles still matter: an auditor reads the queue but cannot decide.
     assert client.get("/v1/loan-applications", headers=products).status_code == 200
+
+
+# --- Staff self-service --------------------------------------------------------------------
+
+
+def test_staff_change_their_own_name(client: TestClient, admin: dict[str, Any]) -> None:
+    renamed = client.patch(
+        "/v1/me/staff-profile", json={"full_name": "  Ruth Admin "}, headers=bearer(admin)
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["display_name"] == "Ruth Admin"
+    assert client.get("/v1/me", headers=bearer(admin)).json()["display_name"] == "Ruth Admin"
+    blank = client.patch("/v1/me/staff-profile", json={"full_name": " "}, headers=bearer(admin))
+    assert blank.status_code == 422
+
+
+def test_staff_change_their_password_and_other_sessions_end(
+    client: TestClient, admin: dict[str, Any], mailbox: InMemoryEmailSender
+) -> None:
+    other = client.post(
+        "/v1/auth/login", json={"email": "root@lendwise.test", "password": STAFF_PASSWORD}
+    ).json()
+    url = "/v1/me/staff-password"
+    wrong = {"current_password": "not-the-password", "new_password": "A-new-password-42"}
+    assert client.post(url, json=wrong, headers=bearer(admin)).status_code == 422
+    same = {"current_password": STAFF_PASSWORD, "new_password": STAFF_PASSWORD}
+    assert client.post(url, json=same, headers=bearer(admin)).status_code == 422
+    short = {"current_password": STAFF_PASSWORD, "new_password": "short"}
+    assert client.post(url, json=short, headers=bearer(admin)).status_code == 422
+    good = {"current_password": STAFF_PASSWORD, "new_password": "A-new-password-42"}
+    changed = client.post(url, json=good, headers=bearer(admin))
+    assert changed.status_code == 200, changed.text
+    fresh = changed.json()
+    assert client.get("/v1/me", headers=bearer(fresh)).status_code == 200
+    assert client.get("/v1/me", headers=bearer(other)).status_code == 401
+    assert client.get("/v1/me", headers=bearer(admin)).status_code == 401
+    old = {"email": "root@lendwise.test", "password": STAFF_PASSWORD}
+    assert client.post("/v1/auth/login", json=old).status_code == 401
+    new = {"email": "root@lendwise.test", "password": "A-new-password-42"}
+    assert client.post("/v1/auth/login", json=new).status_code == 200
+
+
+def test_borrowers_cannot_use_staff_self_service(
+    client: TestClient, mailbox: InMemoryEmailSender
+) -> None:
+    me = bearer(borrower_session(client, mailbox))
+    assert (
+        client.patch("/v1/me/staff-profile", json={"full_name": "Amina"}, headers=me).status_code
+        == 403
+    )
+    body = {"current_password": "x", "new_password": "A-new-password-42"}
+    assert client.post("/v1/me/staff-password", json=body, headers=me).status_code == 403

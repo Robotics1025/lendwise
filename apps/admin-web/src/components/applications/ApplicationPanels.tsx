@@ -8,7 +8,7 @@ import { Drawer } from "@/components/ui/Drawer";
 import { Icon } from "@/components/ui/Icon";
 import { Bar, Button, LevelPill, Skeleton, StatusPill, type Pill } from "@/components/ui/kit";
 import { Modal } from "@/components/ui/Modal";
-import { alertDone } from "@/lib/alerts";
+import { alertDone, working } from "@/lib/alerts";
 import { getActivity, getBorrowerLimit, getCreditCheck, getReasonCodes, submitDecision, type CreditCheckResponse } from "@/lib/client-api";
 import { newIdempotencyKey } from "@/lib/idempotency";
 import { dayText, fullMoney, phoneText } from "@/lib/money";
@@ -230,7 +230,7 @@ export function ConfirmDecision({
     if (!chosen) return setError(outcome === "approve" ? "No approval reason is set up. Ask an admin." : "Choose a reason.");
     setBusy(true);
     setError(null);
-    const r = await submitDecision(a.id, { outcome, reason_codes: [chosen], note: "" }, key);
+    const r = await working(outcome === "approve" ? "Approving the application…" : "Rejecting the application…", () => submitDecision(a.id, { outcome, reason_codes: [chosen], note: "" }, key));
     setBusy(false);
     if (!r.ok) return setError(r.message);
     onDone(r.data);

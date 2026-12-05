@@ -39,6 +39,7 @@ from lending.identity.application.errors import (
     ProfileLockedError,
     StaffGoogleSignIn,
     UnknownDistrict,
+    WrongCurrentPassword,
 )
 from lending.identity.application.payment_methods import PaymentMethodService
 from lending.identity.application.ports import (
@@ -71,6 +72,7 @@ from lending.identity.domain.account import (
     Session,
     TokenPurpose,
     VerificationToken,
+    check_full_name,
     check_password_policy,
     check_pin_policy,
     digest,
@@ -705,6 +707,64 @@ class IdentityService:
             return MeView.of_account(
                 account, identity_status(uow, account.id), avatar_version(uow, account.id)
             )
+
+    def rename_staff(self, actor: Actor, full_name: str) -> MeView:
+        """A staff member changes the name shown to colleagues and in the audit trail."""
+        name = check_full_name(full_name)
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            account = self._load_staff(uow, actor)
+            account.display_name = name
+            uow.accounts.update(account)
+            uow.audit.append(
+                AuditEntry(now, str(account.id), "staff.renamed", account.id, {"name": name})
+            )
+            status = identity_status(uow, account.id)
+            avatar = avatar_version(uow, account.id)
+            uow.commit()
+        return MeView.of_account(account, status, avatar)
+
+    def change_staff_password(
+        self, actor: Actor, current_password: str, new_password: str
+    ) -> SessionView:
+        """A signed-in staff member replaces their password after proving the current one.
+
+        Every other session is signed out; the caller gets a fresh session.
+        """
+        check_password_policy(new_password)
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            account = self._load_staff(uow, actor)
+            if account.password_hash is None or not self._hasher.verify(
+                account.password_hash, current_password
+            ):
+                raise WrongCurrentPassword("the current password is incorrect")
+            if self._hasher.verify(account.password_hash, new_password):
+                raise InvalidAccount("choose a password different from the current one")
+            account.reset_password(self._hasher.hash(new_password))
+            uow.accounts.update(account)
+            uow.tokens.revoke_unused(account.id, now)
+            uow.sessions.revoke_all(account.id, now)
+            uow.audit.append(AuditEntry(now, str(account.id), "staff.password_changed", account.id))
+            session = start_session(uow, account, now)
+            uow.commit()
+        body = (
+            "The password for your LendWise staff account was just changed, and every other "
+            "device that was signed in has been signed out.\n\n"
+            "If you did not do this, contact an administrator right away."
+        )
+        self._sender(account.email_address, "Your password was changed", body)()
+        return session
+
+    @staticmethod
+    def _load_staff(uow: UnitOfWork, actor: Actor) -> Account:
+        try:
+            account = uow.accounts.get(UUID(actor.id))
+        except ValueError:
+            account = None
+        if account is None or not account.is_staff or not account.active:
+            raise AccountRequired("sign in with a staff account first")
+        return account
 
     def complete_onboarding(
         self,

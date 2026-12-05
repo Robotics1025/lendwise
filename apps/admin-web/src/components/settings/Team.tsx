@@ -9,7 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Button, Skeleton } from "@/components/ui/kit";
 import { Modal } from "@/components/ui/Modal";
 import { RowMenu } from "@/components/ui/RowMenu";
-import { alertDone, toast } from "@/lib/alerts";
+import { alertDone, toast, working } from "@/lib/alerts";
 import { inviteStaff, listStaff, updateStaff } from "@/lib/client-api";
 import { newIdempotencyKey } from "@/lib/idempotency";
 import { ROLE_HINTS, ROLE_LABELS, STAFF_ROLES, can } from "@/lib/roles";
@@ -47,7 +47,7 @@ function AddStaff({ onClose, onDone }: { onClose: () => void; onDone: () => void
     if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim())) return setError("Enter a name and a valid email address.");
     setBusy(true);
     setError(null);
-    const r = await inviteStaff({ full_name: name.trim(), email: email.trim(), roles: [role] }, key);
+    const r = await working("Sending the invite…", () => inviteStaff({ full_name: name.trim(), email: email.trim(), roles: [role] }, key), "send");
     setBusy(false);
     if (!r.ok) return setError(r.message);
     onDone();

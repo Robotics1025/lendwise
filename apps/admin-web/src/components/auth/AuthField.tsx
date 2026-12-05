@@ -18,7 +18,11 @@ export const AuthField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
-        className={cn("h-12 rounded-lg border bg-surface px-4 text-sm text-ink outline-none focus:border-brand", error ? "border-red" : "border-line", className)}
+        className={cn(
+          "h-12 rounded-xl border bg-surface px-4 text-sm text-ink outline-none transition-shadow focus:border-brand focus:shadow-[0_0_0_4px_rgba(89,84,255,0.12)]",
+          error ? "border-red" : "border-line",
+          className,
+        )}
         {...props}
       />
       {hint && !error ? <p className="text-xs text-ink-2">{hint}</p> : null}
@@ -44,9 +48,25 @@ export function AuthAlert({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function AuthButton({ pending, children }: { pending: boolean; children: React.ReactNode }) {
+export function AuthButton({ pending, done = false, children }: { pending: boolean; done?: boolean; children: React.ReactNode }) {
   return (
-    <button type="submit" disabled={pending} className="mt-2 h-12 w-full rounded-lg bg-brand text-sm font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-60">
+    <button
+      type="submit"
+      disabled={pending}
+      className={cn(
+        "mt-2 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-white shadow-[0_10px_24px_rgba(89,84,255,0.28)] transition-all",
+        done ? "bg-green" : "bg-brand hover:-translate-y-px hover:bg-brand-hover hover:shadow-[0_14px_28px_rgba(89,84,255,0.34)]",
+        pending && !done && "cursor-wait opacity-90",
+      )}
+    >
+      {pending && !done ? <span aria-hidden="true" className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : null}
+      {done ? (
+        <span
+          aria-hidden="true"
+          className="lw-rise size-5"
+          style={{ mask: "url(/icons/tick-circle.svg) center / contain no-repeat", WebkitMask: "url(/icons/tick-circle.svg) center / contain no-repeat", background: "currentColor" }}
+        />
+      ) : null}
       {children}
     </button>
   );

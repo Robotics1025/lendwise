@@ -276,6 +276,27 @@ def set_password(body: PasswordRequest, actor: CurrentActor, service: Service) -
     return service.set_first_password(actor, body.password)
 
 
+class StaffNameRequest(_Strict):
+    full_name: str = Field(min_length=1, max_length=200)
+
+
+class ChangePasswordRequest(_Strict):
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=1, max_length=1024)
+
+
+@router.patch("/me/staff-profile", response_model=MeView)
+def rename_staff(body: StaffNameRequest, actor: CurrentActor, service: Service) -> MeView:
+    return service.rename_staff(actor, body.full_name)
+
+
+@router.post("/me/staff-password", response_model=SessionView)
+def change_staff_password(
+    body: ChangePasswordRequest, actor: CurrentActor, service: Service
+) -> SessionView:
+    return service.change_staff_password(actor, body.current_password, body.new_password)
+
+
 @router.put("/me/credit-profile", response_model=MeView)
 def save_credit_profile(
     body: CreditProfileRequest, actor: CurrentActor, service: Service

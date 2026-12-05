@@ -1,6 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { toast } from "@/lib/alerts";
+import { setFlash, takeFlash } from "@/lib/flash";
 
 import { navigateHard } from "@/lib/navigate";
 import { emailError, normaliseEmail } from "@/lib/validation";
@@ -24,6 +27,11 @@ export function SigninForm({ next }: { next: string }) {
   const [passwordProblem, setPasswordProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [pending, setPending] = useState(false);
+  const [done, setDone] = useState(false);
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    if (takeFlash() === "signed-out") void toast("You have logged out safely");
+  }, []);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
@@ -46,7 +54,9 @@ export function SigninForm({ next }: { next: string }) {
         body: JSON.stringify({ email: normaliseEmail(email), password }),
       });
       if (response.ok) {
-        navigateHard(next);
+        setDone(true);
+        setFlash("signed-in");
+        window.setTimeout(() => navigateHard(next), 650);
         return;
       }
       const body = (await response.json().catch(() => ({}))) as { error?: string };
@@ -67,15 +77,21 @@ export function SigninForm({ next }: { next: string }) {
       <AuthField
         ref={passwordRef}
         label="Password"
-        type="password"
+        type={show ? "text" : "password"}
         name="password"
         autoComplete="current-password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         error={passwordProblem}
       />
+      <label className="-mt-1 flex w-fit cursor-pointer items-center gap-2 text-xs text-ink-2">
+        <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} className="size-4 accent-brand" />
+        Show password
+      </label>
       {problem ? <AuthAlert>{MESSAGES[problem]}</AuthAlert> : null}
-      <AuthButton pending={pending}>{pending ? "Signing in…" : "Sign in"}</AuthButton>
+      <AuthButton pending={pending || done} done={done}>
+        {done ? "Signed in" : pending ? "Signing in…" : "Sign in"}
+      </AuthButton>
     </form>
   );
 }

@@ -59,3 +59,40 @@ export async function confirmAction(title: string, text: string, confirmButtonTe
   });
   return r.isConfirmed;
 }
+
+type Motion = "send" | "spin";
+const MOTION_HTML: Record<Motion, string> = {
+  send: '<span class="lw-fly" aria-hidden="true"><span class="lw-fly-plane"></span><span class="lw-fly-trail"></span></span>',
+  spin: '<span class="lw-orbit" aria-hidden="true"><span></span></span>',
+};
+
+/**
+ * Shows an animated "working" popup while `task` runs (a flying paper plane for messages, a
+ * spinner otherwise), held for at least ~0.9 s so it reads as feedback rather than a flash.
+ * On success the caller's alertDone/toast replaces it with the animated tick; on failure it
+ * closes so the form can show the error.
+ */
+export async function working<T extends { ok: boolean }>(title: string, task: () => Promise<T>, motion: Motion = "spin"): Promise<T> {
+  const Swal = await load();
+  void Swal.fire({
+    title,
+    html: `${MOTION_HTML[motion]}<p class="lw-working-note">Please wait…</p>`,
+    showConfirmButton: false,
+    allowOutsideClick: false,
+    allowEscapeKey: false,
+    buttonsStyling: false,
+    customClass: { ...popupClass, title: "!text-xl !font-semibold !text-ink !pt-2" },
+  });
+  const started = Date.now();
+  let result: T;
+  try {
+    result = await task();
+  } catch (error) {
+    Swal.close();
+    throw error;
+  }
+  const wait = 900 - (Date.now() - started);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  if (!result.ok) Swal.close();
+  return result;
+}

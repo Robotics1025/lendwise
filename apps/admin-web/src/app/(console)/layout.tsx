@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { Flash } from "@/components/shell/Flash";
 import { MeProvider } from "@/components/shell/MeContext";
 import { Shell } from "@/components/shell/Shell";
 import { staffRolesOf } from "@/lib/roles";
@@ -28,6 +29,7 @@ export default async function ConsoleLayout({ children }: Readonly<{ children: R
   if (staffRolesOf(account.me.roles).length === 0) redirect("/signin?not_staff=1");
   return (
     <MeProvider me={account.me}>
+      <Flash />
       <Shell>{children}</Shell>
     </MeProvider>
   );

@@ -137,7 +137,26 @@ def test_upload_rules(service: AvatarService, me: Actor, raw: InMemoryDocumentSt
     assert raw.blobs == {}
 
 
-def test_only_borrower_accounts_have_avatars(service: AvatarService) -> None:
+def test_staff_accounts_have_their_own_avatar(
+    service: AvatarService, identity_uow: Callable[[], UnitOfWork], clock: FixedClock
+) -> None:
+    account = Account(
+        id=uuid4(),
+        email="staff@lendwise.test",
+        email_verified=True,
+        roles=frozenset({"auditor"}),
+        created_at=clock.now(),
+    )
+    with identity_uow() as uow:
+        uow.accounts.add(account)
+        uow.commit()
+    staff = Actor(str(account.id), frozenset({Role.AUDITOR}))
+    assert service.upload(staff, image_bytes()).version == 1
+    assert service.read_mine(staff).version == 1
+    service.delete(staff)
+
+
+def test_avatars_need_a_real_account(service: AvatarService) -> None:
     officer = Actor("officer-1", frozenset({Role.ADMIN}))
     with pytest.raises(AccountRequired):
         service.upload(officer, image_bytes())

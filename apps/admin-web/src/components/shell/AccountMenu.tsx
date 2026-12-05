@@ -4,7 +4,8 @@ import Link from "next/link";
 
 import { Icon, type IconName } from "@/components/ui/Icon";
 
-import { displayName, initials, roleLabel, useMe } from "./MeContext";
+import { displayName, roleLabel, useMe } from "./MeContext";
+import { MyPhoto } from "./MyPhoto";
 import { signOut } from "./signOut";
 import { usePopover } from "./usePopover";
 
@@ -30,8 +31,8 @@ export function AccountMenu() {
         className={`flex items-center gap-3 rounded-2xl py-1.5 pl-1.5 pr-3 text-left transition-colors hover:bg-canvas ${open ? "bg-canvas" : ""}`}
         onClick={() => setOpen(!open)}
       >
-        <span className="relative flex size-[50px] items-center justify-center rounded-full bg-lavender-100 text-base font-semibold text-brand">
-          {initials(name)}
+        <span className="relative">
+          <MyPhoto size={50} />
           <span className="absolute left-[38px] top-[38px] size-3 rounded-full border-2 border-white bg-green" />
         </span>
         <span className="hidden sm:grid">
@@ -47,7 +48,7 @@ export function AccountMenu() {
           className="absolute right-0 top-[58px] z-50 flex w-72 flex-col gap-2 rounded-2xl border border-[#e7e5ed] bg-surface p-4 shadow-[0_8px_24px_rgba(0,0,0,0.12)]"
         >
           <div className="flex items-center gap-3">
-            <span className="flex size-11 items-center justify-center rounded-full bg-lavender-100 text-[15px] font-semibold text-brand">{initials(name)}</span>
+            <MyPhoto size={44} />
             <span className="grid min-w-0 gap-0.5">
               <span className="truncate text-[15px] font-semibold text-ink">{name}</span>
               <span className="text-xs text-ink-2">{roleLabel(me)}</span>

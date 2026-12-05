@@ -210,3 +210,11 @@ class DuplicateDocument(CodedError):
 
     status_code = 422
     error_code = "duplicate_document"
+
+
+class WrongCurrentPassword(CodedError):
+    """A signed-in user changing their password typed the current one wrong (422, not 401:
+    the session itself is fine)."""
+
+    status_code = 422
+    error_code = "wrong_current_password"

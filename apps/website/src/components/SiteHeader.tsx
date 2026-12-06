@@ -41,7 +41,7 @@ export function SiteHeader() {
             <ThemeToggle />
             <a
               href={app}
-              className="font-dm font-dm-opsz inline-flex h-12 items-center rounded-[24px] bg-[var(--fw-green)] px-5 text-base leading-6 tracking-[0.5px] whitespace-nowrap text-[#111d2c]"
+              className="font-dm font-dm-opsz inline-flex h-12 items-center rounded-[24px] bg-[var(--fw-green)] px-5 text-base leading-6 tracking-[0.5px] whitespace-nowrap text-white hover:bg-[#4a45e6]"
             >
               Get the app
             </a>

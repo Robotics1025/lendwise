@@ -85,7 +85,7 @@ export function AboutContact({ aboutId = "about", contactId = "contact", onSubmi
   return (
     <section
       aria-labelledby={`${baseId}-about`}
-      className="bg-[linear-gradient(108.5deg,rgba(201,228,222,0.6)_21.99%,rgba(208,228,224,0.41)_36.88%,rgba(223,227,231,0)_102.68%)] px-4 py-12 sm:px-8 lg:px-[125px] lg:py-[90px] dark:bg-[#101f31] dark:bg-[linear-gradient(108.5deg,rgba(201,228,222,0.16)_21.99%,rgba(208,228,224,0.08)_36.88%,rgba(223,227,231,0)_102.68%)]"
+      className="bg-[linear-gradient(108.5deg,rgba(214,212,255,0.6)_21.99%,rgba(225,224,255,0.41)_36.88%,rgba(240,239,255,0)_102.68%)] px-4 py-12 sm:px-8 lg:px-[125px] lg:py-[90px] dark:bg-[#101f31] dark:bg-[linear-gradient(108.5deg,rgba(201,228,222,0.16)_21.99%,rgba(208,228,224,0.08)_36.88%,rgba(223,227,231,0)_102.68%)]"
     >
       <div className="mx-auto flex max-w-[1190px] flex-col items-center gap-12 lg:flex-row lg:justify-between">
         <div id={aboutId} className="flex w-full max-w-[455px] flex-col gap-[14px]">
@@ -115,7 +115,7 @@ export function AboutContact({ aboutId = "about", contactId = "contact", onSubmi
 
         <div
           id={contactId}
-          className="w-full max-w-[489px] rounded-3xl border border-[#d9eee2] bg-surface px-5 py-8 sm:px-[47px] sm:py-[45px] dark:rounded-[21px] dark:border-transparent dark:bg-[#1b3146]"
+          className="w-full max-w-[489px] rounded-3xl border border-[#e1e0ff] bg-surface px-5 py-8 sm:px-[47px] sm:py-[45px] dark:rounded-[21px] dark:border-transparent dark:bg-[#1b3146]"
         >
           <h2 className="sr-only">Ask us to contact you</h2>
           <form noValidate onSubmit={onSubmit} className="flex flex-col items-center gap-[28px]">
@@ -127,7 +127,7 @@ export function AboutContact({ aboutId = "about", contactId = "contact", onSubmi
                 <div key={field} className="flex w-full flex-col gap-[7px]">
                   <label
                     htmlFor={inputId}
-                    className="pl-0.5 text-base tracking-[0.03em] text-black dark:text-[#eef8f4]"
+                    className="pl-0.5 text-base tracking-[0.03em] text-black dark:text-[#f0efff]"
                   >
                     {label}
                   </label>
@@ -145,7 +145,7 @@ export function AboutContact({ aboutId = "about", contactId = "contact", onSubmi
                     onChange={(e) => setValues((v) => ({ ...v, [field]: e.target.value }))}
                     aria-invalid={error ? true : undefined}
                     aria-describedby={error ? errorId : undefined}
-                    className="h-[46px] w-full rounded-[20px] border border-[#756e6e] bg-transparent px-4 text-base text-text aria-[invalid=true]:border-danger dark:text-[#eef8f4]"
+                    className="h-[46px] w-full rounded-[20px] border border-[#756e6e] bg-transparent px-4 text-base text-text aria-[invalid=true]:border-danger dark:text-[#f0efff]"
                   />
                   {error && (
                     <p id={errorId} className="pl-0.5 text-sm font-medium text-danger">
@@ -157,7 +157,7 @@ export function AboutContact({ aboutId = "about", contactId = "contact", onSubmi
             })}
             <button
               type="submit"
-              className="min-h-12 cursor-pointer rounded-full border border-[#111d2c] bg-[#101b29] px-9 py-3 text-xl leading-6 tracking-[0.025em] text-white uppercase hover:bg-brand-navy-2 dark:text-[#eef8f4]"
+              className="min-h-12 cursor-pointer rounded-full border border-brand-mint bg-brand-mint px-9 py-3 text-xl leading-6 tracking-[0.025em] text-white uppercase hover:bg-brand-mint-hover dark:text-[#f0efff]"
             >
               Send
             </button>

@@ -1,5 +1,22 @@
 @import "tailwindcss";
 @import "@lendwise/design-tokens/dist/tokens.css";
+
+/* Website brand: blue and white (matches the staff console), overriding the shared
+   navy/mint tokens for this app only. Names stay the same so components need no change. */
+:root,
+.dark {
+  --color-brand-navy: #1c1a5e;
+  --color-brand-navy-2: #2b2880;
+  --color-brand-mint: #5954ff;
+  --color-brand-mint-hover: #4a45e6;
+}
+:root {
+  --color-brand-green-text: #4a45e6;
+  --color-text: #14123b;
+}
+.dark {
+  --color-brand-green-text: #a5a2ff;
+}
 /* Generate the utility classes used by the shared components. */
 @source "../../../../packages/ui/src";
 
@@ -79,7 +96,7 @@ body {
     @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-button px-5 py-2.5 font-semibold whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none;
   }
   .btn-mint {
-    @apply bg-brand-mint text-brand-navy hover:bg-brand-mint-hover;
+    @apply bg-brand-mint text-white hover:bg-brand-mint-hover;
   }
   .btn-outline-light {
     @apply border border-white/50 text-white hover:border-white hover:bg-white/10;
@@ -102,30 +119,30 @@ body {
    ========================================================================== */
 :root {
   --fw-page: #ffffff;
-  --fw-hero: #f6fcf8;            /* 224:6145 */
-  --fw-services: #f2faf5;        /* 38:23 */
+  --fw-hero: #f5f4ff;            /* 224:6145 */
+  --fw-services: #f7f7ff;        /* 38:23 */
   --fw-steps: #ffffff;           /* 30:1092 */
-  --fw-faq: #f6fcf8;             /* 207:9 */
-  --fw-ink: #111d2c;             /* headings */
-  --fw-ink-2: #1a2e44;           /* buttons, card titles */
+  --fw-faq: #f5f4ff;             /* 207:9 */
+  --fw-ink: #14123b;             /* headings */
+  --fw-ink-2: #2b2880;           /* buttons, card titles */
   --fw-body: #4a4a4a;            /* paragraphs */
   --fw-card-text: #6f6969;       /* service card copy */
   --fw-step-number: rgba(0, 0, 0, 0.3);
-  --fw-green: #22d172;
-  --fw-green-text: #22a75e;
+  --fw-green: #5954ff;
+  --fw-green-text: #4a45e6;
   --fw-nav-bg: #ffffff;
-  --fw-nav-border: rgba(232, 242, 237, 0.75);
+  --fw-nav-border: rgba(225, 224, 255, 0.9);
   --fw-nav-link: #494e4f;
-  --fw-nav-active: #111d2c;
-  --fw-logo: #1b424c;
-  --fw-toggle-bg: #ebf7f0;
+  --fw-nav-active: #5954ff;
+  --fw-logo: #14123b;
+  --fw-toggle-bg: #eeedff;
   --fw-card-bg: rgba(240, 241, 243, 0.2);
   --fw-card-ring: rgba(0, 0, 0, 0.05);
-  --fw-cta-border: #1a2e44;
-  --fw-cta-text: #1a2e44;
-  --fw-outline: #111d2c;
-  --fw-view-more-bg: #1a2e44;
-  --fw-view-more-text: #f0f1f3;
+  --fw-cta-border: #5954ff;
+  --fw-cta-text: #2b2880;
+  --fw-outline: #2b2880;
+  --fw-view-more-bg: #5954ff;
+  --fw-view-more-text: #ffffff;
 }
 .dark {
   --fw-page: #0b1725;
@@ -140,7 +157,7 @@ body {
   /* The dark frame paints the step numbers at full #eaf3f0 over the headings; 30% keeps the
      light-mode layering so the heading stays readable. */
   --fw-step-number: rgba(234, 243, 240, 0.3);
-  --fw-green-text: #22d172;
+  --fw-green-text: #a5a2ff;
   --fw-nav-bg: #15283b;
   --fw-nav-link: #eaf3f0;
   --fw-nav-active: #eaf3f0;
@@ -209,7 +226,7 @@ body {
 .fw-cta:hover,
 .fw-cta:focus-visible {
   border-color: var(--fw-green);
-  color: #1a2e44;
+  color: #2b2880;
 }
 .fw-cta:hover::before,
 .fw-cta:focus-visible::before {

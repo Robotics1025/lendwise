@@ -55,7 +55,7 @@ export function FaqSection({ items = FEATURED_FAQ_ITEMS, id = "faq", contactHref
     <section
       id={id}
       aria-labelledby={`${baseId}-title`}
-      className="bg-[#f6fcf8] px-4 py-12 sm:px-8 sm:py-[58px] dark:bg-[#101f31]"
+      className="bg-[#f5f4ff] px-4 py-12 sm:px-8 sm:py-[58px] dark:bg-[#101f31]"
     >
       <div className="mx-auto flex max-w-[1000px] flex-col items-center gap-[22px]">
         <h2
@@ -76,7 +76,7 @@ export function FaqSection({ items = FEATURED_FAQ_ITEMS, id = "faq", contactHref
             return (
               <li
                 key={item.q}
-                className="w-full overflow-hidden rounded-2xl border border-[#dbefe2] bg-surface shadow-[0_5px_18px_0_rgba(13,36,31,0.06)] dark:border-[#315066] dark:bg-[#1b3146]"
+                className="w-full overflow-hidden rounded-2xl border border-[#e1e0ff] bg-surface shadow-[0_5px_18px_0_rgba(13,36,31,0.06)] dark:border-[#315066] dark:bg-[#1b3146]"
               >
                 <h3 className="m-0">
                   <button
@@ -90,7 +90,7 @@ export function FaqSection({ items = FEATURED_FAQ_ITEMS, id = "faq", contactHref
                     <span>{item.q}</span>
                     <span
                       aria-hidden="true"
-                      className="w-5 shrink-0 text-center text-2xl leading-none text-[#22a75e] dark:text-brand-mint"
+                      className="w-5 shrink-0 text-center text-2xl leading-none text-[#4a45e6] dark:text-brand-mint"
                     >
                       {isOpen ? "−" : "+"}
                     </span>

@@ -39,14 +39,14 @@ export type FigmaSiteFooterProps = {
 export function FigmaSiteFooter({ servicesHref = "#loans" }: FigmaSiteFooterProps) {
   const linkClass = "underline-offset-4 hover:underline";
   return (
-    <footer className="on-dark relative overflow-hidden rounded-t-[40px] bg-[#1c1c1c] text-white sm:rounded-t-[84px]">
+    <footer className="on-dark relative overflow-hidden rounded-t-[40px] bg-[#1c1a5e] text-white sm:rounded-t-[84px]">
       {/* Faceted dark backdrop drawn in CSS (the design's stock photo is not licensed for use). */}
       <span
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "linear-gradient(135deg, rgb(255 255 255 / 0.06) 0 25%, transparent 25% 50%, rgb(255 255 255 / 0.04) 50% 75%, transparent 75%) 0 0 / 220px 220px, linear-gradient(225deg, rgb(255 255 255 / 0.05) 0 30%, transparent 30% 60%, rgb(0 0 0 / 0.25) 60%) 0 0 / 340px 300px, radial-gradient(120% 90% at 20% 0%, #2b2b2b, #111 70%)",
+            "linear-gradient(135deg, rgb(255 255 255 / 0.06) 0 25%, transparent 25% 50%, rgb(255 255 255 / 0.04) 50% 75%, transparent 75%) 0 0 / 220px 220px, linear-gradient(225deg, rgb(255 255 255 / 0.05) 0 30%, transparent 30% 60%, rgb(0 0 0 / 0.25) 60%) 0 0 / 340px 300px, radial-gradient(120% 90% at 20% 0%, #3d39b8, #1c1a5e 70%)",
         }}
       />
       <div className="relative mx-auto flex max-w-[1124px] flex-col gap-12 px-6 py-16 sm:px-10 lg:min-h-[492px] lg:flex-row lg:items-center lg:justify-between lg:px-0 lg:py-20">

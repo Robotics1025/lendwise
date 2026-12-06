@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#F6FCF8",
+  themeColor: "#F5F4FF",
 };
 
 // Worker build: rendered per request, because BACKEND_URL is a runtime Worker var on Cloudflare.

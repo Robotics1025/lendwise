@@ -9,7 +9,7 @@ This policy explains what personal data LendWise collects, why, who we share it 
 
 ## 1. Who we are
 
-LendWise is a trading name of [TBC: company legal name], a company registered in Uganda under number [TBC: company registration number].
+LendWise is a trading name of Goodison Park Company Limited, a company registered in Uganda under number [TBC: company registration number].
 
 - We are licensed by the Uganda Microfinance Regulatory Authority (UMRA) as a money lender, licence number [TBC: UMRA licence number].
 - We are registered with the Personal Data Protection Office (PDPO) as a data controller and collector, registration number [TBC: PDPO registration number].

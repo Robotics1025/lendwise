@@ -13,7 +13,7 @@ Date of offer: `{{offer.issued_at}}` — this offer expires at `{{offer.expires_
 
 ## 1. The parties
 
-- **Lender:** [TBC: company legal name], trading as LendWise, company registration number [TBC: company registration number], licensed by the Uganda Microfinance Regulatory Authority (UMRA) as a money lender, licence number [TBC: UMRA licence number], of [TBC: physical address].
+- **Lender:** Goodison Park Company Limited, trading as LendWise, company registration number [TBC: company registration number], licensed by the Uganda Microfinance Regulatory Authority (UMRA) as a money lender, licence number [TBC: UMRA licence number], of [TBC: physical address].
 - **Borrower:** `{{borrower.full_name}}`, NIN `{{borrower.nin}}`, mobile money number `{{borrower.mobile_money_number}}`.
 
 ## 2. Key facts

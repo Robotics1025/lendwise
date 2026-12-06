@@ -6,7 +6,7 @@
  * them yet. The `[TBC]` values here are the same facts as their `[TBC: ...]` placeholders.
  */
 export const LEGAL = {
-  entityName: "[TBC]",
+  entityName: "Goodison Park Company Limited",
   umraLicence: "[TBC]",
   companyNumber: "[TBC]",
   pdpoRegistration: "[TBC]",

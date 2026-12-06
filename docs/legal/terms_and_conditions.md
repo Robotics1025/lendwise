@@ -7,7 +7,7 @@ Effective date: [TBC: effective date]
 
 These terms apply when you use the LendWise app or website. Each loan also has its own **Loan Agreement**, which shows the exact cost of that loan. If the Loan Agreement and these terms differ, the Loan Agreement applies to that loan.
 
-LendWise is a trading name of [TBC: company legal name], company registration number [TBC: company registration number], **regulated by the Uganda Microfinance Regulatory Authority (UMRA)** as a money lender, licence number [TBC: UMRA licence number]. Office: [TBC: physical address].
+LendWise is a trading name of Goodison Park Company Limited, company registration number [TBC: company registration number], **regulated by the Uganda Microfinance Regulatory Authority (UMRA)** as a money lender, licence number [TBC: UMRA licence number]. Office: [TBC: physical address].
 
 "We", "us" and "LendWise" mean that company. "You" means the person using the account.
 
@@ -117,4 +117,4 @@ These terms are governed by the laws of Uganda. Courts in Uganda decide any disp
 
 ## 14. Contact
 
-[TBC: company legal name], [TBC: physical address]. Phone [TBC: support phone], WhatsApp [TBC: support WhatsApp], email [TBC: support email].
+Goodison Park Company Limited, [TBC: physical address]. Phone [TBC: support phone], WhatsApp [TBC: support WhatsApp], email [TBC: support email].

@@ -13,7 +13,7 @@ Date of offer: `{{offer.issued_at}}` — this offer expires at `{{offer.expires_
 
 ## 1. The parties
 
-- **Lender:** Goodison Park Company Limited, trading as LendWise, company registration number [TBC: company registration number], licensed by the Uganda Microfinance Regulatory Authority (UMRA) as a money lender, licence number [TBC: UMRA licence number], of [TBC: physical address].
+- **Lender:** Goodison Park Company Limited, trading as LendWise, company registration number [TBC: company registration number], licensed by the Uganda Microfinance Regulatory Authority (UMRA) as a money lender, licence number [TBC: UMRA licence number], of New Portbell Road, UICT – Nakawa Campus, P.O. Box 101366, Kampala, Uganda.
 - **Borrower:** `{{borrower.full_name}}`, NIN `{{borrower.nin}}`, mobile money number `{{borrower.mobile_money_number}}`.
 
 ## 2. Key facts
@@ -99,7 +99,7 @@ We will not change the interest rate, fees or terms of this loan without your ag
 
 ## 12. Complaints
 
-Contact us: phone [TBC: support phone], WhatsApp [TBC: support WhatsApp], email [TBC: support email]. We acknowledge your complaint within 3 working days and give a final answer within 14 days [TBC: confirm]. If you are not satisfied, contact **UMRA**: toll-free 0800 111 449, complaints@umra.go.ug.
+Contact us: phone +256 754 739217, WhatsApp +256 754 739217, email [TBC: support email]. We acknowledge your complaint within 3 working days and give a final answer within 14 days [TBC: confirm]. If you are not satisfied, contact **UMRA**: toll-free 0800 111 449, complaints@umra.go.ug.
 
 ## 13. Other terms
 

@@ -7,7 +7,7 @@ Effective date: [TBC: effective date]
 
 These terms apply when you use the LendWise app or website. Each loan also has its own **Loan Agreement**, which shows the exact cost of that loan. If the Loan Agreement and these terms differ, the Loan Agreement applies to that loan.
 
-LendWise is a trading name of Goodison Park Company Limited, company registration number [TBC: company registration number], **regulated by the Uganda Microfinance Regulatory Authority (UMRA)** as a money lender, licence number [TBC: UMRA licence number]. Office: [TBC: physical address].
+LendWise is a trading name of Goodison Park Company Limited, company registration number [TBC: company registration number], **regulated by the Uganda Microfinance Regulatory Authority (UMRA)** as a money lender, licence number [TBC: UMRA licence number]. Office: New Portbell Road, UICT – Nakawa Campus, P.O. Box 101366, Kampala, Uganda.
 
 "We", "us" and "LendWise" mean that company. "You" means the person using the account.
 
@@ -102,7 +102,7 @@ We will provide the service with reasonable care and skill. We are not responsib
 
 ## 12. Complaints and disputes
 
-1. **Tell us.** Contact support: phone [TBC: support phone], WhatsApp [TBC: support WhatsApp], email [TBC: support email], or in the app.
+1. **Tell us.** Contact support: phone +256 754 739217, WhatsApp +256 754 739217, email [TBC: support email], or in the app.
 2. **We acknowledge** your complaint within **3 working days** and give you a reference number.
 3. **We give you a final answer within 14 days.** [TBC: counsel to confirm; UMRA's consumer protection guidelines say 2 weeks and its digital lending guidelines say 30 days.]
 4. **If you are not satisfied**, or we do not answer in time, you can complain to **UMRA**: toll-free 0800 111 449, email complaints@umra.go.ug.
@@ -117,4 +117,4 @@ These terms are governed by the laws of Uganda. Courts in Uganda decide any disp
 
 ## 14. Contact
 
-Goodison Park Company Limited, [TBC: physical address]. Phone [TBC: support phone], WhatsApp [TBC: support WhatsApp], email [TBC: support email].
+Goodison Park Company Limited, New Portbell Road, UICT – Nakawa Campus, P.O. Box 101366, Kampala, Uganda. Phone +256 754 739217, WhatsApp +256 754 739217, email [TBC: support email].

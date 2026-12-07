@@ -10,9 +10,9 @@ export const LEGAL = {
   umraLicence: "[TBC]",
   companyNumber: "[TBC]",
   pdpoRegistration: "[TBC]",
-  address: "[TBC]",
-  phone: "[TBC]",
-  whatsapp: "[TBC]",
+  address: "New Portbell Road, UICT – Nakawa Campus, P.O. Box 101366, Kampala, Uganda",
+  phone: "+256 754 739217",
+  whatsapp: "+256 754 739217",
   email: "[TBC]",
   ratesAsOf: "[TBC]",
 } as const;

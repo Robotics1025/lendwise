@@ -54,7 +54,7 @@ If you tell us about a serious illness, bereavement, disability or other hardshi
 
 If you think a payment or balance is wrong, tell us. We pause collection of the disputed amount while we check. To complain about how we or an agent treated you:
 
-- contact us: phone [TBC: support phone], WhatsApp [TBC: support WhatsApp], email [TBC: support email];
+- contact us: phone +256 754 739217, WhatsApp +256 754 739217, email [TBC: support email];
 - we acknowledge within **3 working days** and give a final answer within **14 days** [TBC: confirm];
 - if you are not satisfied, contact **UMRA**: toll-free 0800 111 449, complaints@umra.go.ug;
 - for misuse of your personal data, you can also complain to the Personal Data Protection Office.

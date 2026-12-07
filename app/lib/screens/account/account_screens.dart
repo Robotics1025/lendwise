@@ -5,6 +5,7 @@ import '../../api/account_api.dart';
 import '../../api/credit_api.dart' show ApiException;
 import '../../design/lw_colors.dart';
 import '../../design/lw_dark.dart';
+import '../../design/lw_feedback.dart';
 import '../../design/lw_text.dart';
 import '../../design/lw_widgets.dart';
 import '../home/floating_nav.dart';
@@ -603,13 +604,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
     try {
       final saved = await widget.savePrefs(next);
-      if (mounted) setState(() => _prefs = saved);
+      if (mounted) {
+        setState(() => _prefs = saved);
+        lwToast(context, 'Settings saved');
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _prefs = before);
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text(e is ApiException ? e.message : 'Could not save. Check your connection.')),
-      );
+      lwToast(context, e is ApiException ? e.message : 'Could not save. Check your connection.', success: false);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

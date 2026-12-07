@@ -8,7 +8,7 @@ This is shown when you sign up. The full **Privacy Policy** has the details: [Re
 
 ## 1. Key points (version `privacy_notice-2026-11-draft`)
 
-**Who we are.** LendWise is run by [TBC: company legal name], a money lender licensed by UMRA (licence [TBC: UMRA licence number]) and registered with the Personal Data Protection Office (registration [TBC: PDPO registration number]).
+**Who we are.** LendWise is run by Goodison Park Company Limited, a money lender licensed by UMRA (licence [TBC: UMRA licence number]) and registered with the Personal Data Protection Office (registration [TBC: PDPO registration number]).
 
 **What we collect.** Your phone number, name, NIN, ID card number, date of birth, gender, address, photos of your ID card, a selfie, your answers about work and income, your mobile money number, your loan and repayment history, and basic device data. Approximate location only if you allow it.
 

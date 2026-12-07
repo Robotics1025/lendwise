@@ -48,7 +48,7 @@ from lending.identity.application.verification_views import (
     IdentityView,
 )
 from lending.identity.domain.account import Account
-from lending.identity.domain.events import IdentityRejected, IdentityVerified
+from lending.identity.domain.events import IdentityRejected, IdentitySubmitted, IdentityVerified
 from lending.identity.domain.review_codes import ReviewCode, ReviewCodeCatalog
 from lending.identity.domain.verification import (
     MAX_DOCUMENT_BYTES,
@@ -333,6 +333,7 @@ class IdentityVerificationService:
                 return self._view(verification)
             uow.verifications.update(verification)
             uow.audit.append(AuditEntry(now, actor.id, "identity.submitted", account.id))
+            uow.outbox.append([IdentitySubmitted(occurred_at=now, account_id=str(account.id))])
             uow.commit()
         return self._assess(account, verification)
 

@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../design/lw_colors.dart';
 import '../../design/lw_dark.dart';
+import '../../design/lw_feedback.dart';
 import '../../design/lw_text.dart';
 import '../../design/lw_widgets.dart';
 
@@ -117,7 +118,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
       await _refresh(quiet: true);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('$e')));
+        lwToast(context, '$e', success: false);
         _input.text = text;
         await _refresh(quiet: true);
       }

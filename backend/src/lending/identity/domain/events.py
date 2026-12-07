@@ -12,6 +12,13 @@ from lending.shared.domain.model import DomainEvent
 
 
 @dataclass(frozen=True, kw_only=True)
+class IdentitySubmitted(DomainEvent):
+    """The borrower sent their ID for checking (the end of onboarding)."""
+
+    account_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class IdentityVerified(DomainEvent):
     account_id: str
     reason_code: str

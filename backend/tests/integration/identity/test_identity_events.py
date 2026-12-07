@@ -43,16 +43,31 @@ def events(uow_factory: Callable[[], UnitOfWork]) -> list[OutboxRecord]:
     return store.outbox_feed().after(0, 100)
 
 
+def decisions(uow_factory: Callable[[], UnitOfWork]) -> list[OutboxRecord]:
+    return [e for e in events(uow_factory) if e.event_type != "IdentitySubmitted"]
+
+
+def test_sending_the_id_publishes_identity_submitted_once(
+    identity_uow: Callable[[], UnitOfWork],
+    kyc: IdentityVerificationService,
+    borrower: Actor,
+) -> None:
+    submitted(kyc, borrower)
+    [event] = events(identity_uow)
+    assert event.event_type == "IdentitySubmitted"
+    assert event.payload["account_id"] == borrower.id
+
+
 def test_a_verification_publishes_identity_verified(
     identity_uow: Callable[[], UnitOfWork],
     kyc: IdentityVerificationService,
     borrower: Actor,
 ) -> None:
     submitted(kyc, borrower)
-    assert events(identity_uow) == []
+    assert decisions(identity_uow) == []
     decide(kyc, borrower)
     decide(kyc, borrower)  # an idempotent replay publishes nothing more
-    [event] = events(identity_uow)
+    [event] = decisions(identity_uow)
     assert event.event_type == "IdentityVerified"
     assert event.payload["account_id"] == borrower.id
     assert event.payload["reason_code"] == "ID_OK"
@@ -66,7 +81,7 @@ def test_a_rejection_publishes_the_borrower_facing_reason(
 ) -> None:
     submitted(kyc, borrower)
     decide(kyc, borrower, outcome="reject", code="ID_UNREADABLE")
-    [event] = events(identity_uow)
+    [event] = decisions(identity_uow)
     assert event.event_type == "IdentityRejected"
     assert event.payload["reason_text"].startswith("We could not read your ID photos")
     assert "Officer note" not in str(event.payload)
@@ -91,7 +106,7 @@ def test_an_automatic_decision_publishes_too(
     )
     fill(kyc, borrower)
     assert kyc.submit(borrower).status == "rejected"
-    assert [e.event_type for e in events(identity_uow)] == ["IdentityRejected"]
+    assert [e.event_type for e in decisions(identity_uow)] == ["IdentityRejected"]
 
 
 @pytest.fixture

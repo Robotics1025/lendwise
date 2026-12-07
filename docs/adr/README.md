@@ -31,5 +31,6 @@
 | [0034](0034-texted-sign-in-codes.md) | Sign-in codes texted through Africa's Talking | Accepted |
 | [0035](0035-two-staff-roles-no-assignment.md) | Two staff roles (admin, auditor) and no assigning work to people | Accepted |
 | [0036](0036-staff-profile-photos.md) | Staff have profile photos too | Accepted |
+| [0037](0037-selfie-is-the-default-profile-photo.md) | The onboarding selfie is the default profile photo | Accepted |
 
 An ADR moves from Proposed to Accepted only when the product owner approves it.

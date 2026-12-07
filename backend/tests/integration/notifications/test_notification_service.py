@@ -164,6 +164,7 @@ def test_each_source_event_maps_to_its_kind(harness: Harness) -> None:
         },
         EARLIER,
     )
+    i.add("IdentitySubmitted", {"account_id": BORROWER}, EARLIER)
     i.add("IdentityVerified", {"account_id": BORROWER, "reason_code": "ID_OK"}, EARLIER)
     i.add(
         "IdentityRejected",
@@ -182,6 +183,7 @@ def test_each_source_event_maps_to_its_kind(harness: Harness) -> None:
             "repayment_received",
             "loan_repaid",
             "limit_increased",  # the decrease notifies nobody
+            "identity_submitted",
             "identity_verified",
             "referral_joined",
         ]

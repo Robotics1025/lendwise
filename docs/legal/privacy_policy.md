@@ -9,11 +9,11 @@ This policy explains what personal data LendWise collects, why, who we share it 
 
 ## 1. Who we are
 
-LendWise is a trading name of [TBC: company legal name], a company registered in Uganda under number [TBC: company registration number].
+LendWise is a trading name of Goodison Park Company Limited, a company registered in Uganda under number [TBC: company registration number].
 
 - We are licensed by the Uganda Microfinance Regulatory Authority (UMRA) as a money lender, licence number [TBC: UMRA licence number].
 - We are registered with the Personal Data Protection Office (PDPO) as a data controller and collector, registration number [TBC: PDPO registration number].
-- Our office: [TBC: physical address].
+- Our office: New Portbell Road, UICT – Nakawa Campus, P.O. Box 101366, Kampala, Uganda.
 
 We decide why and how your personal data is used, so we are the "data controller".
 
@@ -173,7 +173,7 @@ We will tell you about important changes by SMS, push notification or email, and
 ## 13. Contact and complaints
 
 - **Data Protection Officer:** [TBC: Data Protection Officer name], [TBC: Data Protection Officer email]
-- **Support:** phone [TBC: support phone], WhatsApp [TBC: support WhatsApp], email [TBC: support email]
-- **Post or visit:** [TBC: physical address]
+- **Support:** phone +256 754 739217, WhatsApp +256 754 739217, email [TBC: support email]
+- **Post or visit:** New Portbell Road, UICT – Nakawa Campus, P.O. Box 101366, Kampala, Uganda
 
 If you are not happy with our answer, you can complain to the **Personal Data Protection Office (PDPO)**, www.pdpo.go.ug [TBC: confirm PDPO complaint contact details]. For lending matters, you can also complain to UMRA (see our Terms and Conditions).

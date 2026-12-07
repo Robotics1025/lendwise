@@ -202,7 +202,7 @@ export interface Customer { id: string; full_name: string | null; email: string 
   avatar_version: number | null }
 
 export type NotificationKind =
-  | "identity_verified" | "identity_rejected" | "application_received" | "loan_approved"
+  | "identity_submitted" | "identity_verified" | "identity_rejected" | "application_received" | "loan_approved"
   | "application_rejected" | "offer_expiring" | "money_sent" | "payout_failed"
   | "repayment_due_3d" | "repayment_due_today" | "repayment_overdue" | "repayment_received"
   | "loan_repaid" | "limit_increased" | "referral_joined" | "support_reply";

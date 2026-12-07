@@ -114,6 +114,7 @@ EVENT_PLANS: dict[tuple[str, str], Callable[[Mapping[str, Any]], Planned | None]
     ("servicing", "RepaymentReceived"): _loan(K.REPAYMENT_RECEIVED),
     ("servicing", "LoanRepaid"): _loan(K.LOAN_REPAID),
     ("credit", "BorrowingLimitChanged"): _limit_changed,
+    ("identity", "IdentitySubmitted"): _identity(K.IDENTITY_SUBMITTED),
     ("identity", "IdentityVerified"): _identity(K.IDENTITY_VERIFIED),
     ("identity", "IdentityRejected"): _identity(K.IDENTITY_REJECTED),
     ("identity", "ReferralJoined"): _referral,

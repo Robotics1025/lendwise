@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -7,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import 'design/lw_colors.dart';
 import 'design/lw_theme.dart';
+import 'design/lw_feedback.dart';
 import 'design/lw_widgets.dart';
 
 import 'dart:io';
@@ -237,8 +239,7 @@ GoRouter createRouter(
               ok = await flow.gateway.logIn(phone: flow.phone, pin: pin);
             } catch (e) {
               if (context.mounted) {
-                ScaffoldMessenger.maybeOf(context)
-                    ?.showSnackBar(SnackBar(content: Text('$e')));
+                lwToast(context, '$e', success: false);
               }
               return false;
             }
@@ -432,6 +433,7 @@ Future<bool> _dataRequest(BuildContext context, String kind) async {
   }
   try {
     await AccountApi(b.api).requestData(kind);
+    if (context.mounted) lwToast(context, 'Request sent. We will reply by email or SMS.');
     return true;
   } catch (e) {
     messenger?.showSnackBar(SnackBar(
@@ -671,6 +673,16 @@ List<RouteBase> _verifyRoutes(Session session, VerifyFlow v) => [
         onDone: (file) async {
           v.selfie = file;
           await v.gateway.uploadSelfie(file);
+          // The selfie becomes the profile photo until the borrower picks another (ADR 0037).
+          final b = activeBackend;
+          if (b != null && session.avatar == null) {
+            unawaited(() async {
+              try {
+                await b.uploadAvatar(file.path);
+                await syncSession(session, b);
+              } catch (_) {}
+            }());
+          }
           if (context.mounted) context.push('/verify/payout');
         },
       ),
@@ -765,21 +777,28 @@ List<RouteBase> _aboutRoutes(Session session, VerifyFlow v) => [
         onHelp: () => _help(context),
         onNext: () async {
           try {
-            await v.gateway.submitForReview(
-              details: v.details,
-              phone: session.phone,
-              answers: _aboutAnswers,
-              contact: _familyContact,
+            await lwWorking(
+              context,
+              'Sending your details…',
+              () => v.gateway.submitForReview(
+                details: v.details,
+                phone: session.phone,
+                answers: _aboutAnswers,
+                contact: _familyContact,
+              ),
             );
           } catch (e) {
-            if (context.mounted) {
-              ScaffoldMessenger.maybeOf(context)
-                  ?.showSnackBar(SnackBar(content: Text('$e')));
-            }
+            if (context.mounted) await lwFailed(context, 'Could not send', '$e');
             return;
           }
           await onboardingProgress.clear();
           session.update(home: HomeStates.idChecking);
+          if (!context.mounted) return;
+          await lwDone(
+            context,
+            'You are all set',
+            'We have your details and are checking your ID now. We will send you a notification as soon as it is done.',
+          );
           if (context.mounted) context.go('/home');
         },
       ),
@@ -1076,12 +1095,9 @@ List<RouteBase> _offerRoutes(Session session, BorrowFlow borrow) => [
             );
             if (!ok || !context.mounted) return;
             try {
-              await borrow.gateway.acceptOffer(session.requestRef ?? '');
+              await lwWorking(context, 'Accepting your loan…', () => borrow.gateway.acceptOffer(session.requestRef ?? ''));
             } catch (e) {
-              if (context.mounted) {
-                ScaffoldMessenger.maybeOf(context)
-                    ?.showSnackBar(SnackBar(content: Text('$e')));
-              }
+              if (context.mounted) await lwFailed(context, 'Could not accept', '$e');
               return;
             }
             if (context.mounted) context.pushReplacement('/offer/accepted');
@@ -1893,7 +1909,7 @@ Future<void> _sendCode(BuildContext context, AuthFlow flow) async {
     if (context.mounted) context.push('/signup/code');
   } catch (e) {
     if (!context.mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('$e')));
+    lwToast(context, '$e', success: false);
   }
 }
 
@@ -2113,13 +2129,15 @@ Future<void> _changePhoto(BuildContext context, Session session) async {
     session.update();
     return;
   }
+  if (!context.mounted) return;
   try {
-    await b.uploadAvatar(file.path);
-    await syncSession(session, b);
+    await lwWorking(context, 'Saving your photo…', () async {
+      await b.uploadAvatar(file.path);
+      await syncSession(session, b);
+    });
+    if (context.mounted) lwToast(context, 'Profile photo updated');
   } catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('$e')));
-    }
+    if (context.mounted) lwToast(context, '$e', success: false);
   }
 }
 

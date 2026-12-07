@@ -257,7 +257,7 @@ Future<void> syncNotices(Session session, Backend backend) async {
 }
 
 NoticeKind _noticeKind(String kind) => switch (kind) {
-      'identity_verified' || 'identity_rejected' || 'finish_signup' => NoticeKind.identity,
+      'identity_submitted' || 'identity_verified' || 'identity_rejected' || 'finish_signup' => NoticeKind.identity,
       'application_received' || 'application_rejected' => NoticeKind.received,
       'loan_approved' || 'offer_expiring' => NoticeKind.offer,
       'money_sent' || 'payout_failed' || 'repayment_received' || 'loan_repaid' => NoticeKind.moneySent,
@@ -269,7 +269,7 @@ NoticeKind _noticeKind(String kind) => switch (kind) {
     };
 
 String? _noticeRoute(String kind) => switch (kind) {
-      'identity_verified' || 'identity_rejected' || 'finish_signup' => '/verify/status',
+      'identity_submitted' || 'identity_verified' || 'identity_rejected' || 'finish_signup' => '/verify/status',
       'application_received' || 'application_rejected' => '/applications',
       'loan_approved' || 'offer_expiring' => '/offer',
       'money_sent' || 'payout_failed' || 'repayment_received' || 'loan_repaid' => '/loans',

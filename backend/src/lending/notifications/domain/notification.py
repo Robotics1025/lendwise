@@ -32,6 +32,7 @@ class InvalidNotification(DomainError):
 
 
 class NotificationKind(StrEnum):
+    IDENTITY_SUBMITTED = "identity_submitted"
     IDENTITY_VERIFIED = "identity_verified"
     IDENTITY_REJECTED = "identity_rejected"
     APPLICATION_RECEIVED = "application_received"
@@ -183,6 +184,13 @@ def render(kind: NotificationKind, params: Mapping[str, str]) -> Message:
     loan = f"/loans/{params.get('loan_id', '')}"
     application = f"/applications/{params.get('application_id', '')}"
     match kind:
+        case K.IDENTITY_SUBMITTED:
+            return Message(
+                "We have your details",
+                "Thank you for finishing sign-up. We are checking your ID now and will let you "
+                "know as soon as it is done.",
+                "/dashboard/credit",
+            )
         case K.IDENTITY_VERIFIED:
             return Message(
                 "Your identity is confirmed",

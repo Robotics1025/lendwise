@@ -39,6 +39,13 @@ start, listing every problem, unless `DATABASE_URL`, `KYC_ENCRYPTION_KEY`, `BORR
 `ADMIN_PORTAL_URL`, `SMTP_USER` and `SMTP_PASSWORD` are set and valid. `/healthz` never touches
 the database; `/readyz` answers 503 until the database is reachable and migrated to head.
 
+SMS is optional: set `NOTIFY_SMS=africastalking` with `AFRICASTALKING_USERNAME` and
+`AFRICASTALKING_API_KEY`. Messages are sent without a sender ID, so Africa's Talking delivers
+them from its default sender. Texted sign-in codes (ADR 0034) also need `PHONE_CODE_SECRET`
+(32+ characters). Scheduled jobs (reminders, offer expiry, outbox relay) only run when a
+scheduler calls `POST /internal/jobs/run` with `X-Jobs-Secret: <JOBS_SECRET>`; in development,
+`LENDING_JOBS_LOOP=1` runs them on a background thread instead.
+
 Migrations are a separate step, never run on start:
 
 ```bash

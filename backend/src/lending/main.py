@@ -21,6 +21,7 @@ from uuid import UUID
 
 from cryptography.fernet import Fernet
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from PIL import Image
 from sqlalchemy import Engine, text
@@ -602,8 +603,7 @@ def notification_senders_from_env(fake_allowed: bool) -> Senders:
 
     `NOTIFY_PUSH`: `fcm` (needs `FCM_SERVICE_ACCOUNT_JSON` or `FCM_SERVICE_ACCOUNT_FILE`),
     `fake` or `off`. `NOTIFY_SMS`: `africastalking` (needs `AFRICASTALKING_USERNAME` and
-    `AFRICASTALKING_API_KEY`, optional `AFRICASTALKING_SENDER_ID`; development may only use the
-    `sandbox` username), `fake` or `off`.
+    `AFRICASTALKING_API_KEY`; development may only use the `sandbox` username), `fake` or `off`.
     `NOTIFY_EMAIL`: `smtp` (the `SMTP_*` settings), `fake` or `off`. Defaults: in development
     push and SMS are fake and email is SMTP when `SMTP_PASSWORD` is set, else fake; elsewhere
     push is FCM when configured, SMS is off and email is SMTP. Fakes are development only.
@@ -645,14 +645,20 @@ def notification_senders_from_env(fake_allowed: bool) -> Senders:
             raise ConfigurationError(
                 "NOTIFY_SMS=africastalking needs AFRICASTALKING_USERNAME and AFRICASTALKING_API_KEY"
             )
-        if fake_allowed and username != "sandbox":
-            # The development server must never text real people.
-            raise ConfigurationError("development may only use the Africa's Talking sandbox")
+        if (
+            fake_allowed
+            and username != "sandbox"
+            and os.environ.get("LENDING_ALLOW_LIVE_SMS") != "1"
+        ):
+            # The development server must never text real people by default.
+            raise ConfigurationError(
+                "development may only use the Africa's Talking sandbox "
+                "(set LENDING_ALLOW_LIVE_SMS=1 to allow real SMS)"
+            )
         sms = AfricasTalkingSms(
             AfricasTalkingSettings(
                 username=username,
                 api_key=api_key,
-                sender_id=env.get("AFRICASTALKING_SENDER_ID", "").strip() or None,
             )
         )
     email: NotifyEmailSender | None = None
@@ -939,6 +945,23 @@ def create_app(
     app.state.customer_service = customer_service
     app.state.avatar_service = avatar_service
     install_error_handlers(app)
+    # Dev-only CORS so the Flutter web app (8080), admin console (3001) and website (3002)
+    # can call this dev server from a browser.
+    if os.environ.get("LENDING_ENV") == "development":
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=[
+                "http://127.0.0.1:8080",
+                "http://localhost:8080",
+                "http://127.0.0.1:3001",
+                "http://localhost:3001",
+                "http://127.0.0.1:3002",
+                "http://localhost:3002",
+            ],
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
     # Upload routes refuse oversized bodies before multipart parsing (ADR 0022).
     app.add_middleware(BodyLimitMiddleware, path_prefixes=UPLOAD_PATHS)
     # Compress JSON over ~1 KB: borrowers are mostly on mobile data.
@@ -1612,10 +1635,9 @@ def phone_codes_from_env(
 ) -> PhoneCodeService | None:
     """Texted sign-in codes (ADR 0034), on when `PHONE_CODE_SECRET` is set (32+ characters).
 
-    Codes go out by Africa's Talking (`AFRICASTALKING_USERNAME`, `AFRICASTALKING_API_KEY`, and
-    optionally `AFRICASTALKING_SENDER_ID`). Development may only use the sandbox; without a
-    provider only `PHONE_TEST_CODES` numbers can sign in. `PHONE_CODES_PER_HOUR` caps all texts
-    (default 300).
+    Codes go out by Africa's Talking (`AFRICASTALKING_USERNAME`, `AFRICASTALKING_API_KEY`).
+    Development may only use the sandbox; without a provider only `PHONE_TEST_CODES` numbers
+    can sign in. `PHONE_CODES_PER_HOUR` caps all texts (default 300).
     """
     env = os.environ if env is None else env
     secret = phone_codes_secret(env)
@@ -1627,13 +1649,19 @@ def phone_codes_from_env(
     api_key = env.get("AFRICASTALKING_API_KEY", "").strip()
     sender: AfricasTalkingSms | None = None
     if username and api_key:
-        if development and username != "sandbox":
-            raise ConfigurationError("development may only use the Africa's Talking sandbox")
+        if (
+            development
+            and username != "sandbox"
+            and os.environ.get("LENDING_ALLOW_LIVE_SMS") != "1"
+        ):
+            raise ConfigurationError(
+                "development may only use the Africa's Talking sandbox "
+                "(set LENDING_ALLOW_LIVE_SMS=1 to allow real SMS)"
+            )
         sender = AfricasTalkingSms(
             AfricasTalkingSettings(
                 username=username,
                 api_key=api_key,
-                sender_id=env.get("AFRICASTALKING_SENDER_ID", "").strip() or None,
             )
         )
     try:

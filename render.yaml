@@ -59,6 +59,21 @@ services:
         value: "3"
       - key: DATABASE_MAX_OVERFLOW
         value: "2"
+      # SMS through Africa's Talking (ADR 0012). Messages carry no sender ID, so they go out
+      # from Africa's Talking's default sender. Without the key, startup fails (fail closed).
+      - key: NOTIFY_SMS
+        value: africastalking
+      - key: AFRICASTALKING_USERNAME
+        value: lendwise
+      - key: AFRICASTALKING_API_KEY
+        sync: false
+      # Texted sign-in codes (ADR 0034). Off unless this is a 32+ character secret.
+      - key: PHONE_CODE_SECRET
+        sync: false
+      # Enables POST /internal/jobs/run (offer expiry, reminders, outbox relay). A scheduler
+      # must call it; Render's Free plan has no cron jobs.
+      - key: JOBS_SECRET
+        sync: false
 
   # --- Public website (Next.js) --------------------------------------------------------------
   - type: web

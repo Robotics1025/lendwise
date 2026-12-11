@@ -1334,6 +1334,7 @@ Future<void> _logOut(BuildContext context, Session session) async {
   if (ok && context.mounted) {
     await activeBackend?.signOut();
     session.signOut();
+    if (!context.mounted) return;
     context.go('/login');
   }
 }

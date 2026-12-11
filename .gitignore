@@ -21,3 +21,6 @@ node_modules/
 backend/.kyc-store/
 .wrangler/
 .dev.vars*
+# Agent worktrees and Android/Gradle build caches.
+.claude/worktrees/
+.gradle/

@@ -1,9 +1,11 @@
 """Africa's Talking adapter for the `SmsSender` port (Uganda SMS).
 
 The username `sandbox` sends to the sandbox, where messages appear in Africa's Talking's
-simulator and are never delivered; any other username sends live messages. A message counts as
-handed over only when the API accepts it for the recipient (status `Success`, code 100 to 102);
-anything else raises, so the notifier records the SMS as failed. Errors never include the key.
+simulator and are never delivered; any other username sends live messages. Messages carry no
+sender ID (`from`), so Africa's Talking delivers them from its default sender. A message counts
+as handed over only when the API accepts it for the recipient (status `Success`, code 100 to
+102); anything else raises, so the notifier records the SMS as failed. Errors never include the
+key.
 """
 
 from __future__ import annotations
@@ -25,14 +27,13 @@ class AfricasTalkingError(RuntimeError):
 class AfricasTalkingSettings:
     username: str
     api_key: str
-    sender_id: str | None = None  # an approved alphanumeric sender name, live only
 
     @property
     def sandbox(self) -> bool:
         return self.username == "sandbox"
 
     def __repr__(self) -> str:  # never print the key
-        return f"AfricasTalkingSettings(username={self.username!r}, sender_id={self.sender_id!r})"
+        return f"AfricasTalkingSettings(username={self.username!r})"
 
 
 class AfricasTalkingSms:
@@ -44,8 +45,6 @@ class AfricasTalkingSms:
 
     def send(self, phone: str, text: str) -> None:
         form = {"username": self._settings.username, "to": phone, "message": text}
-        if self._settings.sender_id and not self._settings.sandbox:
-            form["from"] = self._settings.sender_id
         url = SANDBOX_URL if self._settings.sandbox else LIVE_URL
         try:
             response = self._http.post(

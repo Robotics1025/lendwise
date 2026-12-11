@@ -68,3 +68,30 @@ jobs:
 
       - name: Tests (design tokens, shared UI, apps)
         run: npm test
+
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      # Keep in step with the local SDK that writes the golden images (goldens are
+      # platform- and font-sensitive, so analyze and test run on the same Linux image).
+      - name: Set up Flutter 3.47.6
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.6"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Tests (widget, golden, onboarding audit)
+        run: flutter test

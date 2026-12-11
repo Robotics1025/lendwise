@@ -6,6 +6,38 @@ Hosting decision: [ADR 0020](../adr/0020-hosting-on-google-cloud.md). Services r
 The runbook names every setting but never contains a value. Deployments and production
 credentials need explicit human approval (AGENTS.md, "Human checkpoints").
 
+## Backend API (Cloud Run)
+
+The API (`backend/`) runs as the `lendwise-api` Cloud Run service, built from
+[`backend/Dockerfile`](../../backend/Dockerfile) by `.github/workflows/deploy.yml`. The entrypoint
+runs `migrate` and serves `create_production_app` on `$PORT`.
+
+Set these on the service (console > **Edit & deploy new revision** > Variables & Secrets, or
+`gcloud run services update lendwise-api --update-env-vars ...`). Secrets belong in Secret Manager,
+not in the workflow file.
+
+| Name | Required | Value |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | Supabase session pooler URL with `?sslmode=require`. |
+| `KYC_ENCRYPTION_KEY` | yes | Fernet key, generated once; back it up. |
+| `BORROWER_PORTAL_URL`, `ADMIN_PORTAL_URL` | yes | Public portal URLs, used in email and invite links. |
+| `SMTP_USER`, `SMTP_PASSWORD` | yes | Gmail address and app password for verification email. |
+| `NOTIFY_SMS` | for SMS | `africastalking`. |
+| `AFRICASTALKING_USERNAME` | for SMS | The Africa's Talking application username (`lendwise`). |
+| `AFRICASTALKING_API_KEY` | for SMS | The application API key. Messages carry no sender ID, so they go out from Africa's Talking's default sender. |
+| `PHONE_CODE_SECRET` | for phone sign-in | 32+ random characters (`openssl rand -hex 32`); texted codes are off without it. |
+| `JOBS_SECRET` | for scheduled jobs | Long random string. `POST /internal/jobs/run` answers `404` while it is unset. |
+| `PUBLIC_API_URL` | for card repayments | The API's public URL, so the card checkout can return to `/v1/payments/card/return`. |
+
+**Scheduled jobs.** Production never runs the job loop in-process. Create a **Cloud Scheduler**
+job that calls `POST https://<api-host>/internal/jobs/run` every 5 minutes with the header
+`X-Jobs-Secret: <JOBS_SECRET>` (ADR 0012, ADR 0020). Without it, offer expiry, reminders and the
+outbox relay do not run — queued SMS are never sent.
+
+**SMS checks after a deploy.** `POST /v1/auth/phone/code` with a real number should return `202`
+and the phone should receive an SMS. A `401` from Africa's Talking means the API key or the app
+username is wrong; a missing key makes the production app refuse to start.
+
 ## Admin console (Cloud Run)
 
 The staff console (`apps/admin-web`) runs as a container built by

@@ -46,8 +46,9 @@ before and after a due date need a scheduler, and so do the offer-expiry job and
   and go out only between 08:00 and 20:00 there. If a reminder day is missed, only the latest
   step reached is sent.
 - **Senders.** `NOTIFY_PUSH=fcm|fake|off` (FCM HTTP v1 with a service-account JWT from
-  `FCM_SERVICE_ACCOUNT_JSON` or `FCM_SERVICE_ACCOUNT_FILE`), `NOTIFY_SMS=fake|off` (no SMS
-  provider is chosen: the port exists, no real adapter yet), `NOTIFY_EMAIL=smtp|fake|off` (the
+  `FCM_SERVICE_ACCOUNT_JSON` or `FCM_SERVICE_ACCOUNT_FILE`), `NOTIFY_SMS=africastalking|fake|off`
+  (the Africa's Talking adapter, sending without a sender ID so messages go out from its default
+  sender), `NOTIFY_EMAIL=smtp|fake|off` (the
   existing `SMTP_*` settings). Development defaults to fakes; production refuses `fake` and
   defaults to FCM when configured, SMS off and SMTP email. Unregistered push tokens are dropped.
 - **Scheduler.** `POST /internal/jobs/run`, guarded by `X-Jobs-Secret` equal to `JOBS_SECRET`
@@ -60,6 +61,7 @@ before and after a due date need a scheduler, and so do the offer-expiry job and
 
 - Borrowers hear about every decision and money movement, and reminders now exist.
 - The cron keeps the Cloudflare container awake (no more sleeping between requests).
-- Open: an SMS provider (and its sender id and costs); compliance sign-off for the always-on
-  money SMS and for the reminder wording; client approval of all message text; translations;
-  retrying failed deliveries; paging `due_facts` beyond 10,000 active loans.
+- Africa's Talking is the chosen SMS provider; it sends without a sender ID from its default
+  sender. Open: compliance sign-off for the always-on money SMS and for the reminder wording;
+  client approval of all message text; translations; retrying failed deliveries; paging
+  `due_facts` beyond 10,000 active loans.

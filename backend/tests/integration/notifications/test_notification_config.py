@@ -28,7 +28,7 @@ NOTIFY_ENV = (
     "SMTP_PASSWORD",
     "AFRICASTALKING_USERNAME",
     "AFRICASTALKING_API_KEY",
-    "AFRICASTALKING_SENDER_ID",
+    "LENDING_ALLOW_LIVE_SMS",
 )
 
 
@@ -111,6 +111,16 @@ def test_development_never_sends_live_sms(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("AFRICASTALKING_API_KEY", "live-key")
     with pytest.raises(ConfigurationError, match="only use the Africa's Talking sandbox"):
         notification_senders_from_env(fake_allowed=True)
+
+
+def test_development_can_send_live_sms_when_explicitly_allowed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("NOTIFY_SMS", "africastalking")
+    monkeypatch.setenv("AFRICASTALKING_USERNAME", "lendwise")
+    monkeypatch.setenv("AFRICASTALKING_API_KEY", "live-key")
+    monkeypatch.setenv("LENDING_ALLOW_LIVE_SMS", "1")
+    assert isinstance(notification_senders_from_env(fake_allowed=True).sms, AfricasTalkingSms)
 
 
 def test_africastalking_needs_its_settings(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -148,6 +148,11 @@ compiled into the app, so changing one needs **Manual Deploy > Deploy latest com
 | `SMTP_FROM` | `sync: false` | no | Optional From address; leave empty to use `SMTP_USER`. |
 | `FIREBASE_PROJECT_ID` | `sync: false` | no | Firebase console > Project settings > Project ID. Optional; Google sign-in answers 503 without it. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_STARTTLS` | `smtp.gmail.com`, `587`, `true` | no | Gmail defaults. |
+| `NOTIFY_SMS` | `africastalking` | no | Turns SMS on. Africa's Talking's default sender is used; no sender ID is sent. |
+| `AFRICASTALKING_USERNAME` | `lendwise` | no | The Africa's Talking application username. |
+| `AFRICASTALKING_API_KEY` | `sync: false` | yes | The application's API key from the Africa's Talking dashboard. Required while `NOTIFY_SMS=africastalking`. |
+| `PHONE_CODE_SECRET` | `sync: false` | yes | 32+ random characters (`openssl rand -hex 32`). Texted sign-in codes are off without it. |
+| `JOBS_SECRET` | `sync: false` | yes | Long random string. Enables `POST /internal/jobs/run` for a scheduler; scheduled jobs do not run without it. |
 | `PUBLIC_API_URL` | not yet | no | `lendwise-api`'s public URL. Optional; needed once card repayments are enabled (ADR 0017), since the card checkout sends borrowers back to `{PUBLIC_API_URL}/v1/payments/card/return`. Must be an absolute http(s) URL. |
 | `KYC_STORAGE` | `postgres` | no | ID images in Supabase (encrypted). Keep it. |
 | `MIGRATE_ON_START` | `1` | no | Runs `migrate` before the server on each start (Free plan has no pre-deploy step). |

@@ -16,8 +16,8 @@ from lending.notifications.infrastructure.africastalking import (
 )
 
 
-def sender(handler, *, username: str = "sandbox", sender_id: str | None = None):
-    settings = AfricasTalkingSettings(username=username, api_key="test-key", sender_id=sender_id)
+def sender(handler, *, username: str = "sandbox"):
+    settings = AfricasTalkingSettings(username=username, api_key="test-key")
     return AfricasTalkingSms(settings, httpx.Client(transport=httpx.MockTransport(handler)))
 
 
@@ -49,17 +49,23 @@ def test_sandbox_username_uses_the_sandbox_and_sends_the_form() -> None:
     }
 
 
-def test_live_username_uses_the_live_endpoint_and_sender_id() -> None:
+def test_live_username_uses_the_live_endpoint_without_a_sender_id() -> None:
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
         return ok()
 
-    sender(handler, username="lendwise", sender_id="LENDWISE").send("+256772123456", "Hi")
+    sender(handler, username="lendwise").send("+256772123456", "Hi")
 
     assert str(seen[0].url) == LIVE_URL
-    assert parse_qs(seen[0].content.decode())["from"] == ["LENDWISE"]
+    form = parse_qs(seen[0].content.decode())
+    assert "from" not in form
+    assert form == {
+        "username": ["lendwise"],
+        "to": ["+256772123456"],
+        "message": ["Hi"],
+    }
 
 
 @pytest.mark.parametrize(

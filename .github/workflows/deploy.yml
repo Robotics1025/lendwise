@@ -19,7 +19,8 @@ concurrency:
 
 env:
   PROJECT: lend-514711
-  REGION: africa-south1
+  REGION: europe-west1
+  REGISTRY_REGION: africa-south1
   REGISTRY: africa-south1-docker.pkg.dev/lend-514711/lendwise
 
 jobs:
@@ -54,7 +55,7 @@ jobs:
 
       - name: Build and push the image
         run: |
-          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          gcloud auth configure-docker "${REGISTRY_REGION}-docker.pkg.dev" --quiet
           IMAGE="${REGISTRY}/${{ matrix.name }}:$(git rev-parse --short=7 HEAD)"
           docker build -f "${{ matrix.dockerfile }}" -t "$IMAGE" "${{ matrix.context }}"
           docker push "$IMAGE"

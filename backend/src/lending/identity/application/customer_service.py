@@ -23,7 +23,7 @@ from lending.identity.application.customer_views import (
     FollowUpView,
 )
 from lending.identity.application.ports import AuditEntry, CustomerPosition, UnitOfWork
-from lending.identity.domain.account import BORROWER_ROLE, invite_codes
+from lending.identity.domain.account import BORROWER_ROLE
 from lending.identity.domain.activation import FOLLOW_UP_ACTION, parse_outcome
 from lending.identity.domain.customer_search import QUERY_MAX_LENGTH
 from lending.shared.application.errors import InvalidRequest, NotFound, PermissionDenied
@@ -166,11 +166,11 @@ class CustomerService:
             ]
             referred = (
                 []
-                if account.login_phone is None
+                if account.invite_code is None
                 else [
                     friend
                     for friend in uow.accounts.list_referred(
-                        invite_codes(account.login_phone), REFERRALS_SHOWN
+                        (account.invite_code,), REFERRALS_SHOWN
                     )
                     if friend.id != account.id
                 ]

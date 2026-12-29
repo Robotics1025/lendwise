@@ -161,6 +161,7 @@ accounts = Table(
     Column("email_code_purpose", String(16), nullable=True),
     # Phone sign-in (migration 0014).
     Column("login_phone", Text, nullable=True, unique=True),
+    Column("invite_code", Text, nullable=True, unique=True),
     Column("referral_code", Text, nullable=True),
     Column("pin_hash", Text, nullable=True),
     Column("pin_failed_attempts", Integer, nullable=False, server_default=text("0")),
@@ -505,6 +506,7 @@ def _account_from(row: Row[Any]) -> Account:
         activated_at=_utc_or_none(m["activated_at"]),
         last_sign_in_at=_utc_or_none(m["last_sign_in_at"]),
         login_phone=m["login_phone"],
+        invite_code=m["invite_code"],
         referral_code=m["referral_code"],
         pin_hash=m["pin_hash"],
         pin_failed_attempts=m["pin_failed_attempts"],
@@ -544,6 +546,7 @@ def _account_values(account: Account) -> dict[str, Any]:
         "activated_at": account.activated_at,
         "last_sign_in_at": account.last_sign_in_at,
         "login_phone": account.login_phone,
+        "invite_code": account.invite_code,
         "referral_code": account.referral_code,
         "pin_hash": account.pin_hash,
         "pin_failed_attempts": account.pin_failed_attempts,
@@ -606,6 +609,9 @@ class _Accounts(_Repo):
         ).one_or_none()
         return None if row is None else _account_from(row)
 
+    def get_by_invite_code(self, invite_code: str) -> Account | None:
+        return self._one(accounts.c.invite_code == invite_code)
+
     def add(self, account: Account) -> None:
         self._run(
             insert(accounts).values(
@@ -631,6 +637,8 @@ class _Accounts(_Repo):
         self._run(update(accounts).where(accounts.c.id == account_id).values(last_sign_in_at=at))
 
     def list_referred(self, codes: Collection[str], limit: int) -> list[Account]:
+        if not codes:
+            return []
         a = accounts.c
         query = (
             select(accounts)

@@ -32,7 +32,16 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Have an invite code?'), findsOneWidget, reason: 'phone screen');
 
-    await t.enterText(find.byType(TextField), '701648706');
+    await t.enterText(find.byType(TextField), '0701648706');
+    await t.pumpAndSettle();
+    expect(find.text('701 648 706'), findsOneWidget, reason: 'leading 0 stripped');
+
+    // Continue stays disabled until Terms & Privacy are accepted.
+    await t.tap(find.text('Continue'));
+    await t.pumpAndSettle();
+    expect(find.text('Verify your phone'), findsNothing, reason: 'blocked without terms');
+
+    await t.tap(find.textContaining('I agree to LendWise', findRichText: true));
     await t.pumpAndSettle();
     await t.tap(find.text('Continue'));
     await t.pumpAndSettle();

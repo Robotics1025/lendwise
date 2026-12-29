@@ -144,11 +144,17 @@ class _PhoneScreenState extends State<PhoneScreen> {
                                   _phoneRow(c, narrow),
                                   const SizedBox(height: 6),
                                   Text(
-                                    'Enter the 9 digits after +256.',
+                                    widget.flow.digits.isNotEmpty &&
+                                            !widget.flow.digits.startsWith('7')
+                                        ? 'Uganda mobile numbers start with 7 (e.g. 701 648 706).'
+                                        : 'Enter 9 digits starting with 7 (no leading 0).',
                                     textAlign: TextAlign.center,
                                     style: lwText(
                                       13,
-                                      color: c.inkSoft,
+                                      color: widget.flow.digits.isNotEmpty &&
+                                              !widget.flow.digits.startsWith('7')
+                                          ? LwColors.coral
+                                          : c.inkSoft,
                                       height: 1.35,
                                     ),
                                   ),
@@ -160,24 +166,28 @@ class _PhoneScreenState extends State<PhoneScreen> {
                                     ),
                                   ],
                                   const Spacer(),
-                                  const SizedBox(height: 24),
+                                  const SizedBox(height: 20),
                                   if (widget.signUp) ...[
+                                    _termsConsent(c),
+                                    const SizedBox(height: 14),
                                     _consent(c),
-                                    const SizedBox(height: 22),
+                                    const SizedBox(height: 20),
                                   ],
                                   LwButton(
                                     label: 'Continue',
                                     height: 58,
                                     fontSize: 18,
-                                    onPressed: widget.flow.phoneComplete
+                                    onPressed: widget.flow.phoneComplete &&
+                                            (!widget.signUp ||
+                                                widget.flow.termsAccepted)
                                         ? _continue
                                         : null,
                                   ),
-                                  if (widget.signUp) ...[
-                                    SizedBox(height: keyboard ? 16 : 40),
-                                    _termsLine(c),
-                                  ] else
-                                    const SizedBox(height: 76),
+                                  SizedBox(
+                                    height: widget.signUp
+                                        ? (keyboard ? 16 : 24)
+                                        : 76,
+                                  ),
                                 ],
                               ),
                             ),
@@ -241,8 +251,8 @@ class _PhoneScreenState extends State<PhoneScreen> {
                 keyboardType: TextInputType.phone,
                 autofillHints: const [AutofillHints.telephoneNumberNational],
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9 ]')),
-                  LengthLimitingTextInputFormatter(11),
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9 +]')),
+                  LengthLimitingTextInputFormatter(16),
                 ],
                 style: style,
                 cursorColor: c.ink,
@@ -257,6 +267,68 @@ class _PhoneScreenState extends State<PhoneScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _termsConsent(LwColors c) {
+    final base = lwText(14, color: c.ink, height: 1.35);
+    final link = base.copyWith(
+      decoration: TextDecoration.underline,
+      fontWeight: FontWeight.w600,
+    );
+    return Semantics(
+      checked: widget.flow.termsAccepted,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.flow.toggleTerms,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 20,
+              height: 20,
+              margin: const EdgeInsets.only(top: 1),
+              decoration: BoxDecoration(
+                color: widget.flow.termsAccepted ? LwColors.purple : c.checkbox,
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(
+                  color: widget.flow.termsAccepted
+                      ? LwColors.purple
+                      : c.checkboxBorder,
+                  width: 1.5,
+                ),
+              ),
+              child: widget.flow.termsAccepted
+                  ? const Icon(Icons.check_rounded, size: 15, color: Colors.white)
+                  : null,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  style: base,
+                  children: [
+                    const TextSpan(text: 'I agree to LendWise’s '),
+                    TextSpan(
+                      text: 'Terms of Service',
+                      style: link,
+                      recognizer: _terms,
+                    ),
+                    const TextSpan(text: ' and '),
+                    TextSpan(
+                      text: 'Privacy Policy',
+                      style: link,
+                      recognizer: _privacy,
+                    ),
+                    const TextSpan(text: '.'),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -292,7 +364,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
           const SizedBox(width: 14),
           Expanded(
             child: Text(
-              'I agree to receive personalised marketing and promotional messages from LendWise.',
+              'I agree to receive personalised marketing and promotional messages from LendWise (optional).',
               style: lwText(14, color: c.ink, height: 1.35),
             ),
           ),
@@ -300,27 +372,6 @@ class _PhoneScreenState extends State<PhoneScreen> {
       ),
     ),
   );
-
-  Widget _termsLine(LwColors c) {
-    final base = lwText(13, color: c.ink, height: 1.35);
-    final link = base.copyWith(decoration: TextDecoration.underline);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: Text.rich(
-        TextSpan(
-          style: base,
-          children: [
-            const TextSpan(text: 'By registering you agree to LendWise’s '),
-            TextSpan(text: 'Terms of Service', style: link, recognizer: _terms),
-            const TextSpan(text: ' and '),
-            TextSpan(text: 'Privacy Policy', style: link, recognizer: _privacy),
-            const TextSpan(text: '.'),
-          ],
-        ),
-        textAlign: TextAlign.center,
-      ),
-    );
-  }
 }
 
 /// The poster with the play-once GIF on top, 234 × 156.

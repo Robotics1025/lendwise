@@ -122,15 +122,22 @@ def phones(identity_uow: Callable[[], UnitOfWork], clock: FixedClock) -> Identit
     )
 
 
-def test_a_friend_joining_with_my_number_publishes_referral_joined(
+def test_a_friend_joining_with_my_invite_code_publishes_referral_joined(
     identity_uow: Callable[[], UnitOfWork], phones: IdentityService
 ) -> None:
+    import pytest
+
+    from lending.identity.application.errors import InvalidReferralCode
+
     me = phones.phone_sign_in("dev-sms:+256772123456", "4071")
     me_id = phones.resolve(me.token)
     assert me_id is not None
-    phones.phone_sign_in("dev-sms:+256701000001", "4071", referral_code="0772123456")
-    phones.phone_sign_in("dev-sms:+256701000002", "4071", referral_code="0700999999")  # nobody
-    phones.phone_sign_in("dev-sms:+256701000001", "4071", referral_code="0772123456")  # again
+    my_code = phones.my_referrals(me_id).invite_code
+    assert my_code is not None and my_code.startswith("LW-")
+    phones.phone_sign_in("dev-sms:+256701000001", "4071", referral_code=my_code)
+    with pytest.raises(InvalidReferralCode):
+        phones.phone_sign_in("dev-sms:+256701000002", "4071", referral_code="LW-ZZZZZZ")
+    phones.phone_sign_in("dev-sms:+256701000001", "4071", referral_code=my_code)  # again
     [event] = events(identity_uow)
     assert event.event_type == "ReferralJoined"
     assert event.payload["referrer_id"] == me_id.id

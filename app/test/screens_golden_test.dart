@@ -84,11 +84,12 @@ void main() {
         t,
         'ob2f_phone_referral',
         PhoneScreen.signUp(
-            flow: flow(digits: '701648706', referral: 'RUTH256'),
+            flow: flow(digits: '701648706', referral: 'RUTH256')..toggleTerms(),
             onContinue: () {},
             onReferral: () {},
             onTerms: () {},
-            onPrivacy: () {}));
+            onPrivacy: () {}),
+        settle: const Duration(milliseconds: 250));
   });
   testWidgets('OB2b referral', (t) async {
     await shoot(t, 'ob2b_referral',

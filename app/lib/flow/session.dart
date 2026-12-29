@@ -116,14 +116,20 @@ class Session extends ChangeNotifier {
     aiChats = [];
     phone = '';
     fullName = '';
+    referralCode = '';
     home = HomeStates.verifyId;
     loans = const [];
     offer = null;
     notifyListeners();
   }
 
-  void update({String? phone, String? fullName, HomeView? home}) {
-    this.phone = phone ?? this.phone;
+  void update({String? phone, String? fullName, String? referralCode, HomeView? home}) {
+    if (phone != null) {
+      this.phone = phone;
+    }
+    if (referralCode != null) {
+      this.referralCode = referralCode;
+    }
     this.fullName = fullName ?? this.fullName;
     this.home = home ?? this.home;
     notifyListeners();

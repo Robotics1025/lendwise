@@ -61,6 +61,13 @@ class InvalidPhoneToken(CodedError):
     error_code = "invalid_phone_token"
 
 
+class InvalidReferralCode(CodedError):
+    """The invite code entered at sign-up does not match any active borrower."""
+
+    status_code = 422
+    error_code = "invalid_referral_code"
+
+
 class InvalidPin(CodedError):
     """Said only to the holder of a fresh SMS proof for this number."""
 

@@ -72,6 +72,7 @@ class AuthFlow extends ChangeNotifier {
   String digits = '';
   String? referralCode;
   bool marketingConsent = false;
+  bool termsAccepted = false;
   String code = '';
   String pin = '';
 
@@ -80,17 +81,33 @@ class AuthFlow extends ChangeNotifier {
   /// "701 648 706"
   String get spaced => formatUgandaDigits(digits);
 
-  bool get phoneComplete => digits.length == 9;
+  bool get phoneComplete => digits.length == 9 && digits.startsWith('7');
 
   void setDigits(String value) {
-    digits = value.replaceAll(RegExp(r'\D'), '');
-    if (digits.length > 9) digits = digits.substring(0, 9);
+    var d = value.replaceAll(RegExp(r'\D'), '');
+    if (d.startsWith('256') && d.length > 9) {
+      d = d.substring(3);
+    }
+    while (d.startsWith('0')) {
+      d = d.substring(1);
+    }
+    if (d.length > 9) d = d.substring(0, 9);
+    digits = d;
     notifyListeners();
   }
 
   void setReferral(String? value) {
-    final v = value?.trim().toUpperCase();
-    referralCode = (v == null || v.isEmpty) ? null : v;
+    var cleaned = value
+        ?.trim()
+        .replaceAll(RegExp(r'[\s+]'), '')
+        .toUpperCase();
+    if (cleaned != null &&
+        cleaned.length == 8 &&
+        cleaned.startsWith('LW') &&
+        RegExp(r'^[A-Z0-9]+$').hasMatch(cleaned)) {
+      cleaned = 'LW-${cleaned.substring(2)}';
+    }
+    referralCode = (cleaned == null || cleaned.isEmpty) ? null : cleaned;
     notifyListeners();
   }
 
@@ -99,10 +116,16 @@ class AuthFlow extends ChangeNotifier {
     notifyListeners();
   }
 
+  void toggleTerms() {
+    termsAccepted = !termsAccepted;
+    notifyListeners();
+  }
+
   void reset() {
     digits = '';
     referralCode = null;
     marketingConsent = false;
+    termsAccepted = false;
     code = '';
     pin = '';
     notifyListeners();

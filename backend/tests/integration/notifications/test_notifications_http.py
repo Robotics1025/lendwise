@@ -56,7 +56,9 @@ def run_jobs(client: TestClient) -> dict[str, object]:
 
 def test_a_referral_reaches_the_inbox_after_the_jobs_run(client: TestClient) -> None:
     me = sign_in(client, "+256772123456")
-    sign_in(client, "+256701000001", referral="0772123456")
+    my_code = client.get("/v1/me/referrals", headers=me).json()["invite_code"]
+    assert my_code and my_code.startswith("LW-")
+    sign_in(client, "+256701000001", referral=my_code)
     assert client.get("/v1/me/notifications", headers=me).json()["items"] == []
     counts = run_jobs(client)
     assert counts["notified"] == 1 and counts["failed"] == []

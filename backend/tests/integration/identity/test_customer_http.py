@@ -68,7 +68,9 @@ def test_staff_search_customers_and_open_the_customer_360(client: TestClient) ->
     nin = body["identity"]["nin_masked"]
     assert nin is not None and nin.startswith("*") and not nin[-4:].startswith("*")
     assert {c["kind"] for c in body["consents"]} >= {"privacy_notice", "marketing"}
-    assert {"identity_history", "referred", "referral_code_used", "profile"} <= set(body)
+    assert {"identity_history", "invite_code", "referred", "referral_code_used", "profile"} <= set(
+        body
+    )
     assert client.get("/v1/customers/not-an-id", headers=OFFICER).status_code == 404
     paged = client.get("/v1/customers?limit=1", headers=OPS).json()
     assert paged["next_cursor"] and not paged["items"][0]["phone"].startswith("*")

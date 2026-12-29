@@ -67,6 +67,8 @@ export function CustomerDrawer({ id, name, onClose }: { id: string; name: string
               ["NIN", c.identity.nin_masked ?? "—"],
               ["Joined", dayText(c.created_at)],
               ["Last sign-in", dayText(c.last_sign_in_at)],
+              ["Invite code", c.invite_code ?? "—"],
+              ["Referred by", c.referral_code_used ?? "—"],
             ] as [string, string][]
           ).map(([k, v]) => (
             <div key={k} className="flex justify-between gap-4">

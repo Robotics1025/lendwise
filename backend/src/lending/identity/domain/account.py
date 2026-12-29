@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
+import secrets
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -35,6 +36,10 @@ PIN_MAX_ATTEMPTS = 5
 PIN_LOCK = timedelta(minutes=15)
 LOGIN_PHONE = re.compile(r"\+2567[0-9]{8}")
 REFERRAL_CODE = re.compile(r"[A-Z0-9-]{3,32}")
+INVITE_CODE_PREFIX = "LW-"
+INVITE_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789"
+INVITE_CODE_LENGTH = 6
+INVITE_CODE = re.compile(r"LW-[ABCDEFGHJKMNPQRSTVWXYZ23456789]{6}")
 EMAIL_MAX_LENGTH = 254
 # Deliberately simple: one @, a dot in the domain, no spaces. Delivery proves the rest.
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
@@ -198,17 +203,28 @@ def parse_credit_profile(
     return answers
 
 
-def normalise_referral_code(raw: str) -> str:
+def generate_invite_code() -> str:
+    """A cryptographically random, opaque borrower invite code like `LW-7K4M9P`."""
+    suffix = "".join(secrets.choice(INVITE_CODE_ALPHABET) for _ in range(INVITE_CODE_LENGTH))
+    return f"{INVITE_CODE_PREFIX}{suffix}"
+
+
+def normalise_invite_code(raw: str) -> str:
     code = raw.strip().upper() if isinstance(raw, str) else ""
-    if not REFERRAL_CODE.fullmatch(code):
-        raise InvalidAccount("referral code must be 3 to 32 letters, digits or hyphens")
+    if len(code) == 8 and code.startswith("LW") and code[2:].isalnum():
+        code = f"LW-{code[2:]}"
+    if not INVITE_CODE.fullmatch(code):
+        raise InvalidAccount("invite code must look like LW-XXXXXX")
     return code
 
 
-def invite_codes(login_phone: str) -> frozenset[str]:
-    """Every form of a borrower's number that a friend may type as the invite code."""
-    local = login_phone.removeprefix("+256")
-    return frozenset({f"0{local}", f"256{local}", local})
+def normalise_referral_code(raw: str) -> str:
+    code = raw.strip().upper() if isinstance(raw, str) else ""
+    if len(code) == 8 and code.startswith("LW") and code[2:].isalnum():
+        code = f"LW-{code[2:]}"
+    if not REFERRAL_CODE.fullmatch(code):
+        raise InvalidAccount("referral code must be 3 to 32 letters, digits or hyphens")
+    return code
 
 
 def mask_phone(login_phone: str) -> str:
@@ -588,7 +604,8 @@ class Account:
     phone_verified_number: str | None = None
     phone_verified_at: datetime | None = None
     login_phone: str | None = None  # the SMS-proven number a borrower signs in with
-    referral_code: str | None = None  # as entered at sign-up; nothing rewards it yet
+    invite_code: str | None = None  # server-generated opaque code shared with friends (borrowers)
+    referral_code: str | None = None  # verified inviter code entered at sign-up; no rewards yet
     pin_hash: str | None = None
     pin_failed_attempts: int = 0
     pin_locked_until: datetime | None = None
@@ -604,6 +621,10 @@ class Account:
             self.login_phone = normalise_login_phone(self.login_phone)
             if self.roles != frozenset({BORROWER_ROLE}):
                 raise InvalidAccount("only borrowers sign in with a phone number")
+        if self.invite_code is not None:
+            self.invite_code = normalise_invite_code(self.invite_code)
+            if self.roles != frozenset({BORROWER_ROLE}):
+                raise InvalidAccount("only borrower accounts have an invite code")
         self.created_at = require_utc(self.created_at, "created_at")
         self.roles = frozenset(self.roles)
         if BORROWER_ROLE in self.roles and len(self.roles) > 1:
@@ -778,6 +799,7 @@ class Account:
         phone: str,
         pin_hash: str,
         at: datetime,
+        invite_code: str | None = None,
         referral_code: str | None = None,
         marketing_opt_in: bool = False,
     ) -> Account:
@@ -789,6 +811,7 @@ class Account:
             roles=frozenset({BORROWER_ROLE}),
             created_at=at,
             login_phone=phone,
+            invite_code=invite_code or generate_invite_code(),
             referral_code=referral_code,
             pin_hash=pin_hash,
             marketing_opt_in=marketing_opt_in,

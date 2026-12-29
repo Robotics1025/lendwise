@@ -65,12 +65,13 @@ def seed(uow_factory: Callable[[], UnitOfWork]) -> None:
     with uow_factory() as uow:
         amy = Account.register_with_phone(id=AMY, phone=AMY_PHONE, pin_hash="x", at=T0)
         onboard(amy, "Amy Nakato", T0)
+        assert amy.invite_code is not None
         bob = Account.register_with_phone(
             id=BOB,
             phone="+256701000222",
             pin_hash="x",
             at=T0 + timedelta(days=1),
-            referral_code="0772123456",
+            referral_code=amy.invite_code,
         )
         onboard(bob, "Bob Okello", T0 + timedelta(days=1), marketing=True)
         cat = Account.register_with_phone(
@@ -170,9 +171,10 @@ def test_customer_360_shows_profile_identity_consents_and_referrals(
         "2026-09",
     )
     assert amy.profile is not None and amy.profile.district == "Kampala"
+    assert amy.invite_code is not None and amy.invite_code.startswith("LW-")
     assert [f.id for f in amy.referred] == [str(BOB)] and amy.referred[0].phone.endswith("222")
     bob = service.get_customer(OPS, str(BOB))
-    assert bob.referral_code_used == "0772123456" and bob.marketing_opt_in is True
+    assert bob.referral_code_used == amy.invite_code and bob.marketing_opt_in is True
     assert bob.sign_in_phone == "+256701000222" and bob.identity.status == "not_started"
     cat = service.get_customer(OFFICER, str(CAT))
     assert cat.consents == () and cat.profile is None and cat.onboarding_completed_at is None

@@ -61,7 +61,7 @@ from lending.identity.application.verification_service import (
     DecideIdentity,
     IdentityVerificationService,
 )
-from lending.identity.domain.account import Account, BorrowerProfile
+from lending.identity.domain.account import Account, BorrowerProfile, generate_invite_code
 from lending.identity.domain.registry_review import ReviewMode
 from lending.identity.domain.review_codes import ReviewCodeCatalog
 from lending.identity.infrastructure.documents import (
@@ -1486,6 +1486,7 @@ def seed_demo_borrower(
                 email_verified=True,
                 roles=frozenset({Role.BORROWER.value}),
                 created_at=clock.now(),
+                invite_code=generate_invite_code(),
             )
             account.complete_onboarding(
                 full_name="Demo Borrower",

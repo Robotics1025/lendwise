@@ -135,13 +135,52 @@ def test_reset_pin_needs_the_national_id_once_on_file(client: TestClient) -> Non
 def test_a_referral_code_is_kept_only_on_a_new_account(
     client: TestClient, identity_uow: Callable[[], UnitOfWork]
 ) -> None:
-    body = {"id_token": PHONE, "pin": PIN, "referral_code": " ab-123 "}
+    referrer = sign_in(client, "+256701000010").json()
+    other = sign_in(client, "+256701000011").json()
+    code = client.get("/v1/me/referrals", headers=bearer(referrer)).json()["invite_code"]
+    other_code = client.get("/v1/me/referrals", headers=bearer(other)).json()["invite_code"]
+    assert code and code.startswith("LW-") and other_code and other_code != code
+    body = {"id_token": PHONE, "pin": PIN, "referral_code": f" {code.lower()} "}
     assert client.post("/v1/auth/phone", json=body).status_code == 200
-    body["referral_code"] = "OTHER"
+    body["referral_code"] = other_code
     assert client.post("/v1/auth/phone", json=body).status_code == 200
     with identity_uow() as uow:
         account = uow.accounts.get_by_login_phone(PHONE)
-    assert account is not None and account.referral_code == "AB-123"
+    assert account is not None and account.referral_code == code
+
+
+def test_unknown_and_phone_referral_codes_are_rejected_without_creating_account(
+    client: TestClient, identity_uow: Callable[[], UnitOfWork]
+) -> None:
+    sign_in(client, PHONE)
+    for bad_code in ("LW-ZZZZZZ", "0772123456"):
+        response = client.post(
+            "/v1/auth/phone",
+            json={"id_token": "+256701000099", "pin": PIN, "referral_code": bad_code},
+        )
+        assert response.status_code == 422, response.text
+        assert response.json()["error"] == "invalid_referral_code"
+    with identity_uow() as uow:
+        assert uow.accounts.get_by_login_phone("+256701000099") is None
+
+
+def test_deactivated_referrer_invite_code_is_rejected(
+    client: TestClient, identity_uow: Callable[[], UnitOfWork]
+) -> None:
+    me = sign_in(client, PHONE).json()
+    code = client.get("/v1/me/referrals", headers=bearer(me)).json()["invite_code"]
+    with identity_uow() as uow:
+        account = uow.accounts.get_by_login_phone(PHONE)
+        assert account is not None
+        account.deactivate()
+        uow.accounts.update(account)
+        uow.commit()
+    response = client.post(
+        "/v1/auth/phone",
+        json={"id_token": "+256701000088", "pin": PIN, "referral_code": code},
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["error"] == "invalid_referral_code"
 
 
 def test_a_malformed_referral_code_is_refused(client: TestClient) -> None:
@@ -277,28 +316,39 @@ def test_credit_profile_needs_a_borrower_session(client: TestClient) -> None:
     assert response.status_code == 403
 
 
-def test_invites_track_friends_who_used_my_number(client: TestClient) -> None:
+def test_invites_track_friends_who_used_my_server_generated_code(client: TestClient) -> None:
     me = sign_in(client).json()
-    for friend, code in (("+256701000001", "0772123456"), ("+256701000002", "256772123456")):
+    my_code = client.get("/v1/me/referrals", headers=bearer(me)).json()["invite_code"]
+    assert my_code is not None and my_code.startswith("LW-") and len(my_code) == 9
+    assert "772123456" not in my_code
+
+    other_user = sign_in(client, "+256701000009").json()
+    other_code = client.get("/v1/me/referrals", headers=bearer(other_user)).json()["invite_code"]
+
+    for friend, code in (
+        ("+256701000001", my_code),
+        ("+256701000002", my_code.replace("-", "").lower()),
+    ):
         body = {"id_token": friend, "pin": PIN, "referral_code": code}
         assert client.post("/v1/auth/phone", json=body).status_code == 200
-    other = {"id_token": "+256701000003", "pin": PIN, "referral_code": "0700999999"}
+    other = {"id_token": "+256701000003", "pin": PIN, "referral_code": other_code}
     assert client.post("/v1/auth/phone", json=other).status_code == 200
 
     response = client.get("/v1/me/referrals", headers=bearer(me))
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["invite_code"] == "0772123456"
+    assert body["invite_code"] == my_code
     assert (body["signed_up"], body["verified"]) == (2, 0)
     assert {f["phone"] for f in body["friends"]} == {"0701•••001", "0701•••002"}
     assert {f["stage"] for f in body["friends"]} == {"signed_up"}
 
 
-def test_my_own_number_as_code_is_not_counted(client: TestClient) -> None:
+def test_my_own_number_as_code_is_rejected(client: TestClient) -> None:
     body = {"id_token": PHONE, "pin": PIN, "referral_code": "0772123456"}
-    token = client.post("/v1/auth/phone", json=body).json()
-    assert client.get("/v1/me/referrals", headers=bearer(token)).json()["signed_up"] == 0
+    response = client.post("/v1/auth/phone", json=body)
+    assert response.status_code == 422
+    assert response.json()["error"] == "invalid_referral_code"
 
 
 def test_invites_need_a_session(client: TestClient) -> None:

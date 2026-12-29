@@ -166,7 +166,10 @@ GoRouter createRouter(
             marketingConsent: flow.marketingConsent,
           ),
           onDone: () async {
-            session.update(phone: flow.phone);
+            session.update(
+              phone: flow.phone,
+              referralCode: backend == null ? 'LW-DEMO26' : null,
+            );
             if (backend != null) {
               try {
                 await syncSession(session, backend);
@@ -175,11 +178,17 @@ GoRouter createRouter(
             if (context.mounted) context.go('/signup/done');
           },
           // Only a real network failure is "no internet". When the server answered
-          // (a refused PIN, an expired SMS code), say why and go back a step.
+          // (a refused PIN, an expired SMS code, an unknown invite code), say why and go back.
           onError: (e) {
             if (e is ApiException && e.status != null) {
               final messenger = ScaffoldMessenger.maybeOf(context);
-              context.go(e.status == 401 || e.code == 'invalid_phone_token' ? '/signup' : '/signup/pin');
+              context.go(
+                e.status == 401 ||
+                        e.code == 'invalid_phone_token' ||
+                        e.code == 'invalid_referral_code'
+                    ? '/signup'
+                    : '/signup/pin',
+              );
               messenger?.showSnackBar(
                 SnackBar(
                   content: Text(

@@ -151,7 +151,11 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
                 children: [
                   // Figma FC1 sets the empty form low on the screen.
-                  SizedBox(height: has ? 202 : 340),
+                  SizedBox(
+                    height: MediaQuery.sizeOf(context).height < 680
+                        ? (has ? 24 : 48)
+                        : (has ? 202 : 340),
+                  ),
                   Text(
                     'Family contact',
                     style: lwText(
@@ -171,8 +175,11 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
                     LwPressable(
                       onTap: _pickFromContacts,
                       child: Container(
-                        height: 76,
-                        padding: const EdgeInsets.symmetric(horizontal: 19),
+                        constraints: const BoxConstraints(minHeight: 76),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 19,
+                          vertical: 12,
+                        ),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(
@@ -213,8 +220,11 @@ class _FamilyContactScreenState extends State<FamilyContactScreen> {
                     LwPressable(
                       onTap: _enterNumber,
                       child: Container(
-                        height: 84,
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        constraints: const BoxConstraints(minHeight: 84),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 12,
+                        ),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
@@ -374,6 +384,8 @@ Future<bool?> showEnterNumberSheet(BuildContext context, FamilyContact f) {
   return showModalBottomSheet<bool>(
     context: lwNavigatorKey.currentContext ?? context,
     isScrollControlled: true,
+    useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: 520),
     backgroundColor: context.lw.sheet,
     barrierColor: context.lw.shade,
     shape: const RoundedRectangleBorder(
@@ -390,7 +402,7 @@ Future<bool?> showEnterNumberSheet(BuildContext context, FamilyContact f) {
           padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
           child: SafeArea(
             top: false,
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -452,8 +464,11 @@ Future<bool?> showEnterNumberSheet(BuildContext context, FamilyContact f) {
                   ),
                   const SizedBox(height: 14),
                   Container(
-                    height: 56,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    constraints: const BoxConstraints(minHeight: 56),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
@@ -506,8 +521,11 @@ Future<bool?> showEnterNumberSheet(BuildContext context, FamilyContact f) {
                   ),
                   const SizedBox(height: 14),
                   Container(
-                    height: 56,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    constraints: const BoxConstraints(minHeight: 56),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: ctx.c(0xC9D2CD), width: 1.5),
@@ -550,7 +568,11 @@ Future<bool?> showEnterNumberSheet(BuildContext context, FamilyContact f) {
                       duration: const Duration(milliseconds: 160),
                       opacity: valid ? 1 : 0.45,
                       child: Container(
-                        height: 58,
+                        constraints: const BoxConstraints(minHeight: 58),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFF7832A1),
                           borderRadius: BorderRadius.circular(29),
@@ -558,6 +580,7 @@ Future<bool?> showEnterNumberSheet(BuildContext context, FamilyContact f) {
                         alignment: Alignment.center,
                         child: Text(
                           'Save contact',
+                          textAlign: TextAlign.center,
                           style: lwText(
                             17,
                             weight: FontWeight.w700,

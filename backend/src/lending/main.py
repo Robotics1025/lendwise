@@ -235,6 +235,7 @@ from lending.support.application.service import SupportService
 from lending.support.infrastructure.assistant_in_memory import InMemoryConversationStore
 from lending.support.infrastructure.assistant_knowledge import MarkdownKnowledgeBase
 from lending.support.infrastructure.assistant_llm import LangGraphGroqLlmGateway
+from lending.support.infrastructure.assistant_postgres import PostgresConversationStore
 from lending.support.infrastructure.in_memory import InMemorySupportStore
 from lending.support.infrastructure.postgres import PostgresSupportStore
 from lending.support.presentation.assistant_http import router as assistant_router
@@ -1883,7 +1884,11 @@ def _compose(
         data_rights_service=data_rights,
         support_service=SupportService(uow_factory=support_store.unit_of_work, clock=clock),
         assistant_service=AssistantService(
-            store=InMemoryConversationStore(),
+            store=(
+                PostgresConversationStore(engine)
+                if engine is not None
+                else InMemoryConversationStore()
+            ),
             knowledge=MarkdownKnowledgeBase.load_from_dir(config_dir() / "knowledge"),
             llm=LangGraphGroqLlmGateway(),
             clock=clock.now,

@@ -51,150 +51,160 @@ class _IdVerifiedScreenState extends State<IdVerifiedScreen>
     return Scaffold(
       backgroundColor: c.page,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-          child: Column(
-            children: [
-              const SizedBox(height: 128),
-              AnimatedBuilder(
-                animation: _t,
-                builder: (context, _) => SizedBox(
-                  width: 160,
-                  height: 160,
-                  child: Stack(
-                    clipBehavior: Clip.none,
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight),
+              child: IntrinsicHeight(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                  child: Column(
                     children: [
-                      Positioned(
-                        left: 18,
-                        top: 18,
-                        child: Opacity(
-                          opacity: _seg(0.019, 0.065),
-                          child: Transform.scale(
-                            scale: 0.6 + 0.4 * _seg(0.019, 0.212, _spring),
-                            child: LwSvg(
-                              'sent_blob',
-                              width: 124,
-                              height: 124,
-                              color: context.isDark
-                                  ? const Color(0xFF2B2531)
-                                  : null,
-                            ),
+                      SizedBox(height: box.maxHeight < 640 ? 40 : 128),
+                      AnimatedBuilder(
+                        animation: _t,
+                        builder: (context, _) => SizedBox(
+                          width: 160,
+                          height: 160,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned(
+                                left: 18,
+                                top: 18,
+                                child: Opacity(
+                                  opacity: _seg(0.019, 0.065),
+                                  child: Transform.scale(
+                                    scale: 0.6 + 0.4 * _seg(0.019, 0.212, _spring),
+                                    child: LwSvg(
+                                      'sent_blob',
+                                      width: 124,
+                                      height: 124,
+                                      color: context.isDark
+                                          ? const Color(0xFF2B2531)
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: 4.5,
+                                top: 4.5,
+                                child: Opacity(
+                                  opacity: _seg(0.077, 0.192),
+                                  child: Transform.rotate(
+                                    angle: 1.309 * _seg(0.077, 1, Curves.linear),
+                                    child: const LwSvg(
+                                      'sent_ring',
+                                      width: 151,
+                                      height: 151,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: 28.5,
+                                top: 46.5,
+                                child: Opacity(
+                                  opacity: _seg(0.096, 0.217),
+                                  child: Transform.translate(
+                                    offset: Offset(0, 22 * (1 - _seg(0.096, 0.269))),
+                                    child: LwSvg(
+                                      'sent_card',
+                                      width: 91,
+                                      height: 61,
+                                      color: context.isDark ? c.ink : null,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: 41,
+                                top: 60,
+                                child: Opacity(
+                                  opacity: _seg(0.192, 0.238),
+                                  child: Transform.scale(
+                                    scale: 0.5 + 0.5 * _seg(0.192, 0.346, _spring),
+                                    child: const LwSvg(
+                                      'sent_photo',
+                                      width: 22,
+                                      height: 28,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: 70,
+                                top: 64,
+                                child: trim('sent_line1', 38, 4, _seg(0.231, 0.308)),
+                              ),
+                              Positioned(
+                                left: 70,
+                                top: 76,
+                                child: trim('sent_line2', 32, 4, _seg(0.269, 0.346)),
+                              ),
+                              Positioned(
+                                left: 70,
+                                top: 88,
+                                child: trim('sent_line3', 22, 4, _seg(0.308, 0.377)),
+                              ),
+                              Positioned(
+                                left: 94.5,
+                                top: 84.5,
+                                child: Opacity(
+                                  opacity: _seg(0.365, 0.412),
+                                  child: Transform.scale(
+                                    scale: 0.2 + 0.8 * _seg(0.365, 0.538, _spring),
+                                    child: const LwSvg(
+                                      'sent_shield',
+                                      width: 39,
+                                      height: 45,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: 104,
+                                top: 100,
+                                child: trim('sent_check', 20, 15, _seg(0.423, 0.531)),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                      Positioned(
-                        left: 4.5,
-                        top: 4.5,
-                        child: Opacity(
-                          opacity: _seg(0.077, 0.192),
-                          child: Transform.rotate(
-                            angle: 1.309 * _seg(0.077, 1, Curves.linear),
-                            child: const LwSvg(
-                              'sent_ring',
-                              width: 151,
-                              height: 151,
-                            ),
-                          ),
+                      const SizedBox(height: 18),
+                      Text(
+                        'ID details verified',
+                        textAlign: TextAlign.center,
+                        style: lwText(
+                          26,
+                          weight: FontWeight.w700,
+                          color: c.ink,
+                          height: 1.3,
                         ),
                       ),
-                      Positioned(
-                        left: 28.5,
-                        top: 46.5,
-                        child: Opacity(
-                          opacity: _seg(0.096, 0.217),
-                          child: Transform.translate(
-                            offset: Offset(0, 22 * (1 - _seg(0.096, 0.269))),
-                            child: LwSvg(
-                              'sent_card',
-                              width: 91,
-                              height: 61,
-                              color: context.isDark ? c.ink : null,
-                            ),
-                          ),
+                      const SizedBox(height: 18),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 320),
+                        child: Text(
+                          'Your ID details matched. Answer a few questions to finish setting up your borrowing profile.',
+                          textAlign: TextAlign.center,
+                          style: lwText(16, color: purple, height: 1.3),
                         ),
                       ),
-                      Positioned(
-                        left: 41,
-                        top: 60,
-                        child: Opacity(
-                          opacity: _seg(0.192, 0.238),
-                          child: Transform.scale(
-                            scale: 0.5 + 0.5 * _seg(0.192, 0.346, _spring),
-                            child: const LwSvg(
-                              'sent_photo',
-                              width: 22,
-                              height: 28,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: 70,
-                        top: 64,
-                        child: trim('sent_line1', 38, 4, _seg(0.231, 0.308)),
-                      ),
-                      Positioned(
-                        left: 70,
-                        top: 76,
-                        child: trim('sent_line2', 32, 4, _seg(0.269, 0.346)),
-                      ),
-                      Positioned(
-                        left: 70,
-                        top: 88,
-                        child: trim('sent_line3', 22, 4, _seg(0.308, 0.377)),
-                      ),
-                      Positioned(
-                        left: 94.5,
-                        top: 84.5,
-                        child: Opacity(
-                          opacity: _seg(0.365, 0.412),
-                          child: Transform.scale(
-                            scale: 0.2 + 0.8 * _seg(0.365, 0.538, _spring),
-                            child: const LwSvg(
-                              'sent_shield',
-                              width: 39,
-                              height: 45,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: 104,
-                        top: 100,
-                        child: trim('sent_check', 20, 15, _seg(0.423, 0.531)),
+                      const Spacer(),
+                      const SizedBox(height: 16),
+                      LwButton(
+                        label: 'Continue to questions',
+                        height: 56,
+                        fontSize: 17,
+                        onPressed: widget.onContinue,
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 18),
-              Text(
-                'ID details verified',
-                textAlign: TextAlign.center,
-                style: lwText(
-                  26,
-                  weight: FontWeight.w700,
-                  color: c.ink,
-                  height: 1.3,
-                ),
-              ),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: 320,
-                child: Text(
-                  'Your ID details matched. Answer a few questions to finish setting up your borrowing profile.',
-                  textAlign: TextAlign.center,
-                  style: lwText(16, color: purple, height: 1.3),
-                ),
-              ),
-              const Spacer(),
-              LwButton(
-                label: 'Continue to questions',
-                height: 56,
-                fontSize: 17,
-                onPressed: widget.onContinue,
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -312,6 +322,7 @@ class IdProblemScreen extends StatelessWidget {
                                       ),
                                     ),
                                   ),
+                                  const SizedBox(width: 12),
                                   Text(
                                     v,
                                     style: lwText(
@@ -454,7 +465,8 @@ class _GenderCheckScreenState extends State<GenderCheckScreen> {
         child: LwPressable(
           onTap: () => setState(() => d.gender = g),
           child: Container(
-            height: 52,
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: bad
                   ? red.withValues(alpha: 0.08)
@@ -474,6 +486,8 @@ class _GenderCheckScreenState extends State<GenderCheckScreen> {
             alignment: Alignment.center,
             child: Text(
               text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: lwText(
                 16,
                 weight: FontWeight.w600,
@@ -514,8 +528,11 @@ class _GenderCheckScreenState extends State<GenderCheckScreen> {
                   const SizedBox(height: 22),
                   label('NIN'),
                   Container(
-                    height: 52,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    constraints: const BoxConstraints(minHeight: 52),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: border, width: 1.5),
@@ -523,6 +540,8 @@ class _GenderCheckScreenState extends State<GenderCheckScreen> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       maskNin(d.nin),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: lwText(
                         16,
                         weight: FontWeight.w500,
@@ -546,13 +565,15 @@ class _GenderCheckScreenState extends State<GenderCheckScreen> {
                       children: [
                         const LwSvg('is_alert', width: 18, height: 18),
                         const SizedBox(width: 8),
-                        Text(
-                          'Your gender and NIN do not match.',
-                          style: lwText(
-                            14,
-                            weight: FontWeight.w600,
-                            color: red,
-                            height: 1.35,
+                        Expanded(
+                          child: Text(
+                            'Your gender and NIN do not match.',
+                            style: lwText(
+                              14,
+                              weight: FontWeight.w600,
+                              color: red,
+                              height: 1.35,
+                            ),
                           ),
                         ),
                       ],
@@ -589,6 +610,9 @@ Future<bool> showLeaveSetupSheet(BuildContext context) async {
   final c = context.lw;
   final left = await showModalBottomSheet<bool>(
     context: lwNavigatorKey.currentContext ?? context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: 520),
     backgroundColor: c.sheet,
     barrierColor: c.shade,
     shape: const RoundedRectangleBorder(
@@ -596,7 +620,7 @@ Future<bool> showLeaveSetupSheet(BuildContext context) async {
     ),
     builder: (ctx) => SafeArea(
       top: false,
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 12, 24, 18),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -623,6 +647,7 @@ Future<bool> showLeaveSetupSheet(BuildContext context) async {
             const SizedBox(height: 14),
             Text(
               'Leave account setup?',
+              textAlign: TextAlign.center,
               style: lwText(
                 22,
                 weight: FontWeight.w700,
@@ -646,7 +671,11 @@ Future<bool> showLeaveSetupSheet(BuildContext context) async {
             LwPressable(
               onTap: () => Navigator.of(ctx).pop(false),
               child: Container(
-                height: 58,
+                constraints: const BoxConstraints(minHeight: 58),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFF7832A1),
                   borderRadius: BorderRadius.circular(29),
@@ -654,6 +683,7 @@ Future<bool> showLeaveSetupSheet(BuildContext context) async {
                 alignment: Alignment.center,
                 child: Text(
                   'Keep going',
+                  textAlign: TextAlign.center,
                   style: lwText(
                     17,
                     weight: FontWeight.w700,

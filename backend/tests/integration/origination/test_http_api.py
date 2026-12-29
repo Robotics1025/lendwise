@@ -504,3 +504,78 @@ def test_acceptance_by_another_borrower_is_404(client: TestClient) -> None:
         headers=with_key(OTHER_BORROWER, "accept-key-1"),
     )
     assert response.status_code == 404
+
+
+def decline(
+    client: TestClient,
+    app_id: str,
+    headers: dict[str, str] = BORROWER,
+    key: str = "decline-key-1",
+) -> Any:
+    return client.post(f"{BASE}/{app_id}/offer/decline", headers=with_key(headers, key))
+
+
+def test_offer_decline_happy_path_replay_and_reapply(client: TestClient, clock: FixedClock) -> None:
+    app_id = submit(client, key="submit-key-0001").json()["id"]
+    decide(client, app_id, key="decide-key-0001")
+    clock.current += timedelta(hours=2)
+
+    first = decline(client, app_id)
+    second = decline(client, app_id)
+
+    assert first.status_code == 200
+    assert first.json()["status"] == "offer_declined"
+    assert first.json()["offer"]["accepted_at"] is None
+    assert "actor_id" not in first.json()["decision"]
+    assert "note" not in first.json()["decision"]
+    assert second.status_code == 200
+    assert second.json() == first.json()
+
+    staff_list = client.get(BASE, params={"status": "offer_declined"}, headers=OFFICER)
+    assert staff_list.status_code == 200
+    assert [item["id"] for item in staff_list.json()["items"]] == [app_id]
+
+    reapplied = submit(client, key="submit-key-0002")
+    assert reapplied.status_code == 201
+    assert reapplied.json()["status"] == "submitted"
+
+
+def test_offer_decline_requires_idempotency_key(client: TestClient) -> None:
+    app_id = submit(client).json()["id"]
+    decide(client, app_id)
+    assert client.post(f"{BASE}/{app_id}/offer/decline", headers=BORROWER).status_code == 422
+    assert decline(client, app_id, key="short").status_code == 422
+
+
+def test_offer_decline_permissions_and_non_owner(client: TestClient) -> None:
+    app_id = submit(client).json()["id"]
+    decide(client, app_id)
+
+    assert decline(client, app_id, headers=OTHER_BORROWER).status_code == 404
+    assert decline(client, app_id, headers=OFFICER).status_code == 403
+    assert client.post(f"{BASE}/{app_id}/offer/decline").status_code == 401
+
+
+def test_offer_decline_conflicts_on_invalid_states(client: TestClient, clock: FixedClock) -> None:
+    submitted_id = submit(client, key="submit-sub").json()["id"]
+    assert decline(client, submitted_id, key="decline-sub").status_code == 409
+
+    decide(client, submitted_id, key="d-rej-0001", outcome="reject")
+    assert decline(client, submitted_id, key="decline-rej").status_code == 409
+
+    accepted_id = submit(client, key="submit-acc").json()["id"]
+    approved = decide(client, accepted_id, key="d-acc-0001").json()
+    assert accept(client, accepted_id, offer_body(approved), key="accept-1").status_code == 200
+    assert decline(client, accepted_id, key="decline-acc").status_code == 409
+
+    expired_id = submit(client, key="submit-exp", headers=OTHER_BORROWER).json()["id"]
+    decide(client, expired_id, key="d-exp-0001")
+    clock.current += timedelta(days=8)
+    expired = decline(client, expired_id, headers=OTHER_BORROWER, key="decline-exp")
+    assert (expired.status_code, expired.json()["error"]) == (409, "state_conflict")
+
+    declined_id = submit(client, key="submit-dec", headers=OTHER_BORROWER).json()["id"]
+    decide(client, declined_id, key="d-dec-0001")
+    assert decline(client, declined_id, headers=OTHER_BORROWER, key="decline-1").status_code == 200
+    again = decline(client, declined_id, headers=OTHER_BORROWER, key="decline-2")
+    assert (again.status_code, again.json()["error"]) == (409, "state_conflict")

@@ -20,14 +20,14 @@ export function Services({ products }: { products: readonly PublishedProduct[] }
   const apply = getAppUrl();
   return (
     <section id="loans" aria-labelledby="loans-title" className="fw-services">
-      <div className="mx-auto max-w-[1440px] px-4 pt-9 pb-[30px] sm:px-6 xl:px-0">
+      <div className="mx-auto max-w-[1440px] px-4 pt-9 pb-[30px] sm:px-6 xl:px-12 min-[90rem]:px-0">
         <h2
           id="loans-title"
           className="font-raleway text-center text-[32px] leading-[44px] font-bold tracking-[0.5px] text-[var(--fw-ink)] xl:text-[40px] xl:leading-[55.8px]"
         >
           Our Services
         </h2>
-        <ul className="mx-auto mt-8 grid max-w-[1243px] gap-6 md:grid-cols-3 xl:mt-[48px] xl:ml-[81px] xl:gap-[33px]">
+        <ul className="mx-auto mt-8 grid max-w-[1243px] gap-6 lg:grid-cols-3 xl:mt-[48px] xl:gap-[33px] min-[90rem]:ml-[81px]">
           {cards.map((type) => {
             const available = published.has(type.productId);
             const icon = ICONS[type.productId];
@@ -38,10 +38,10 @@ export function Services({ products }: { products: readonly PublishedProduct[] }
                 className="fw-service-card flex flex-col items-center gap-[17px] rounded-[38px] px-4 py-7 text-center xl:min-h-[348px] xl:gap-[21px]"
               >
                 <img src={icon.src} alt="" width={icon.width} height={icon.height} className="shrink-0" />
-                <h3 className="font-raleway text-[28px] leading-[1.15] font-medium tracking-[0.5px] text-[var(--fw-ink-2)] xl:text-[33px] xl:leading-[34px]">
+                <h3 className="font-raleway text-[24px] leading-[1.15] font-medium tracking-[0.5px] text-[var(--fw-ink-2)] sm:text-[26px] xl:text-[33px] xl:leading-[34px]">
                   {type.name}
                 </h3>
-                <p className="font-poppins max-w-[365px] text-[18px] leading-[30px] tracking-[0.5px] text-[var(--fw-card-text)]">
+                <p className="font-poppins max-w-[365px] text-[15px] leading-[24px] tracking-[0.5px] text-[var(--fw-card-text)] sm:text-[16px] sm:leading-[26px] xl:text-[18px] xl:leading-[30px]">
                   {type.summary}
                 </p>
                 {available ? (

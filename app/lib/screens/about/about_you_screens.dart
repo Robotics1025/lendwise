@@ -259,8 +259,8 @@ class _AboutYouScreenState extends State<AboutYouScreen> {
     Widget dropdown(AboutQuestion q) => GestureDetector(
       onTap: () => _choose(q),
       child: Container(
-        height: 52,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: border, width: 1.5),
@@ -270,6 +270,8 @@ class _AboutYouScreenState extends State<AboutYouScreen> {
             Expanded(
               child: Text(
                 widget.answers[q.key] ?? 'Choose one',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: lwText(
                   16,
                   weight: FontWeight.w500,
@@ -278,6 +280,7 @@ class _AboutYouScreenState extends State<AboutYouScreen> {
                 ),
               ),
             ),
+            const SizedBox(width: 8),
             LwSvg('chev_down_purple', width: 20, height: 20, color: purple),
           ],
         ),

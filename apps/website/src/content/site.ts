@@ -1,9 +1,9 @@
-/** Navigation shared by the header, mobile menu and footer. Anchors are sections on the home page. */
+/** Navigation shared by the header, mobile menu and footer. Anchors point to sections on the home page. */
 export const NAV_LINKS = [
-  { href: "#top", label: "Home" },
-  { href: "#loans", label: "Services" },
-  { href: "#how-it-works", label: "How we work?" },
-  { href: "#about", label: "About Us" },
+  { href: "/#top", label: "Home" },
+  { href: "/#loans", label: "Services" },
+  { href: "/#how-it-works", label: "How we work?" },
+  { href: "/#about", label: "About Us" },
 ] as const;
 
 /**

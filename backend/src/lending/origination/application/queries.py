@@ -106,6 +106,9 @@ def activity_item(event: RecordedEvent) -> ActivityItemView:
         case "OfferAccepted":
             actor = p["borrower_id"]
             summary = f"Offer accepted by {actor}"
+        case "OfferDeclined":
+            actor = p["borrower_id"]
+            summary = f"Offer declined by {actor}"
         case "OfferExpired":
             actor = None
             summary = "Offer expired"

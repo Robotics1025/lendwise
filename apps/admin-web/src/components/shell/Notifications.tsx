@@ -118,7 +118,7 @@ export function Notifications() {
         <div
           role="dialog"
           aria-label="Notifications"
-          className="absolute right-0 top-[47px] z-50 flex w-[400px] max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-2xl border border-[#e7e5ed] bg-surface p-4 shadow-[0_8px_24px_rgba(0,0,0,0.12)]"
+          className="fixed inset-x-4 top-[76px] z-50 flex max-h-[calc(100dvh-6rem)] flex-col gap-2 overflow-y-auto rounded-2xl border border-[#e7e5ed] bg-surface p-4 shadow-[0_8px_24px_rgba(0,0,0,0.12)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-[47px] sm:w-[400px] sm:max-w-[calc(100vw-2rem)]"
         >
           <div className="flex items-center justify-between">
             <p className="text-[19px] font-semibold text-ink">Notifications</p>

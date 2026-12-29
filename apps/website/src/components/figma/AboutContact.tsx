@@ -85,7 +85,7 @@ export function AboutContact({ aboutId = "about", contactId = "contact", onSubmi
   return (
     <section
       aria-labelledby={`${baseId}-about`}
-      className="bg-[linear-gradient(108.5deg,rgba(214,212,255,0.6)_21.99%,rgba(225,224,255,0.41)_36.88%,rgba(240,239,255,0)_102.68%)] px-4 py-12 sm:px-8 lg:px-[125px] lg:py-[90px] dark:bg-[#101f31] dark:bg-[linear-gradient(108.5deg,rgba(201,228,222,0.16)_21.99%,rgba(208,228,224,0.08)_36.88%,rgba(223,227,231,0)_102.68%)]"
+      className="bg-[linear-gradient(108.5deg,rgba(214,212,255,0.6)_21.99%,rgba(225,224,255,0.41)_36.88%,rgba(240,239,255,0)_102.68%)] px-4 py-12 sm:px-8 lg:px-12 lg:py-[90px] xl:px-[125px] dark:bg-[#101f31] dark:bg-[linear-gradient(108.5deg,rgba(201,228,222,0.16)_21.99%,rgba(208,228,224,0.08)_36.88%,rgba(223,227,231,0)_102.68%)]"
     >
       <div className="mx-auto flex max-w-[1190px] flex-col items-center gap-12 lg:flex-row lg:justify-between">
         <div id={aboutId} className="flex w-full max-w-[455px] flex-col gap-[14px]">

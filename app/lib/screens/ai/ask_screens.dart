@@ -116,8 +116,8 @@ class _Row extends StatelessWidget {
         child: LwPressable(
           onTap: onTap,
           child: Container(
-            height: 67,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            constraints: const BoxConstraints(minHeight: 67),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
                 color: context.lw.surface, borderRadius: BorderRadius.circular(16)),
             child: Row(
@@ -164,8 +164,8 @@ class _Wide extends StatelessWidget {
   Widget build(BuildContext context) => LwPressable(
         onTap: onTap,
         child: Container(
-          height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           alignment: Alignment.centerLeft,
           decoration: BoxDecoration(
             color: yellow ? LwColors.yellow : _tint(context),

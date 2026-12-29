@@ -3,7 +3,8 @@
 Lifecycle:
 
     submitted -> approved (offer issued) -> offer_accepted
-                                                                 -> offer_expired
+                                         -> offer_declined
+                                         -> offer_expired
     submitted -> rejected
 
 `in_review` is kept only for applications stored before ADR 0035 removed assignment.
@@ -26,6 +27,7 @@ from lending.origination.domain.events import (
     ApplicationSubmitted,
     LoanApproved,
     OfferAccepted,
+    OfferDeclined,
     OfferExpired,
 )
 from lending.origination.domain.offer import Acceptance, Offer
@@ -60,6 +62,7 @@ class ApplicationStatus(StrEnum):
     IN_REVIEW = "in_review"
     APPROVED = "approved"
     OFFER_ACCEPTED = "offer_accepted"
+    OFFER_DECLINED = "offer_declined"
     REJECTED = "rejected"
     OFFER_EXPIRED = "offer_expired"
 
@@ -77,6 +80,7 @@ _STATUSES_BY_OUTCOME = {
         {
             ApplicationStatus.APPROVED,
             ApplicationStatus.OFFER_ACCEPTED,
+            ApplicationStatus.OFFER_DECLINED,
             ApplicationStatus.OFFER_EXPIRED,
         }
     ),
@@ -136,7 +140,12 @@ class LoanApplication(AggregateRoot):
         if offer is not None and (decision is None or decision.outcome is DecisionOutcome.REJECT):
             raise DomainError("only an approved application carries an offer")
         if (
-            status in (ApplicationStatus.OFFER_ACCEPTED, ApplicationStatus.OFFER_EXPIRED)
+            status
+            in (
+                ApplicationStatus.OFFER_ACCEPTED,
+                ApplicationStatus.OFFER_DECLINED,
+                ApplicationStatus.OFFER_EXPIRED,
+            )
             and offer is None
         ):
             raise DomainError(f"status {status.value} needs an offer")
@@ -307,6 +316,25 @@ class LoanApplication(AggregateRoot):
                 application_id=self._id,
                 borrower_id=self._borrower_id,
                 total_repayable=total_repayable,
+            )
+        )
+
+    def decline_offer(self, *, borrower_id: str, at: datetime) -> None:
+        """The borrower declines an open offer before it expires."""
+        at = require_utc(at, "declined_at")
+        if borrower_id != self._borrower_id:
+            raise InvalidApplication("only the applicant can decline this offer")
+        offer = self._offer
+        if self._status is not ApplicationStatus.APPROVED or offer is None:
+            raise StateConflict(f"application {self._id} has no open offer ({self._status.value})")
+        if offer.is_expired(at):
+            raise StateConflict(f"the offer expired at {offer.expires_at.isoformat()}")
+        self._status = ApplicationStatus.OFFER_DECLINED
+        self._record(
+            OfferDeclined(
+                occurred_at=at,
+                application_id=self._id,
+                borrower_id=self._borrower_id,
             )
         )
 

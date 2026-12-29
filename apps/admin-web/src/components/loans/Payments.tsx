@@ -25,13 +25,13 @@ function MoneyCard({ green, icon, label, tag, value, note }: { green: boolean; i
   return (
     <div className={cn("lw-rise flex min-h-[188px] flex-col rounded-3xl p-6", green ? "bg-green-bg text-green" : "bg-lavender-100 text-brand")}>
       <div className="flex items-center gap-3">
-        <span className={cn("flex size-11 items-center justify-center rounded-xl", green ? "bg-[#d5efdf]" : "bg-lavender-200")}>
+        <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl", green ? "bg-[#d5efdf]" : "bg-lavender-200")}>
           <Icon name={icon} className="text-ink" />
         </span>
         <p className="text-base font-medium">{label}</p>
         <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide">{tag}</span>
       </div>
-      {value === null ? <Skeleton className="mt-6 h-10 w-56" /> : <p className="mt-6 text-[32px] font-bold leading-tight tabular-nums">{value}</p>}
+      {value === null ? <Skeleton className="mt-6 h-10 w-full max-w-56" /> : <p className="mt-6 break-words text-2xl font-bold leading-tight tabular-nums xl:text-[32px]">{value}</p>}
       <p className="mt-auto pt-4 text-sm">{note}</p>
     </div>
   );

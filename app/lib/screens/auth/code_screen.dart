@@ -215,26 +215,38 @@ class _CodeScreenState extends State<CodeScreen> {
           const SizedBox(height: 18),
           LwCodeBoxes(code: _code),
           const SizedBox(height: 26),
-          Text.rich(
-            TextSpan(
-              style: lwText(
-                15,
-                color: context.isDark ? c.inkSoft : const Color(0xFF5F6B76),
-                height: 1.35,
-              ),
-              children: [
-                const TextSpan(text: "Didn't get the SMS? "),
-                TextSpan(
-                  text: _seconds > 0 ? 'Resend ($mm:$ss)' : 'Resend',
-                  recognizer: _resend,
-                  style: TextStyle(
-                    color: c.resendInk,
-                    decoration: TextDecoration.underline,
-                    decorationColor: c.resendInk,
-                  ),
+          LayoutBuilder(
+            builder: (context, box) {
+              final span = TextSpan(
+                style: lwText(
+                  15,
+                  color: context.isDark ? c.inkSoft : const Color(0xFF5F6B76),
+                  height: 1.35,
                 ),
-              ],
-            ),
+                children: [
+                  const TextSpan(text: "Didn't get the SMS? "),
+                  TextSpan(
+                    text: _seconds > 0 ? 'Resend ($mm:$ss)' : 'Resend',
+                    recognizer: _resend,
+                    style: TextStyle(
+                      color: c.resendInk,
+                      decoration: TextDecoration.underline,
+                      decorationColor: c.resendInk,
+                    ),
+                  ),
+                ],
+              );
+              final tp = TextPainter(
+                text: span,
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+                maxLines: 1,
+              )..layout(maxWidth: box.maxWidth);
+              return Text.rich(
+                span,
+                textAlign: tp.didExceedMaxLines ? TextAlign.center : null,
+              );
+            },
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),

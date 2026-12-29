@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Callable
 from datetime import timedelta
@@ -18,6 +19,7 @@ from lending.identity.application.errors import (
     InvalidOrExpiredCode,
     InvalidOrExpiredToken,
     InvalidSession,
+    LoginLocked,
     PasswordAlreadySetError,
 )
 from lending.identity.application.ports import GoogleIdentity, UnitOfWork
@@ -367,6 +369,167 @@ def test_a_legacy_unverified_account_gets_403_only_with_the_right_password(
         identity.login("amina@example.com", "wrong password!!")
     with pytest.raises(EmailNotVerified):
         identity.login("amina@example.com", PASSWORD)
+
+
+def test_four_failed_logins_stay_invalid_credentials_and_success_resets_counter(
+    identity: IdentityService,
+    mailbox: InMemoryEmailSender,
+    identity_uow: Callable[[], UnitOfWork],
+) -> None:
+    verified(identity, mailbox, "amina@example.com")
+    for _ in range(4):
+        with pytest.raises(InvalidCredentials):
+            identity.login("amina@example.com", "wrong password!!")
+    with identity_uow() as uow:
+        account = uow.accounts.get_by_email("amina@example.com")
+    assert account is not None and account.password_failures == 4
+    assert account.password_locked_until is None
+
+    assert identity.login("amina@example.com", PASSWORD).me.email == "amina@example.com"
+    with identity_uow() as uow:
+        account = uow.accounts.get_by_email("amina@example.com")
+    assert account is not None and account.password_failures == 0
+
+    for _ in range(4):
+        with pytest.raises(InvalidCredentials):
+            identity.login("amina@example.com", "wrong password!!")
+
+
+def test_fifth_failed_login_locks_even_the_right_password_until_expiry(
+    identity: IdentityService,
+    mailbox: InMemoryEmailSender,
+    clock: FixedClock,
+    identity_uow: Callable[[], UnitOfWork],
+) -> None:
+    verified(identity, mailbox, "amina@example.com")
+    for _ in range(4):
+        with pytest.raises(InvalidCredentials):
+            identity.login("amina@example.com", "wrong password!!")
+    with pytest.raises(LoginLocked) as caught:
+        identity.login("amina@example.com", "wrong password!!")
+    assert (caught.value.status_code, caught.value.error_code) == (429, "login_locked")
+
+    clock.current += timedelta(minutes=14, seconds=59)
+    with pytest.raises(LoginLocked):
+        identity.login("amina@example.com", PASSWORD)
+
+    clock.current += timedelta(seconds=1)
+    assert identity.login("amina@example.com", PASSWORD).me.email == "amina@example.com"
+    with identity_uow() as uow:
+        account = uow.accounts.get_by_email("amina@example.com")
+    assert account is not None
+    assert (account.password_failures, account.password_locked_until) == (0, None)
+
+
+def test_locked_account_still_verifies_dummy_hash_for_timing_parity(
+    identity_uow: Callable[[], UnitOfWork], clock: FixedClock, mailbox: InMemoryEmailSender
+) -> None:
+    from .conftest import settings
+
+    class SpyHasher:
+        def __init__(self) -> None:
+            self._inner = fast_hasher()
+            self.verify_calls = 0
+
+        def hash(self, password: str) -> str:
+            return self._inner.hash(password)
+
+        def verify(self, password_hash: str, password: str) -> bool:
+            self.verify_calls += 1
+            return self._inner.verify(password_hash, password)
+
+        def needs_rehash(self, password_hash: str) -> bool:
+            return self._inner.needs_rehash(password_hash)
+
+    hasher = SpyHasher()
+    service = IdentityService(
+        uow_factory=identity_uow,
+        clock=clock,
+        hasher=hasher,
+        email=mailbox,
+        settings=settings(),
+        google=None,
+    )
+    verified(service, mailbox, "amina@example.com")
+    for _ in range(5):
+        with pytest.raises((InvalidCredentials, LoginLocked)):
+            service.login("amina@example.com", "wrong password!!")
+    calls_before = hasher.verify_calls
+    with pytest.raises(LoginLocked):
+        service.login("amina@example.com", PASSWORD)
+    assert hasher.verify_calls == calls_before + 1
+
+
+def test_password_reset_clears_login_lockout(
+    identity: IdentityService, mailbox: InMemoryEmailSender
+) -> None:
+    verified(identity, mailbox, "amina@example.com")
+    for _ in range(4):
+        with pytest.raises(InvalidCredentials):
+            identity.login("amina@example.com", "wrong password!!")
+    with pytest.raises(LoginLocked):
+        identity.login("amina@example.com", "wrong password!!")
+
+    identity.forgot_password("amina@example.com")
+    code = re.findall(r"password reset code is ([0-9]{6})", mailbox.sent[-1].body)[-1]
+    token = identity.verify_reset_code("amina@example.com", code).reset_token
+    new_password = "a brand new passphrase"
+    identity.reset_password(token, new_password)
+    assert identity.login("amina@example.com", new_password).me.email == "amina@example.com"
+
+
+class _SwitchableFailingSender(InMemoryEmailSender):
+    def __init__(self) -> None:
+        super().__init__()
+        self.fail = False
+        self.attempted_subjects: list[str] = []
+
+    def send(self, *, to: str, subject: str, body: str) -> None:
+        self.attempted_subjects.append(subject)
+        if self.fail:
+            raise RuntimeError("smtp down")
+        super().send(to=to, subject=subject, body=body)
+
+
+def test_failed_verification_and_reset_emails_never_log_otp(
+    identity_uow: Callable[[], UnitOfWork],
+    clock: FixedClock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from .conftest import settings
+
+    sender = _SwitchableFailingSender()
+    service = IdentityService(
+        uow_factory=identity_uow,
+        clock=clock,
+        hasher=fast_hasher(),
+        email=sender,
+        settings=settings(),
+        google=None,
+    )
+    caplog.set_level(logging.DEBUG, logger="lending.identity.application.service")
+
+    sender.fail = True
+    service.signup("amina@example.com")
+    signup_otp = re.findall(r"[0-9]{6}", sender.attempted_subjects[-1])[-1]
+    assert len(caplog.records) == 1
+    assert caplog.records[-1].getMessage() == "could not send verification email"
+    assert signup_otp not in caplog.records[-1].getMessage()
+    assert signup_otp not in (caplog.records[-1].exc_text or "")
+    assert not re.search(r"\b[0-9]{6}\b", caplog.records[-1].getMessage())
+
+    sender.fail = False
+    caplog.clear()
+    clock.current += timedelta(minutes=2)
+    verified(service, sender, "amina@example.com")
+    sender.fail = True
+    service.forgot_password("amina@example.com")
+    reset_otp = re.findall(r"[0-9]{6}", sender.attempted_subjects[-1])[-1]
+    assert len(caplog.records) == 1
+    assert caplog.records[-1].getMessage() == "could not send password_reset email"
+    assert reset_otp not in caplog.records[-1].getMessage()
+    assert reset_otp not in (caplog.records[-1].exc_text or "")
+    assert not re.search(r"\b[0-9]{6}\b", caplog.records[-1].getMessage())
 
 
 # --- Sessions ------------------------------------------------------------------------------

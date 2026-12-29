@@ -52,13 +52,13 @@ export function LoanDrawer({ loan, name, onClose, onChange }: { loan: LoanView; 
         ) : undefined
       }
     >
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-base font-semibold text-ink">{name}</p>
         <StatusPill status={loanPill(loan)} />
       </div>
       <div className="mt-4 rounded-2xl bg-brand px-5 py-6 text-white">
         <p className="text-xs">Balance</p>
-        <p className="mt-3 text-[28px] font-semibold">{fullMoney(loan.balance, loan.currency)}</p>
+        <p className="mt-3 break-words text-2xl font-semibold sm:text-[28px]">{fullMoney(loan.balance, loan.currency)}</p>
         <div className="mt-4 flex justify-between text-xs">
           <span>Repaid</span>
           <span>{Math.round(share)}%</span>
@@ -88,7 +88,7 @@ export function LoanDrawer({ loan, name, onClose, onChange }: { loan: LoanView; 
       <h3 className="mt-6 text-base font-semibold text-ink">Weekly payments</h3>
       <ol className="mt-3 grid gap-2">
         {(loan.instalments ?? []).map((i) => (
-          <li key={i.number} className="flex items-center justify-between rounded-lg bg-canvas px-3 py-2.5 text-sm">
+          <li key={i.number} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-canvas px-3 py-2.5 text-sm">
             <span className="text-ink">
               Week {i.number} · {dayText(i.due_date)}
             </span>

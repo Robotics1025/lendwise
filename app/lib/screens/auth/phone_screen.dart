@@ -206,10 +206,14 @@ class _PhoneScreenState extends State<PhoneScreen> {
     return Row(
       children: [
         Container(
-          width: narrow ? 92 : 108,
-          height: tall,
+          constraints: BoxConstraints(
+            minWidth: narrow ? 92 : 108,
+            minHeight: tall,
+          ),
+          padding: EdgeInsets.symmetric(horizontal: narrow ? 8 : 10),
           decoration: pill,
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               ClipRRect(
@@ -226,9 +230,9 @@ class _PhoneScreenState extends State<PhoneScreen> {
           child: GestureDetector(
             onTap: _focus.requestFocus,
             child: Container(
-              height: tall,
+              constraints: BoxConstraints(minHeight: tall),
               decoration: pill,
-              padding: EdgeInsets.only(left: narrow ? 16 : 20, right: 12),
+              padding: EdgeInsets.fromLTRB(narrow ? 16 : 20, 4, 12, 4),
               alignment: Alignment.centerLeft,
               child: TextField(
                 controller: _number,

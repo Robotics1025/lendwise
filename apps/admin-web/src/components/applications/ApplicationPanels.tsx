@@ -36,13 +36,13 @@ function useApplicant(a: ApplicationView) {
 
 function Applicant({ name, level, phone }: { name: string; level: number | null; phone: string | null | undefined }) {
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-lavender-100 text-base font-medium text-brand">{initials(name)}</span>
-      <div className="grid flex-1 gap-1">
+      <div className="grid min-w-0 flex-1 gap-1">
         <p className="text-base font-semibold text-ink">{name}</p>
         {level ? <LevelPill level={level} /> : null}
       </div>
-      <div className="grid justify-items-end gap-1">
+      <div className="grid shrink-0 gap-1 sm:justify-items-end">
         <p className="text-xs text-ink-2">Phone number</p>
         <p className="text-sm text-ink">{phoneText(phone)}</p>
       </div>
@@ -60,7 +60,7 @@ function AmountCard({ a, limit }: { a: ApplicationView; limit: BorrowerLimitView
         <p className="text-xs">Requested amount</p>
         <Icon name="wallet-3" className="text-ink" />
       </div>
-      <p className="mt-3 text-[28px] font-semibold">{fullMoney(a.amount, a.currency)}</p>
+      <p className="mt-3 break-words text-2xl font-semibold sm:text-[28px]">{fullMoney(a.amount, a.currency)}</p>
       <div className="mt-4 flex justify-between text-xs">
         <span>Borrowing limit</span>
         <span className="text-sm">{limit ? `${share}%` : "—"}</span>
@@ -166,7 +166,7 @@ export function ReviewModal({ a, name, onClose, onApprove, onReject }: { a: Appl
       <Applicant name={name} level={limit?.level ?? null} phone={a.applicant?.mobile_money_number ?? customer?.mobile_money_number} />
       <AmountCard a={a} limit={limit} />
       <h3 className="mt-6 text-base font-semibold text-ink">Application information</h3>
-      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 border-b border-[#e7e5ed] pb-4">
+      <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-4 border-b border-[#e7e5ed] pb-4 sm:grid-cols-2">
         {info.map(([k, v]) => (
           <div key={k} className="grid gap-1">
             <dt className="text-xs text-ink-2">{k}</dt>
@@ -192,7 +192,7 @@ export function ReviewModal({ a, name, onClose, onApprove, onReject }: { a: Appl
           <span className="text-xs text-ink-2">{check ? (check.status === "scored" ? "Checked" : check.status === "no_file" ? "No credit file" : "Unavailable") : "Pending review"}</span>
         </li>
       </ul>
-      <div className="mt-4 grid grid-cols-2 gap-4">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
         <button type="button" onClick={onReject} className="h-12 rounded-xl border border-red text-sm font-medium text-red hover:bg-red-bg">
           Reject
         </button>
@@ -250,7 +250,7 @@ export function ConfirmDecision({
           <div className="mt-4 grid gap-4">
             {codes === null ? <Skeleton className="h-11 w-full" /> : null}
             {codes?.map((c) => (
-              <label key={c.code} className="flex h-11 cursor-pointer items-center gap-3 rounded-lg border border-line px-3 text-sm text-ink has-[:checked]:border-brand">
+              <label key={c.code} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-line px-3 py-2 text-sm text-ink has-[:checked]:border-brand">
                 <input type="radio" name="reason" value={c.code} checked={reason === c.code} onChange={() => setReason(c.code)} className="size-[18px] accent-brand" />
                 {c.label}
               </label>
@@ -263,7 +263,7 @@ export function ConfirmDecision({
           {error}
         </p>
       ) : null}
-      <div className="mt-5 grid grid-cols-2 gap-4">
+      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
         <Button variant="outline" onClick={onBack} disabled={busy}>
           Back
         </Button>

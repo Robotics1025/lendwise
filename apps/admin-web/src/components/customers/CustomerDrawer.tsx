@@ -45,9 +45,9 @@ export function CustomerDrawer({ id, name, onClose }: { id: string; name: string
         ) : null
       }
     >
-      <div className="flex items-center gap-3">
-        <span className="flex size-12 items-center justify-center rounded-full bg-lavender-100 text-base font-medium text-brand">{initials(name)}</span>
-        <div className="grid flex-1 gap-1">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-lavender-100 text-base font-medium text-brand">{initials(name)}</span>
+        <div className="grid min-w-0 flex-1 gap-1">
           <p className="text-base font-semibold text-ink">{name}</p>
           {limit?.level ? <LevelPill level={limit.level} /> : null}
         </div>
@@ -55,7 +55,7 @@ export function CustomerDrawer({ id, name, onClose }: { id: string; name: string
       </div>
       <div className="mt-4 rounded-2xl bg-brand px-5 py-6 text-white">
         <p className="text-xs">Borrowing limit</p>
-        <p className="mt-3 text-[28px] font-semibold">{limit ? fullMoney(limit.limit, limit.currency) : "—"}</p>
+        <p className="mt-3 break-words text-2xl font-semibold sm:text-[28px]">{limit ? fullMoney(limit.limit, limit.currency) : "—"}</p>
         {limit?.next_limit ? <p className="mt-2 text-xs text-[#e0deff]">Next level: {fullMoney(limit.next_limit, limit.currency)}</p> : null}
       </div>
       {c ? (
@@ -81,7 +81,7 @@ export function CustomerDrawer({ id, name, onClose }: { id: string; name: string
       <h3 className="mt-6 text-base font-semibold text-ink">Loans</h3>
       <ul className="mt-3 grid gap-2">
         {loans?.map((l) => (
-          <li key={l.id} className="flex items-center justify-between rounded-lg bg-canvas px-3 py-2.5 text-sm">
+          <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-canvas px-3 py-2.5 text-sm">
             <span className="text-ink">
               {fullMoney(l.principal, l.currency)} · {dayText(l.accepted_at)}
             </span>

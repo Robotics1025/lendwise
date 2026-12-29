@@ -27,6 +27,8 @@ from lending.shared.domain.money import Money
 from lending.shared.domain.text import InvalidText, clean_person_name, clean_text
 
 PASSWORD_LENGTH = (10, 128)
+PASSWORD_MAX_ATTEMPTS = 5
+PASSWORD_LOCK = timedelta(minutes=15)
 PIN = re.compile(r"[0-9]{4}")
 _DIGITS = "0123456789"
 PIN_MAX_ATTEMPTS = 5
@@ -572,6 +574,8 @@ class Account:
     roles: frozenset[str]
     created_at: datetime
     password_hash: str | None = None
+    password_failures: int = 0
+    password_locked_until: datetime | None = None
     google_subject: str | None = None
     display_name: str | None = None
     onboarding: Onboarding | None = None
@@ -617,6 +621,7 @@ class Account:
             "last_sign_in_at",
             "phone_verified_at",
             "pin_locked_until",
+            "password_locked_until",
         ):
             value = getattr(self, name)
             if value is not None:
@@ -666,6 +671,7 @@ class Account:
         at = require_utc(at, "at")
         self.password_hash = password_hash
         self.email_verified = True
+        self.record_password_success()
         if self.activated_at is None:
             self.activated_at = at
 
@@ -714,6 +720,22 @@ class Account:
             raise InvalidAccount("password hash is required")
         self.password_hash = password_hash
         self.email_code = None
+        self.record_password_success()
+
+    def password_locked(self, now: datetime) -> bool:
+        return self.password_locked_until is not None and now < self.password_locked_until
+
+    def record_password_failure(self, now: datetime) -> None:
+        """Count a wrong password; the fifth in a row locks sign-in for 15 minutes."""
+        now = require_utc(now, "now")
+        self.password_failures += 1
+        if self.password_failures >= PASSWORD_MAX_ATTEMPTS:
+            self.password_failures = 0
+            self.password_locked_until = now + PASSWORD_LOCK
+
+    def record_password_success(self) -> None:
+        self.password_failures = 0
+        self.password_locked_until = None
 
     def set_first_password(self, password_hash: str) -> None:
         """A borrower who signed up by email code, or with Google, chooses a password once."""

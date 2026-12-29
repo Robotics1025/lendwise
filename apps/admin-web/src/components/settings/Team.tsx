@@ -64,11 +64,11 @@ function AddStaff({ onClose, onDone }: { onClose: () => void; onDone: () => void
             {error}
           </p>
         ) : null}
-        <div className="flex justify-end gap-3">
-          <Button variant="soft" className="w-[140px]" onClick={onClose} disabled={busy}>
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <Button variant="soft" className="w-full sm:w-[140px]" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button className="w-[184px]" onClick={() => void save()} disabled={busy}>
+          <Button className="w-full sm:w-[184px]" onClick={() => void save()} disabled={busy}>
             {busy ? "Sending…" : "Send invite"}
           </Button>
         </div>
@@ -99,11 +99,11 @@ function ChangeRole({ m, onClose, onDone }: { m: StaffMember; onClose: () => voi
           {error}
         </p>
       ) : null}
-      <div className="mt-5 flex justify-end gap-3">
-        <Button variant="soft" className="w-[140px]" onClick={onClose} disabled={busy}>
+      <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <Button variant="soft" className="w-full sm:w-[140px]" onClick={onClose} disabled={busy}>
           Cancel
         </Button>
-        <Button className="w-[184px]" onClick={() => void save()} disabled={busy || role === roleOf(m)}>
+        <Button className="w-full sm:w-[184px]" onClick={() => void save()} disabled={busy || role === roleOf(m)}>
           {busy ? "Saving…" : "Save changes"}
         </Button>
       </div>
@@ -133,7 +133,7 @@ function ConfirmActive({ m, onClose, onDone }: { m: StaffMember; onClose: () => 
           {error}
         </p>
       ) : null}
-      <div className="mt-5 grid grid-cols-2 gap-4">
+      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
         <Button variant="outline" onClick={onClose} disabled={busy}>
           Back
         </Button>
@@ -187,14 +187,14 @@ export function Team() {
   return (
     <SettingsPage title="Team management" description="Manage staff accounts and access.">
       <SettingsCard>
-        <div className="flex items-start justify-between gap-4 border-b border-line pb-4">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-4">
           <div>
             <p className="text-base font-medium text-ink">
               <span className="mr-3">{staff === null ? "…" : list.length}</span>staff accounts
             </p>
             <p className="mt-2 text-xs text-ink-2">Manage access for your team.</p>
           </div>
-          <Button className="h-11 w-[140px]" onClick={() => setDialog({ kind: "add" })}>
+          <Button className="h-11 w-[140px] shrink-0" onClick={() => setDialog({ kind: "add" })}>
             Add staff
             <Icon name="user-add" className="size-5" />
           </Button>
@@ -212,55 +212,57 @@ export function Team() {
         {staff === null ? <Skeleton className="mt-6 h-40 w-full" /> : null}
         {staff === "error" ? <p className="mt-6 text-sm text-ink-2">Couldn&apos;t load staff accounts. Refresh to try again.</p> : null}
         {Array.isArray(staff) ? (
-          <table className="mt-4 w-full text-sm">
-            <thead>
-              <tr className="text-left text-[11px] text-ink-2">
-                <th className="py-2 font-normal">TEAM MEMBER</th>
-                <th className="py-2 font-normal">ROLE</th>
-                <th className="py-2 font-normal">STATUS</th>
-                <th className="sr-only">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((m) => (
-                <tr key={m.id} className="border-b border-line last:border-b-0">
-                  <td className="py-7">
-                    <span className="flex items-center gap-3">
-                      <span className="flex size-10 items-center justify-center rounded-full bg-canvas text-sm font-medium text-ink">{initials(m.full_name)}</span>
-                      <span className="grid">
-                        <span className="text-ink">{m.full_name}</span>
-                        <span className="text-xs text-ink-2">{m.email}</span>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead>
+                <tr className="text-left text-[11px] text-ink-2">
+                  <th className="whitespace-nowrap py-2 pr-4 font-normal">TEAM MEMBER</th>
+                  <th className="whitespace-nowrap py-2 pr-4 font-normal">ROLE</th>
+                  <th className="whitespace-nowrap py-2 pr-4 font-normal">STATUS</th>
+                  <th className="sr-only">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((m) => (
+                  <tr key={m.id} className="border-b border-line last:border-b-0">
+                    <td className="py-7 pr-4">
+                      <span className="flex items-center gap-3">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-canvas text-sm font-medium text-ink">{initials(m.full_name)}</span>
+                        <span className="grid">
+                          <span className="text-ink">{m.full_name}</span>
+                          <span className="text-xs text-ink-2">{m.email}</span>
+                        </span>
                       </span>
-                    </span>
-                  </td>
-                  <td className="text-ink">{ROLE_LABELS[roleOf(m)]}</td>
-                  <td>
-                    <span className={cn("rounded-full px-2 py-2 text-xs", m.active ? (m.activated_at ? "bg-canvas text-ink-2" : "bg-[#fff4dc] text-[#8a5a00]") : "bg-canvas text-ink-2")}>
-                      {!m.active ? "Inactive" : m.activated_at ? "Active" : "Invited"}
-                    </span>
-                  </td>
-                  <td className="w-10 text-right">
-                    {m.id === me.id ? null : (
-                      <RowMenu
-                        label={m.full_name}
-                        items={[
-                          { label: "Change role", icon: "security-user", onSelect: () => setDialog({ kind: "role", m }) },
-                          { label: m.active ? "Deactivate" : "Reactivate", icon: m.active ? "close-circle" : "tick-circle", onSelect: () => setDialog({ kind: "active", m }) },
-                        ]}
-                      />
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {shown.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="py-10 text-center text-sm text-ink-2">
-                    No staff match your search.
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
+                    </td>
+                    <td className="whitespace-nowrap pr-4 text-ink">{ROLE_LABELS[roleOf(m)]}</td>
+                    <td className="whitespace-nowrap pr-4">
+                      <span className={cn("whitespace-nowrap rounded-full px-2 py-2 text-xs", m.active ? (m.activated_at ? "bg-canvas text-ink-2" : "bg-[#fff4dc] text-[#8a5a00]") : "bg-canvas text-ink-2")}>
+                        {!m.active ? "Inactive" : m.activated_at ? "Active" : "Invited"}
+                      </span>
+                    </td>
+                    <td className="w-10 text-right">
+                      {m.id === me.id ? null : (
+                        <RowMenu
+                          label={m.full_name}
+                          items={[
+                            { label: "Change role", icon: "security-user", onSelect: () => setDialog({ kind: "role", m }) },
+                            { label: m.active ? "Deactivate" : "Reactivate", icon: m.active ? "close-circle" : "tick-circle", onSelect: () => setDialog({ kind: "active", m }) },
+                          ]}
+                        />
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {shown.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-10 text-center text-sm text-ink-2">
+                      No staff match your search.
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
         ) : null}
       </SettingsCard>
       {dialog?.kind === "add" ? <AddStaff onClose={() => setDialog(null)} onDone={done} /> : null}

@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -25,6 +26,14 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
     setExpanded(owner);
   }, [owner]);
   useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+  useEffect(() => {
     let live = true;
     void listTickets("open", null, 50).then((r) => {
       if (live && r.ok) setUnread(r.data.items.filter((t) => t.staff_unread_count > 0).length);
@@ -39,15 +48,25 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
       <div className={cn("fixed inset-0 z-30 bg-black/30 lg:hidden", open ? "block" : "hidden")} onClick={onClose} aria-hidden="true" />
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-[280px] flex-col rounded-r-[48px] bg-brand text-white transition-transform lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0",
+          "fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[calc(100vw-2rem)] flex-col rounded-r-[48px] bg-brand text-white transition-transform lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
-        <Link href="/" className="flex h-[98px] shrink-0 items-end gap-4 pb-[18px] pl-12" aria-label="LendWise overview">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-mark.svg" alt="" width={31} height={32} />
-          <span className="text-xl font-bold">LendWise</span>
-        </Link>
+        <div className="flex h-[98px] shrink-0 items-end justify-between pb-[18px] pl-12 pr-5">
+          <Link href="/" className="flex items-center gap-4" aria-label="LendWise overview" onClick={onClose}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo-mark.svg" alt="" width={31} height={32} />
+            <span className="text-xl font-bold">LendWise</span>
+          </Link>
+          <button
+            type="button"
+            aria-label="Close the menu"
+            onClick={onClose}
+            className="inline-flex size-11 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 hover:text-white lg:hidden"
+          >
+            <X className="size-5" aria-hidden="true" />
+          </button>
+        </div>
         <nav aria-label="Main" className="mt-[34px] min-h-0 flex-1 overflow-y-auto">
           <ul>
             {NAV.map((s) => {

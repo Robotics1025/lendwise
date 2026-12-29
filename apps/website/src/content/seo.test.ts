@@ -51,6 +51,9 @@ describe("SEO configuration", () => {
 
     expect(robots).toContain(`Sitemap: ${SITE_URL}/sitemap.xml`);
     expect(sitemap).toContain(`<loc>${SITE_URL}/</loc>`);
+    expect(sitemap).toContain(`<loc>${SITE_URL}/privacy</loc>`);
+    expect(sitemap).toContain(`<loc>${SITE_URL}/terms</loc>`);
+    expect(sitemap).toContain(`<loc>${SITE_URL}/delete-account</loc>`);
     expect(existsSync(`${PUBLIC_DIR}${OG_IMAGE_PATH.replace(/^\//, "")}`)).toBe(true);
   });
 });

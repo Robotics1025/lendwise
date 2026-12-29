@@ -117,74 +117,79 @@ class LegalScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: c.page,
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-          children: [
-            SizedBox(
-              height: 44,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Semantics(
-                      button: true,
-                      label: 'Back',
-                      child: LwPressable(
-                        onTap: onBack,
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          decoration:
-                              BoxDecoration(color: context.c(0xE9E5EC), shape: BoxShape.circle),
-                          alignment: Alignment.center,
-                          child: LwSvg('legal_back', width: 22, height: 22, color: ink),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+              children: [
+                SizedBox(
+                  height: 44,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Semantics(
+                          button: true,
+                          label: 'Back',
+                          child: LwPressable(
+                            onTap: onBack,
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration:
+                                  BoxDecoration(color: context.c(0xE9E5EC), shape: BoxShape.circle),
+                              alignment: Alignment.center,
+                              child: LwSvg('legal_back', width: 22, height: 22, color: ink),
+                            ),
+                          ),
                         ),
                       ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 50),
+                        child: Text(doc.title,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: lwText(20, weight: FontWeight.w700, color: ink, height: 1.3)),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(doc.subtitle,
+                    style: lwText(13,
+                        weight: FontWeight.w500,
+                        color: context.isDark ? const Color(0xFFD8A7F2) : const Color(0xFF6D2699),
+                        height: 1.3)),
+                for (final (title, body) in doc.sections) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title,
+                            style: lwText(16, weight: FontWeight.w700, color: ink, height: 1.3)),
+                        const SizedBox(height: 6),
+                        Text(body,
+                            style: lwText(14, color: context.c(0x544B5B), height: 1.3)),
+                      ],
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 50),
-                    child: Text(doc.title,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: lwText(20, weight: FontWeight.w700, color: ink, height: 1.3)),
-                  ),
                 ],
-              ),
+                if (doc.footnote != null) ...[
+                  const SizedBox(height: 12),
+                  Text(doc.footnote!, style: lwText(12, color: c.inkSoft, height: 1.3)),
+                ],
+              ],
             ),
-            const SizedBox(height: 12),
-            Text(doc.subtitle,
-                style: lwText(13,
-                    weight: FontWeight.w500,
-                    color: context.isDark ? const Color(0xFFD8A7F2) : const Color(0xFF6D2699),
-                    height: 1.3)),
-            for (final (title, body) in doc.sections) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-                decoration: BoxDecoration(
-                  color: c.surface,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        style: lwText(16, weight: FontWeight.w700, color: ink, height: 1.3)),
-                    const SizedBox(height: 6),
-                    Text(body,
-                        style: lwText(14, color: context.c(0x544B5B), height: 1.3)),
-                  ],
-                ),
-              ),
-            ],
-            if (doc.footnote != null) ...[
-              const SizedBox(height: 12),
-              Text(doc.footnote!, style: lwText(12, color: c.inkSoft, height: 1.3)),
-            ],
-          ],
+          ),
         ),
       ),
     );

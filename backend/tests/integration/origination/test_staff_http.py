@@ -104,6 +104,25 @@ def test_activity_shows_rejection_acceptance_and_never_the_note(
     assert "internal" not in str(rejected_log.json()) + str(accepted_log.json())
 
 
+def test_activity_shows_offer_declined(client: TestClient, clock: FixedClock) -> None:
+    declined = submit(client, key="submit-key-d").json()["id"]
+    decide(client, declined, "approve", ["A01"])
+    client.post(
+        f"/v1/loan-applications/{declined}/offer/decline",
+        headers=with_key(BORROWER, "decline-key-1"),
+    )
+
+    declined_log = client.get(f"/v1/loan-applications/{declined}/activity", headers=AUDITOR)
+
+    assert declined_log.status_code == 200
+    assert declined_log.json()[-1] == {
+        "event_type": "OfferDeclined",
+        "occurred_at": clock.current.isoformat(),
+        "actor_id": "borrower-1",
+        "summary": "Offer declined by borrower-1",
+    }
+
+
 def test_activity_is_staff_only(client: TestClient) -> None:
     app_id = submit(client).json()["id"]
     assert (

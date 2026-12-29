@@ -67,6 +67,7 @@ class _BorrowTopBar extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 '$step of 4',
                 style: lwText(
@@ -123,7 +124,8 @@ class _DarkButton extends StatelessWidget {
       duration: const Duration(milliseconds: 180),
       opacity: onTap == null ? 0.4 : 1,
       child: Container(
-        height: height,
+        constraints: BoxConstraints(minHeight: height),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
           color: context.isDark
               ? const Color(0xFF9B50C9)
@@ -133,6 +135,7 @@ class _DarkButton extends StatelessWidget {
         alignment: Alignment.center,
         child: Text(
           label,
+          textAlign: TextAlign.center,
           style: lwText(
             17,
             weight: radius > 20 ? FontWeight.w700 : FontWeight.w600,
@@ -192,89 +195,101 @@ class _BorrowAmountScreenState extends State<BorrowAmountScreen>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _BorrowTopBar(step: 1, onTap: widget.onClose, close: true),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 18),
-                decoration: BoxDecoration(
-                  color: c.surface,
-                  borderRadius: BorderRadius.circular(22),
-                ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'How much do you need?',
-                      style: lwText(
-                        17,
-                        weight: FontWeight.w500,
-                        color: c.ink,
-                        height: 1.3,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 18,
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    FittedBox(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Column(
                         children: [
                           Text(
-                            'UGX',
+                            'How much do you need?',
+                            textAlign: TextAlign.center,
                             style: lwText(
-                              22,
-                              weight: FontWeight.w600,
-                              color: _inkPurple(context),
+                              17,
+                              weight: FontWeight.w500,
+                              color: c.ink,
                               height: 1.3,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            amount == 0 ? '0' : ugx(amount),
-                            style: lwText(
-                              48,
-                              weight: FontWeight.w700,
-                              color: amount == 0 ? c.inkHint : c.ink,
-                              height: 1.3,
+                          const SizedBox(height: 10),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text(
+                                  'UGX',
+                                  style: lwText(
+                                    22,
+                                    weight: FontWeight.w600,
+                                    color: _inkPurple(context),
+                                    height: 1.3,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  amount == 0 ? '0' : ugx(amount),
+                                  style: lwText(
+                                    48,
+                                    weight: FontWeight.w700,
+                                    color: amount == 0 ? c.inkHint : c.ink,
+                                    height: 1.3,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                FadeTransition(
+                                  opacity: _caret,
+                                  child: Container(
+                                    width: 3,
+                                    height: 46,
+                                    color: _purpleBar,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          FadeTransition(
-                            opacity: _caret,
-                            child: Container(
-                              width: 3,
-                              height: 46,
-                              color: _purpleBar,
+                          const SizedBox(height: 10),
+                          GestureDetector(
+                            onTap: widget.onAboveLimit,
+                            child: Text(
+                              'UGX ${ugx(f.min)} to UGX ${ugx(f.max)}',
+                              textAlign: TextAlign.center,
+                              style: lwText(
+                                14,
+                                weight: FontWeight.w500,
+                                color: amount > f.max
+                                    ? LwColors.coral
+                                    : context.c(0x554B5E),
+                                height: 1.3,
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    GestureDetector(
-                      onTap: widget.onAboveLimit,
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14),
                       child: Text(
-                        'UGX ${ugx(f.min)} to UGX ${ugx(f.max)}',
-                        style: lwText(
-                          14,
-                          weight: FontWeight.w500,
-                          color: amount > f.max
-                              ? LwColors.coral
-                              : context.c(0x554B5E),
-                          height: 1.3,
-                        ),
+                        'Review the total cost before you send your request.',
+                        style: lwText(13, color: context.c(0x554B5E)),
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-              child: Text(
-                'Review the total cost before you send your request.',
-                style: lwText(13, color: context.c(0x554B5E)),
-              ),
-            ),
-            const Spacer(),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
               child: _DarkButton(
@@ -449,8 +464,8 @@ class _PurposeRow extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          height: 64,
-          padding: const EdgeInsets.only(left: 20, right: 14),
+          constraints: const BoxConstraints(minHeight: 64),
+          padding: const EdgeInsets.fromLTRB(20, 7, 14, 7),
           decoration: BoxDecoration(
             color: selected ? context.c(0xF1E5F6) : c.surface,
             borderRadius: BorderRadius.circular(15),
@@ -522,15 +537,22 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
     final q = f.quote;
     final ink2 = context.c(0x554B5E);
     final purple = _inkPurple(context);
-    Widget row(String k, String v) => Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(k, style: lwText(14, color: purple)),
-        Text(
-          v,
-          style: lwText(14, weight: FontWeight.w600, color: c.ink),
-        ),
-      ],
+    Widget row(String k, String v) => LayoutBuilder(
+      builder: (context, box) => Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(child: Text(k, style: lwText(14, color: purple))),
+          const SizedBox(width: 12),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+            child: Text(
+              v,
+              textAlign: TextAlign.end,
+              style: lwText(14, weight: FontWeight.w600, color: c.ink),
+            ),
+          ),
+        ],
+      ),
     );
     Widget chip(int d) {
       final on = f.days == d;
@@ -613,39 +635,48 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       stepper(plus: false),
-                      Column(
-                        children: [
-                          AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 180),
-                            transitionBuilder: (child, a) => FadeTransition(
-                              opacity: a,
-                              child: SlideTransition(
-                                position: Tween(
-                                  begin: const Offset(0, 0.15),
-                                  end: Offset.zero,
-                                ).animate(a),
-                                child: child,
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Column(
+                            children: [
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 180),
+                                  transitionBuilder: (child, a) => FadeTransition(
+                                    opacity: a,
+                                    child: SlideTransition(
+                                      position: Tween(
+                                        begin: const Offset(0, 0.15),
+                                        end: Offset.zero,
+                                      ).animate(a),
+                                      child: child,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '${f.days % 7 == 0 ? f.days ~/ 7 : f.days}',
+                                    key: ValueKey(f.days),
+                                    style: lwText(
+                                      72,
+                                      weight: FontWeight.w700,
+                                      color: c.ink,
+                                    ).copyWith(letterSpacing: -2.16, height: 1.05),
+                                  ),
+                                ),
                               ),
-                            ),
-                            child: Text(
-                              '${f.days % 7 == 0 ? f.days ~/ 7 : f.days}',
-                              key: ValueKey(f.days),
-                              style: lwText(
-                                72,
-                                weight: FontWeight.w700,
-                                color: c.ink,
-                              ).copyWith(letterSpacing: -2.16, height: 1.05),
-                            ),
+                              Text(
+                                f.days % 7 == 0 ? (f.days == 7 ? 'week' : 'weeks') : 'days',
+                                textAlign: TextAlign.center,
+                                style: lwText(
+                                  17,
+                                  weight: FontWeight.w500,
+                                  color: purple,
+                                ),
+                              ),
+                            ],
                           ),
-                          Text(
-                            f.days % 7 == 0 ? (f.days == 7 ? 'week' : 'weeks') : 'days',
-                            style: lwText(
-                              17,
-                              weight: FontWeight.w500,
-                              color: purple,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                       stepper(plus: true),
                     ],
@@ -681,12 +712,16 @@ class _BorrowPeriodScreenState extends State<BorrowPeriodScreen> {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          'UGX ${ugx(q.total)}',
-                          style: lwText(
-                            30,
-                            weight: FontWeight.w700,
-                            color: c.ink,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'UGX ${ugx(q.total)}',
+                            style: lwText(
+                              30,
+                              weight: FontWeight.w700,
+                              color: c.ink,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -770,8 +805,8 @@ class _LegacyHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          height: 52,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
           child: Padding(
             padding: const EdgeInsets.only(left: 16, right: 22),
             child: Row(
@@ -806,6 +841,7 @@ class _LegacyHeader extends StatelessWidget {
                     ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Text(
                   '$step of 4',
                   style: lwText(
@@ -887,21 +923,28 @@ class _BorrowReviewScreenState extends State<BorrowReviewScreen> {
             ? null
             : Border(bottom: BorderSide(color: context.c(0xECEFED))),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(k, style: lwText(15, color: purple, height: 1.35)),
-          ),
-          Text(
-            v,
-            style: lwText(
-              15,
-              weight: FontWeight.w600,
-              color: c.ink,
-              height: 1.35,
+      child: LayoutBuilder(
+        builder: (context, box) => Row(
+          children: [
+            Expanded(
+              child: Text(k, style: lwText(15, color: purple, height: 1.35)),
             ),
-          ),
-        ],
+            const SizedBox(width: 12),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+              child: Text(
+                v,
+                textAlign: TextAlign.end,
+                style: lwText(
+                  15,
+                  weight: FontWeight.w600,
+                  color: c.ink,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
     return Scaffold(
@@ -950,19 +993,23 @@ class _BorrowReviewScreenState extends State<BorrowReviewScreen> {
                           tween: Tween(begin: 0, end: q.amount.toDouble()),
                           duration: const Duration(milliseconds: 700),
                           curve: Curves.easeOutCubic,
-                          builder: (_, v, _) => Text(
-                            'UGX ${ugx(v.round())}',
-                            style: lwText(
-                              32,
-                              weight: FontWeight.w700,
-                              color: c.ink,
-                              height: 1.35,
+                          builder: (_, v, _) => FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'UGX ${ugx(v.round())}',
+                              style: lwText(
+                                32,
+                                weight: FontWeight.w700,
+                                color: c.ink,
+                                height: 1.35,
+                              ),
                             ),
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           'Payout to ${widget.payoutLabel}',
+                          textAlign: TextAlign.center,
                           style: lwText(
                             13,
                             color: context.c(0x554B5E),
@@ -972,58 +1019,70 @@ class _BorrowReviewScreenState extends State<BorrowReviewScreen> {
                         const SizedBox(height: 4),
                         Container(height: 1, color: context.c(0xECE5EF)),
                         const SizedBox(height: 4),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Total to repay',
-                                  style: lwText(
-                                    12,
-                                    weight: FontWeight.w500,
-                                    color: purple,
-                                    height: 1.35,
-                                  ),
+                        LayoutBuilder(
+                          builder: (context, box) => Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Total to repay',
+                                      style: lwText(
+                                        12,
+                                        weight: FontWeight.w500,
+                                        color: purple,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'UGX ${ugx(q.total)}',
+                                      style: lwText(
+                                        17,
+                                        weight: FontWeight.w700,
+                                        color: c.ink,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'UGX ${ugx(q.total)}',
-                                  style: lwText(
-                                    17,
-                                    weight: FontWeight.w700,
-                                    color: c.ink,
-                                    height: 1.35,
-                                  ),
+                              ),
+                              const SizedBox(width: 12),
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: box.maxWidth * 0.45,
                                 ),
-                              ],
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                  'Repay by',
-                                  style: lwText(
-                                    12,
-                                    weight: FontWeight.w500,
-                                    color: purple,
-                                    height: 1.35,
-                                  ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      'Repay by',
+                                      textAlign: TextAlign.end,
+                                      style: lwText(
+                                        12,
+                                        weight: FontWeight.w500,
+                                        color: purple,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      shortDate(q.dueDate),
+                                      textAlign: TextAlign.end,
+                                      style: lwText(
+                                        17,
+                                        weight: FontWeight.w700,
+                                        color: c.ink,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  shortDate(q.dueDate),
-                                  style: lwText(
-                                    17,
-                                    weight: FontWeight.w700,
-                                    color: c.ink,
-                                    height: 1.35,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -1058,8 +1117,11 @@ class _BorrowReviewScreenState extends State<BorrowReviewScreen> {
                   LwPressable(
                     onTap: widget.onAgreement,
                     child: Container(
-                      height: 56,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      constraints: const BoxConstraints(minHeight: 56),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: c.surface,
                         borderRadius: BorderRadius.circular(16),
@@ -1083,6 +1145,7 @@ class _BorrowReviewScreenState extends State<BorrowReviewScreen> {
                               ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             'Read',
                             style: lwText(
@@ -1109,6 +1172,7 @@ class _BorrowReviewScreenState extends State<BorrowReviewScreen> {
                       behavior: HitTestBehavior.opaque,
                       onTap: () => setState(() => _legal = !_legal),
                       child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           AnimatedContainer(
                             duration: const Duration(milliseconds: 160),
@@ -1131,13 +1195,15 @@ class _BorrowReviewScreenState extends State<BorrowReviewScreen> {
                                 : null,
                           ),
                           const SizedBox(width: 12),
-                          Text(
-                            'I will not use this loan for anything illegal.',
-                            style: lwText(
-                              14,
-                              weight: FontWeight.w500,
-                              color: c.ink,
-                              height: 1.35,
+                          Expanded(
+                            child: Text(
+                              'I will not use this loan for anything illegal.',
+                              style: lwText(
+                                14,
+                                weight: FontWeight.w500,
+                                color: c.ink,
+                                height: 1.35,
+                              ),
                             ),
                           ),
                         ],

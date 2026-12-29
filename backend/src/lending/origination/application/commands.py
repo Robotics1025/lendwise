@@ -66,6 +66,12 @@ class AcceptOffer(_Fingerprinted):
 
 
 @dataclass(frozen=True, slots=True)
+class DeclineOffer(_Fingerprinted):
+    idempotency_key: str
+    application_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class QuoteLoan:
     """A non-binding price for an amount and term under one product version."""
 

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../design/lw_colors.dart';
@@ -73,8 +75,15 @@ class _Header extends StatelessWidget {
                 Align(
                     alignment: Alignment.centerLeft,
                     child: circle('help_back', onBack, 'Back')),
-                Text(title,
-                    style: lwText(20, weight: FontWeight.w700, color: _ink(context))),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 52),
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: lwText(20, weight: FontWeight.w700, color: _ink(context)),
+                  ),
+                ),
                 if (onSearch != null)
                   Align(
                       alignment: Alignment.centerRight,
@@ -213,9 +222,8 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
               GestureDetector(
                 onTap: onTap,
                 child: Container(
-                  height: 32,
-                  constraints: const BoxConstraints(minWidth: 89),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  constraints: const BoxConstraints(minWidth: 89, minHeight: 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                   decoration: BoxDecoration(
                     color: i == selected ? context.c(0xF0E6F5) : _chip(context),
                     borderRadius: BorderRadius.circular(16),
@@ -237,26 +245,29 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
           children: [
             _bubbleTitle(title),
             const SizedBox(height: 10),
-            Container(
-              width: 192,
-              padding: const EdgeInsets.fromLTRB(11, 7, 11, 12),
-              decoration: BoxDecoration(
-                color: _chip(context),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(value,
-                      style: lwText(18,
-                          weight: FontWeight.w700,
-                          color: context.isDark
-                              ? const Color(0xFFDCB0F4)
-                              : const Color(0xFF7832A1))),
-                  const SizedBox(height: 6),
-                  Text(detail,
-                      style: lwText(12, weight: FontWeight.w500, color: _soft(context))),
-                ],
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 192),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(11, 7, 11, 12),
+                decoration: BoxDecoration(
+                  color: _chip(context),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(value,
+                        style: lwText(18,
+                            weight: FontWeight.w700,
+                            color: context.isDark
+                                ? const Color(0xFFDCB0F4)
+                                : const Color(0xFF7832A1))),
+                    const SizedBox(height: 6),
+                    Text(detail,
+                        style: lwText(12, weight: FontWeight.w500, color: _soft(context))),
+                  ],
+                ),
               ),
             ),
           ],
@@ -322,9 +333,27 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.lw;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final bubbleMaxW = screenW >= 600
+        ? math.min(screenW * 0.78, 440.0)
+        : (screenW < 360 ? screenW - 96 : 265.0);
     Widget avatar() => const LwBrandAvatar(size: 30);
     Widget message(_Msg m, int i) {
       if (m.mine) {
+        final mineBubble = Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          decoration: BoxDecoration(
+            color: context.c(0xF0E6F5),
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(20),
+              topRight: Radius.circular(20),
+              bottomLeft: Radius.circular(20),
+              bottomRight: Radius.circular(6),
+            ),
+          ),
+          child: Text(m.text!,
+              style: lwText(14, weight: FontWeight.w500, color: _ink(context), height: 1.35)),
+        );
         return Padding(
           padding: const EdgeInsets.only(top: 16),
           child: Row(
@@ -332,20 +361,12 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                  decoration: BoxDecoration(
-                    color: context.c(0xF0E6F5),
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(20),
-                      topRight: Radius.circular(20),
-                      bottomLeft: Radius.circular(20),
-                      bottomRight: Radius.circular(6),
-                    ),
-                  ),
-                  child: Text(m.text!,
-                      style: lwText(14, weight: FontWeight.w500, color: _ink(context), height: 1.35)),
-                ),
+                child: screenW >= 600
+                    ? ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: bubbleMaxW),
+                        child: mineBubble,
+                      )
+                    : mineBubble,
               ),
               const SizedBox(width: 8),
               LwPersonAvatar(image: widget.userAvatar, name: widget.userName, size: 28),
@@ -371,7 +392,7 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
                 const SizedBox(width: 10),
                 Flexible(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 265),
+                    constraints: BoxConstraints(maxWidth: bubbleMaxW),
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(13, 11, 12, 13),
                       decoration: BoxDecoration(
@@ -440,7 +461,8 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
                 ],
               ),
                   ),
-                  if (widget.onPerson != null)
+                  if (widget.onPerson != null &&
+                      MediaQuery.viewInsetsOf(context).bottom == 0)
                     Positioned(
                       right: 16,
                       bottom: 12,
@@ -457,9 +479,14 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
             ]),
             if (_actions != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(58, 0, 58, 16),
+                padding: EdgeInsets.fromLTRB(
+                  screenW < 360 ? 18 : 58,
+                  0,
+                  screenW < 360 ? 18 : 58,
+                  16,
+                ),
                 child: Container(
-                  height: 49,
+                  constraints: const BoxConstraints(minHeight: 49),
                   padding: const EdgeInsets.all(5),
                   decoration: BoxDecoration(
                     color: c.surface,
@@ -474,6 +501,11 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
                           child: LwPressable(
                             onTap: onTap,
                             child: Container(
+                              constraints: const BoxConstraints(minHeight: 39),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
                               decoration: BoxDecoration(
                                 color: i == 0 && _actions!.length > 1
                                     ? _chip(context)
@@ -482,6 +514,8 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
                               ),
                               alignment: Alignment.center,
                               child: Text(label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: lwText(i == 0 ? 13 : 14,
                                       weight: i == 0 ? FontWeight.w500 : FontWeight.w700,
                                       color: i == 0 && _actions!.length > 1
@@ -516,8 +550,8 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
                   const SizedBox(width: 4),
                   Expanded(
                     child: Container(
-                      height: 48,
-                      padding: const EdgeInsets.only(left: 16, right: 4),
+                      constraints: const BoxConstraints(minHeight: 48),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
                       decoration: BoxDecoration(
                         color: c.surface,
                         borderRadius: BorderRadius.circular(24),
@@ -646,8 +680,8 @@ class SupportTopicsScreen extends StatelessWidget {
           child: LwPressable(
             onTap: () => onTopic(key),
             child: Container(
-              height: 34,
-              padding: const EdgeInsets.only(left: 12, right: 5),
+              constraints: const BoxConstraints(minHeight: 34),
+              padding: const EdgeInsets.fromLTRB(12, 7, 5, 7),
               decoration: BoxDecoration(
                 color: _chip(context),
                 borderRadius: BorderRadius.circular(11),
@@ -671,10 +705,9 @@ class SupportTopicsScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _Header(title: 'Support topics', onBack: onBack),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 21, 20, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 21, 20, 24),
                 children: [
                   Text('What do you need help with?',
                       style: lwText(17, weight: FontWeight.w700, color: _ink(context))),
@@ -785,31 +818,37 @@ class _TopicChips extends StatelessWidget {
   final List<(String, VoidCallback)> chips;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 44,
-        child: ListView(
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.centerLeft,
+        child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-          children: [
-            for (final (label, onTap) in chips)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: LwPressable(
-                  onTap: onTap,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: context.lw.surface,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: context.c(0xE4DCE8)),
+          child: Row(
+            children: [
+              for (final (label, onTap) in chips)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: LwPressable(
+                    onTap: onTap,
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 36),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 7,
+                      ),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: context.lw.surface,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: context.c(0xE4DCE8)),
+                      ),
+                      child: Text(label,
+                          style: lwText(13, weight: FontWeight.w600, color: _ink(context))),
                     ),
-                    child: Text(label,
-                        style: lwText(13, weight: FontWeight.w600, color: _ink(context))),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       );
 }

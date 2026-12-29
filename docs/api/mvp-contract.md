@@ -13,6 +13,7 @@ Types: `packages/api-types/src/index.ts`. Amounts are decimal strings in UGX; ti
 | `GET /v1/loan-applications?status&cursor&limit` | admin, auditor | → `Page<ApplicationView>` |
 | `POST /v1/loan-applications/{id}/decision` | admin | `{outcome, reason_codes: string[1..4], note}` + Idempotency-Key → `ApplicationView` (approve issues offer; approve → `409 {error: "identity_not_verified"}` unless the borrower's identity is `verified`; approve checks the borrower's current limit again: `403 {error: "borrowing_frozen"}`, `422 {error: "amount_above_limit", limit}`, `409 {error: "limit_currency_mismatch"}` when the limit is in another currency (also on submit), ADR 0025) |
 | `POST /v1/loan-applications/{id}/offer/acceptance` | borrower (owner) | `{quote_total_repayable, confirmation_text}` + Idempotency-Key → `ApplicationView` |
+| `POST /v1/loan-applications/{id}/offer/decline` | borrower (owner) | (no body) + Idempotency-Key → `ApplicationView` (`status: "offer_declined"`, emits `OfferDeclined`, immediately unblocks a new application; non-owner `404`, staff `403`, expired/closed/already-decided `409`) |
 | `GET /v1/loan-applications/{id}/activity` | staff | → `ActivityItem[]` |
 | `GET /v1/reason-codes` | staff | → `ReasonCode[]` |
 | `GET /v1/origination/metrics` | staff | → `OriginationMetrics` |
@@ -35,7 +36,7 @@ to the backend as `Authorization: Bearer <token>`. Browsers never see or store t
 | `POST /v1/auth/signup` | `{email, password}` → `202 {status: "verification_sent"}` — identical response whether or not the email already exists (no account enumeration); an existing verified address gets a "you already have an account" email instead |
 | `POST /v1/auth/verify-email` | `{token}` → `200 Session` (marks email verified, signs in); expired/used/unknown token → `422 {error: "invalid_or_expired_token"}` |
 | `POST /v1/auth/resend-verification` | `{email}` → `202` always (rate-limited per email: 3/hour) |
-| `POST /v1/auth/login` | `{email, password}` → `200 Session`; wrong credentials → `401 {error: "invalid_credentials"}` (same for unknown email); unverified → `403 {error: "email_not_verified"}` |
+| `POST /v1/auth/login` | `{email, password}` → `200 Session`; wrong credentials → `401 {error: "invalid_credentials"}` (same for unknown email); 5 consecutive wrong passwords → `429 {error: "login_locked"}` for 15 minutes (cleared on password reset or successful login after expiry); unverified → `403 {error: "email_not_verified"}` |
 | `POST /v1/auth/google` | `{id_token}` — a **Firebase Authentication** ID token from `signInWithPopup(GoogleAuthProvider)` in the portal → `200 Session`; backend verifies it without any service account: RS256 signature against Google's securetoken JWKS (`https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`), `aud` = `FIREBASE_PROJECT_ID`, `iss` = `https://securetoken.google.com/<FIREBASE_PROJECT_ID>`, `exp`/`iat`/`auth_time` sane, `sub` non-empty, `firebase.sign_in_provider` = `google.com`, `email_verified` true; links to an existing account with the same verified email. If `FIREBASE_PROJECT_ID` is unset → `503 {error: "google_not_configured"}` |
 | `POST /v1/auth/logout` | bearer → `204` (revokes the session) |
 | `GET /v1/me` | bearer → `Me` (now includes `email`, `email_verified`, `display_name`, `profile`) |
@@ -400,8 +401,8 @@ borrower's notification id is `404`.
 
 `Notification` is `{id, kind, title, body, data: {route, kind, loan_id?, application_id?,
 ticket_id?}, created_at, read_at: string | null}`. `data.route` is the app screen to open, for
-example `/loans/{loan_id}`, `/applications/{application_id}`, `/kyc/documents`,
-`/dashboard/credit`, `/credit/level`, `/invite` or `/support/tickets/{ticket_id}`. Push messages carry the same `data` plus `notification_id`.
+example `/loans/{loan_id}`, `/applications/{application_id}`, `/verify`,
+`/home`, `/account/level`, `/account/invite` or `/help/chat` (`ticket_id` stays in `data`). Push messages carry the same `data` plus `notification_id`.
 `kind` is one of `identity_verified`, `identity_rejected`, `application_received`,
 `loan_approved`, `application_rejected`, `offer_expiring`, `money_sent`, `payout_failed`,
 `repayment_due_3d`, `repayment_due_today`, `repayment_overdue`, `repayment_received`,
@@ -492,3 +493,10 @@ borrower has not read. `TicketDetail` adds `messages: SupportMessage[]`, oldest 
 `SupportMessage` is `{id, author: "borrower" | "staff" | "system", author_name: string | null,
 body, created_at}`. `StaffTicket` adds `borrower_id` and `staff_unread_count` (borrower messages
 staff have not read); `StaffTicketDetail` adds `messages` too.
+
+### AI help assistant
+
+`POST /v1/me/assistant/messages` and `GET /v1/me/assistant/conversations/{id}` (borrower session)
+answer questions strictly from `backend/config/knowledge/` using Groq/LangGraph (with deterministic
+fallback) and return suggested next actions scoped to active Flutter routes. When `DATABASE_URL` is
+set, conversations persist in `support.assistant_conversations` (migration `0030`).

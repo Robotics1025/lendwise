@@ -55,6 +55,10 @@ class MyLevelScreen extends StatelessWidget {
         ? const Color(0xFFDCB0F4)
         : const Color(0xFF612785);
     final pct = (progressToNext * 100).round();
+    final narrow = MediaQuery.sizeOf(context).width < 360;
+    final starSize = narrow ? 30.0 : 37.0;
+    final starIcon = narrow ? 17.0 : 21.0;
+    final starPadH = narrow ? 12.0 : 24.0;
     Widget avatarCircle(double size) => CircleAvatar(
       radius: size / 2,
       backgroundColor: c.lavender,
@@ -118,6 +122,7 @@ class MyLevelScreen extends StatelessWidget {
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -232,8 +237,8 @@ class MyLevelScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 Container(
-                  height: 74,
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  constraints: const BoxConstraints(minHeight: 74),
+                  padding: EdgeInsets.symmetric(horizontal: starPadH, vertical: 18),
                   decoration: BoxDecoration(
                     color: c.surface,
                     borderRadius: BorderRadius.circular(23),
@@ -242,13 +247,13 @@ class MyLevelScreen extends StatelessWidget {
                     alignment: Alignment.center,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 17),
+                        padding: EdgeInsets.symmetric(horizontal: starSize / 2 - 1.5),
                         child: Container(height: 2, color: context.c(0xE7DDE9)),
                       ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          for (var i = 1; i <= 6; i++)
+                          for (var i = 1; i <= limits.length; i++)
                             TweenAnimationBuilder<double>(
                               tween: Tween(begin: 0, end: 1),
                               duration: Duration(milliseconds: 300 + i * 90),
@@ -258,8 +263,8 @@ class MyLevelScreen extends StatelessWidget {
                                 child: child,
                               ),
                               child: Container(
-                                width: 37,
-                                height: 37,
+                                width: starSize,
+                                height: starSize,
                                 decoration: BoxDecoration(
                                   color: i <= level
                                       ? LwColors.yellow
@@ -269,8 +274,8 @@ class MyLevelScreen extends StatelessWidget {
                                 alignment: Alignment.center,
                                 child: LwSvg(
                                   i <= level ? 'lvl_star_on' : 'lvl_star_off',
-                                  width: 21,
-                                  height: 21,
+                                  width: starIcon,
+                                  height: starIcon,
                                 ),
                               ),
                             ),
@@ -323,8 +328,8 @@ class MyLevelScreen extends StatelessWidget {
                   boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 4))],
                 ),
                 child: Container(
-                    height: 49,
-                    padding: const EdgeInsets.only(left: 13, right: 7),
+                    constraints: const BoxConstraints(minHeight: 49),
+                    padding: const EdgeInsets.fromLTRB(13, 4, 7, 4),
                     decoration: BoxDecoration(
                       color: context.c(0xF3EFF4),
                       borderRadius: BorderRadius.circular(17),
@@ -354,12 +359,19 @@ class MyLevelScreen extends StatelessWidget {
                             ],
                           ),
                         ),
-                        if (dueLabel != null || onBorrow != null)
+                        if (dueLabel != null || onBorrow != null) ...[
+                          const SizedBox(width: 8),
                           LwPressable(
                             onTap: dueLabel != null ? onRepay : onBorrow,
                             child: Container(
-                              width: 104,
-                              height: 35,
+                              constraints: const BoxConstraints(
+                                minWidth: 104,
+                                minHeight: 35,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 6,
+                              ),
                               decoration: BoxDecoration(
                                 color: context.isDark
                                     ? const Color(0xFF9B50C9)
@@ -377,6 +389,7 @@ class MyLevelScreen extends StatelessWidget {
                               ),
                             ),
                           ),
+                        ],
                       ],
                     ),
                   ),

@@ -28,7 +28,7 @@ export function Roles() {
     <SettingsPage title="Roles & permissions" description="Control access to administrative features.">
       <ul className="grid gap-4">
         {STAFF_ROLES.map((r) => (
-          <li key={r} className="lw-rise flex items-center gap-4 rounded-3xl border border-line bg-surface px-6 py-6">
+          <li key={r} className="lw-rise flex flex-col items-start gap-4 rounded-3xl border border-line bg-surface px-4 py-5 sm:flex-row sm:items-center sm:px-6 sm:py-6">
             <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-lavender-100">
               <Icon name={r === "admin" ? "security-user" : "customers"} className="text-brand" />
             </span>
@@ -36,7 +36,7 @@ export function Roles() {
               <p className="text-base font-medium text-ink">{ROLE_LABELS[r]}</p>
               <p className="mt-1 text-sm text-ink-2">{ROLE_HINTS[r]}</p>
             </div>
-            <button type="button" onClick={() => setOpen(r)} className="h-11 w-[132px] shrink-0 rounded-xl border border-line text-sm text-ink hover:bg-canvas">
+            <button type="button" onClick={() => setOpen(r)} className="h-11 w-full shrink-0 rounded-xl border border-line text-sm text-ink hover:bg-canvas sm:w-[132px]">
               View access
             </button>
           </li>

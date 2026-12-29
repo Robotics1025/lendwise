@@ -31,13 +31,13 @@ export function Card({ className, children, label }: { className?: string; child
 /** "Overview / KPI card": icon circle, label, 24 px figure. The first is brand-filled. */
 export function KpiCard({ icon, label, value, featured = false }: { icon: IconName; label: string; value: string | null; featured?: boolean }) {
   return (
-    <div className={cn("lw-rise flex h-[145px] flex-col justify-between rounded-2xl px-5 py-4", featured ? "bg-brand text-white" : "bg-surface")}>
-      <span className={cn("flex size-9 items-center justify-center rounded-full", featured ? "bg-brand-hover" : "bg-canvas")}>
+    <div className={cn("lw-rise flex min-h-[145px] flex-col justify-between rounded-2xl px-5 py-4", featured ? "bg-brand text-white" : "bg-surface")}>
+      <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-full", featured ? "bg-brand-hover" : "bg-canvas")}>
         <Icon name={icon} className={featured ? "text-white" : "text-ink"} />
       </span>
       <div className="grid gap-1">
         <p className={cn("text-sm", featured ? "text-white" : "text-ink-2")}>{label}</p>
-        {value === null ? <Skeleton className={cn("h-7 w-28", featured && "bg-white/30")} /> : <p className={cn("text-2xl font-bold tabular-nums", featured ? "text-white" : "text-ink")}>{value}</p>}
+        {value === null ? <Skeleton className={cn("h-7 w-28", featured && "bg-white/30")} /> : <p className={cn("break-words text-xl font-bold tabular-nums sm:text-2xl", featured ? "text-white" : "text-ink")}>{value}</p>}
       </div>
     </div>
   );

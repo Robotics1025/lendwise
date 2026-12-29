@@ -426,8 +426,8 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          height: 54,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          constraints: const BoxConstraints(minHeight: 54),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: border, width: 1.5),
@@ -437,6 +437,8 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
               Expanded(
                 child: Text(
                   value == null ? hint : _title(value),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: lwText(
                     16,
                     weight: FontWeight.w500,
@@ -445,6 +447,7 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
               LwSvg('chev_down_20', width: 20, height: 20, color: purple),
             ],
           ),
@@ -482,8 +485,11 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
                   LwPressable(
                     onTap: _units == null || _locating ? null : _useLocation,
                     child: Container(
-                      height: 56,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      constraints: const BoxConstraints(minHeight: 56),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
                       decoration: BoxDecoration(
                         color: context.c(0xF0E6F5),
                         borderRadius: BorderRadius.circular(16),
@@ -563,8 +569,11 @@ class _HomeAddressScreenState extends State<HomeAddressScreen> {
                   ),
                   label('Village'),
                   Container(
-                    height: 54,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    constraints: const BoxConstraints(minHeight: 54),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: border, width: 1.5),

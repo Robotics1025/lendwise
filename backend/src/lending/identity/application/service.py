@@ -30,6 +30,7 @@ from lending.identity.application.errors import (
     InvalidPhoneToken,
     InvalidPin,
     InvalidSession,
+    LoginLocked,
     NinGenderMismatch,
     PasswordAlreadySetError,
     PayoutNumberMismatchError,
@@ -94,6 +95,9 @@ from lending.shared.domain.national_id import NIN_GENDER_MISMATCH, nin_matches_g
 logger = logging.getLogger(__name__)
 
 PIN_LOCKED_DETAIL = "Too many wrong PINs. Try again in 15 minutes, or reset your PIN."
+LOGIN_LOCKED_DETAIL = (
+    "Too many failed sign-in attempts. Try again in 15 minutes, or reset your password."
+)
 
 BORROWER_ROLES = frozenset({Role.BORROWER.value})
 _RATE_WINDOW = timedelta(hours=1)
@@ -283,15 +287,29 @@ class IdentityService:
             if account is None or account.password_hash is None:
                 self._hasher.verify(self._dummy_hash, password)
                 raise InvalidCredentials("email or password is incorrect")
+            if account.password_locked(now):
+                self._hasher.verify(self._dummy_hash, password)
+                raise LoginLocked(LOGIN_LOCKED_DETAIL)
             if not self._hasher.verify(account.password_hash, password):
+                account.record_password_failure(now)
+                uow.accounts.update(account)
+                uow.commit()
+                if account.password_locked(now):
+                    raise LoginLocked(LOGIN_LOCKED_DETAIL)
                 raise InvalidCredentials("email or password is incorrect")
             # Only after the password is proven, so this cannot be used to probe addresses.
             if not account.active:
                 raise AccountDisabled("this account has been deactivated")
             if not account.email_verified:
                 raise EmailNotVerified("confirm your email address before signing in")
+            needs_update = (
+                account.password_failures > 0 or account.password_locked_until is not None
+            )
+            account.record_password_success()
             if self._hasher.needs_rehash(account.password_hash):
                 account.password_hash = self._hasher.hash(password)
+                needs_update = True
+            if needs_update:
                 uow.accounts.update(account)
             session = start_session(uow, account, now)
             uow.commit()
@@ -555,7 +573,9 @@ class IdentityService:
             "If you did not ask to reset your password, ignore this email: "
             "your password stays the same."
         )
-        self._sender(account.email_address, f"Your password reset code: {code}", body)()
+        self._sender(
+            account.email_address, f"Your password reset code: {code}", body, kind="password_reset"
+        )()
 
     def verify_reset_code(self, email: str, code: str) -> ResetCodeView:
         """Trade a recovery code for a single-use reset token valid for 15 minutes."""
@@ -614,7 +634,9 @@ class IdentityService:
             "was signed in has been signed out.\n\n"
             "If you did not do this, reset your password again right away and contact support."
         )
-        self._sender(account.email_address, "Your password was changed", body)()
+        self._sender(
+            account.email_address, "Your password was changed", body, kind="password_changed"
+        )()
         return session
 
     # --- Google (Firebase Authentication) --------------------------------------------------
@@ -753,7 +775,9 @@ class IdentityService:
             "device that was signed in has been signed out.\n\n"
             "If you did not do this, contact an administrator right away."
         )
-        self._sender(account.email_address, "Your password was changed", body)()
+        self._sender(
+            account.email_address, "Your password was changed", body, kind="staff_password_changed"
+        )()
         return session
 
     @staticmethod
@@ -888,7 +912,9 @@ class IdentityService:
             "The link works once and expires in 24 hours. "
             "If you did not create an account, ignore this email and no account will be activated."
         )
-        return self._sender(account.email_address, f"Your verification code: {code}", body)
+        return self._sender(
+            account.email_address, f"Your verification code: {code}", body, kind="verification"
+        )
 
     def _stage_notice(self, uow: UnitOfWork, address: str, now: datetime) -> Callable[[], None]:
         uow.email_log.add(address, now)
@@ -897,15 +923,15 @@ class IdentityService:
             f"one. Sign in at {self._settings.borrower_portal_url}/signin.\n\n"
             "If this was not you, you can ignore this email."
         )
-        return self._sender(address, "You already have an account", body)
+        return self._sender(address, "You already have an account", body, kind="existing_account")
 
-    def _sender(self, to: str, subject: str, body: str) -> Callable[[], None]:
+    def _sender(self, to: str, subject: str, body: str, *, kind: str) -> Callable[[], None]:
         def send() -> None:
             # After commit; a failed send never changes the answer the caller sees.
             try:
                 self._email.send(to=to, subject=subject, body=body)
             except Exception:
-                logger.exception("could not send %r email", subject)
+                logger.exception("could not send %s email", kind)
 
         return send
 

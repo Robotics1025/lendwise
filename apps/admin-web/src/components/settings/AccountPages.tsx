@@ -65,7 +65,7 @@ export function Profile() {
   return (
     <SettingsPage title="My profile" description="Manage your personal account information.">
       <SettingsCard>
-        <div className="flex items-center gap-4 border-b border-line pb-6">
+        <div className="flex flex-col items-start gap-4 border-b border-line pb-6 sm:flex-row sm:items-center">
           <MyPhoto size={88} className="text-2xl" />
           <div className="min-w-0 flex-1">
             <p className="text-2xl font-semibold text-ink">{current}</p>
@@ -93,7 +93,7 @@ export function Profile() {
           </div>
           <p className="mt-3 text-xs text-ink-2">Your email is how you sign in. Ask an admin if it needs to change.</p>
           {error ? <p className="mt-4 rounded-xl bg-red-bg px-4 py-3 text-sm text-red">{error}</p> : null}
-          <div className="mt-6 flex justify-end gap-3">
+          <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" disabled={!changed} onClick={() => setName(current)}>
               Cancel
             </Button>
@@ -109,7 +109,7 @@ export function Profile() {
 
 function Row({ icon, title, text, action }: { icon: IconName; title: string; text: string; action?: React.ReactNode }) {
   return (
-    <li className="flex items-center gap-4 py-6">
+    <li className="flex flex-col items-start gap-4 py-6 sm:flex-row sm:items-center">
       <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-lavender-100">
         <Icon name={icon} className="text-brand" />
       </span>
@@ -189,9 +189,9 @@ export function Security() {
       <div className="grid gap-6">
         <SettingsCard>
           <form onSubmit={(e) => void change(e)}>
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <h2 className="text-base font-medium text-ink">Change password</h2>
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-2">
+              <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs text-ink-2">
                 <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} className="size-4 accent-brand" />
                 Show passwords
               </label>
@@ -236,7 +236,7 @@ export function Security() {
               title="This device"
               text="Signing out ends your session here. Changing your password signs out every other device."
               action={
-                <button type="button" onClick={() => void signOut()} className="h-11 w-[132px] shrink-0 rounded-xl border border-line text-sm text-ink hover:bg-canvas">
+                <button type="button" onClick={() => void signOut()} className="h-11 w-full shrink-0 rounded-xl border border-line text-sm text-ink hover:bg-canvas sm:w-[132px]">
                   Log out
                 </button>
               }
@@ -268,7 +268,7 @@ export function NotificationSettings() {
         <p className="mt-3 text-xs text-ink-2">Choose what the bell in the top bar shows. Saved on this device.</p>
         <ul className="mt-2 divide-y divide-line">
           {(Object.keys(ALERT_LABELS) as AlertKind[]).map((k) => (
-            <li key={k} className="flex items-center justify-between py-6">
+            <li key={k} className="flex items-center justify-between gap-4 py-6">
               <span id={`pref-${k}`} className="text-sm text-ink">
                 {ALERT_LABELS[k]}
               </span>
@@ -279,7 +279,7 @@ export function NotificationSettings() {
                 aria-labelledby={`pref-${k}`}
                 disabled={!prefs}
                 onClick={() => toggle(k)}
-                className={cn("relative h-6 w-10 rounded-full transition-colors", prefs?.[k] ? "bg-brand" : "bg-[#e3e2ea]")}
+                className={cn("relative h-6 w-10 shrink-0 rounded-full transition-colors", prefs?.[k] ? "bg-brand" : "bg-[#e3e2ea]")}
               >
                 <span className={cn("absolute top-1 size-4 rounded-full bg-white transition-[left]", prefs?.[k] ? "left-5" : "left-1")} />
               </button>
@@ -296,8 +296,8 @@ export function General() {
   return (
     <SettingsPage title="General" description="Company information and branding.">
       <SettingsCard>
-        <div className="flex items-center gap-4 border-b border-line pb-6">
-          <span className="flex size-[72px] items-center justify-center rounded-2xl bg-brand">
+        <div className="flex flex-col items-start gap-4 border-b border-line pb-6 sm:flex-row sm:items-center">
+          <span className="flex size-[72px] shrink-0 items-center justify-center rounded-2xl bg-brand">
             {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
             <img src="/logo-mark.svg" alt="" className="h-9 w-auto brightness-0 invert" />
           </span>

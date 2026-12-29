@@ -13,6 +13,7 @@ from lending.origination.domain.events import (
     ApplicationRejected,
     ApplicationSubmitted,
     LoanApproved,
+    OfferDeclined,
 )
 from lending.origination.domain.loan_application import (
     ApplicationStatus,
@@ -312,3 +313,114 @@ def test_decided_application_cannot_be_redecided(
     decide[first]()
     with pytest.raises(StateConflict):
         decide[second]()
+
+
+# --- Offer decline ------------------------------------------------------------------------
+
+
+def test_decline_offer_moves_to_offer_declined_and_emits_event(
+    personal_loan_v1: ProductTerms,
+) -> None:
+    app = submit(personal_loan_v1)
+    approve(app, personal_loan_v1)
+    app.pull_events()
+    at = DECIDED_AT + timedelta(hours=1)
+
+    app.decline_offer(borrower_id="borrower-1", at=at)
+
+    assert app.status is ApplicationStatus.OFFER_DECLINED
+    assert app.acceptance is None
+    [event] = app.pull_events()
+    assert isinstance(event, OfferDeclined)
+    assert (event.occurred_at, event.application_id, event.borrower_id) == (
+        at,
+        app.id,
+        "borrower-1",
+    )
+
+
+def test_decline_offer_requires_utc_timestamp(personal_loan_v1: ProductTerms) -> None:
+    app = submit(personal_loan_v1)
+    approve(app, personal_loan_v1)
+    with pytest.raises(DomainError, match="timezone"):
+        app.decline_offer(
+            borrower_id="borrower-1",
+            at=datetime(2026, 10, 1, 12, 0),  # noqa: DTZ001
+        )
+
+
+def test_another_borrower_cannot_decline_offer(personal_loan_v1: ProductTerms) -> None:
+    app = submit(personal_loan_v1)
+    approve(app, personal_loan_v1)
+    with pytest.raises(InvalidApplication, match="applicant"):
+        app.decline_offer(borrower_id="borrower-2", at=DECIDED_AT + timedelta(hours=1))
+    assert app.status is ApplicationStatus.APPROVED
+
+
+@pytest.mark.parametrize("late", [timedelta(0), timedelta(seconds=1)])
+def test_decline_at_or_after_expiry_is_state_conflict(
+    personal_loan_v1: ProductTerms, late: timedelta
+) -> None:
+    app = submit(personal_loan_v1)
+    approve(app, personal_loan_v1)
+    assert app.offer is not None
+    with pytest.raises(StateConflict, match="expired"):
+        app.decline_offer(borrower_id="borrower-1", at=app.offer.expires_at + late)
+    assert app.status is ApplicationStatus.APPROVED
+
+
+def test_decline_twice_is_state_conflict(personal_loan_v1: ProductTerms) -> None:
+    app = submit(personal_loan_v1)
+    approve(app, personal_loan_v1)
+    at = DECIDED_AT + timedelta(hours=1)
+    app.decline_offer(borrower_id="borrower-1", at=at)
+    with pytest.raises(StateConflict):
+        app.decline_offer(borrower_id="borrower-1", at=at)
+
+
+def test_decline_already_accepted_offer_is_state_conflict(
+    personal_loan_v1: ProductTerms,
+) -> None:
+    app = submit(personal_loan_v1)
+    approve(app, personal_loan_v1)
+    assert app.offer is not None
+    at = DECIDED_AT + timedelta(hours=1)
+    app.accept_offer(
+        borrower_id="borrower-1",
+        total_repayable=app.offer.quote.total_repayable,
+        confirmation_text=app.offer.confirmation_text_required,
+        at=at,
+    )
+    with pytest.raises(StateConflict):
+        app.decline_offer(borrower_id="borrower-1", at=at)
+
+
+def test_decline_submitted_or_rejected_application_is_state_conflict(
+    personal_loan_v1: ProductTerms,
+) -> None:
+    submitted = submit(personal_loan_v1)
+    with pytest.raises(StateConflict):
+        submitted.decline_offer(borrower_id="borrower-1", at=DECIDED_AT)
+
+    rejected = submit(personal_loan_v1)
+    reject(rejected)
+    with pytest.raises(StateConflict):
+        rejected.decline_offer(borrower_id="borrower-1", at=DECIDED_AT)
+
+
+def test_reconstitution_validates_offer_declined_invariants(
+    personal_loan_v1: ProductTerms,
+) -> None:
+    with pytest.raises(DomainError, match="offer"):
+        _reconstitute(
+            status=ApplicationStatus.OFFER_DECLINED,
+            decision=decision(DecisionOutcome.APPROVE),
+        )
+    app = submit(personal_loan_v1)
+    approve(app, personal_loan_v1)
+    with pytest.raises(DomainError, match="decision"):
+        _reconstitute(
+            status=ApplicationStatus.OFFER_DECLINED,
+            decision=decision(DecisionOutcome.REJECT),
+            offer=app.offer,
+        )

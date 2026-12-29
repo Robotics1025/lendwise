@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -133,6 +134,10 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
     final ink = context.c(0x201923);
     final soft = context.c(0x615967);
     final purple = context.isDark ? const Color(0xFFDCB0F4) : const Color(0xFF7832A1);
+    final screenW = MediaQuery.sizeOf(context).width;
+    final bubbleMaxW = screenW >= 600
+        ? math.min(screenW * 0.78, 440.0)
+        : (screenW < 360 ? screenW - 96 : 270.0);
     Widget bubble(ChatLine l) => Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Row(
@@ -144,7 +149,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                 const SizedBox(width: 8),
               ],
               Flexible(child: Container(
-            constraints: const BoxConstraints(maxWidth: 270),
+            constraints: BoxConstraints(maxWidth: bubbleMaxW),
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
             decoration: BoxDecoration(
               color: l.mine ? context.c(0xF0E6F5) : c.surface,
@@ -203,7 +208,12 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('LendWise team', style: lwText(20, weight: FontWeight.w700, color: ink)),
+                        Text(
+                          'LendWise team',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: lwText(20, weight: FontWeight.w700, color: ink),
+                        ),
                         Text(
                           _reference == null ? 'Usually replies within a few hours' : 'Ticket $_reference',
                           style: lwText(12, color: soft),
@@ -257,8 +267,8 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
               child: Container(
-                height: 52,
-                padding: const EdgeInsets.only(left: 16, right: 6),
+                constraints: const BoxConstraints(minHeight: 52),
+                padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
                 decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(26)),
                 child: Row(
                   children: [
@@ -266,6 +276,8 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                       child: TextField(
                         controller: _input,
                         textInputAction: TextInputAction.send,
+                        minLines: 1,
+                        maxLines: 4,
                         onSubmitted: (_) => _send(),
                         maxLength: 2000,
                         style: lwText(14, color: ink),

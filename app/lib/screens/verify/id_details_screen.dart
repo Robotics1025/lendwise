@@ -57,6 +57,8 @@ class StepHeader extends StatelessWidget {
           Expanded(
             child: Text(
               title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: lwText(
                 16,
                 weight: FontWeight.w600,
@@ -65,6 +67,7 @@ class StepHeader extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(width: 8),
           Text(
             '$step of 5',
             style: lwText(
@@ -195,8 +198,8 @@ class _IdDetailsScreenState extends State<IdDetailsScreen> {
     Widget box({required Widget child, VoidCallback? onTap}) => GestureDetector(
       onTap: onTap,
       child: Container(
-        height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: border, width: 1.5),
@@ -229,7 +232,8 @@ class _IdDetailsScreenState extends State<IdDetailsScreen> {
           onTap: () => setState(() => d.gender = g),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
-            height: 48,
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: on ? context.c(0xF0E6F5) : c.surface,
               borderRadius: BorderRadius.circular(14),
@@ -241,6 +245,8 @@ class _IdDetailsScreenState extends State<IdDetailsScreen> {
             alignment: Alignment.center,
             child: Text(
               text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: lwText(16, weight: FontWeight.w600, color: c.ink),
             ),
           ),
@@ -333,6 +339,8 @@ class _IdDetailsScreenState extends State<IdDetailsScreen> {
                             d.dateOfBirth == null
                                 ? 'Choose a date'
                                 : DateFormat('d MMMM y').format(d.dateOfBirth!),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: lwText(
                               16,
                               weight: FontWeight.w500,
@@ -341,6 +349,7 @@ class _IdDetailsScreenState extends State<IdDetailsScreen> {
                             ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         LwSvg(
                           'icon_calendar',
                           width: 20,
@@ -362,6 +371,8 @@ class _IdDetailsScreenState extends State<IdDetailsScreen> {
                   box(
                     child: Text(
                       d.nationality,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: lwText(16, weight: FontWeight.w500, color: purple),
                     ),
                   ),

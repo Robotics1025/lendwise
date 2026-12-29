@@ -102,13 +102,13 @@ export function DataTable<T>(p: Props<T>) {
   const clickable = !!(p.onRowClick || p.rowHref);
 
   return (
-    <section aria-label={p.label} className="lw-rise flex flex-col gap-4 rounded-3xl bg-surface p-6">
+    <section aria-label={p.label} className="lw-rise flex flex-col gap-4 rounded-3xl bg-surface p-4 sm:p-6">
       {p.tabs}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm font-medium text-ink-2" aria-live="polite">
           {count}
         </p>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex w-full flex-wrap gap-3 sm:w-auto">
           {p.search ? (
             <label className="flex h-12 w-full items-center gap-2 rounded-xl border border-line bg-surface px-4 sm:w-80">
               <Icon name="search-normal" className="size-5 text-ink" />
@@ -230,7 +230,7 @@ export function DataTable<T>(p: Props<T>) {
       </div>
 
       {!p.loading && n > 0 ? (
-        <div className="flex h-8 items-center justify-between">
+        <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-ink-2">
             Showing {current * size + 1}–{current * size + slice.length} of {n} {n === 1 ? p.noun[0] : p.noun[1]}
           </p>
@@ -305,13 +305,14 @@ function FilterDialog<T>({
           >
             Reset all
           </Button>
-          <span className="flex-1" />
-          <Button variant="outline" className="h-11" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button className="h-11" onClick={() => onApply(draft, on)}>
-            Apply filters
-          </Button>
+          <div className="flex gap-3 sm:ml-auto">
+            <Button variant="outline" className="h-11" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button className="h-11" onClick={() => onApply(draft, on)}>
+              Apply filters
+            </Button>
+          </div>
         </>
       }
     >

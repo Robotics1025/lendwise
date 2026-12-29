@@ -121,7 +121,7 @@ function ApplicationsChart({ metrics, apps }: { metrics: OriginationMetrics | nu
         </svg>
         <div className="absolute inset-x-0 bottom-0 ml-8 flex justify-between">
           {days.map((d) => (
-            <span key={d.key} className="text-[11px] text-ink-2">
+            <span key={d.key} className="whitespace-nowrap text-[10px] text-ink-2 sm:text-[11px]">
               {d.label}
             </span>
           ))}
@@ -145,9 +145,9 @@ function LoanBreakdown({ counts }: { counts: Counts | null }) {
   const C = 2 * Math.PI * R;
   let offset = 0;
   return (
-    <section aria-label="Loan breakdown" className="lw-rise flex h-[360px] flex-col gap-6 rounded-2xl bg-surface px-5 py-6">
+    <section aria-label="Loan breakdown" className="lw-rise flex h-auto min-h-[360px] flex-col gap-6 rounded-2xl bg-surface px-5 py-6 sm:h-[360px]">
       <h2 className="text-lg font-semibold text-ink">Loan breakdown</h2>
-      <div className="flex flex-1 items-center gap-5">
+      <div className="flex flex-1 flex-col items-center gap-5 sm:flex-row">
         <div className="relative size-[180px] shrink-0">
           <svg viewBox="0 0 180 180" className="size-full -rotate-90" aria-hidden="true">
             <circle cx="90" cy="90" r={R} fill="none" stroke="#efedff" strokeWidth="22" />
@@ -165,10 +165,10 @@ function LoanBreakdown({ counts }: { counts: Counts | null }) {
             <span className="text-[11px] text-ink-2">Total loans</span>
           </div>
         </div>
-        <ul className="grid flex-1 gap-2">
+        <ul className="grid w-full flex-1 gap-2">
           {SLICES.map((s) => (
-            <li key={s.key} className="flex h-[23px] items-center gap-2">
-              <span aria-hidden="true" className="size-3.5 rounded-full" style={{ background: s.color }} />
+            <li key={s.key} className="flex min-h-[23px] items-center gap-2">
+              <span aria-hidden="true" className="size-3.5 shrink-0 rounded-full" style={{ background: s.color }} />
               <span className="flex-1 text-xs text-ink-2">{s.label}</span>
               <span className="text-xs font-semibold text-ink">{counts ? counts[s.key] : "…"}</span>
             </li>
@@ -214,12 +214,12 @@ function RecentApplications({ apps, loans }: { apps: ApplicationView[] | null; l
         </Link>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] table-fixed text-left">
+        <table className="w-full min-w-[640px] table-fixed text-left">
           <colgroup>
-            <col className="w-[40%]" />
-            <col className="w-[20%]" />
+            <col className="w-[34%]" />
             <col className="w-[18%]" />
-            <col className="w-[22%]" />
+            <col className="w-[20%]" />
+            <col className="w-[28%]" />
           </colgroup>
           <thead>
             <tr className="bg-canvas text-sm font-semibold text-ink-2">

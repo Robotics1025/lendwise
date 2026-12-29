@@ -55,6 +55,12 @@ class OfferAccepted(DomainEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
+class OfferDeclined(DomainEvent):
+    application_id: UUID
+    borrower_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class OfferExpired(DomainEvent):
     application_id: UUID
     borrower_id: str

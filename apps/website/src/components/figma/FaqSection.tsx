@@ -85,7 +85,7 @@ export function FaqSection({ items = FEATURED_FAQ_ITEMS, id = "faq", contactHref
                     aria-expanded={isOpen}
                     aria-controls={panelId}
                     onClick={() => toggle(index)}
-                    className="flex min-h-12 w-full cursor-pointer items-start justify-between gap-4 px-5 py-[19px] text-left text-[17px] font-bold text-brand-navy-2 sm:px-[26px] dark:text-[#eaf3f0]"
+                    className="flex min-h-12 w-full cursor-pointer items-start justify-between gap-4 px-5 py-[19px] text-left text-base font-bold text-brand-navy-2 sm:px-[26px] sm:text-lg dark:text-[#eaf3f0]"
                   >
                     <span>{item.q}</span>
                     <span
@@ -119,7 +119,7 @@ export function FaqSection({ items = FEATURED_FAQ_ITEMS, id = "faq", contactHref
 /** Help text (Figma 44:94), with the design's "please fool free" typo corrected. */
 export function FaqHelpText({ href = "#contact" }: { href?: string }) {
   return (
-    <p className="mx-auto max-w-[432px] pt-2 text-center text-lg leading-[1.77] tracking-[0.025em] text-[#52645c] dark:text-[#eaf3f0]">
+    <p className="mx-auto max-w-[432px] pt-2 text-center text-base leading-[1.77] tracking-[0.025em] text-[#52645c] sm:text-lg dark:text-[#eaf3f0]">
       In case you haven&rsquo;t found the answer to your question, please feel free to{" "}
       <a
         href={href}

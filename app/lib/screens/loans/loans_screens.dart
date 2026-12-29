@@ -125,12 +125,18 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
       children: [
         Text(
           k,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: lwText(11, weight: FontWeight.w500, color: muted),
         ),
         const SizedBox(height: 4),
-        Text(
-          v,
-          style: lwText(13, weight: FontWeight.w700, color: purple),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            v,
+            style: lwText(13, weight: FontWeight.w700, color: purple),
+          ),
         ),
       ],
     );
@@ -164,13 +170,14 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
             ),
             const SizedBox(height: 15),
             Container(
-              height: 134,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              constraints: const BoxConstraints(minHeight: 134),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 13),
               decoration: BoxDecoration(
                 color: context.c(0xEFE2F7),
                 borderRadius: BorderRadius.circular(19),
               ),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -178,33 +185,45 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
                     style: lwText(13, weight: FontWeight.w500, color: muted),
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    'UGX ${ugx(onlyComing ? coming : totalToPay)}',
-                    style: lwText(31, weight: FontWeight.w700, color: c.ink),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'UGX ${ugx(onlyComing ? coming : totalToPay)}',
+                      style: lwText(31, weight: FontWeight.w700, color: c.ink),
+                    ),
                   ),
-                  const Spacer(),
+                  const SizedBox(height: 5),
                   Row(
                     children: [
-                      SizedBox(
-                        width: 132,
-                        child: onlyComing
-                            ? stat('Repay later', 'UGX ${ugx(open.where((l) => l.awaitingMoney).fold<int>(0, (s, l) => s + l.total))}')
-                            : stat('In progress', 'UGX ${ugx(totalToPay)}'),
+                      Expanded(
+                        flex: 132,
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: onlyComing
+                              ? stat('Repay later', 'UGX ${ugx(open.where((l) => l.awaitingMoney).fold<int>(0, (s, l) => s + l.total))}')
+                              : stat('In progress', 'UGX ${ugx(totalToPay)}'),
+                        ),
                       ),
-                      SizedBox(
-                        width: 124,
-                        child: stat('Overdue', 'UGX ${ugx(overdueSum)}'),
+                      Expanded(
+                        flex: 124,
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: stat('Overdue', 'UGX ${ugx(overdueSum)}'),
+                        ),
                       ),
-                      stat('Loans', '${widget.loans.length}'),
+                      Expanded(
+                        flex: 62,
+                        child: stat('Loans', '${widget.loans.length}'),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 13),
                 ],
               ),
             ),
             const SizedBox(height: 15),
             Container(
-              height: 44,
+              constraints: const BoxConstraints(minHeight: 44),
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
                 color: c.surface,
@@ -224,6 +243,11 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 220),
                           curve: Curves.easeOutCubic,
+                          constraints: const BoxConstraints(minHeight: 36),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 8,
+                          ),
                           decoration: BoxDecoration(
                             color: _tab == t
                                 ? (context.isDark
@@ -235,6 +259,8 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
                           alignment: Alignment.center,
                           child: Text(
                             label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: lwText(
                               13,
                               weight: FontWeight.w500,
@@ -324,9 +350,13 @@ class _ActiveLoanCard extends StatelessWidget {
                   style: lwText(12, weight: FontWeight.w500, color: muted),
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
-                width: 90,
-                height: 23,
+                constraints: const BoxConstraints(minWidth: 90, minHeight: 23),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
                 decoration: BoxDecoration(
                   color: badgeBg,
                   borderRadius: BorderRadius.circular(12),
@@ -369,6 +399,7 @@ class _ActiveLoanCard extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 'UGX ${ugx(loan.awaitingMoney ? loan.amount : loan.left)}',
                 style: lwText(15, weight: FontWeight.w700, color: c.ink),
@@ -381,17 +412,34 @@ class _ActiveLoanCard extends StatelessWidget {
               if (loan.awaitingMoney)
                 Expanded(
                   child: Container(
-                    height: 34,
+                    constraints: const BoxConstraints(minHeight: 34),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: context.c(0xF0EDF1),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     alignment: Alignment.center,
-                    child: Text(
-                      loan.stage == LoanStage.sending
-                          ? 'Repay after it lands'
-                          : 'We are fixing the transfer',
-                      style: lwText(13, weight: FontWeight.w500, color: muted),
+                    child: LayoutBuilder(
+                      builder: (context, box) {
+                        final label = loan.stage == LoanStage.sending
+                            ? 'Repay after it lands'
+                            : 'We are fixing the transfer';
+                        final style = lwText(13, weight: FontWeight.w500, color: muted);
+                        return Text(
+                          label,
+                          textAlign: _alignIfWrapped(
+                            context,
+                            label,
+                            style,
+                            box.maxWidth,
+                            TextAlign.center,
+                          ),
+                          style: style,
+                        );
+                      },
                     ),
                   ),
                 )
@@ -400,7 +448,11 @@ class _ActiveLoanCard extends StatelessWidget {
                 child: LwPressable(
                   onTap: onPay,
                   child: Container(
-                    height: 34,
+                    constraints: const BoxConstraints(minHeight: 34),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: context.isDark
                           ? const Color(0xFF9B50C9)
@@ -410,6 +462,7 @@ class _ActiveLoanCard extends StatelessWidget {
                     alignment: Alignment.center,
                     child: Text(
                       'Pay',
+                      textAlign: TextAlign.center,
                       style: lwText(
                         13,
                         weight: FontWeight.w500,
@@ -423,8 +476,11 @@ class _ActiveLoanCard extends StatelessWidget {
               LwPressable(
                 onTap: onDetails,
                 child: Container(
-                  width: 85,
-                  height: 34,
+                  constraints: const BoxConstraints(minWidth: 85, minHeight: 34),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: c.surface,
                     borderRadius: BorderRadius.circular(12),
@@ -730,6 +786,7 @@ class LoanDetailScreen extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(width: 4),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
@@ -751,21 +808,38 @@ class LoanDetailScreen extends StatelessWidget {
     );
     Widget detail(String k, String v) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 5.5),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(k, style: lwText(15, color: ink2, height: 1.3)),
-          ),
-          Text(
-            v,
-            style: lwText(
-              15,
-              weight: FontWeight.w600,
-              color: c.ink,
-              height: 1.3,
-            ),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final valueStyle = lwText(
+            15,
+            weight: FontWeight.w600,
+            color: c.ink,
+            height: 1.3,
+          );
+          final maxValueWidth = box.maxWidth * 0.6;
+          return Row(
+            children: [
+              Expanded(
+                child: Text(k, style: lwText(15, color: ink2, height: 1.3)),
+              ),
+              const SizedBox(width: 12),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxValueWidth),
+                child: Text(
+                  v,
+                  textAlign: _alignIfWrapped(
+                    context,
+                    v,
+                    valueStyle,
+                    maxValueWidth,
+                    TextAlign.end,
+                  ),
+                  style: valueStyle,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
     Widget docButton(
@@ -778,7 +852,8 @@ class LoanDetailScreen extends StatelessWidget {
       child: LwPressable(
         onTap: onTap,
         child: Container(
-          height: 44,
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: c.surface,
             borderRadius: BorderRadius.circular(14),
@@ -788,13 +863,17 @@ class LoanDetailScreen extends StatelessWidget {
             children: [
               LwSvg(icon, width: size, height: size, color: c.ink),
               SizedBox(width: bold ? 6 : 8),
-              Text(
-                label,
-                style: lwText(
-                  bold ? 14 : 15,
-                  weight: bold ? FontWeight.w700 : FontWeight.w600,
-                  color: c.ink,
-                  height: 1.3,
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: lwText(
+                    bold ? 14 : 15,
+                    weight: bold ? FontWeight.w700 : FontWeight.w600,
+                    color: c.ink,
+                    height: 1.3,
+                  ),
                 ),
               ),
             ],
@@ -833,13 +912,15 @@ class LoanDetailScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Text(
-                        loan.shortRef,
-                        style: lwText(
-                          18,
-                          weight: FontWeight.w700,
-                          color: c.ink,
-                          height: 1.3,
+                      Expanded(
+                        child: Text(
+                          loan.shortRef,
+                          style: lwText(
+                            18,
+                            weight: FontWeight.w700,
+                            color: c.ink,
+                            height: 1.3,
+                          ),
                         ),
                       ),
                     ],
@@ -867,13 +948,17 @@ class LoanDetailScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          'UGX ${ugx(loan.awaitingMoney ? loan.amount : loan.left)}',
-                          style: lwText(
-                            34,
-                            weight: FontWeight.w700,
-                            color: Colors.white,
-                            height: 1.3,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'UGX ${ugx(loan.awaitingMoney ? loan.amount : loan.left)}',
+                            style: lwText(
+                              34,
+                              weight: FontWeight.w700,
+                              color: Colors.white,
+                              height: 1.3,
+                            ),
                           ),
                         ),
                         if (!loan.awaitingMoney) ...[
@@ -1009,7 +1094,11 @@ class LoanDetailScreen extends StatelessWidget {
                 child: LwPressable(
                   onTap: onRepay,
                   child: Container(
-                    height: 56,
+                    constraints: const BoxConstraints(minHeight: 56),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: context.isDark
                           ? const Color(0xFF9B50C9)
@@ -1019,6 +1108,7 @@ class LoanDetailScreen extends StatelessWidget {
                     alignment: Alignment.center,
                     child: Text(
                       'Repay',
+                      textAlign: TextAlign.center,
                       style: lwText(
                         17,
                         weight: FontWeight.w600,
@@ -1113,6 +1203,7 @@ class MoneyInOutScreen extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(width: 8),
           Text(
             '${m.incoming ? '+' : '−'} UGX ${ugx(m.amount)}',
             style: lwText(
@@ -1152,13 +1243,15 @@ class MoneyInOutScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  'Money in and out',
-                  style: lwText(
-                    18,
-                    weight: FontWeight.w700,
-                    color: c.ink,
-                    height: 1.3,
+                Expanded(
+                  child: Text(
+                    'Money in and out',
+                    style: lwText(
+                      18,
+                      weight: FontWeight.w700,
+                      color: c.ink,
+                      height: 1.3,
+                    ),
                   ),
                 ),
               ],
@@ -1202,4 +1295,22 @@ class MoneyInOutScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Applies [wrappedAlign] only when text wraps past one line, avoiding
+/// sub-pixel rounding shifts on single-line golden baselines.
+TextAlign? _alignIfWrapped(
+  BuildContext context,
+  String text,
+  TextStyle style,
+  double maxWidth,
+  TextAlign wrappedAlign,
+) {
+  final tp = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout(maxWidth: maxWidth < 0 ? 0 : maxWidth);
+  return tp.didExceedMaxLines ? wrappedAlign : null;
 }

@@ -58,9 +58,15 @@ Future<int?> showRepaySheet(
   DateTime? dueDate,
 }) {
   final c = context.lw;
+  final target = lwNavigatorKey.currentContext ?? context;
   return showModalBottomSheet<int>(
-    context: lwNavigatorKey.currentContext ?? context,
+    context: target,
     isScrollControlled: true,
+    useSafeArea: true,
+    constraints: BoxConstraints(
+      maxWidth: 520,
+      maxHeight: MediaQuery.sizeOf(target).height * 0.9,
+    ),
     backgroundColor: Colors.transparent,
     barrierColor: c.shade,
     builder: (ctx) =>
@@ -165,34 +171,36 @@ class _RepaySheetState extends State<_RepaySheet> {
         ),
         child: SafeArea(
           top: false,
-          child: AnimatedSize(
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.bottomCenter,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
-              transitionBuilder: (child, a) =>
-                  FadeTransition(opacity: a, child: child),
-              child: KeyedSubtree(
-                key: ValueKey(_step),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: context.c(0xE1D5E6),
-                            borderRadius: BorderRadius.circular(2),
+          child: SingleChildScrollView(
+            child: AnimatedSize(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.bottomCenter,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                transitionBuilder: (child, a) =>
+                    FadeTransition(opacity: a, child: child),
+                child: KeyedSubtree(
+                  key: ValueKey(_step),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 40,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: context.c(0xE1D5E6),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
                           ),
                         ),
-                      ),
-                      ..._content(c),
-                    ],
+                        ..._content(c),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -241,6 +249,7 @@ class _RepaySheetState extends State<_RepaySheet> {
               style: lwText(23, weight: FontWeight.w700, color: ink),
             ),
           ),
+          const SizedBox(width: 8),
           if (close)
             squareButton(
               'repay_close',
@@ -267,8 +276,8 @@ class _RepaySheetState extends State<_RepaySheet> {
       child: LwPressable(
         onTap: onTap,
         child: Container(
-          height: 60,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          constraints: const BoxConstraints(minHeight: 60),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             color: context.c(0xF4F0F5),
             borderRadius: BorderRadius.circular(16),
@@ -315,7 +324,8 @@ class _RepaySheetState extends State<_RepaySheet> {
           duration: const Duration(milliseconds: 160),
           opacity: onTap == null ? 0.45 : 1,
           child: Container(
-            height: 52,
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
               color: LwColors.yellow,
               borderRadius: BorderRadius.circular(16),
@@ -323,6 +333,7 @@ class _RepaySheetState extends State<_RepaySheet> {
             alignment: Alignment.center,
             child: Text(
               label,
+              textAlign: TextAlign.center,
               style: lwText(
                 16,
                 weight: FontWeight.w700,
@@ -409,19 +420,22 @@ class _RepaySheetState extends State<_RepaySheet> {
           sub('You can pay up to UGX ${ugx(left)}.'),
           const SizedBox(height: 22),
           Container(
-            height: 66,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            constraints: const BoxConstraints(minHeight: 66),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
               color: context.c(0xF2E7F7),
               borderRadius: BorderRadius.circular(16),
             ),
             child: Row(
               children: [
-                SizedBox(
-                  width: 54,
-                  child: Text(
-                    'UGX',
-                    style: lwText(15, weight: FontWeight.w700, color: purple),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 54),
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: Text(
+                      'UGX',
+                      style: lwText(15, weight: FontWeight.w700, color: purple),
+                    ),
                   ),
                 ),
                 Expanded(
@@ -505,8 +519,8 @@ class _RepaySheetState extends State<_RepaySheet> {
           sub('The owner approves the payment on their phone.'),
           const SizedBox(height: 26),
           Container(
-            height: 63,
-            padding: const EdgeInsets.fromLTRB(16, 9, 16, 0),
+            constraints: const BoxConstraints(minHeight: 63),
+            padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
             decoration: BoxDecoration(
               color: context.c(0xF2E7F7),
               borderRadius: BorderRadius.circular(16),

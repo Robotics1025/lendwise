@@ -88,8 +88,9 @@ class LwButton extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 270),
           curve: Curves.easeOut,
-          height: height,
+          constraints: BoxConstraints(minHeight: height),
           width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             color: fill,
             borderRadius: BorderRadius.circular(radius),
@@ -107,7 +108,7 @@ class LwButton extends StatelessWidget {
                       key: const ValueKey('label'),
                       duration: const Duration(milliseconds: 270),
                       style: lwText(fontSize, weight: FontWeight.w700, color: ink),
-                      child: Text(label),
+                      child: Text(label, textAlign: TextAlign.center),
                     ),
             ),
           ),
@@ -336,15 +337,20 @@ class LwNumberPad extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.lw;
     final bottom = MediaQuery.paddingOf(context).bottom;
+    final keyHeight = MediaQuery.sizeOf(context).height < 620 ? 40.0 : 47.0;
     Widget key(String d) => _PadKey(
+      height: keyHeight,
       color: c.padKey,
       onTap: () {
         HapticFeedback.selectionClick();
         onDigit(d);
       },
-      child: Text(
-        d,
-        style: lwText(23, weight: FontWeight.w500, color: c.ink, height: 1.35),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          d,
+          style: lwText(23, weight: FontWeight.w500, color: c.ink, height: 1.35),
+        ),
       ),
     );
     Widget row(List<Widget> keys) => Padding(
@@ -373,7 +379,7 @@ class LwNumberPad extends StatelessWidget {
           row([key('7'), key('8'), key('9')]),
           Row(
             children: [
-              const Expanded(child: SizedBox(height: 47)),
+              Expanded(child: SizedBox(height: keyHeight)),
               const SizedBox(width: 12),
               Expanded(child: key('0')),
               const SizedBox(width: 12),
@@ -382,6 +388,7 @@ class LwNumberPad extends StatelessWidget {
                   button: true,
                   label: 'Delete',
                   child: _PadKey(
+                    height: keyHeight,
                     color: c.padDelete,
                     onTap: () {
                       HapticFeedback.selectionClick();
@@ -408,11 +415,13 @@ class LwNumberPad extends StatelessWidget {
 
 class _PadKey extends StatelessWidget {
   const _PadKey({
+    required this.height,
     required this.color,
     required this.onTap,
     required this.child,
   });
 
+  final double height;
   final Color color;
   final VoidCallback onTap;
   final Widget child;
@@ -424,7 +433,13 @@ class _PadKey extends StatelessWidget {
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: onTap,
-      child: SizedBox(height: 47, child: Center(child: child)),
+      child: SizedBox(
+        height: height,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Center(child: child),
+        ),
+      ),
     ),
   );
 }
@@ -564,60 +579,87 @@ class LwStateScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: context.isDark ? c.page : Colors.white,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          child: Column(
-            children: [
-              const Spacer(),
-              Container(
-                width: 112,
-                height: 112,
-                decoration: BoxDecoration(
-                  color: badge.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    color: badge,
-                    shape: BoxShape.circle,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              children: [
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, box) => SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: (box.maxHeight - 32).clamp(0.0, double.infinity),
+                        ),
+                        child: IntrinsicHeight(
+                          child: Column(
+                            children: [
+                              const Spacer(),
+                              Container(
+                                width: 112,
+                                height: 112,
+                                decoration: BoxDecoration(
+                                  color: badge.withValues(alpha: 0.12),
+                                  shape: BoxShape.circle,
+                                ),
+                                alignment: Alignment.center,
+                                child: Container(
+                                  width: 72,
+                                  height: 72,
+                                  decoration: BoxDecoration(
+                                    color: badge,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: LwSvg(icon, width: 34, height: 34),
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              Text(
+                                title,
+                                textAlign: TextAlign.center,
+                                style: lwText(
+                                  26,
+                                  weight: FontWeight.w700,
+                                  color: c.inkStrong,
+                                  height: 1.35,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 330),
+                                child: Text(
+                                  body,
+                                  textAlign: TextAlign.center,
+                                  style: lwText(
+                                    16,
+                                    color: context.isDark ? c.inkSoft : LwColors.offlineGrey,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                              const Spacer(),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                  alignment: Alignment.center,
-                  child: LwSvg(icon, width: 34, height: 34),
                 ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: lwText(
-                  26,
-                  weight: FontWeight.w700,
-                  color: c.inkStrong,
-                  height: 1.35,
-                ),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: 330,
-                child: Text(
-                  body,
-                  textAlign: TextAlign.center,
-                  style: lwText(
-                    16,
-                    color: context.isDark ? c.inkSoft : LwColors.offlineGrey,
-                    height: 1.35,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < buttons.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 12),
+                        buttons[i],
+                      ],
+                    ],
                   ),
                 ),
-              ),
-              const Spacer(),
-              for (var i = 0; i < buttons.length; i++) ...[
-                if (i > 0) const SizedBox(height: 12),
-                buttons[i],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -628,9 +670,15 @@ class LwStateScreen extends StatelessWidget {
 /// Bottom sheet frame from the prototype overlays: shade, 32 px corners, grabber.
 Future<T?> showLwSheet<T>(BuildContext context, WidgetBuilder builder) {
   final c = context.lw;
+  final target = lwNavigatorKey.currentContext ?? context;
   return showModalBottomSheet<T>(
-    context: lwNavigatorKey.currentContext ?? context,
+    context: target,
     isScrollControlled: true,
+    useSafeArea: true,
+    constraints: BoxConstraints(
+      maxWidth: 520,
+      maxHeight: MediaQuery.sizeOf(target).height * 0.9,
+    ),
     backgroundColor: c.sheet,
     barrierColor: c.shade,
     shape: const RoundedRectangleBorder(
@@ -641,25 +689,28 @@ Future<T?> showLwSheet<T>(BuildContext context, WidgetBuilder builder) {
       curve: Curves.easeOut,
       reverseDuration: Duration(milliseconds: 180),
     ),
-    builder: (ctx) => SafeArea(
-      top: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 12),
-          Center(
-            child: Container(
-              width: 42,
-              height: 4,
-              decoration: BoxDecoration(
-                color: c.grabber,
-                borderRadius: BorderRadius.circular(2),
+    builder: (ctx) => Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 12),
+            Center(
+              child: Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: c.grabber,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
-          ),
-          builder(ctx),
-        ],
+            Flexible(child: builder(ctx)),
+          ],
+        ),
       ),
     ),
   );
@@ -702,47 +753,71 @@ class LwFlowScaffold extends StatelessWidget {
       child: Scaffold(
         backgroundColor: background ?? c.page,
         body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                height: 58,
-                child: Stack(
-                  children: [
-                    Positioned(
-                      left: 11,
-                      top: 1,
-                      child: LwBackArrow(onTap: onBack, color: c.inkStrong),
-                    ),
-                    if (onHelp != null)
-                      Positioned(
-                        right: 21,
-                        top: 12,
-                        child: GestureDetector(
-                          onTap: onHelp,
-                          child: Text(
-                            'Help',
-                            style: lwText(
-                              17,
-                              weight: FontWeight.w700,
-                              color: helpColor ?? const Color(0xFF7832A1),
-                              height: 1.35,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 58),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(11, 1, 9, 0),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          LwBackArrow(onTap: onBack, color: c.inkStrong),
+                          if (onHelp != null) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.topRight,
+                                child: Semantics(
+                                  button: true,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: onHelp,
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minWidth: 48,
+                                        minHeight: 48,
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 11,
+                                        ),
+                                        child: Text(
+                                          'Help',
+                                          style: lwText(
+                                            17,
+                                            weight: FontWeight.w700,
+                                            color: helpColor ?? const Color(0xFF7832A1),
+                                            height: 1.35,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
+                          ],
+                        ],
                       ),
-                  ],
-                ),
+                    ),
+                  ),
+                  Expanded(
+                    child: scroll ? SingleChildScrollView(child: content) : content,
+                  ),
+                  if (bottom != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 12, 22, 8),
+                      child: bottom,
+                    ),
+                ],
               ),
-              Expanded(
-                child: scroll ? SingleChildScrollView(child: content) : content,
-              ),
-              if (bottom != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 8),
-                  child: bottom,
-                ),
-            ],
+            ),
           ),
         ),
       ),

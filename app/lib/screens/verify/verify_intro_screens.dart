@@ -42,13 +42,15 @@ class VerifyWhatYouNeedScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 14),
-          Text(
-            text,
-            style: lwText(
-              16,
-              weight: FontWeight.w600,
-              color: ink,
-              height: 1.35,
+          Expanded(
+            child: Text(
+              text,
+              style: lwText(
+                16,
+                weight: FontWeight.w600,
+                color: ink,
+                height: 1.35,
+              ),
             ),
           ),
         ],
@@ -153,65 +155,68 @@ class _IdIllustration extends StatelessWidget {
         ],
       ),
     );
-    return SizedBox(
-      width: 300,
-      height: 250,
-      child: Stack(
-        clipBehavior: Clip.hardEdge,
-        children: [
-          Positioned(
-            left: 30,
-            top: 5,
-            child: LwSvg(
-              'k0_circle',
-              width: 240,
-              height: 240,
-              color: context.isDark ? const Color(0xFF2B2531) : null,
-            ),
-          ),
-          Positioned(
-            left: 90,
-            top: 20,
-            child: Container(
-              width: 120,
-              height: 210,
-              decoration: BoxDecoration(
-                color: const Color(0xFF101814),
-                borderRadius: BorderRadius.circular(22),
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: SizedBox(
+        width: 300,
+        height: 250,
+        child: Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            Positioned(
+              left: 30,
+              top: 5,
+              child: LwSvg(
+                'k0_circle',
+                width: 240,
+                height: 240,
+                color: context.isDark ? const Color(0xFF2B2531) : null,
               ),
-              padding: const EdgeInsets.fromLTRB(6, 12, 6, 12),
+            ),
+            Positioned(
+              left: 90,
+              top: 20,
               child: Container(
+                width: 120,
+                height: 210,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF211825),
-                  borderRadius: BorderRadius.circular(16),
+                  color: const Color(0xFF101814),
+                  borderRadius: BorderRadius.circular(22),
                 ),
-                padding: const EdgeInsets.only(left: 8, top: 60),
-                alignment: Alignment.topLeft,
-                child: card(92, 58, 92 / 130),
+                padding: const EdgeInsets.fromLTRB(6, 12, 6, 12),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF211825),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  padding: const EdgeInsets.only(left: 8, top: 60),
+                  alignment: Alignment.topLeft,
+                  child: card(92, 58, 92 / 130),
+                ),
               ),
             ),
-          ),
-          Positioned(
-            left: 151.9,
-            top: 160.7,
-            child: Transform.rotate(
-              angle: -10 * 3.1415926 / 180,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x2E000000),
-                      blurRadius: 16,
-                      offset: Offset(0, 8),
-                    ),
-                  ],
+            Positioned(
+              left: 151.9,
+              top: 160.7,
+              child: Transform.rotate(
+                angle: -10 * 3.1415926 / 180,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x2E000000),
+                        blurRadius: 16,
+                        offset: Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: card(130, 82, 1),
                 ),
-                child: card(130, 82, 1),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

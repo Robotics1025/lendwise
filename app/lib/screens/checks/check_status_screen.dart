@@ -136,13 +136,34 @@ class _CheckStatusScreenState extends State<CheckStatusScreen>
       ),
     );
 
-    final buttons = <Widget>[
-      if (w.secondary != null)
-        Expanded(child: _Button(w.secondary!, onTap: w.onSecondary)),
-      if (w.secondary != null && w.primary != null) const SizedBox(width: 10),
-      if (w.primary != null)
-        Expanded(child: _Button(w.primary!, onTap: w.onPrimary, yellow: true)),
-    ];
+    final stackButtons =
+        MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(1) > 1.2;
+    final hasButtons = w.secondary != null || w.primary != null;
+    final buttons = stackButtons
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (w.primary != null)
+                _Button(w.primary!, onTap: w.onPrimary, yellow: true),
+              if (w.secondary != null && w.primary != null)
+                const SizedBox(height: 10),
+              if (w.secondary != null)
+                _Button(w.secondary!, onTap: w.onSecondary),
+            ],
+          )
+        : Row(
+            children: [
+              if (w.secondary != null)
+                Expanded(child: _Button(w.secondary!, onTap: w.onSecondary)),
+              if (w.secondary != null && w.primary != null)
+                const SizedBox(width: 10),
+              if (w.primary != null)
+                Expanded(
+                  child: _Button(w.primary!, onTap: w.onPrimary, yellow: true),
+                ),
+            ],
+          );
 
     final page = Scaffold(
       backgroundColor: c.page,
@@ -152,8 +173,8 @@ class _CheckStatusScreenState extends State<CheckStatusScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
-                height: 30,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 30),
                 child: Row(
                   children: [
                     if (w.onBack != null) ...[
@@ -174,9 +195,13 @@ class _CheckStatusScreenState extends State<CheckStatusScreen>
                       ),
                       const SizedBox(width: 6),
                     ],
-                    Text(
-                      w.section,
-                      style: lwText(17, weight: FontWeight.w600, color: c.ink, height: 1.35),
+                    Expanded(
+                      child: Text(
+                        w.section,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: lwText(17, weight: FontWeight.w600, color: c.ink, height: 1.35),
+                      ),
                     ),
                   ],
                 ),
@@ -233,7 +258,7 @@ class _CheckStatusScreenState extends State<CheckStatusScreen>
                   ),
                 ),
               ),
-              if (buttons.isNotEmpty) _rise(0.55, Row(children: buttons)),
+              if (hasButtons) _rise(0.55, buttons),
             ],
           ),
         ),
@@ -289,8 +314,8 @@ class _Button extends StatelessWidget {
   Widget build(BuildContext context) => LwPressable(
     onTap: onTap,
     child: Container(
-      height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: yellow ? LwColors.yellow : context.lw.surface,

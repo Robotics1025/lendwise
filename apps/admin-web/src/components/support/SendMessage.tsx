@@ -66,9 +66,9 @@ const matches = (c: CustomerSummary, q: string) => `${c.full_name ?? ""} ${c.pho
 function Step({ n, title, children, aside }: { n: number; title: string; children: ReactNode; aside?: ReactNode }) {
   return (
     <section className="grid gap-4">
-      <div className="flex items-center gap-3">
-        <span className="flex size-7 items-center justify-center rounded-full bg-lavender-100 text-xs font-semibold text-brand">{n}</span>
-        <h2 className="flex-1 text-base font-semibold text-ink">{title}</h2>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-lavender-100 text-xs font-semibold text-brand">{n}</span>
+        <h2 className="min-w-0 flex-1 text-base font-semibold text-ink">{title}</h2>
         {aside}
       </div>
       {children}
@@ -519,10 +519,10 @@ export function SendMessage({ initial }: { initial?: string }) {
             </Step>
 
             <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#f5f4ff] px-5 py-4">
-              <span className="flex size-10 items-center justify-center rounded-xl bg-surface text-brand">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface text-brand">
                 <Icon name="send" className="size-5" />
               </span>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-[180px] flex-1">
                 <p className="text-sm font-semibold text-ink">
                   {recipients.length === 0 ? "No one selected yet" : recipients.length === 1 ? `To ${nameOf(recipients[0])}` : `To ${recipients.length.toLocaleString("en-GB")} customers`}
                 </p>

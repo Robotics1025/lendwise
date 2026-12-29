@@ -247,230 +247,306 @@ class _SelfieScreenState extends State<SelfieScreen>
         children: [
           const LwSvg('selfie_tick', width: 16, height: 16),
           const SizedBox(width: 8),
-          Text(
-            t,
-            style: lwText(
-              14,
-              weight: FontWeight.w500,
-              color: Colors.white,
-              height: 1.35,
+          Flexible(
+            child: Text(
+              t,
+              style: lwText(
+                14,
+                weight: FontWeight.w500,
+                color: Colors.white,
+                height: 1.35,
+              ),
             ),
           ),
         ],
       ),
     );
-    switch (_phase) {
-      case _Phase.intro:
-        return Column(
-          children: [
-            const SizedBox(height: 6),
-            Text(
-              'Take a selfie',
-              style: lwText(
-                24,
-                weight: FontWeight.w700,
-                color: Colors.white,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 6),
-            const _Oval(child: null, dashed: true),
-            const SizedBox(height: 20),
-            Text(
-              'Put your face in the oval',
-              style: lwText(
-                16,
-                weight: FontWeight.w500,
-                color: lilac,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 28),
-            tick('Good lighting'),
-            tick('Phone at eye level'),
-            tick('Nothing covering your face'),
-          ],
-        );
-      case _Phase.closer:
-      case _Phase.steady:
-        final cam = _camera;
-        final preview = cam != null && cam.value.isInitialized
-            ? FittedBox(
-                fit: BoxFit.cover,
-                child: SizedBox(
-                  width: cam.value.previewSize!.height,
-                  height: cam.value.previewSize!.width,
-                  child: CameraPreview(cam),
-                ),
-              )
-            : null;
-        final closer = _phase == _Phase.closer;
-        return Column(
-          children: [
-            const SizedBox(height: 44),
-            SizedBox(
-              width: 268,
-              height: 338,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  _Oval(
-                    border: closer ? const Color(0xFFF59E0B) : null,
-                    child: preview,
-                  ),
-                  if (!closer)
-                    AnimatedBuilder(
-                      animation: _hold,
-                      builder: (_, _) => CustomPaint(
-                        size: const Size(268, 338),
-                        painter: _RingPainter(_hold.value),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final maxH = box.maxHeight;
+        final maxOvalW = (box.maxWidth - 48).clamp(132.0, 250.0);
+        final rawOvalH = (maxH >= 580 ? 320.0 : maxH * 0.50).clamp(170.0, 320.0);
+        final ovalH = math.min(rawOvalH, maxOvalW * 320 / 250);
+        final ovalW = ovalH * 250 / 320;
+        final ringW = ovalW + 18;
+        final ringH = ovalH + 18;
+        final topPad = maxH < 580 ? 16.0 : 44.0;
+        switch (_phase) {
+          case _Phase.intro:
+            return SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(
+                  children: [
+                    const SizedBox(height: 6),
+                    Text(
+                      'Take a selfie',
+                      textAlign: TextAlign.center,
+                      style: lwText(
+                        24,
+                        weight: FontWeight.w700,
+                        color: Colors.white,
+                        height: 1.35,
                       ),
                     ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                color: closer ? const Color(0xFFF59E0B) : lilac,
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!closer) ...[
-                    const LwSvg('selfie_status_icon', width: 16, height: 16),
-                    const SizedBox(width: 8),
+                    const SizedBox(height: 6),
+                    _Oval(
+                      width: ovalW,
+                      height: ovalH,
+                      dashed: true,
+                      child: null,
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      'Put your face in the oval',
+                      textAlign: TextAlign.center,
+                      style: lwText(
+                        16,
+                        weight: FontWeight.w500,
+                        color: lilac,
+                        height: 1.35,
+                      ),
+                    ),
+                    SizedBox(height: maxH < 560 ? 18 : 28),
+                    tick('Good lighting'),
+                    tick('Phone at eye level'),
+                    tick('Nothing covering your face'),
                   ],
-                  Text(
-                    closer ? 'Move closer' : 'Look straight ahead',
-                    style: lwText(
-                      15,
-                      weight: FontWeight.w700,
-                      color: closer
-                          ? const Color(0xFF2A1A00)
-                          : const Color(0xFF7832A1),
-                      height: 1.35,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-            const SizedBox(height: 11),
-            Text(
-              closer
-                  ? 'Your face is too small in the oval.'
-                  : 'Hold steady until the photo is taken.',
-              style: lwText(15, color: lilac, height: 1.35),
-            ),
-          ],
-        );
-      case _Phase.tooDark:
-      case _Phase.done:
-        final done = _phase == _Phase.done;
-        return Column(
-          children: [
-            const SizedBox(height: 44),
-            SizedBox(
-              width: 200,
-              height: 282,
-              child: Stack(
-                alignment: Alignment.topCenter,
-                children: [
-                  Container(
-                    width: 200,
-                    height: 256,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.rectangle,
-                      borderRadius: const BorderRadius.all(
-                        Radius.elliptical(100, 128),
+            );
+          case _Phase.closer:
+          case _Phase.steady:
+            final cam = _camera;
+            final preview = cam != null && cam.value.isInitialized
+                ? FittedBox(
+                    fit: BoxFit.cover,
+                    child: SizedBox(
+                      width: cam.value.previewSize!.height,
+                      height: cam.value.previewSize!.width,
+                      child: CameraPreview(cam),
+                    ),
+                  )
+                : null;
+            final closer = _phase == _Phase.closer;
+            return SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(
+                  children: [
+                    SizedBox(height: topPad),
+                    SizedBox(
+                      width: ringW,
+                      height: ringH,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          _Oval(
+                            width: ovalW,
+                            height: ovalH,
+                            border: closer ? const Color(0xFFF59E0B) : null,
+                            child: preview,
+                          ),
+                          if (!closer)
+                            AnimatedBuilder(
+                              animation: _hold,
+                              builder: (_, _) => CustomPaint(
+                                size: Size(ringW, ringH),
+                                painter: _RingPainter(_hold.value),
+                              ),
+                            ),
+                        ],
                       ),
-                      border: Border.all(
-                        color: done
-                            ? const Color(0xFF7832A1)
-                            : const Color(0xFFEF4444),
-                        width: 4,
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
                       ),
-                      image: _photo == null
-                          ? null
-                          : DecorationImage(
-                              image: FileImage(_photo!),
-                              fit: BoxFit.cover,
-                              colorFilter: done
+                      decoration: BoxDecoration(
+                        color: closer ? const Color(0xFFF59E0B) : lilac,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!closer) ...[
+                            const LwSvg(
+                              'selfie_status_icon',
+                              width: 16,
+                              height: 16,
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Flexible(
+                            child: Text(
+                              closer ? 'Move closer' : 'Look straight ahead',
+                              textAlign: TextAlign.center,
+                              style: lwText(
+                                15,
+                                weight: FontWeight.w700,
+                                color: closer
+                                    ? const Color(0xFF2A1A00)
+                                    : const Color(0xFF7832A1),
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 11),
+                    Text(
+                      closer
+                          ? 'Your face is too small in the oval.'
+                          : 'Hold steady until the photo is taken.',
+                      textAlign: TextAlign.center,
+                      style: lwText(15, color: lilac, height: 1.35),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                ),
+              ),
+            );
+          case _Phase.tooDark:
+          case _Phase.done:
+            final done = _phase == _Phase.done;
+            final photoH = (maxH < 520 ? maxH * 0.45 : 256.0).clamp(
+              160.0,
+              256.0,
+            );
+            final photoW = photoH * 200 / 256;
+            return SingleChildScrollView(
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(
+                  children: [
+                    SizedBox(height: topPad),
+                    SizedBox(
+                      width: photoW,
+                      height: photoH + 26,
+                      child: Stack(
+                        alignment: Alignment.topCenter,
+                        children: [
+                          Container(
+                            width: photoW,
+                            height: photoH,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.rectangle,
+                              borderRadius: BorderRadius.all(
+                                Radius.elliptical(photoW / 2, photoH / 2),
+                              ),
+                              border: Border.all(
+                                color: done
+                                    ? const Color(0xFF7832A1)
+                                    : const Color(0xFFEF4444),
+                                width: 4,
+                              ),
+                              image: _photo == null
                                   ? null
-                                  : const ColorFilter.mode(
-                                      Color(0x99000000),
-                                      BlendMode.darken,
+                                  : DecorationImage(
+                                      image: FileImage(_photo!),
+                                      fit: BoxFit.cover,
+                                      colorFilter: done
+                                          ? null
+                                          : const ColorFilter.mode(
+                                              Color(0x99000000),
+                                              BlendMode.darken,
+                                            ),
                                     ),
                             ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 230,
-                    child: Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: done
-                            ? const Color(0xFF7832A1)
-                            : const Color(0xFFEF4444),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 4),
+                          ),
+                          Positioned(
+                            top: photoH - 26,
+                            child: Container(
+                              width: 52,
+                              height: 52,
+                              decoration: BoxDecoration(
+                                color: done
+                                    ? const Color(0xFF7832A1)
+                                    : const Color(0xFFEF4444),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 4,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: LwSvg(
+                                done ? 'check_white_26' : 'x_white_22',
+                                width: done ? 26 : 22,
+                                height: done ? 26 : 22,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      alignment: Alignment.center,
-                      child: LwSvg(
-                        done ? 'check_white_26' : 'x_white_22',
-                        width: done ? 26 : 22,
-                        height: done ? 26 : 22,
+                    ),
+                    const SizedBox(height: 18),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Text(
+                        done ? 'Selfie looks good' : 'Too dark',
+                        textAlign: TextAlign.center,
+                        style: lwText(
+                          26,
+                          weight: FontWeight.w700,
+                          color: c.inkStrong,
+                          height: 1.35,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              done ? 'Selfie looks good' : 'Too dark',
-              textAlign: TextAlign.center,
-              style: lwText(
-                26,
-                weight: FontWeight.w700,
-                color: c.inkStrong,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 5),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 30),
-              child: Text(
-                done ? 'Clear face, good light. You can continue.' : 'This photo is too dark to read. Make sure your face is well lit, then take it again.',
-                textAlign: TextAlign.center,
-                style: lwText(
-                  16,
-                  color: context.isDark ? c.inkSoft : LwColors.offlineGrey,
-                  height: 1.35,
+                    const SizedBox(height: 5),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 30),
+                      child: Text(
+                        done
+                            ? 'Clear face, good light. You can continue.'
+                            : 'This photo is too dark to read. Make sure your face is well lit, then take it again.',
+                        textAlign: TextAlign.center,
+                        style: lwText(
+                          16,
+                          color: context.isDark
+                              ? c.inkSoft
+                              : LwColors.offlineGrey,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                 ),
               ),
-            ),
-          ],
-        );
-    }
+            );
+        }
+      },
+    );
   }
 }
 
 /// The 250 × 320 face oval. Dashed white outline on the intro screen.
 class _Oval extends StatelessWidget {
-  const _Oval({required this.child, this.dashed = false, this.border});
+  const _Oval({
+    required this.child,
+    this.dashed = false,
+    this.border,
+    this.width = 250,
+    this.height = 320,
+  });
 
   final Widget? child;
   final bool dashed;
   final Color? border;
+  final double width;
+  final double height;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 250,
-    height: 320,
+    width: width,
+    height: height,
     child: CustomPaint(
       foregroundPainter: _OvalBorder(dashed: dashed, color: border),
       child: ClipOval(

@@ -71,7 +71,7 @@ export function DatePicker({ title, value, onChange }: { title: string; value: D
         <Icon name="arrow-down" className="size-4" />
       </button>
       {open ? (
-        <div role="dialog" aria-label={title} className="absolute right-0 top-[56px] z-50 w-[310px] rounded-2xl border border-[#e7e5ed] bg-surface p-4 shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
+        <div role="dialog" aria-label={title} className="absolute left-0 top-[56px] z-50 w-[min(310px,calc(100vw-2rem))] rounded-2xl border border-[#e7e5ed] bg-surface p-4 shadow-[0_8px_24px_rgba(0,0,0,0.12)] sm:left-auto sm:right-0">
           <p className="text-base font-semibold text-ink">{title}</p>
           <div className="mt-3 flex gap-2">
             {(["single", "range"] as const).map((m) => (
@@ -118,7 +118,7 @@ export function DatePicker({ title, value, onChange }: { title: string; value: D
                   aria-pressed={!!edge}
                   aria-label={long.format(asDate(k))}
                   onClick={() => pick(k)}
-                  className={cn("mx-auto flex h-[30px] w-10 items-center justify-center rounded-lg", edge ? "bg-brand text-white" : inside ? "bg-[#f5f4ff] text-ink" : "text-ink hover:bg-canvas")}
+                  className={cn("mx-auto flex h-[30px] w-full max-w-10 items-center justify-center rounded-lg", edge ? "bg-brand text-white" : inside ? "bg-[#f5f4ff] text-ink" : "text-ink hover:bg-canvas")}
                 >
                   {i + 1}
                 </button>

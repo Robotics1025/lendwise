@@ -22,6 +22,15 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^16.4.0",
     "typescript-eslint": "^8.72.1",
-    "vite": "^8.3.5"
+    "vite": "^8.3.7"
+  },
+  "overrides": {
+    "fflate": "0.7.5",
+    "sharp": {
+      "semver": "7.8.6"
+    },
+    "semver@7.8.5": "7.8.6",
+    "semver@6.3.1": "6.3.2",
+    "terser@5.51.2": "5.51.3"
   }
 }

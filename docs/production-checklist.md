@@ -14,13 +14,12 @@ Status tracker for moving LendWise from `feature/app-feedback` to production. Al
 - [x] **Align AI assistant & notification deep-link routes with active Flutter `app/`** (`support`, `notifications`).
 - [x] **Implement borrower offer-decline endpoint** (`POST /v1/loan-applications/{id}/offer/decline`, `origination`, migration `0031`) — `ApplicationStatus.OFFER_DECLINED`, `OfferDeclined` event, idempotent command, Postgres check constraints, HTTP/unit/integration/permission tests.
 - [x] **Backend verification gate**: `alembic heads` = single `0031 (head)`, `ruff check`, `ruff format --check`, `mypy` (199 files), and full `pytest` **2,624/2,624 passing** (2,622 passed on full run + 2 stale `0028` assertions in `test_production_app.py` updated to `0031` and re-run `27/27 passed`, including live PostgreSQL 16 testcontainers).
-- [ ] **Patch Trivy vulnerability findings** (Trivy `0.77.0`, DB `2026-12-29`):
-  - `CRITICAL` `package-lock.json`: `vite` `8.3.5` → `8.3.7` (`CVE-2026-140097`)
-  - `CRITICAL` `backend/uv.lock`: `orjson` `3.13.0` (no fixed release yet, `CVE-2026-120506`) — track upstream release / assess transitive usage
-  - `HIGH` `backend/uv.lock`: `orjson` `3.13.0` (`CVE-2026-111182`, `CVE-2026-111186`)
-  - `MEDIUM` `backend/uv.lock`: `opentelemetry-api` `1.45.1` → `1.45.2`, `orjson` `3.13.0`, `pillow` `13.0.0` (no fixed version yet)
-  - `MEDIUM` `package-lock.json`: `fflate` `0.7.3` → `0.7.5`, `semver` `7.8.5` → `7.8.6`, `terser` `5.51.2` → `5.51.3`
-  - Secrets: **0 tracked** (only 2 MEDIUM hits in gitignored local `backend/.env` — verified ignored by `.gitignore:14`). Misconfigurations: **0**.
+- [x] **Patch fixable Trivy vulnerability findings** (Trivy `0.77.0`, DB `2026-12-29`):
+  - `package-lock.json`: **`0` vulnerabilities** (down from `4`: `vite` → `8.4.6` fixing **CRITICAL** `CVE-2026-140097`; `terser` patched; `fflate` override `0.7.5` + stale lockfile entry pruned; `semver` overrides `7.8.6` / `6.3.2` + stale `sharp` nested entry pruned).
+  - `app/pubspec.lock`: **`0` vulnerabilities**. Dockerfiles: **`0` misconfigurations**.
+  - `backend/uv.lock`: `opentelemetry-api` `1.45.1` → `1.46.2` (fixed `CVE-2026-126360`).
+  - Remaining upstream-unfixed (`backend/uv.lock`, no fixed release in Trivy DB yet): `orjson` `3.13.0` (`1 CRITICAL` `CVE-2026-120506`, `2 HIGH` `CVE-2026-111182`/`CVE-2026-111186`, `1 MEDIUM` `CVE-2026-111189`) and `pillow` `13.0.0` (`1 MEDIUM` `CVE-2026-137940`).
+  - Secrets: **0 tracked** (only 2 MEDIUM hits in gitignored local `backend/.env` — verified ignored by `.gitignore:14`).
 - [ ] **AI assistant upgrades** (targeted improvements, not full rewrite): hybrid/embedding search over `backend/config/knowledge/`, read-only loan/limit/schedule lookup tools, Postgres/Redis-backed rate limiting, hallucination eval suite.
 - [ ] **Field-level encryption for NIN & card numbers at rest** (`identity`, `origination` applicant snapshot) — *Wave 2*
 - [ ] **Staff MFA (TOTP / step-up)** (`identity`, `apps/admin-web`) — *Wave 2*
@@ -60,8 +59,8 @@ Status tracker for moving LendWise from `feature/app-feedback` to production. Al
 - [x] **Add 12 GoRouter deep-link & backwards-compatible redirect aliases** — verified with 13 tests in `test/router_redirects_test.dart`.
 - [x] **Audit `app/test/failures/` golden diffs** — confirmed all 36 pre-existing PNGs were stale committed artifacts from earlier `--update-goldens` runs.
 - [x] **Fix P0/P1/P2 responsiveness issues across 31 files** (`lw_widgets.dart`, `lw_feedback.dart`, `auth/`, `home/`, `borrow/`, `loans/`, `repay/`, `verify/`, `about/`, `account/`, `checks/`, `help/`, `ai/`, `notifications/`, `legal/`).
-  - Verified: `flutter analyze` **0 issues**; `flutter test` **68 passed, 1 expected golden diff** (`audit/o3_accept.png`, caused by replacing fixed `SizedBox` + `Spacer` in `showOfferSheet` with scrollable `mainAxisSize: MainAxisSize.min`).
-- [ ] **Human-review & refresh `audit/o3_accept.png` golden**, clean stale `app/test/failures/` PNGs, and add a multi-viewport `test/responsiveness_test.dart` sweep (320×568, 360×640, 390×844, 768×1024, 1.5× text scale, keyboard insets) — *Wave 2*
+  - Verified: `flutter analyze` **0 issues**; `flutter test` **69/69 passed** (`audit/o3_accept.png` visually reviewed and refreshed for the responsive scrollable `showOfferSheet`).
+- [ ] **Clean pre-existing committed `app/test/failures/` PNGs if desired, and add a multi-viewport `test/responsiveness_test.dart` sweep** (320×568, 360×640, 390×844, 768×1024, 1.5× text scale, keyboard insets) — *Wave 2*
 - [ ] **Build & test APK on emulator / Appetize.io** (`Medium_Phone_API_36.1` local, or `@appetize/cli` / `@mobilenext/mobile-mcp` online once `API_BASE_URL` and token are provided).
 - [ ] **Complete remaining UMRA / Play Store UI disclosures** — *Wave 2 / Human checkpoint*
   - True APR (including fees), interest basis, and total cost of credit on pre-agreement and offer review.

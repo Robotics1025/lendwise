@@ -100,13 +100,13 @@ export function AllLoans() {
   return (
     <>
       <PageHeading title="All loans" description="Monitor and manage customer loans throughout their lifecycle." />
-      <section aria-label="Loan book" className="mb-8 grid gap-6 lg:grid-cols-[648fr_360fr]">
+      <section aria-label="Loan book" className="mb-8 grid gap-6 xl:grid-cols-[648fr_360fr]">
         <div className="lw-rise flex min-h-[236px] flex-col rounded-3xl bg-brand p-6 text-white">
           <div className="flex items-start justify-between">
             <p className="text-sm font-medium text-[#e0deff]">Outstanding balance</p>
             <Icon name="wallet-3" />
           </div>
-          {f ? <p className="mt-4 text-[32px] font-bold leading-tight tabular-nums">{fullMoney(f.outstanding_balance, f.currency)}</p> : <Skeleton className="mt-4 h-10 w-64 bg-white/30" />}
+          {f ? <p className="mt-4 break-words text-2xl font-bold leading-tight tabular-nums sm:text-[32px]">{fullMoney(f.outstanding_balance, f.currency)}</p> : <Skeleton className="mt-4 h-10 w-full max-w-64 bg-white/30" />}
           <div className="mt-5 flex justify-between text-xs">
             <span className="text-[#e0deff]">Portfolio repaid</span>
             <span className="font-medium">{f ? `${repaidPct}%` : "—"}</span>
@@ -217,13 +217,13 @@ export function OverdueLoans() {
   return (
     <>
       <PageHeading title="Overdue loans" description="Track missed repayments and prioritize outstanding balances." />
-      <section aria-label="Overdue figures" className="mb-8 grid gap-6 lg:grid-cols-[360fr_648fr]">
+      <section aria-label="Overdue figures" className="mb-8 grid gap-6 xl:grid-cols-[360fr_648fr]">
         <div className="lw-rise flex min-h-[208px] flex-col rounded-3xl bg-red-bg p-6 text-[#b3261e]">
           <div className="flex items-start justify-between">
             <p className="text-sm font-medium">Total overdue amount</p>
             <Icon name="warning-2" className="text-ink" />
           </div>
-          {f ? <p className="mt-4 text-[32px] font-bold leading-tight tabular-nums">{fullMoney(f.overdue_amount, f.currency)}</p> : <Skeleton className="mt-4 h-10 w-56" />}
+          {f ? <p className="mt-4 break-words text-2xl font-bold leading-tight tabular-nums sm:text-[32px]">{fullMoney(f.overdue_amount, f.currency)}</p> : <Skeleton className="mt-4 h-10 w-full max-w-56" />}
           <p className="mt-3 text-sm">{f ? `${loans(f.overdue_count)} require attention` : ""}</p>
           <div className="mt-auto flex items-center justify-between border-t border-[#f2c4c4] pt-4">
             <span className="text-xs">Over 30 days</span>
@@ -238,7 +238,7 @@ export function OverdueLoans() {
           <div className="mt-4 flex h-4 overflow-hidden rounded-full bg-canvas" role="img" aria-label={parts.map((p) => `${p.label}: ${loans(count(p.key))}`).join(", ")}>
             {parts.map((p) => (sum > 0 ? <span key={p.key} className="h-full transition-[width] duration-700" style={{ width: `${(count(p.key) / sum) * 100}%`, background: p.color }} /> : null))}
           </div>
-          <div className="mt-4 grid grid-cols-3 gap-4">
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
             {parts.map((p) => (
               <div key={p.key}>
                 <p className="flex items-center gap-1.5 text-xs text-ink-2">

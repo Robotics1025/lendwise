@@ -70,6 +70,9 @@ abstract class BorrowGateway {
 
   /// Accepts the open offer on the request [reference].
   Future<void> acceptOffer(String reference);
+
+  /// Declines the open offer on the request [applicationId].
+  Future<void> declineOffer(String applicationId);
 }
 
 /// Level terms used without the API (CLAUDE.md: test-only data, not
@@ -130,6 +133,9 @@ class DevBorrowGateway implements BorrowGateway {
 
   @override
   Future<void> acceptOffer(String reference) async {}
+
+  @override
+  Future<void> declineOffer(String applicationId) async {}
 }
 
 class BorrowFlow {

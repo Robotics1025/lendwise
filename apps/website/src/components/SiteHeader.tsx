@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { NAV_LINKS, getAppUrl } from "@/content/site";
 
 import { Logo } from "./Logo";
@@ -13,10 +15,10 @@ export function SiteHeader() {
   return (
     <header className="fw-header">
       <div className="mx-auto max-w-[1440px] px-3 pt-4 sm:px-6 xl:px-[70px]">
-        <div className="fw-navbar relative flex h-[60px] items-center justify-between gap-2 rounded-[36px] px-4 sm:gap-4 sm:px-8 lg:h-[72px] xl:px-10">
-          <a href="#top" className="rounded-button text-[var(--fw-logo)]">
+        <div className="fw-navbar relative flex h-[60px] items-center justify-between gap-2 rounded-[36px] px-3 sm:gap-4 sm:px-8 lg:h-[72px] xl:px-10">
+          <Link href="/" className="rounded-button text-[var(--fw-logo)]">
             <Logo />
-          </a>
+          </Link>
 
           <nav aria-label="Main" className="hidden lg:block">
             <ul className="flex items-center gap-6 xl:gap-12">

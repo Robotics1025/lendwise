@@ -26,26 +26,46 @@ class FloatingNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.lw;
     final bottom = MediaQuery.paddingOf(context).bottom;
+    final narrow = MediaQuery.sizeOf(context).width < 360;
     return Container(
       color: c.page,
-      padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + bottom),
-      child: Container(
-        height: 66,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: const Color(0xFF141217),
-          borderRadius: BorderRadius.circular(33),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            for (final tab in NavTab.values)
-              _Tab(
-                tab: tab,
-                active: tab == current,
-                onTap: tab == current
-                    ? null
-                    : () {
+      padding: EdgeInsets.fromLTRB(
+        narrow ? 10 : 16,
+        8,
+        narrow ? 10 : 16,
+        8 + bottom,
+      ),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Container(
+            width: double.infinity,
+            height: 66,
+            padding: EdgeInsets.symmetric(horizontal: narrow ? 6 : 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF141217),
+              borderRadius: BorderRadius.circular(33),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (final tab in NavTab.values)
+                  if (tab == current)
+                    Flexible(
+                      child: _Tab(
+                        tab: tab,
+                        active: true,
+                        narrow: narrow,
+                        onTap: null,
+                      ),
+                    )
+                  else
+                    _Tab(
+                      tab: tab,
+                      active: false,
+                      narrow: narrow,
+                      onTap: () {
                         final route = _routes[tab]!;
                         if (GoRouter.of(context).configuration
                             .findMatch(Uri.parse(route))
@@ -53,8 +73,10 @@ class FloatingNav extends StatelessWidget {
                           context.go(route);
                         }
                       },
-              ),
-          ],
+                    ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -62,10 +84,16 @@ class FloatingNav extends StatelessWidget {
 }
 
 class _Tab extends StatelessWidget {
-  const _Tab({required this.tab, required this.active, required this.onTap});
+  const _Tab({
+    required this.tab,
+    required this.active,
+    required this.narrow,
+    required this.onTap,
+  });
 
   final NavTab tab;
   final bool active;
+  final bool narrow;
   final VoidCallback? onTap;
 
   static const _labels = {
@@ -88,7 +116,9 @@ class _Tab extends StatelessWidget {
           duration: const Duration(milliseconds: 260),
           curve: Curves.easeOutCubic,
           height: 48,
-          padding: EdgeInsets.symmetric(horizontal: active ? 16 : 14),
+          padding: EdgeInsets.symmetric(
+            horizontal: active ? (narrow ? 12 : 16) : (narrow ? 10 : 14),
+          ),
           decoration: BoxDecoration(
             color: active ? Colors.white : const Color(0xFF2D2931),
             borderRadius: BorderRadius.circular(24),
@@ -105,14 +135,18 @@ class _Tab extends StatelessWidget {
                     : const Color(0xFFDDD7E0),
               ),
               if (active) ...[
-                const SizedBox(width: 8),
-                Text(
-                  _labels[tab]!,
-                  style: lwText(
-                    15,
-                    weight: FontWeight.w700,
-                    color: const Color(0xFF17131A),
-                    height: 1.3,
+                SizedBox(width: narrow ? 6 : 8),
+                Flexible(
+                  child: Text(
+                    _labels[tab]!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: lwText(
+                      15,
+                      weight: FontWeight.w700,
+                      color: const Color(0xFF17131A),
+                      height: 1.3,
+                    ),
                   ),
                 ),
               ],

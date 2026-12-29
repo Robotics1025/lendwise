@@ -11,11 +11,12 @@ pytest.importorskip("testcontainers.postgres")
 
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import Engine, insert
+from sqlalchemy import Engine, MetaData, insert
 from sqlalchemy.exc import IntegrityError
 
 from lending.shared.application.errors import Conflict
 from lending.support.domain.ticket import Category, Ticket
+from lending.support.infrastructure.assistant_postgres import metadata as assistant_metadata
 from lending.support.infrastructure.postgres import PostgresSupportStore, metadata, tickets
 from tests.integration.conftest import truncate_all
 
@@ -30,6 +31,10 @@ def clean(engine: Engine) -> Engine:
 
 
 def test_support_migration_matches_adapter_table_definitions(engine: Engine) -> None:
+    combined = MetaData(schema="support")
+    for source in (metadata, assistant_metadata):
+        for table in source.tables.values():
+            table.to_metadata(combined)
     with engine.connect() as conn:
         context = MigrationContext.configure(
             conn,
@@ -38,7 +43,7 @@ def test_support_migration_matches_adapter_table_definitions(engine: Engine) -> 
                 "include_name": lambda name, type_, _: type_ != "schema" or name == "support",
             },
         )
-        assert compare_metadata(context, metadata) == []
+        assert compare_metadata(context, combined) == []
 
 
 def _row(**overrides: object) -> dict[str, object]:

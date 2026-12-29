@@ -58,27 +58,34 @@ class OfferReviewScreen extends StatelessWidget {
     final hh = offer.expiresAt.hour.toString().padLeft(2, '0');
     final mm = offer.expiresAt.minute.toString().padLeft(2, '0');
     final day = shortDate(offer.expiresAt).replaceAll(RegExp(r' \d{4}$'), '');
-    Widget term(String k, String v, {bool strong = false}) => Row(
-      children: [
-        Expanded(
-          child: Text(
-            k,
-            style: lwText(
-              14,
-              weight: strong ? FontWeight.w700 : FontWeight.w400,
-              color: strong ? c.ink : c.inkSoft,
+    Widget term(String k, String v, {bool strong = false}) => LayoutBuilder(
+      builder: (context, box) => Row(
+        children: [
+          Expanded(
+            child: Text(
+              k,
+              style: lwText(
+                14,
+                weight: strong ? FontWeight.w700 : FontWeight.w400,
+                color: strong ? c.ink : c.inkSoft,
+              ),
             ),
           ),
-        ),
-        Text(
-          v,
-          style: lwText(
-            strong ? 17 : 14,
-            weight: FontWeight.w700,
-            color: c.ink,
+          const SizedBox(width: 12),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+            child: Text(
+              v,
+              textAlign: TextAlign.end,
+              style: lwText(
+                strong ? 17 : 14,
+                weight: FontWeight.w700,
+                color: c.ink,
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
     return Scaffold(
       backgroundColor: c.page,
@@ -109,123 +116,145 @@ class OfferReviewScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Text(
-                    'Review your offer',
-                    style: lwText(
-                      18,
-                      weight: FontWeight.w700,
-                      color: c.ink,
-                      height: 1.3,
+                  Expanded(
+                    child: Text(
+                      'Review your offer',
+                      style: lwText(
+                        18,
+                        weight: FontWeight.w700,
+                        color: c.ink,
+                        height: 1.3,
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 23),
-              Container(
-                height: 142,
-                padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
-                decoration: BoxDecoration(
-                  color: context.c(0xF0E6F5),
-                  borderRadius: BorderRadius.circular(23),
-                ),
-                child: Stack(
-                  children: [
-                    const Positioned(
-                      right: 6,
-                      top: 0,
-                      child: LwSvg('card_mark_22', width: 22, height: 22),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Amount you’ll receive',
-                          style: lwText(
-                            14,
-                            weight: FontWeight.w500,
-                            color: c.inkSoft,
-                          ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(top: 23, bottom: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        constraints: const BoxConstraints(minHeight: 142),
+                        padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+                        decoration: BoxDecoration(
+                          color: context.c(0xF0E6F5),
+                          borderRadius: BorderRadius.circular(23),
                         ),
-                        const SizedBox(height: 7),
-                        TweenAnimationBuilder<double>(
-                          tween: Tween(begin: 0, end: offer.amount.toDouble()),
-                          duration: const Duration(milliseconds: 700),
-                          curve: Curves.easeOutCubic,
-                          builder: (_, v, _) => Text(
-                            'UGX ${ugx(v.round())}',
+                        child: Stack(
+                          children: [
+                            const Positioned(
+                              right: 6,
+                              top: 0,
+                              child: LwSvg('card_mark_22', width: 22, height: 22),
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 32),
+                                  child: Text(
+                                    'Amount you’ll receive',
+                                    style: lwText(
+                                      14,
+                                      weight: FontWeight.w500,
+                                      color: c.inkSoft,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 7),
+                                TweenAnimationBuilder<double>(
+                                  tween: Tween(begin: 0, end: offer.amount.toDouble()),
+                                  duration: const Duration(milliseconds: 700),
+                                  curve: Curves.easeOutCubic,
+                                  builder: (_, v, _) => FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      'UGX ${ugx(v.round())}',
+                                      style: lwText(
+                                        35,
+                                        weight: FontWeight.w700,
+                                        color: c.ink,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 11),
+                                PayoutLine(
+                                  offer.payoutLabel,
+                                  text: 'Sent to ${offer.payoutLabel}',
+                                  style: lwText(14, color: c.inkSoft),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 17),
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          borderRadius: BorderRadius.circular(22),
+                        ),
+                        child: Column(
+                          children: [
+                            term('Interest', 'UGX ${ugx(offer.interest)}'),
+                            if (offer.lateFeePercent > 0) ...[
+                              const SizedBox(height: 22),
+                              term('If a weekly payment is missed', '${_pct(offer.lateFeePercent)} of it, once'),
+                            ],
+                            const SizedBox(height: 22),
+                            term('Due date', shortDate(offer.dueDate)),
+                            const SizedBox(height: 14),
+                            Container(height: 1, color: context.c(0xECE7EF)),
+                            const SizedBox(height: 13),
+                            term(
+                              'Total to repay',
+                              'UGX ${ugx(offer.total)}',
+                              strong: true,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 17),
+                      LwPressable(
+                        onTap: onAgreement,
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 47),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.surface,
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            'Read loan agreement',
+                            textAlign: TextAlign.center,
                             style: lwText(
-                              35,
+                              15,
                               weight: FontWeight.w700,
-                              color: c.ink,
+                              color: context.isDark
+                                  ? const Color(0xFFDCB0F4)
+                                  : const Color(0xFF612785),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 11),
-                        PayoutLine(
-                          offer.payoutLabel,
-                          text: 'Sent to ${offer.payoutLabel}',
-                          style: lwText(14, color: c.inkSoft),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 17),
-              Container(
-                padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
-                decoration: BoxDecoration(
-                  color: c.surface,
-                  borderRadius: BorderRadius.circular(22),
-                ),
-                child: Column(
-                  children: [
-                    term('Interest', 'UGX ${ugx(offer.interest)}'),
-                    if (offer.lateFeePercent > 0) ...[
-                      const SizedBox(height: 22),
-                      term('If a weekly payment is missed', '${_pct(offer.lateFeePercent)} of it, once'),
+                      ),
+                      const SizedBox(height: 17),
+                      Text(
+                        'Offer expires $day at $hh:$mm.',
+                        style: lwText(13, color: c.inkSoft),
+                      ),
                     ],
-                    const SizedBox(height: 22),
-                    term('Due date', shortDate(offer.dueDate)),
-                    const SizedBox(height: 14),
-                    Container(height: 1, color: context.c(0xECE7EF)),
-                    const SizedBox(height: 13),
-                    term(
-                      'Total to repay',
-                      'UGX ${ugx(offer.total)}',
-                      strong: true,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 17),
-              LwPressable(
-                onTap: onAgreement,
-                child: Container(
-                  height: 47,
-                  decoration: BoxDecoration(
-                    color: c.surface,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    'Read loan agreement',
-                    style: lwText(
-                      15,
-                      weight: FontWeight.w700,
-                      color: context.isDark
-                          ? const Color(0xFFDCB0F4)
-                          : const Color(0xFF612785),
-                    ),
                   ),
                 ),
               ),
-              const SizedBox(height: 17),
-              Text(
-                'Offer expires $day at $hh:$mm.',
-                style: lwText(13, color: c.inkSoft),
-              ),
-              const Spacer(),
               LwButton(label: 'Accept offer', height: 54, onPressed: onAccept),
               const SizedBox(height: 11),
               LwButton(
@@ -255,41 +284,39 @@ Future<bool> showOfferSheet(
   if (offer != null) height = 490;
   final ok = await showLwSheet<bool>(context, (ctx) {
     final c = ctx.lw;
-    return SizedBox(
-      height: height - 16 - MediaQuery.paddingOf(ctx).bottom.clamp(0, 34),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 21, 22, 19),
-        child: Column(
-          children: [
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 21, 22, 19),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: lwText(22, weight: FontWeight.w700, color: c.ink),
+          ),
+          const SizedBox(height: 14),
+          if (offer != null)
+            _AcceptSummary(offer: offer)
+          else
             Text(
-              title,
+              body,
               textAlign: TextAlign.center,
-              style: lwText(22, weight: FontWeight.w700, color: c.ink),
+              style: lwText(14, color: c.inkSoft),
             ),
-            const SizedBox(height: 14),
-            if (offer != null)
-              _AcceptSummary(offer: offer)
-            else
-              Text(
-                body,
-                textAlign: TextAlign.center,
-                style: lwText(14, color: c.inkSoft),
-              ),
-            const Spacer(),
-            LwButton(
-              label: confirm,
-              height: 48,
-              onPressed: () => Navigator.of(ctx).pop(true),
-            ),
-            const SizedBox(height: 8),
-            LwButton(
-              label: cancel,
-              kind: LwButtonKind.sheetSecondary,
-              height: 38,
-              onPressed: () => Navigator.of(ctx).pop(false),
-            ),
-          ],
-        ),
+          const SizedBox(height: 20),
+          LwButton(
+            label: confirm,
+            height: 48,
+            onPressed: () => Navigator.of(ctx).pop(true),
+          ),
+          const SizedBox(height: 8),
+          LwButton(
+            label: cancel,
+            kind: LwButtonKind.sheetSecondary,
+            height: 38,
+            onPressed: () => Navigator.of(ctx).pop(false),
+          ),
+        ],
       ),
     );
   });
@@ -309,19 +336,26 @@ class _AcceptSummary extends StatelessWidget {
     final soft = c.inkSoft;
     Widget row(String label, String value, {bool strong = false}) => Padding(
       padding: const EdgeInsets.only(top: 10),
-      child: Row(
-        children: [
-          Expanded(child: Text(label, style: lwText(14, color: soft, height: 1.3))),
-          Text(
-            value,
-            style: lwText(
-              strong ? 17 : 15,
-              weight: strong ? FontWeight.w700 : FontWeight.w600,
-              color: c.ink,
-              height: 1.3,
+      child: LayoutBuilder(
+        builder: (context, box) => Row(
+          children: [
+            Expanded(child: Text(label, style: lwText(14, color: soft, height: 1.3))),
+            const SizedBox(width: 12),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+              child: Text(
+                value,
+                textAlign: TextAlign.end,
+                style: lwText(
+                  strong ? 17 : 15,
+                  weight: strong ? FontWeight.w700 : FontWeight.w600,
+                  color: c.ink,
+                  height: 1.3,
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
     return Column(

@@ -39,76 +39,97 @@ class _ReferralScreenState extends State<ReferralScreen> {
       child: Scaffold(
         backgroundColor: c.page,
         body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 6, 20, 22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LwPressable(
-                  onTap: widget.onDone,
-                  child: Container(
-                    width: 64,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: c.surface,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      'Back',
-                      style: lwText(15, weight: FontWeight.w700, color: c.ink),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 27),
-                Text(
-                  'Referral code',
-                  style: lwText(27, weight: FontWeight.w700, color: c.ink),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Enter the invite code shared by a friend. This step is optional.',
-                  style: lwText(15, color: c.inkSoft),
-                ),
-                const SizedBox(height: 32),
-                Container(
-                  height: 59,
-                  decoration: BoxDecoration(
-                    color: c.surface,
-                    borderRadius: BorderRadius.circular(17),
-                    border: Border.all(
-                      color: context.isDark
-                          ? const Color(0xFF494050)
-                          : const Color(0xFFDACFE0),
-                    ),
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 15),
-                  alignment: Alignment.centerLeft,
-                  child: TextField(
-                    controller: _code,
-                    autofocus: widget.flow.referralCode == null,
-                    textCapitalization: TextCapitalization.characters,
-                    onChanged: (_) => setState(() {}),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
-                      LengthLimitingTextInputFormatter(16),
-                    ],
-                    style: lwText(17, weight: FontWeight.w500, color: c.ink),
-                    cursorColor: c.ink,
-                    decoration: InputDecoration(
-                      isCollapsed: true,
-                      border: InputBorder.none,
-                      hintText: 'Enter code',
-                      hintStyle: lwText(
-                        17,
-                        weight: FontWeight.w500,
-                        color: c.inkSoft,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      LwPressable(
+                        onTap: widget.onDone,
+                        child: Container(
+                          constraints: const BoxConstraints(
+                            minWidth: 64,
+                            minHeight: 42,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.surface,
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Center(
+                            widthFactor: 1,
+                            heightFactor: 1,
+                            child: Text(
+                              'Back',
+                              style: lwText(15, weight: FontWeight.w700, color: c.ink),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 27),
+                      Text(
+                        'Referral code',
+                        style: lwText(27, weight: FontWeight.w700, color: c.ink),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Enter the invite code shared by a friend. This step is optional.',
+                        style: lwText(15, color: c.inkSoft),
+                      ),
+                      const SizedBox(height: 32),
+                      Container(
+                        constraints: const BoxConstraints(minHeight: 59),
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          borderRadius: BorderRadius.circular(17),
+                          border: Border.all(
+                            color: context.isDark
+                                ? const Color(0xFF494050)
+                                : const Color(0xFFDACFE0),
+                          ),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 15,
+                          vertical: 10,
+                        ),
+                        alignment: Alignment.centerLeft,
+                        child: TextField(
+                          controller: _code,
+                          autofocus: widget.flow.referralCode == null,
+                          textCapitalization: TextCapitalization.characters,
+                          onChanged: (_) => setState(() {}),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+                            LengthLimitingTextInputFormatter(16),
+                          ],
+                          style: lwText(17, weight: FontWeight.w500, color: c.ink),
+                          cursorColor: c.ink,
+                          decoration: InputDecoration(
+                            isCollapsed: true,
+                            border: InputBorder.none,
+                            hintText: 'Enter code',
+                            hintStyle: lwText(
+                              17,
+                              weight: FontWeight.w500,
+                              color: c.inkSoft,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const Spacer(),
-                AnimatedSwitcher(
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+                child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 200),
                   child: _code.text.trim().isEmpty
                       ? LwButton(
@@ -131,8 +152,8 @@ class _ReferralScreenState extends State<ReferralScreen> {
                           },
                         ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

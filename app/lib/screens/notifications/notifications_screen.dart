@@ -111,46 +111,42 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     Widget filter(NoticeFilter f, String label) {
       final on = _filter == f;
-      return Expanded(
-        child: GestureDetector(
-          onTap: () => setState(() => _filter = f),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
-            decoration: BoxDecoration(
-              color: on ? const Color(0xFF662589) : c.surface,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Flexible(
-                  child: Text(label,
-                      maxLines: 1,
-                      overflow: TextOverflow.fade,
-                      softWrap: false,
-                      style: lwText(14,
-                          weight: FontWeight.w600,
-                          color: on ? Colors.white : ink,
+      return GestureDetector(
+        onTap: () => setState(() => _filter = f),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            color: on ? const Color(0xFF662589) : c.surface,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: lwText(14,
+                      weight: FontWeight.w600,
+                      color: on ? Colors.white : ink,
+                      height: 1.3)),
+              if (f == NoticeFilter.all && unread > 0) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: on ? const Color(0xFF8039A2) : context.c(0xEFE2F6),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text('$unread',
+                      style: lwText(12,
+                          weight: FontWeight.w700,
+                          color: on ? Colors.white : purple,
                           height: 1.3)),
                 ),
-                if (f == NoticeFilter.all && unread > 0) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    decoration: BoxDecoration(
-                      color: on ? const Color(0xFF8039A2) : context.c(0xEFE2F6),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text('$unread',
-                        style: lwText(12,
-                            weight: FontWeight.w700,
-                            color: on ? Colors.white : purple,
-                            height: 1.3)),
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
         ),
       );
@@ -204,6 +200,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   color: ink,
                                   height: 1.3)),
                         ),
+                        const SizedBox(width: 8),
                         Text(time,
                             style: lwText(12,
                                 weight: FontWeight.w500, color: soft, height: 1.3)),
@@ -288,8 +285,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           LwPressable(
                             onTap: widget.onTurnOn,
                             child: Container(
-                              height: 36,
-                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              constraints: const BoxConstraints(minHeight: 36),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 6,
+                              ),
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: LwColors.yellow,
@@ -331,16 +331,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       ],
                     ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      filter(NoticeFilter.all, 'All'),
-                      const SizedBox(width: 6),
-                      filter(NoticeFilter.money, 'Money'),
-                      const SizedBox(width: 6),
-                      filter(NoticeFilter.reminders, 'Reminders'),
-                      const SizedBox(width: 6),
-                      filter(NoticeFilter.account, 'Account'),
-                    ],
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        filter(NoticeFilter.all, 'All'),
+                        const SizedBox(width: 6),
+                        filter(NoticeFilter.money, 'Money'),
+                        const SizedBox(width: 6),
+                        filter(NoticeFilter.reminders, 'Reminders'),
+                        const SizedBox(width: 6),
+                        filter(NoticeFilter.account, 'Account'),
+                      ],
+                    ),
                   ),
                   if (shown.isEmpty)
                     Padding(

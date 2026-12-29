@@ -556,3 +556,52 @@ def test_nationality_is_ugandan(typed: str) -> None:
 
 def test_district_is_stored_upper_case() -> None:
     assert BorrowerProfile.parse({**PROFILE, "district": " kampala "}).district == "KAMPALA"
+
+
+# --- Password login lockout ----------------------------------------------------------------
+
+
+def test_fifth_wrong_password_locks_for_fifteen_minutes() -> None:
+    target = account()
+    for expected in range(1, 5):
+        target.record_password_failure(NOW)
+        assert target.password_failures == expected
+        assert not target.password_locked(NOW)
+    target.record_password_failure(NOW)
+    assert target.password_failures == 0
+    assert target.password_locked(NOW + timedelta(minutes=14, seconds=59))
+    assert not target.password_locked(NOW + timedelta(minutes=15))
+
+
+def test_password_success_clears_failures_and_lockout() -> None:
+    target = account()
+    for _ in range(4):
+        target.record_password_failure(NOW)
+    target.record_password_success()
+    assert (target.password_failures, target.password_locked_until) == (0, None)
+    for _ in range(5):
+        target.record_password_failure(NOW)
+    assert target.password_locked(NOW)
+    target.record_password_success()
+    assert (target.password_failures, target.password_locked_until) == (0, None)
+    assert not target.password_locked(NOW)
+
+
+def test_reset_password_clears_password_lockout() -> None:
+    target = account()
+    for _ in range(5):
+        target.record_password_failure(NOW)
+    assert target.password_locked(NOW)
+    target.reset_password("new-hash")
+    assert (target.password_failures, target.password_locked_until) == (0, None)
+    assert not target.password_locked(NOW)
+
+
+def test_set_password_clears_password_lockout() -> None:
+    target = account()
+    for _ in range(5):
+        target.record_password_failure(NOW)
+    assert target.password_locked(NOW)
+    target.set_password("new-hash", NOW)
+    assert (target.password_failures, target.password_locked_until) == (0, None)
+    assert not target.password_locked(NOW)

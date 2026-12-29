@@ -62,9 +62,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Anchor targets clear the top of the viewport. */
+/* Anchor targets clear the sticky floating navbar. */
 [id] {
-  scroll-margin-top: 1rem;
+  scroll-margin-top: 6rem;
+}
+@media (min-width: 1024px) {
+  [id] {
+    scroll-margin-top: 6.5rem;
+  }
 }
 
 /* Visible focus everywhere: green on light, mint on dark. */

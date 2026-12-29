@@ -5,8 +5,10 @@ from uuid import UUID, uuid4
 import pytest
 
 from lending.origination.application.commands import (
+    AcceptOffer,
     ApplicantInput,
     DecideApplication,
+    DeclineOffer,
     SubmitApplication,
 )
 from lending.origination.application.errors import LoanInProgress
@@ -16,6 +18,7 @@ from lending.origination.domain.events import (
     ApplicationRejected,
     ApplicationSubmitted,
     LoanApproved,
+    OfferDeclined,
 )
 from lending.origination.domain.loan_application import InvalidApplication
 from lending.origination.infrastructure.in_memory import (
@@ -93,6 +96,10 @@ def decide_cmd(
         reason_codes=codes,
         note=note,
     )
+
+
+def decline_cmd(application_id: str, key: str = "dec-1") -> DeclineOffer:
+    return DeclineOffer(idempotency_key=key, application_id=application_id)
 
 
 def events_of(store: InMemoryOriginationStore, kind: type) -> list[object]:
@@ -382,3 +389,108 @@ def test_applying_again_is_allowed_after_a_rejection(
     second = service.submit(borrower, submit_cmd("k-2"))
 
     assert second.status == "submitted"
+
+
+# --- Offer decline ------------------------------------------------------------------------
+
+
+def test_decline_offer_updates_status_emits_event_and_replays(
+    service: OriginationService,
+    store: InMemoryOriginationStore,
+    clock: FixedClock,
+    borrower: Actor,
+    officer: Actor,
+) -> None:
+    app = service.submit(borrower, submit_cmd("k-1"))
+    service.decide(officer, decide_cmd(app.id))
+    clock.current += timedelta(hours=1)
+
+    first = service.decline_offer(borrower, decline_cmd(app.id, key="decline-1"))
+    declined_at = clock.current
+    clock.current += timedelta(hours=2)
+    second = service.decline_offer(borrower, decline_cmd(app.id, key="decline-1"))
+
+    assert first == second
+    assert first.status == "offer_declined"
+    assert first.offer is not None and first.offer.accepted_at is None
+    assert "actor_id" not in first.to_dict()["decision"]
+    assert "note" not in first.to_dict()["decision"]
+    [event] = events_of(store, OfferDeclined)
+    assert isinstance(event, OfferDeclined)
+    assert (str(event.application_id), event.borrower_id, event.occurred_at) == (
+        app.id,
+        borrower.id,
+        declined_at,
+    )
+    assert service.accepted_offers(borrower.id) == []
+    assert service.offers_expiring(declined_at, declined_at + timedelta(days=30)) == []
+
+
+def test_decline_key_reuse_for_other_application_conflicts(
+    service: OriginationService, borrower: Actor, officer: Actor
+) -> None:
+    first = service.submit(borrower, submit_cmd("k-1"))
+    service.decide(officer, decide_cmd(first.id, key="d-1"))
+    service.decline_offer(borrower, decline_cmd(first.id, key="decline-1"))
+
+    with pytest.raises(IdempotencyConflict):
+        service.decline_offer(borrower, decline_cmd(str(uuid4()), key="decline-1"))
+
+
+def test_declining_offer_immediately_unblocks_new_application(
+    service: OriginationService, borrower: Actor, officer: Actor
+) -> None:
+    first = service.submit(borrower, submit_cmd("k-1"))
+    service.decide(officer, decide_cmd(first.id))
+    with pytest.raises(LoanInProgress):
+        service.submit(borrower, submit_cmd("k-2"))
+
+    declined = service.decline_offer(borrower, decline_cmd(first.id))
+    assert declined.status == "offer_declined"
+
+    second = service.submit(borrower, submit_cmd("k-2"))
+    assert second.status == "submitted"
+
+
+def test_decline_offer_rejects_expired_accepted_declined_submitted_and_rejected(
+    service: OriginationService,
+    clock: FixedClock,
+    borrower: Actor,
+    officer: Actor,
+) -> None:
+    submitted = service.submit(borrower, submit_cmd("k-sub"))
+    with pytest.raises(StateConflict):
+        service.decline_offer(borrower, decline_cmd(submitted.id, key="dec-sub"))
+
+    service.decide(officer, decide_cmd(submitted.id, key="d-rej", outcome="reject"))
+    with pytest.raises(StateConflict):
+        service.decline_offer(borrower, decline_cmd(submitted.id, key="dec-rej"))
+
+    accepted_app = service.submit(borrower, submit_cmd("k-acc"))
+    approved_view = service.decide(officer, decide_cmd(accepted_app.id, key="d-acc"))
+    assert approved_view.offer is not None
+    service.accept_offer(
+        borrower,
+        AcceptOffer(
+            idempotency_key="accept-1",
+            application_id=accepted_app.id,
+            quote_total_repayable=approved_view.offer.quote.total_repayable,
+            confirmation_text=approved_view.offer.confirmation_text_required,
+        ),
+    )
+    with pytest.raises(StateConflict):
+        service.decline_offer(borrower, decline_cmd(accepted_app.id, key="dec-acc"))
+
+    # A second borrower exercises expired and already-declined without open-loan interference.
+    other = Actor("borrower-2", borrower.roles)
+    expired_app = service.submit(other, submit_cmd("k-exp", borrower_id=other.id))
+    service.decide(officer, decide_cmd(expired_app.id, key="d-exp"))
+    clock.current += timedelta(days=7)
+    with pytest.raises(StateConflict, match="expired"):
+        service.decline_offer(other, decline_cmd(expired_app.id, key="dec-exp"))
+
+    declined_app = service.submit(other, submit_cmd("k-dec", borrower_id=other.id))
+    service.decide(officer, decide_cmd(declined_app.id, key="d-dec"))
+    service.decline_offer(other, decline_cmd(declined_app.id, key="dec-1"))
+    with pytest.raises(StateConflict):
+        service.decline_offer(other, decline_cmd(declined_app.id, key="dec-2"))

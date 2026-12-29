@@ -347,6 +347,29 @@ def test_set_password(client: TestClient, mailbox: InMemoryEmailSender) -> None:
     assert client.post("/v1/auth/login", json=credentials).status_code == 200
 
 
+def test_fifth_wrong_password_returns_429_login_locked(
+    client: TestClient, mailbox: InMemoryEmailSender, clock: FixedClock
+) -> None:
+    signed_in(client, mailbox)
+    wrong = {"email": "amina@example.com", "password": "wrong password!!"}
+    for _ in range(4):
+        response = client.post("/v1/auth/login", json=wrong)
+        assert (response.status_code, response.json()["error"]) == (401, "invalid_credentials")
+    locked = client.post("/v1/auth/login", json=wrong)
+    assert (locked.status_code, locked.json()["error"]) == (429, "login_locked")
+    blocked = client.post(
+        "/v1/auth/login", json={"email": "amina@example.com", "password": PASSWORD}
+    )
+    assert (blocked.status_code, blocked.json()["error"]) == (429, "login_locked")
+    clock.current += timedelta(minutes=15)
+    assert (
+        client.post(
+            "/v1/auth/login", json={"email": "amina@example.com", "password": PASSWORD}
+        ).status_code
+        == 200
+    )
+
+
 @pytest.mark.parametrize(
     "body", [{}, {"password": 1234567890}, {"password": PASSWORD, "current": "x"}]
 )

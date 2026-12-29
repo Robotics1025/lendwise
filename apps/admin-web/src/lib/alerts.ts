@@ -9,12 +9,12 @@ type Kind = "success" | "error" | "warning" | "info";
 const load = () => import("sweetalert2").then((m) => m.default);
 
 const popupClass = {
-  popup: "!rounded-3xl !p-8 !font-sans",
+  popup: "!rounded-3xl !p-5 sm:!p-8 !font-sans",
   title: "!text-2xl !font-semibold !text-ink",
   htmlContainer: "!text-sm !text-ink-2",
   actions: "!mt-6 !gap-3",
-  confirmButton: "h-12 min-w-[140px] rounded-xl bg-brand px-6 text-sm font-medium text-white hover:bg-brand-hover",
-  cancelButton: "h-12 min-w-[140px] rounded-xl border border-line bg-surface px-6 text-sm font-medium text-ink hover:bg-canvas",
+  confirmButton: "h-12 min-w-[120px] rounded-xl bg-brand px-6 text-sm font-medium text-white hover:bg-brand-hover sm:min-w-[140px]",
+  cancelButton: "h-12 min-w-[120px] rounded-xl border border-line bg-surface px-6 text-sm font-medium text-ink hover:bg-canvas sm:min-w-[140px]",
 };
 
 /** A centred message after something important finished, such as an approval. */

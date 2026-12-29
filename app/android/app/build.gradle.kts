@@ -1,7 +1,25 @@
+import java.util.Properties
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val keystorePropertiesFile = rootProject.file("key.properties")
+val hasKeystoreProperties = keystorePropertiesFile.exists()
+val keystoreProperties = Properties()
+if (hasKeystoreProperties) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+}
+val allowDebugReleaseSigning =
+    providers.gradleProperty("allowDebugReleaseSigning")
+        .map { it.equals("true", ignoreCase = true) }
+        .getOrElse(false)
+val isReleaseBuildRequested = gradle.startParameter.taskNames.any { taskName ->
+    taskName.contains("Release", ignoreCase = true) ||
+        taskName.contains("bundle", ignoreCase = true)
 }
 
 android {
@@ -31,11 +49,39 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasKeystoreProperties) {
+            create("release") {
+                val storeFilePath = keystoreProperties.getProperty("storeFile")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: throw GradleException("Missing storeFile in android/key.properties.")
+                val storePwd = keystoreProperties.getProperty("storePassword")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: throw GradleException("Missing storePassword in android/key.properties.")
+                val alias = keystoreProperties.getProperty("keyAlias")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: throw GradleException("Missing keyAlias in android/key.properties.")
+                val keyPwd = keystoreProperties.getProperty("keyPassword")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: throw GradleException("Missing keyPassword in android/key.properties.")
+                storeFile = file(storeFilePath)
+                storePassword = storePwd
+                keyAlias = alias
+                keyPassword = keyPwd
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = when {
+                hasKeystoreProperties -> signingConfigs.getByName("release")
+                allowDebugReleaseSigning -> signingConfigs.getByName("debug")
+                isReleaseBuildRequested -> throw GradleException(
+                    "Missing android/key.properties for release signing. Copy android/key.properties.example or pass -PallowDebugReleaseSigning=true for local testing.",
+                )
+                else -> signingConfigs.getByName("debug")
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

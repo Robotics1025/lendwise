@@ -16,6 +16,8 @@ export function applicationPill(status: ApplicationStatus, loan?: Pick<LoanView,
       return { label: "Rejected", tone: "red" };
     case "offer_expired":
       return { label: "Offer expired", tone: "grey" };
+    case "offer_declined":
+      return { label: "Offer declined", tone: "grey" };
     case "offer_accepted":
       if (!loan) return { label: "Disbursing", tone: "lavender" };
       if (loan.status === "active" || loan.status === "repaid") return { label: "Disbursed", tone: "green" };

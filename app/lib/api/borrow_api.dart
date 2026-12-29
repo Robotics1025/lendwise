@@ -117,6 +117,7 @@ class ApiBorrowGateway implements BorrowGateway {
           return const LoanDecision.declined(null);
         }
         if (status == 'offer_expired') return const LoanDecision.declined('This offer has expired.');
+        if (status == 'offer_declined') return const LoanDecision.declined('You declined this offer.');
       } on ApiException {
         // Try again shortly.
       }
@@ -137,6 +138,18 @@ class ApiBorrowGateway implements BorrowGateway {
         'quote_total_repayable': (offer['quote'] as Map)['total_repayable'],
         'confirmation_text': offer['confirmation_text_required'],
       },
+    );
+  }
+
+  @override
+  Future<void> declineOffer(String applicationId) async {
+    if (applicationId.isEmpty) {
+      throw const ApiException('This offer is no longer open.');
+    }
+    await backend.api.request(
+      'POST',
+      '/v1/loan-applications/$applicationId/offer/decline',
+      idempotent: true,
     );
   }
 

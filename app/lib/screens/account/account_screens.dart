@@ -150,20 +150,30 @@ class SettingsRow extends StatelessWidget {
                 ),
               ),
             ),
-            if (trailingText != null)
-              Text(
-                trailingText!,
-                style: lwText(14, color: context.lw.inkSoft, height: 1.3),
-              )
-            else if (toggle != null)
-              LwSwitch(value: toggle!, onChanged: onToggle)
-            else if ((!danger || tile != null) && onTap != null)
+            if (trailingText != null) ...[
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 140),
+                child: Text(
+                  trailingText!,
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: lwText(14, color: context.lw.inkSoft, height: 1.3),
+                ),
+              ),
+            ] else if (toggle != null) ...[
+              const SizedBox(width: 8),
+              LwSwitch(value: toggle!, onChanged: onToggle),
+            ] else if ((!danger || tile != null) && onTap != null) ...[
+              const SizedBox(width: 8),
               LwSvg(
                 'acc_chev',
                 width: 20,
                 height: 20,
                 color: context.c(0x655B6D),
               ),
+            ],
           ],
         ),
       ),
@@ -268,13 +278,18 @@ class _TitledPage extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: _RoundBack(onTap: onBack),
                 ),
-                Text(
-                  title,
-                  style: lwText(
-                    20,
-                    weight: FontWeight.w700,
-                    color: _rowInk(context),
-                    height: 1.3,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 52),
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: lwText(
+                      20,
+                      weight: FontWeight.w700,
+                      color: _rowInk(context),
+                      height: 1.3,
+                    ),
                   ),
                 ),
               ],
@@ -347,13 +362,18 @@ class AccountScreen extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     child: _RoundBack(onTap: onBack),
                   ),
-                  Text(
-                    'Profile',
-                    style: lwText(
-                      20,
-                      weight: FontWeight.w700,
-                      color: _rowInk(context),
-                      height: 1.3,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 52),
+                    child: Text(
+                      'Profile',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: lwText(
+                        20,
+                        weight: FontWeight.w700,
+                        color: _rowInk(context),
+                        height: 1.3,
+                      ),
                     ),
                   ),
                 ],
@@ -363,65 +383,84 @@ class AccountScreen extends StatelessWidget {
             LwPressable(
               // Profile details exist only once onboarding is done.
               onTap: () => onOpen(idState == IdState.confirmed ? 'details' : 'verify'),
-              child: Container(
-                height: 76,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: c.surface,
-                  borderRadius: BorderRadius.circular(23),
-                ),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 22,
-                      backgroundColor: c.lavender,
-                      backgroundImage: avatar,
-                      child: avatar == null
-                          ? LwSvg('nav_account', width: 22, height: 22, color: c.inkPurple)
-                          : null,
+              child: Builder(
+                builder: (context) {
+                  final stackBadge =
+                      MediaQuery.sizeOf(context).width < 360 ||
+                      MediaQuery.textScalerOf(context).scale(1) > 1.2;
+                  return Container(
+                    constraints: const BoxConstraints(minHeight: 76),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name.isEmpty ? 'Your account' : name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: lwText(
-                              17,
-                              weight: FontWeight.w700,
-                              color: _rowInk(context),
-                              height: 1.3,
-                            ),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      borderRadius: BorderRadius.circular(23),
+                    ),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 22,
+                          backgroundColor: c.lavender,
+                          backgroundImage: avatar,
+                          child: avatar == null
+                              ? LwSvg('nav_account', width: 22, height: 22, color: c.inkPurple)
+                              : null,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name.isEmpty ? 'Your account' : name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: lwText(
+                                  17,
+                                  weight: FontWeight.w700,
+                                  color: _rowInk(context),
+                                  height: 1.3,
+                                ),
+                              ),
+                              Text(
+                                phone,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: lwText(14, color: c.inkSoft, height: 1.3),
+                              ),
+                              if (stackBadge) ...[
+                                const SizedBox(height: 6),
+                                _IdBadge(state: idState),
+                              ],
+                            ],
                           ),
-                          Text(
-                            phone,
-                            style: lwText(14, color: c.inkSoft, height: 1.3),
-                          ),
+                        ),
+                        if (!stackBadge) ...[
+                          const SizedBox(width: 8),
+                          _IdBadge(state: idState),
                         ],
-                      ),
+                        const SizedBox(width: 8),
+                        LwSvg(
+                          'acc_chev',
+                          width: 20,
+                          height: 20,
+                          color: context.c(0x655B6D),
+                        ),
+                      ],
                     ),
-                    _IdBadge(state: idState),
-                    const SizedBox(width: 8),
-                    LwSvg(
-                      'acc_chev',
-                      width: 20,
-                      height: 20,
-                      color: context.c(0x655B6D),
-                    ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
             const SizedBox(height: 16),
             LwPressable(
               onTap: () => onOpen('level'),
               child: Container(
-                height: 86,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                constraints: const BoxConstraints(minHeight: 86),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: BoxDecoration(
                   color: const Color(0xFF261633),
                   borderRadius: BorderRadius.circular(24),
@@ -464,9 +503,10 @@ class AccountScreen extends StatelessWidget {
                         ],
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Container(
-                      height: 34,
-                      padding: const EdgeInsets.only(left: 11, right: 8),
+                      constraints: const BoxConstraints(minHeight: 34),
+                      padding: const EdgeInsets.fromLTRB(11, 6, 8, 6),
                       decoration: BoxDecoration(
                         color: const Color(0xFF4A3159),
                         borderRadius: BorderRadius.circular(17),
@@ -758,7 +798,8 @@ class PaymentMethodsScreen extends StatelessWidget {
                       detail: n.label,
                     ),
                   ),
-                  if (n.main)
+                  if (n.main) ...[
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -779,6 +820,7 @@ class PaymentMethodsScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                  ],
                 ],
               ),
           ],
@@ -932,13 +974,17 @@ class InviteScreen extends StatelessWidget {
                   color: context.c(0xF2E7F7),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: Text(
-                  code,
-                  style: lwText(
-                    26,
-                    weight: FontWeight.w700,
-                    color: _rowInk(context),
-                  ).copyWith(letterSpacing: 2),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    code,
+                    maxLines: 1,
+                    style: lwText(
+                      26,
+                      weight: FontWeight.w700,
+                      color: _rowInk(context),
+                    ).copyWith(letterSpacing: 2),
+                  ),
                 ),
               ),
             ],
@@ -1124,6 +1170,9 @@ Future<bool> showConfirmSheet(
   final c = context.lw;
   final ok = await showModalBottomSheet<bool>(
     context: lwNavigatorKey.currentContext ?? context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: 520),
     backgroundColor: c.sheet,
     barrierColor: c.shade,
     shape: const RoundedRectangleBorder(
@@ -1131,7 +1180,7 @@ Future<bool> showConfirmSheet(
     ),
     builder: (ctx) => SafeArea(
       top: false,
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 12, 24, 18),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1173,7 +1222,11 @@ Future<bool> showConfirmSheet(
             LwPressable(
               onTap: () => Navigator.of(ctx).pop(true),
               child: Container(
-                height: 58,
+                constraints: const BoxConstraints(minHeight: 58),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFE5484D),
                   borderRadius: BorderRadius.circular(29),
@@ -1181,6 +1234,7 @@ Future<bool> showConfirmSheet(
                 alignment: Alignment.center,
                 child: Text(
                   confirm,
+                  textAlign: TextAlign.center,
                   style: lwText(
                     17,
                     weight: FontWeight.w700,

@@ -417,6 +417,7 @@ GoRouter createRouter(
     ..._supportRoutes(session, borrow),
     ..._aiRoutes(session),
     ..._applicationRoutes(session, borrow),
+    ..._legacyRedirectRoutes(),
   ],
 );
 
@@ -1111,12 +1112,28 @@ List<RouteBase> _offerRoutes(Session session, BorrowFlow borrow) => [
               cancel: 'Keep offer',
               height: 320,
             );
-            if (ok && context.mounted) {
+            if (!ok || !context.mounted) return;
+            try {
+              await lwWorking(
+                context,
+                'Declining offer…',
+                () => borrow.gateway.declineOffer(session.requestRef ?? ''),
+              );
+            } catch (e) {
+              if (context.mounted) await lwFailed(context, 'Could not decline', '$e');
+              return;
+            }
+            final b = activeBackend;
+            if (session.live && b != null) {
+              try {
+                await syncSession(session, b);
+              } catch (_) {}
+            } else {
               session.setLatestApplication(ApplicationStatus.expired);
               session.offer = null;
               session.update(home: HomeStates.ready);
-              context.go('/home');
             }
+            if (context.mounted) context.go('/home');
           },
         ),
       );
@@ -1901,6 +1918,24 @@ List<RouteBase> _applicationRoutes(Session session, BorrowFlow borrow) => [
           );
         },
       ),
+    ];
+
+/// Backwards-compatible redirects and parameterized deep links.
+/// Registered after static routes so `/loans/detail`, `/loans/activity`,
+/// `/applications/expired`, and `/applications/declined` match first.
+List<RouteBase> _legacyRedirectRoutes() => [
+      GoRoute(path: '/loans/:id', redirect: (_, _) => '/loans'),
+      GoRoute(path: '/applications/:id', redirect: (_, _) => '/applications'),
+      GoRoute(path: '/dashboard/credit', redirect: (_, _) => '/home'),
+      GoRoute(path: '/dashboard/home', redirect: (_, _) => '/home'),
+      GoRoute(path: '/kyc/documents', redirect: (_, _) => '/verify'),
+      GoRoute(path: '/credit/level', redirect: (_, _) => '/account/level'),
+      GoRoute(path: '/invite', redirect: (_, _) => '/account/invite'),
+      GoRoute(path: '/support/tickets/:id', redirect: (_, _) => '/help/chat'),
+      GoRoute(path: '/support/history', redirect: (_, _) => '/help/chat'),
+      GoRoute(path: '/profile/settings', redirect: (_, _) => '/settings'),
+      GoRoute(path: '/profile/payment-methods', redirect: (_, _) => '/account/payments'),
+      GoRoute(path: '/loan/choose-amount', redirect: (_, _) => '/borrow'),
     ];
 
 /// Sends the SMS code, then opens the code screen; shows why when it cannot.

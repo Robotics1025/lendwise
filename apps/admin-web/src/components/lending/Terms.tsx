@@ -10,9 +10,9 @@ const MAX_WEEKS = 4;
 
 function Section({ icon, title, description, children }: { icon: IconName; title: string; description: string; children: React.ReactNode }) {
   return (
-    <section className="lw-rise rounded-3xl bg-surface p-7">
+    <section className="lw-rise rounded-3xl bg-surface p-5 sm:p-7">
       <div className="flex items-start gap-4 border-b border-[#e7e5ed] pb-5">
-        <span className="flex size-12 items-center justify-center rounded-xl bg-lavender-100">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-lavender-100">
           <Icon name={icon} className="text-ink" />
         </span>
         <div>
@@ -34,7 +34,7 @@ export function Terms() {
       <PageHeading title="Loan terms" description="Set borrowing periods and repayment intervals." />
       <div className="grid gap-8">
         <Section icon="calendar" title="Loan duration" description="Set how long a customer is allowed to borrow.">
-          <div className="mt-6 grid grid-cols-2">
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <p className="text-sm text-ink">Minimum duration</p>
               <p className="mt-3 flex items-baseline gap-3">
@@ -55,7 +55,7 @@ export function Terms() {
             <span className="absolute left-0 top-0 size-5 rounded-full border-[3px] border-brand bg-white" />
             <span className="absolute right-0 top-0 size-5 rounded-full border-[3px] border-brand bg-white" />
           </div>
-          <div className="mt-3 flex justify-between text-xs">
+          <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs">
             <span className="text-ink">
               {MIN_WEEKS} {weeks(MIN_WEEKS)}
             </span>

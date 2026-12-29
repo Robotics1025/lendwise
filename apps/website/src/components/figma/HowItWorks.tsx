@@ -7,7 +7,7 @@ interface Art {
   dark: string;
   width: number;
   height: number;
-  /** Frame position inside the 546×270 illustration column at ≥1024 px. */
+  /** Frame position inside the 546×270 illustration column at ≥1440 px. */
   x: number;
   y: number;
 }
@@ -52,9 +52,14 @@ const STEPS: Step[] = [
 
 function StepArt({ art, n, from }: { art: Art; n: string; from: "left" | "right" }) {
   const style = { "--x": `${art.x}px`, "--y": `${art.y}px`, "--w": `${art.width}px` } as React.CSSProperties;
-  const place = "mx-auto block h-auto w-full max-w-[var(--w)] lg:absolute lg:top-[var(--y)] lg:left-[var(--x)] lg:mx-0 lg:w-[var(--w)]";
+  const place =
+    "mx-auto block h-auto w-full max-w-[var(--w)] min-[90rem]:absolute min-[90rem]:top-[var(--y)] min-[90rem]:left-[var(--x)] min-[90rem]:mx-0 min-[90rem]:w-[var(--w)]";
   return (
-    <div data-reveal={from} className="fw-step-art relative w-full lg:h-[270px] lg:flex-1" style={style}>
+    <div
+      data-reveal={from}
+      className="fw-step-art relative w-full lg:flex lg:min-h-[270px] lg:flex-1 lg:items-center lg:justify-center min-[90rem]:block min-[90rem]:h-[270px]"
+      style={style}
+    >
       {n === "04" ? (
         // "Subtract" (30:1143): the shadowed card edge above the approval illustration.
         <img
@@ -63,7 +68,7 @@ function StepArt({ art, n, from }: { art: Art; n: string; from: "left" | "right"
           width={432.9}
           height={54.96}
           loading="lazy"
-          className="fw-only-light pointer-events-none absolute top-[-12.6px] left-[6.8px] hidden w-[432.9px] max-w-none lg:block"
+          className="fw-only-light pointer-events-none absolute top-[-12.6px] left-[6.8px] hidden w-[432.9px] max-w-none min-[90rem]:block"
         />
       ) : null}
       {art.dark ? (
@@ -97,7 +102,7 @@ export function HowItWorks() {
         {STEPS.map((step, i) => {
           const artFirst = i % 2 === 0;
           return (
-            <li key={step.n} className={`flex flex-col items-center gap-8 lg:h-[270px] lg:flex-row ${artFirst ? "" : "lg:flex-row-reverse"}`}>
+            <li key={step.n} className={`flex flex-col items-center gap-8 lg:min-h-[270px] lg:flex-row ${artFirst ? "" : "lg:flex-row-reverse"}`}>
               <StepArt art={step.art} n={step.n} from={artFirst ? "left" : "right"} />
               <div className="relative flex w-full flex-col gap-3 tracking-[0.5px] lg:flex-1">
                 {/* Decorative step number on its own line above the title, so it never covers the words.

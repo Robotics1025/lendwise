@@ -10,6 +10,11 @@ class InvalidCredentials(CodedError):
     error_code = "invalid_credentials"
 
 
+class LoginLocked(CodedError):
+    status_code = 429
+    error_code = "login_locked"
+
+
 class EmailNotVerified(CodedError):
     status_code = 403
     error_code = "email_not_verified"

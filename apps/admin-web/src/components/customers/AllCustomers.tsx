@@ -54,8 +54,8 @@ export function AllCustomers({ query = "" }: { query?: string }) {
   return (
     <>
       <PageHeading title="All customers" description="Manage borrower profiles, borrowing levels and identity status." />
-      <section aria-label="Customers at a glance" className="mb-8 grid gap-6 lg:grid-cols-[328fr_680fr]">
-        <div className="lw-rise flex h-[176px] flex-col gap-4 rounded-3xl bg-brand p-6 text-white">
+      <section aria-label="Customers at a glance" className="mb-8 grid gap-6 xl:grid-cols-[328fr_680fr]">
+        <div className="lw-rise flex min-h-[176px] flex-col gap-4 rounded-3xl bg-brand p-6 text-white">
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium text-[#e0deff]">Total customers</p>
             <Icon name="customers" />
@@ -63,7 +63,7 @@ export function AllCustomers({ query = "" }: { query?: string }) {
           <p className="text-[36px] font-semibold leading-none">{loaded ? `${total.toLocaleString("en-US")}${load.capped ? "+" : ""}` : "…"}</p>
           <p className="text-xs text-[#e0deff]">Registered borrowers</p>
         </div>
-        <div className="flex h-[176px] flex-col gap-3 rounded-3xl bg-surface p-6">
+        <div className="flex min-h-[176px] flex-col gap-3 rounded-3xl bg-surface p-6">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-ink">Identity verification</h2>
             <span className="text-xs text-ink-2">{loaded ? `${total.toLocaleString("en-US")} customers` : ""}</span>
@@ -72,7 +72,7 @@ export function AllCustomers({ query = "" }: { query?: string }) {
             <span className="h-full bg-green transition-[width] duration-700" style={{ width: `${pct(counts.verified)}%` }} />
             <span className="h-full bg-[#e9b949] transition-[width] duration-700" style={{ width: `${pct(counts.pending)}%` }} />
           </div>
-          <dl className="grid grid-cols-3">
+          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {(
               [
                 ["Verified", counts.verified],

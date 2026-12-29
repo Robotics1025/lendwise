@@ -119,8 +119,8 @@ export function Support({ initial }: { initial?: string }) {
 
   let lastDay = "";
   return (
-    <div className="-mx-4 -mb-10 -mt-8 flex h-[calc(100dvh-98px)] bg-surface md:-mx-8 lg:-mx-16">
-      <section aria-label="Conversations" className={cn("flex w-full shrink-0 flex-col border-r border-[#e7e5ed] md:w-[360px]", openId && "hidden md:flex")}>
+    <div className="-mx-4 -mb-10 -mt-8 flex h-[calc(100dvh-64px)] bg-surface md:-mx-8 md:h-[calc(100dvh-98px)] xl:-mx-16">
+      <section aria-label="Conversations" className={cn("flex w-full shrink-0 flex-col border-r border-[#e7e5ed] md:w-[280px] xl:w-[360px]", openId && "hidden md:flex")}>
         <div className="border-b border-[#e7e5ed] px-5 pb-5 pt-6">
           <h1 className="text-[28px] font-semibold text-ink">Messages</h1>
           <label className="mt-4 flex h-11 items-center gap-2.5 rounded-xl bg-canvas px-3">
@@ -193,8 +193,8 @@ export function Support({ initial }: { initial?: string }) {
       <section aria-label="Conversation" className={cn("min-w-0 flex-1 flex-col", openId ? "flex" : "hidden md:flex")}>
         {current ? (
           <>
-            <header className="flex h-[88px] shrink-0 items-center gap-3 border-b border-[#e7e5ed] px-7">
-              <button type="button" onClick={() => setOpenId(null)} className="text-sm text-brand md:hidden">
+            <header className="flex h-[88px] shrink-0 items-center gap-3 border-b border-[#e7e5ed] px-4 sm:px-7">
+              <button type="button" onClick={() => setOpenId(null)} className="shrink-0 text-sm text-brand md:hidden">
                 Back
               </button>
               <Avatar id={current.borrower_id} name={nameOf(current)} size={44} />
@@ -209,14 +209,14 @@ export function Support({ initial }: { initial?: string }) {
                   type="button"
                   disabled={busy}
                   onClick={() => void toggle()}
-                  className="flex h-[38px] w-[130px] items-center justify-center gap-2 rounded-xl border border-line text-sm text-ink hover:bg-canvas disabled:opacity-50"
+                  className="flex h-[38px] shrink-0 items-center justify-center gap-2 rounded-xl border border-line px-3 text-sm text-ink hover:bg-canvas disabled:opacity-50 sm:w-[130px]"
                 >
                   <Icon name="tick-circle" className="size-[18px]" />
                   {closed ? "Reopen" : "Resolve"}
                 </button>
               ) : null}
             </header>
-            <div className="min-h-0 flex-1 overflow-y-auto bg-[#f1f0f5] px-7 py-6">
+            <div className="min-h-0 flex-1 overflow-y-auto bg-[#f1f0f5] px-4 py-6 sm:px-7">
               {thread === null ? <Skeleton className="h-20 w-[430px] max-w-full" /> : null}
               <ol className="grid gap-[18px]">
                 {messages.map((m) => {
@@ -227,8 +227,8 @@ export function Support({ initial }: { initial?: string }) {
                   return (
                     <li key={m.id} className="grid gap-[18px]">
                       {sep ? <span className="mx-auto rounded-lg bg-surface px-[22px] py-1.5 text-[11px] text-ink">{longDay.format(new Date(m.created_at))}</span> : null}
-                      <div className={cn("max-w-[430px] rounded-xl px-3.5 pb-2 pt-2.5", mine ? "ml-auto bg-lavender-200" : "bg-surface")}>
-                        <p className="whitespace-pre-wrap text-sm text-ink">{m.body}</p>
+                      <div className={cn("max-w-[min(85%,430px)] rounded-xl px-3.5 pb-2 pt-2.5", mine ? "ml-auto bg-lavender-200" : "bg-surface")}>
+                        <p className="whitespace-pre-wrap break-words text-sm text-ink">{m.body}</p>
                         <p className="mt-1 flex items-center justify-end gap-1.5 text-[10px] text-ink-2">
                           {mine && m.author_name ? `${m.author_name} · ` : ""}
                           {timeOf(m.created_at)}
@@ -242,7 +242,7 @@ export function Support({ initial }: { initial?: string }) {
               <div ref={end} />
             </div>
             <form
-              className="flex h-[88px] shrink-0 items-center gap-[18px] border-t border-[#e7e5ed] px-7"
+              className="flex h-[88px] shrink-0 items-center gap-3 border-t border-[#e7e5ed] px-4 sm:gap-[18px] sm:px-7"
               onSubmit={(e) => {
                 e.preventDefault();
                 void send();
@@ -267,7 +267,7 @@ export function Support({ initial }: { initial?: string }) {
               </button>
             </form>
             {error ? (
-              <p role="alert" className="px-7 pb-2 text-xs text-red">
+              <p role="alert" className="px-4 pb-2 text-xs text-red sm:px-7">
                 {error}
               </p>
             ) : null}

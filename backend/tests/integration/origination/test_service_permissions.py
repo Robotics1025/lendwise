@@ -8,7 +8,7 @@ from lending.origination.application.service import OriginationService
 from lending.shared.application.errors import NotFound, PermissionDenied
 from lending.shared.application.security import Actor, Role
 
-from .test_origination_service import decide_cmd, submit_cmd
+from .test_origination_service import decide_cmd, decline_cmd, submit_cmd
 
 
 def test_officer_cannot_submit_applications(service: OriginationService, officer: Actor) -> None:
@@ -65,3 +65,23 @@ def test_actor_without_roles_is_denied(service: OriginationService) -> None:
         service.submit(nobody, submit_cmd(borrower_id="anon"))
     with pytest.raises(PermissionDenied):
         service.get(nobody, str(uuid4()))
+
+
+def test_decline_offer_permissions(
+    service: OriginationService,
+    borrower: Actor,
+    other_borrower: Actor,
+    officer: Actor,
+    auditor: Actor,
+) -> None:
+    app = service.submit(borrower, submit_cmd())
+    service.decide(officer, decide_cmd(app.id))
+
+    with pytest.raises(NotFound):
+        service.decline_offer(other_borrower, decline_cmd(app.id))
+    with pytest.raises(PermissionDenied):
+        service.decline_offer(officer, decline_cmd(app.id))
+    with pytest.raises(PermissionDenied):
+        service.decline_offer(auditor, decline_cmd(app.id))
+    with pytest.raises(PermissionDenied):
+        service.decline_offer(Actor("anon", frozenset()), decline_cmd(app.id))

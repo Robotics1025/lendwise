@@ -5,6 +5,15 @@ import { FigmaSiteFooter } from "@/components/figma/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { THEME_INIT_SCRIPT } from "@/components/ThemeToggle";
 import { BRAND } from "@/content/brand";
+import {
+  buildJsonLd,
+  OG_IMAGE_PATH,
+  SEO_DESCRIPTION,
+  SEO_KEYWORDS,
+  SEO_TITLE,
+  serializeJsonLd,
+  SITE_URL,
+} from "@/content/seo";
 
 import "./globals.css";
 
@@ -16,8 +25,47 @@ const inter = Inter({ subsets: ["latin"], variable: "--nf-inter", display: "swap
 const poppins = Poppins({ subsets: ["latin"], weight: ["400"], variable: "--nf-poppins", display: "swap" });
 
 export const metadata: Metadata = {
-  title: `${BRAND.name} — loans to your mobile money, with every shilling shown`,
-  description: `${BRAND.tagline} See exactly what a loan costs before you apply.`,
+  metadataBase: new URL(SITE_URL),
+  title: SEO_TITLE,
+  description: SEO_DESCRIPTION,
+  applicationName: BRAND.name,
+  keywords: SEO_KEYWORDS,
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_UG",
+    url: SITE_URL,
+    siteName: BRAND.name,
+    title: SEO_TITLE,
+    description: SEO_DESCRIPTION,
+    images: [
+      {
+        url: OG_IMAGE_PATH,
+        width: 1200,
+        height: 630,
+        alt: `${BRAND.name} — mobile money loans in Uganda`,
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SEO_TITLE,
+    description: SEO_DESCRIPTION,
+    images: [OG_IMAGE_PATH],
+  },
 };
 
 // No maximum-scale: zoom is never disabled (WCAG 1.4.4).
@@ -36,12 +84,16 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     // suppressHydrationWarning: the theme script adds `dark` to <html> before React hydrates.
     <html
-      lang="en"
+      lang="en-UG"
       className={`${raleway.variable} ${dmSans.variable} ${inter.variable} ${poppins.variable}`}
       suppressHydrationWarning
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(buildJsonLd()) }}
+        />
       </head>
       <body className="min-h-screen">
         <a href="#main" className="skip-link">

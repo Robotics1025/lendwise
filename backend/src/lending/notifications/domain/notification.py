@@ -189,13 +189,13 @@ def render(kind: NotificationKind, params: Mapping[str, str]) -> Message:
                 "We have your details",
                 "Thank you for finishing sign-up. We are checking your ID now and will let you "
                 "know as soon as it is done.",
-                "/dashboard/credit",
+                "/home",
             )
         case K.IDENTITY_VERIFIED:
             return Message(
                 "Your identity is confirmed",
                 "Thank you. We have confirmed your identity, so you can now apply for a loan.",
-                "/dashboard/credit",
+                "/home",
             )
         case K.IDENTITY_REJECTED:
             reason = params.get("reason", "").strip()
@@ -206,7 +206,7 @@ def render(kind: NotificationKind, params: Mapping[str, str]) -> Message:
                 else "We could not confirm your identity yet. Please check your ID details "
                 "and photos, then submit them again."
             )
-            return Message("Please check your ID details", body, "/kyc/documents")
+            return Message("Please check your ID details", body, "/verify")
         case K.APPLICATION_RECEIVED:
             return Message(
                 "We received your application",
@@ -282,26 +282,26 @@ def render(kind: NotificationKind, params: Mapping[str, str]) -> Message:
             return Message(
                 "Your borrowing limit went up",
                 f"You can now borrow up to {_money(params, 'limit')}.",
-                "/credit/level",
+                "/account/level",
             )
         case K.REFERRAL_JOINED:
             return Message(
                 "A friend joined",
                 "Someone you invited has joined LendWise. Thank you for sharing.",
-                "/invite",
+                "/account/invite",
             )
         case K.SUPPORT_REPLY:
             preview = params.get("preview", "").strip()[:100]
             return Message(
                 "LendWise support replied",
                 preview or "We replied to your help request.",
-                f"/support/tickets/{params.get('ticket_id', '')}",
+                "/help/chat",
             )
         case K.FINISH_SIGNUP:
             title, body = _finish_signup(
                 params.get("days", "1"), params.get("name", "").strip()[:40]
             )
-            return Message(title, body, "/kyc/documents")
+            return Message(title, body, "/verify")
     raise InvalidNotification(f"unknown notification kind {kind!r}")  # pragma: no cover
 
 

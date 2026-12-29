@@ -119,7 +119,8 @@ def test_a_staff_reply_is_unread_then_read_and_notifies_the_borrower(client: Tes
         "LendWise support replied",
         "We are on it.",
     )
-    assert note["data"]["route"] == f"/support/tickets/{ticket['id']}"
+    assert note["data"]["route"] == "/help/chat"
+    assert note["data"]["ticket_id"] == ticket["id"]
 
 
 def test_borrower_messages_reopen_and_closed_tickets_refuse_messages(client: TestClient) -> None:

@@ -52,7 +52,7 @@ function RequestDialog({ r, name, canDecide, onClose, onDone }: { r: StaffDataRe
             ...(r.retention_notice ? [["Kept records", r.retention_notice] as [string, string]] : []),
           ] as [string, string][]
         ).map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-6">
+          <div key={k} className="flex flex-wrap justify-between gap-x-6 gap-y-1">
             <dt className="shrink-0 text-ink-2">{k}</dt>
             <dd className="text-right text-ink">{v}</dd>
           </div>
@@ -60,7 +60,7 @@ function RequestDialog({ r, name, canDecide, onClose, onDone }: { r: StaffDataRe
       </dl>
       {open && canDecide ? (
         <div className="mt-6 grid gap-3 border-t border-line pt-5">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {(["completed", "refused"] as const).map((o) => (
               <label key={o} className="flex h-11 cursor-pointer items-center gap-3 rounded-lg border border-line px-3 text-sm text-ink has-[:checked]:border-brand">
                 <input type="radio" name="outcome" checked={outcome === o} onChange={() => setOutcome(o)} className="size-[18px] accent-brand" />
@@ -124,7 +124,7 @@ export function Privacy() {
         ) : null}
         <ul className="divide-y divide-line">
           {list.map((r) => (
-            <li key={r.id} className="flex items-center gap-4 py-6">
+            <li key={r.id} className="flex flex-wrap items-center gap-4 py-6 sm:flex-nowrap">
               <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-lavender-100">
                 <Icon name="security-user" className="text-brand" />
               </span>
@@ -134,8 +134,8 @@ export function Privacy() {
                   {KIND[r.kind]} · {reqRef(r.id)}
                 </p>
               </div>
-              <span className={cn("rounded-full px-3 py-2 text-xs", r.overdue && r.status === "received" ? "bg-red-bg text-red" : "bg-canvas text-ink-2")}>{statusText(r)}</span>
-              <button type="button" onClick={() => setOpen(r)} className="h-11 w-[92px] rounded-xl border border-line text-sm text-ink hover:bg-canvas">
+              <span className={cn("shrink-0 whitespace-nowrap rounded-full px-3 py-2 text-xs", r.overdue && r.status === "received" ? "bg-red-bg text-red" : "bg-canvas text-ink-2")}>{statusText(r)}</span>
+              <button type="button" onClick={() => setOpen(r)} className="h-11 w-[92px] shrink-0 rounded-xl border border-line text-sm text-ink hover:bg-canvas">
                 View
               </button>
             </li>

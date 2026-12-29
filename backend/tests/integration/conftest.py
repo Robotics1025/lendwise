@@ -74,6 +74,7 @@ def truncate_all(engine: Engine) -> None:
                 " notifications.deliveries, notifications.relay_cursors,"
                 " servicing.outbox, privacy.data_requests, privacy.audit_log,"
                 " privacy.idempotency_keys, support.messages, support.tickets,"
+                " support.assistant_conversations,"
                 " support.outbox, support.audit_log, support.idempotency_keys,"
                 " credit.limit_policies,"
                 " credit.limit_policy_versions, credit.borrower_limit_changes,"

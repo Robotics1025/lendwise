@@ -100,14 +100,15 @@ DECISION_IFF_DECIDED = (
 )
 STATUS_MATCHES_OUTCOME = (
     f"{_OPEN}"
-    " OR (status IN ('approved', 'offer_accepted', 'offer_expired')"
+    " OR (status IN ('approved', 'offer_accepted', 'offer_expired', 'offer_declined')"
     " AND decision_outcome = 'approve')"
     " OR (status = 'rejected' AND decision_outcome = 'reject')"
 )
 OFFER_CONSISTENT = (
     "(offer IS NULL) = (offer_expires_at IS NULL)"
     " AND (offer IS NULL OR decision_outcome = 'approve')"
-    " AND (status NOT IN ('offer_accepted', 'offer_expired') OR offer IS NOT NULL)"
+    " AND (status NOT IN ('offer_accepted', 'offer_expired', 'offer_declined')"
+    " OR offer IS NOT NULL)"
 )
 ACCEPTANCE_IFF_ACCEPTED = (
     "(status = 'offer_accepted') = (acceptance IS NOT NULL)"

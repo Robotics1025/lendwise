@@ -83,7 +83,7 @@ Future<void> syncSession(Session session, Backend backend) async {
           'approved' => ApplicationStatus.offerReady,
           'offer_accepted' => ApplicationStatus.received,
           'rejected' => ApplicationStatus.notApproved,
-          'offer_expired' => ApplicationStatus.expired,
+          'offer_expired' || 'offer_declined' => ApplicationStatus.expired,
           _ => ApplicationStatus.checking,
         },
         reference: a['id'] as String?,
@@ -152,6 +152,8 @@ Future<void> syncSession(Session session, Backend backend) async {
       expiresAt: _date(offer['expires_at']) ?? DateTime.now(),
       lateFeePercent: lateFee,
     );
+  } else {
+    session.offer = null;
   }
 
   // Borrowing limit and level (the API owns the level policy).

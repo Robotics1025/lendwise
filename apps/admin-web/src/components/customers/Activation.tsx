@@ -59,7 +59,7 @@ function FollowUp({ c, onClose, onSave }: { c: CustomerSummary; onClose: () => v
         <legend className="text-sm font-semibold text-ink">Contact outcome</legend>
         <div className="mt-3 grid gap-3">
           {OUTCOMES.map((o) => (
-            <label key={o.value} className="flex h-11 cursor-pointer items-center gap-3 rounded-lg border border-line px-3 text-sm text-ink has-[:checked]:border-brand">
+            <label key={o.value} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-line px-3 py-2 text-sm text-ink has-[:checked]:border-brand">
               <input type="radio" name="outcome" checked={value === o.value} onChange={() => setValue(o.value)} className="size-[18px] accent-brand" />
               {o.label}
             </label>
@@ -148,15 +148,15 @@ export function Activation() {
   return (
     <>
       <PageHeading title="Customer activation" description="Help newly registered customers understand and get started with LendWise." />
-      <section aria-label="Activation at a glance" className="mb-8 grid gap-6 lg:grid-cols-[456fr_552fr]">
+      <section aria-label="Activation at a glance" className="mb-8 grid gap-6 xl:grid-cols-[456fr_552fr]">
         <div className="lw-rise flex min-h-[176px] flex-col rounded-3xl bg-brand p-6 text-white">
           <p className="text-sm text-[#e0deff]">Awaiting first loan</p>
-          <p className="mt-4 text-[32px] font-semibold leading-tight">{ready ? `${eligible.length} ${eligible.length === 1 ? "customer" : "customers"}` : "…"}</p>
+          <p className="mt-4 text-2xl font-semibold leading-tight sm:text-[32px]">{ready ? `${eligible.length} ${eligible.length === 1 ? "customer" : "customers"}` : "…"}</p>
           <p className="mt-auto pt-4 text-xs text-[#e0deff]">Joined at least 3 days ago · no loan request</p>
         </div>
         <div className="flex min-h-[176px] flex-col rounded-3xl bg-surface p-6">
           <h2 className="text-base font-semibold text-ink">Activation follow-up</h2>
-          <dl className="mt-4 grid grid-cols-3">
+          <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
             {(
               [
                 ["Not contacted", ready ? count("not_contacted") : null],

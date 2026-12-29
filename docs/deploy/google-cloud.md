@@ -1,7 +1,15 @@
 # Deploying LendWise on Google Cloud
 
-Hosting decision: [ADR 0020](../adr/0020-hosting-on-google-cloud.md). Services run on Cloud Run in
-`africa-south1`; Supabase Postgres stays the database.
+Hosting decision: [ADR 0020](../adr/0020-hosting-on-google-cloud.md). Cloud Run services run in
+`europe-west1` (which supports free native Cloud Run custom domain mappings without an idle Load
+Balancer) and connect to Cloud SQL (`lend-514711:africa-south1:lendwise-db`).
+
+Custom domains on `goodisonparkservices.com` (DNS managed in VivaWebHost SPanel):
+
+- Website (Firebase Hosting, site `lend-514711`): `https://lendwise.goodisonparkservices.com` (`CNAME` → `lend-514711.web.app.`)
+- Backend API (Cloud Run `lendwise-api`, `europe-west1`): `https://api.lendwise.goodisonparkservices.com` (`CNAME` → `ghs.googlehosted.com.`)
+- Staff Console (Cloud Run `lendwise-admin`, `europe-west1`): `https://admin.lendwise.goodisonparkservices.com` (`CNAME` → `ghs.googlehosted.com.`)
+- Domain mailboxes (SPanel): `no-reply@goodisonparkservices.com`, `support@goodisonparkservices.com`, `dpo@goodisonparkservices.com` (SMTP `mail.goodisonparkservices.com`, port `587`, `STARTTLS`).
 
 The runbook names every setting but never contains a value. Deployments and production
 credentials need explicit human approval (AGENTS.md, "Human checkpoints").

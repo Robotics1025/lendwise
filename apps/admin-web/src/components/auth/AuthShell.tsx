@@ -8,9 +8,9 @@ const FEATURES: { icon: string; title: string; text: string }[] = [
 
 /** Event chips floating over the brand panel: what the console does, not live data. */
 const CHIPS: { icon: string; label: string; className: string }[] = [
-  { icon: "/icons/tick-circle.svg", label: "Application approved", className: "left-[4%] top-[4%] [animation-delay:0s]" },
-  { icon: "/icons/money-send.svg", label: "Payout sent", className: "right-[4%] top-[36%] [animation-delay:1.2s]" },
-  { icon: "/icons/money-recive.svg", label: "Repayment received", className: "left-[12%] bottom-[4%] [animation-delay:2.4s]" },
+  { icon: "/icons/tick-circle.svg", label: "Application approved", className: "self-start xl:left-[4%] xl:top-[4%] [animation-delay:0s]" },
+  { icon: "/icons/money-send.svg", label: "Payout sent", className: "self-end xl:right-[4%] xl:top-[36%] [animation-delay:1.2s]" },
+  { icon: "/icons/money-recive.svg", label: "Repayment received", className: "self-center xl:left-[12%] xl:bottom-[4%] [animation-delay:2.4s]" },
 ];
 
 function MaskIcon({ src, className }: { src: string; className?: string }) {
@@ -46,9 +46,9 @@ export function AuthShell({ title, description, footer, children }: { title: str
           <p className="mt-5 max-w-[440px] text-base text-white/75">Every application, payout and repayment, with the people behind them, in one calm place.</p>
         </div>
 
-        <div className="relative my-10 h-[170px] max-w-[520px]">
+        <div className="relative my-8 flex max-w-[520px] flex-col gap-3 xl:my-10 xl:block xl:h-[170px]">
           {CHIPS.map((c) => (
-            <div key={c.label} className={`lw-float absolute flex items-center gap-3 rounded-2xl bg-white/90 py-3 pl-3 pr-5 text-ink shadow-[0_16px_40px_rgba(20,18,80,0.35)] ${c.className}`}>
+            <div key={c.label} className={`lw-float flex w-fit items-center gap-3 rounded-2xl bg-white/90 py-3 pl-3 pr-5 text-ink shadow-[0_16px_40px_rgba(20,18,80,0.35)] xl:absolute ${c.className}`}>
               <span className="flex size-9 items-center justify-center rounded-xl bg-lavender-100 text-brand">
                 <MaskIcon src={c.icon} className="size-5" />
               </span>
@@ -85,7 +85,7 @@ export function AuthShell({ title, description, footer, children }: { title: str
             <MaskIcon src="/icons/security-user.svg" className="size-3.5" />
             Secure staff access
           </span>
-          <h1 className="mt-5 text-[36px] font-extrabold leading-tight tracking-tight text-ink">{title}</h1>
+          <h1 className="mt-5 text-3xl font-extrabold leading-tight tracking-tight text-ink sm:text-[36px]">{title}</h1>
           {description ? <p className="mt-2 text-sm text-ink-2">{description}</p> : null}
           <div className="mt-8">{children}</div>
           {footer ? <div className="mt-8 border-t border-line pt-6 text-xs leading-relaxed text-ink-2">{footer}</div> : null}

@@ -82,14 +82,14 @@ function IdentityDrawer({ c, onClose, onDecided }: { c: CustomerSummary; onClose
             {reject ? (
               <div className="grid gap-2">
                 {REJECT_CODES.map((x) => (
-                  <label key={x.code} className="flex h-11 cursor-pointer items-center gap-3 rounded-lg border border-line px-3 text-sm text-ink has-[:checked]:border-brand">
+                  <label key={x.code} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-line px-3 py-2 text-sm text-ink has-[:checked]:border-brand">
                     <input type="radio" name="id-reason" checked={code === x.code} onChange={() => setCode(x.code)} className="size-[18px] accent-brand" />
                     {x.label}
                   </label>
                 ))}
               </div>
             ) : null}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
               {reject ? (
                 <>
                   <Button variant="outline" onClick={() => setReject(false)} disabled={busy}>
@@ -114,7 +114,7 @@ function IdentityDrawer({ c, onClose, onDecided }: { c: CustomerSummary; onClose
         ) : undefined
       }
     >
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Person name={c.full_name ?? "Name not given yet"} detail={phoneText(c.phone)} />
         <StatusPill status={stagePill(r && r !== "error" ? stageOf({ ...c, identity_status: r.status }) : stageOf(c))} />
       </div>
@@ -122,7 +122,7 @@ function IdentityDrawer({ c, onClose, onDecided }: { c: CustomerSummary; onClose
       {r === "error" ? <p className="mt-6 text-sm text-ink-2">This customer has not sent their ID yet.</p> : null}
       {r && r !== "error" ? (
         <>
-          <div className="mt-6 grid grid-cols-3 gap-3">
+          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
             {r.documents
               .filter((d) => d.kind === "id_front" || d.kind === "id_back" || d.kind === "selfie")
               .map((d) => (
@@ -184,13 +184,13 @@ export function Identity() {
   return (
     <>
       <PageHeading title="Identity verification" description="Monitor automatic identity checks and view verification results." />
-      <section aria-label="Verification at a glance" className="mb-8 grid gap-6 lg:grid-cols-[648fr_360fr]">
+      <section aria-label="Verification at a glance" className="mb-8 grid gap-6 xl:grid-cols-[648fr_360fr]">
         <div className="lw-rise flex min-h-[176px] flex-col rounded-3xl bg-[#fff4dc] p-6 text-[#8a5a00]">
           <p className="flex items-center gap-3 text-base font-semibold text-ink">
             <Icon name="security-user" className="text-ink" />
             Automatic identity verification
           </p>
-          <p className="mt-4 text-[32px] font-semibold leading-tight">{loaded ? `${n("processing")} ${n("processing") === 1 ? "check" : "checks"} processing` : "…"}</p>
+          <p className="mt-4 text-2xl font-semibold leading-tight sm:text-[32px]">{loaded ? `${n("processing")} ${n("processing") === 1 ? "check" : "checks"} processing` : "…"}</p>
           <p className="mt-auto pt-4 text-sm text-ink">Identity checks run automatically. Staff can view outcomes.</p>
         </div>
         <div className="rounded-3xl bg-surface p-6">

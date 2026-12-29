@@ -295,7 +295,7 @@ def test_unfinished_sign_up_is_reminded_on_days_one_three_and_seven(harness: Har
     assert {n.kind for n in items} == {NotificationKind.FINISH_SIGNUP.value}
     assert len({n.body for n in items}) == 3
     assert any("Amina" in n.title for n in items)
-    assert all(n.data["route"] == "/kyc/documents" for n in items)
+    assert all(n.data["route"] == "/verify" for n in items)
     assert len(harness.push.sent) == 3 and harness.sms.sent == []  # push + inbox, no SMS cost
 
 
@@ -419,7 +419,7 @@ def test_a_staff_support_reply_notifies_the_borrower(harness: Harness) -> None:
         "LendWise support replied",
         "We sent it again today.",
     )
-    assert item.data["route"] == f"/support/tickets/{ticket}"
+    assert item.data["route"] == "/help/chat"
     assert item.data["ticket_id"] == ticket
 
 

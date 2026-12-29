@@ -91,6 +91,7 @@ class _HomeScreenState extends State<HomeScreen>
     final c = context.lw;
     final dark = context.isDark;
     final top = MediaQuery.paddingOf(context).top;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
@@ -103,6 +104,7 @@ class _HomeScreenState extends State<HomeScreen>
               pinned: true,
               delegate: _Header(
                 top: top,
+                textScale: textScale,
                 child: _Greeting(
                   name: widget.name,
                   avatar: widget.avatar,
@@ -157,16 +159,24 @@ class _HomeScreenState extends State<HomeScreen>
 }
 
 class _Header extends SliverPersistentHeaderDelegate {
-  _Header({required this.top, required this.child, required this.color});
+  _Header({
+    required this.top,
+    required this.child,
+    required this.color,
+    this.textScale = 1.0,
+  });
 
   final double top;
   final Widget child;
   final Color color;
+  final double textScale;
+
+  double get _height => top + (textScale > 1.2 ? 91 + (textScale - 1.2) * 76 : 91);
 
   @override
-  double get minExtent => top + 91;
+  double get minExtent => _height;
   @override
-  double get maxExtent => top + 91;
+  double get maxExtent => _height;
 
   @override
   Widget build(BuildContext context, double shrink, bool overlaps) => Container(
@@ -178,7 +188,10 @@ class _Header extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(_Header old) =>
-      old.top != top || old.child != child || old.color != color;
+      old.top != top ||
+      old.child != child ||
+      old.color != color ||
+      old.textScale != textScale;
 }
 
 class _Greeting extends StatelessWidget {
@@ -378,22 +391,27 @@ class _HeroCard extends StatelessWidget {
                   ),
                 Positioned(
                   left: 22,
+                  right: 22,
                   top: 42,
-                  child: _LetterReveal(
-                    text: view.heroTitle,
-                    t: title,
-                    style: lwText(
-                      view.titleIsAmount ? 36 : 30,
-                      weight: FontWeight.w700,
-                      color: Colors.white,
-                      height: 1.3,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: _LetterReveal(
+                      text: view.heroTitle,
+                      t: title,
+                      style: lwText(
+                        view.titleIsAmount ? 36 : 30,
+                        weight: FontWeight.w700,
+                        color: Colors.white,
+                        height: 1.3,
+                      ),
                     ),
                   ),
                 ),
                 Positioned(
                   left: 22,
+                  right: 22,
                   top: 94,
-                  width: 306,
                   child: Text(
                     view.heroBody,
                     style: lwText(13, color: purpleInk, height: 1.3),
@@ -693,7 +711,8 @@ class _Activity extends StatelessWidget {
                 ],
               ),
             ),
-            if (a.amount != null)
+            if (a.amount != null) ...[
+              const SizedBox(width: 8),
               Text(
                 a.amount!,
                 style: lwText(
@@ -705,6 +724,7 @@ class _Activity extends StatelessWidget {
                   height: 1.3,
                 ),
               ),
+            ],
           ],
         ),
       );

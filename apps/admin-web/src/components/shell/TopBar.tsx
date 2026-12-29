@@ -17,14 +17,14 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
   const crumbs = crumbsFor(pathname);
 
   return (
-    <header className="sticky top-0 z-20 flex h-[98px] shrink-0 items-center gap-6 bg-surface px-4 md:px-8 lg:px-16">
-      <button type="button" aria-label="Open the menu" className="lg:hidden" onClick={onMenu}>
+    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 bg-surface px-4 md:h-[98px] md:gap-6 md:px-8 xl:px-16">
+      <button type="button" aria-label="Open the menu" className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl hover:bg-canvas lg:hidden" onClick={onMenu}>
         <Icon name="overview" />
       </button>
       {pathname === "/" ? (
         <form
           role="search"
-          className="hidden h-[42px] w-[360px] items-center gap-3 rounded-full border border-line bg-surface px-3 md:flex"
+          className="hidden h-[42px] w-full max-w-[360px] flex-1 items-center gap-3 rounded-full border border-line bg-surface px-3 md:flex"
           onSubmit={(e) => {
             e.preventDefault();
             const q = query.trim();
@@ -58,7 +58,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
           </ol>
         </nav>
       ) : null}
-      <div className="ml-auto flex items-center gap-6">
+      <div className="ml-auto flex shrink-0 items-center gap-3 sm:gap-6">
         <Notifications />
         <AccountMenu />
       </div>

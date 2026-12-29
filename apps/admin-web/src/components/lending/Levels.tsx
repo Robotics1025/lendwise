@@ -54,7 +54,7 @@ function LevelDialog({ base, index, onClose, onSaved }: { base: LimitPolicyView;
     >
       <div className="grid gap-4">
         <Field id="level-name" label="Level name" value={`Level ${number}`} disabled readOnly />
-        <div className="grid grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
           <Field id="level-min" label="Minimum amount (UGX)" placeholder="Enter value" inputMode="numeric" value={min ? plainMoney(min) : ""} onChange={(e) => setMin(digits(e.target.value))} />
           <Field id="level-max" label="Maximum amount (UGX)" placeholder="Enter value" inputMode="numeric" value={max ? plainMoney(max) : ""} onChange={(e) => setMax(digits(e.target.value))} />
         </div>
@@ -65,11 +65,11 @@ function LevelDialog({ base, index, onClose, onSaved }: { base: LimitPolicyView;
             {error}
           </p>
         ) : null}
-        <div className="flex justify-end gap-3">
-          <Button variant="soft" className="w-[140px]" onClick={onClose} disabled={busy}>
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <Button variant="soft" className="w-full sm:w-[140px]" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button className="w-[184px]" onClick={() => void save()} disabled={busy}>
+          <Button className="w-full sm:w-[184px]" onClick={() => void save()} disabled={busy}>
             {busy ? "Saving…" : editing ? "Save changes" : "Create level"}
           </Button>
         </div>
@@ -185,14 +185,14 @@ export function Levels() {
       ) : null}
       {policies === "error" ? <p className="rounded-3xl bg-surface p-6 text-sm text-ink-2">Couldn&apos;t load the levels. Refresh to try again.</p> : null}
       {policies === null ? (
-        <div className="grid gap-6 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-[364px] rounded-3xl" />
           ))}
         </div>
       ) : null}
       {shown ? (
-        <div className="grid gap-6 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
           {shown.levels.map((l, i) => (
             <LevelCard key={l.level} level={l} min={shown.min_amount} featured={i === shown.levels.length - 1} onEdit={canDraft ? () => setDialog({ index: i }) : undefined} />
           ))}

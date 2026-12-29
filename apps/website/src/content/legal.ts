@@ -13,7 +13,7 @@ export const LEGAL = {
   address: "New Portbell Road, UICT – Nakawa Campus, P.O. Box 101366, Kampala, Uganda",
   phone: "+256 754 739217",
   whatsapp: "+256 754 739217",
-  email: "[TBC]",
+  email: "support@goodisonparkservices.com",
   ratesAsOf: "[TBC]",
 } as const;
 

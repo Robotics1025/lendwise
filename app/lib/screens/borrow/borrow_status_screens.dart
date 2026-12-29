@@ -36,9 +36,15 @@ const scamRules = [
 /// Returns true for "I understand".
 Future<bool> showScamSafetySheet(BuildContext context) async {
   final c = context.lw;
+  final target = lwNavigatorKey.currentContext ?? context;
   final ok = await showModalBottomSheet<bool>(
-    context: lwNavigatorKey.currentContext ?? context,
+    context: target,
     isScrollControlled: true,
+    useSafeArea: true,
+    constraints: BoxConstraints(
+      maxWidth: 520,
+      maxHeight: MediaQuery.sizeOf(target).height * 0.9,
+    ),
     backgroundColor: c.sheet,
     barrierColor: c.shade,
     shape: const RoundedRectangleBorder(
@@ -161,6 +167,7 @@ class _ScamSheetState extends State<_ScamSheet> {
                           ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       AnimatedRotation(
                         turns: _open == i ? 0.5 : 0,
                         duration: const Duration(milliseconds: 220),
@@ -179,7 +186,11 @@ class _ScamSheetState extends State<_ScamSheet> {
             LwPressable(
               onTap: () => Navigator.of(context).pop(true),
               child: Container(
-                height: 56,
+                constraints: const BoxConstraints(minHeight: 56),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFF7832A1),
                   borderRadius: BorderRadius.circular(28),
@@ -187,6 +198,7 @@ class _ScamSheetState extends State<_ScamSheet> {
                 alignment: Alignment.center,
                 child: Text(
                   'I understand',
+                  textAlign: TextAlign.center,
                   style: lwText(
                     17,
                     weight: FontWeight.w700,
@@ -227,47 +239,62 @@ class SuccessScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           child: Column(
             children: [
-              const Spacer(flex: 177),
-              TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0.6, end: 1),
-                duration: const Duration(milliseconds: 420),
-                curve: Curves.easeOutBack,
-                builder: (_, s, child) =>
-                    Transform.scale(scale: s, child: child),
-                child: Container(
-                  width: 84,
-                  height: 84,
-                  decoration: BoxDecoration(
-                    color: c.lavender,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: LwSvg(
-                    'icon_check_44',
-                    width: 44,
-                    height: 44,
-                    color: context.isDark
-                        ? const Color(0xFFDCB0F4)
-                        : const Color(0xFF612785),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight),
+                      child: IntrinsicHeight(
+                        child: Column(
+                          children: [
+                            const Spacer(flex: 177),
+                            TweenAnimationBuilder<double>(
+                              tween: Tween(begin: 0.6, end: 1),
+                              duration: const Duration(milliseconds: 420),
+                              curve: Curves.easeOutBack,
+                              builder: (_, s, child) =>
+                                  Transform.scale(scale: s, child: child),
+                              child: Container(
+                                width: 84,
+                                height: 84,
+                                decoration: BoxDecoration(
+                                  color: c.lavender,
+                                  shape: BoxShape.circle,
+                                ),
+                                alignment: Alignment.center,
+                                child: LwSvg(
+                                  'icon_check_44',
+                                  width: 44,
+                                  height: 44,
+                                  color: context.isDark
+                                      ? const Color(0xFFDCB0F4)
+                                      : const Color(0xFF612785),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            Text(
+                              title,
+                              textAlign: TextAlign.center,
+                              style: lwText(26, weight: FontWeight.w700, color: c.ink),
+                            ),
+                            const SizedBox(height: 18),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 13),
+                              child: Text(
+                                body,
+                                textAlign: TextAlign.center,
+                                style: lwText(15, color: c.inkSoft),
+                              ),
+                            ),
+                            const Spacer(flex: 322),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: lwText(26, weight: FontWeight.w700, color: c.ink),
-              ),
-              const SizedBox(height: 18),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 13),
-                child: Text(
-                  body,
-                  textAlign: TextAlign.center,
-                  style: lwText(15, color: c.inkSoft),
-                ),
-              ),
-              const Spacer(flex: 322),
               LwButton(label: button, height: 53, onPressed: onButton),
             ],
           ),
@@ -478,13 +505,15 @@ class ApplicationsScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  'Applications',
-                  style: lwText(
-                    18,
-                    weight: FontWeight.w700,
-                    color: c.inkStrong,
-                    height: 1.3,
+                Expanded(
+                  child: Text(
+                    'Applications',
+                    style: lwText(
+                      18,
+                      weight: FontWeight.w700,
+                      color: c.inkStrong,
+                      height: 1.3,
+                    ),
                   ),
                 ),
               ],
@@ -540,6 +569,7 @@ class ApplicationsScreen extends StatelessWidget {
                                 ],
                               ),
                             ),
+                            const SizedBox(width: 8),
                             Builder(
                               builder: (context) {
                                 final (label, bg, fg) = badge(r.status);

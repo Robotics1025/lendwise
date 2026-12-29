@@ -62,7 +62,7 @@ def test_a_referral_reaches_the_inbox_after_the_jobs_run(client: TestClient) -> 
     assert counts["notified"] == 1 and counts["failed"] == []
     page = client.get("/v1/me/notifications", headers=me).json()
     [item] = page["items"]
-    assert item["kind"] == "referral_joined" and item["data"]["route"] == "/invite"
+    assert item["kind"] == "referral_joined" and item["data"]["route"] == "/account/invite"
     assert page["unread_count"] == 1 and page["next_cursor"] is None
     assert set(item) == {"id", "kind", "title", "body", "data", "created_at", "read_at"}
     assert run_jobs(client)["notified"] == 0

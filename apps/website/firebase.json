@@ -21,7 +21,7 @@
         "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }]
       },
       {
-        "source": "/icon.svg",
+        "source": "/@(icon.svg|og-image.png|logo-mark.svg)",
         "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }]
       },
       {
@@ -29,7 +29,7 @@
         "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
       },
       {
-        "source": "**/*.@(html|txt)",
+        "source": "**/*.@(html|txt|xml)",
         "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
       },
       {

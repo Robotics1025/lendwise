@@ -72,7 +72,7 @@ def test_identity_rejected_includes_the_reason_when_known() -> None:
     with_reason = render(NotificationKind.IDENTITY_REJECTED, {"reason": reason})
     without = render(NotificationKind.IDENTITY_REJECTED, {})
     assert reason in with_reason.body
-    assert without.body and without.route == "/kyc/documents"
+    assert without.body and without.route == "/verify"
 
 
 @pytest.mark.parametrize("days", ["1", "3", "7"])
@@ -104,10 +104,12 @@ def test_overdue_variants_are_distinct() -> None:
 
 def test_routes_for_each_kind() -> None:
     assert render(NotificationKind.LIMIT_INCREASED, {"limit": "1", "currency": "UGX"}).route == (
-        "/credit/level"
+        "/account/level"
     )
-    assert render(NotificationKind.REFERRAL_JOINED, {}).route == "/invite"
-    assert render(NotificationKind.IDENTITY_VERIFIED, {}).route == "/dashboard/credit"
+    assert render(NotificationKind.REFERRAL_JOINED, {}).route == "/account/invite"
+    assert render(NotificationKind.IDENTITY_SUBMITTED, {}).route == "/home"
+    assert render(NotificationKind.IDENTITY_VERIFIED, {}).route == "/home"
+    assert render(NotificationKind.FINISH_SIGNUP, {}).route == "/verify"
     assert (
         render(
             NotificationKind.LOAN_APPROVED,
@@ -204,7 +206,16 @@ def test_a_support_reply_shows_the_reply_and_links_to_the_ticket() -> None:
     message = render(NotificationKind.SUPPORT_REPLY, {"ticket_id": ticket, "preview": "z" * 150})
     assert message.title == "LendWise support replied"
     assert message.body == "z" * 100
-    assert message.route == f"/support/tickets/{ticket}"
+    assert message.route == "/help/chat"
+    note = Notification.create(
+        source_key="support:reply:1",
+        borrower_id="b-1",
+        kind=NotificationKind.SUPPORT_REPLY,
+        params={"ticket_id": ticket, "preview": "Hello"},
+        at=NOW,
+    )
+    assert note.data["route"] == "/help/chat"
+    assert note.data["ticket_id"] == ticket
     assert render(NotificationKind.SUPPORT_REPLY, {}).body  # never empty
     assert _planned(NotificationKind.SUPPORT_REPLY, Preferences.default(marketing=False), CONTACT)[
         Channel.PUSH

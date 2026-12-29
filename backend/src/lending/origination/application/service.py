@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 from lending.origination.application.commands import (
     AcceptOffer,
     DecideApplication,
+    DeclineOffer,
     QuoteLoan,
     SubmitApplication,
 )
@@ -233,6 +234,23 @@ class OriginationService:
 
         return self._run_idempotent(f"origination.accept:{actor.id}", command, attempt, staff=False)
 
+    def decline_offer(self, actor: Actor, command: DeclineOffer) -> ApplicationView:
+        """The applicant declines an open offer so they can apply again."""
+        require_role(actor, Role.BORROWER)
+
+        def attempt(uow: UnitOfWork) -> LoanApplication:
+            application = self._load(uow, command.application_id)
+            if application.borrower_id != actor.id:
+                # Same answer as a missing id, so other borrowers' ids cannot be probed.
+                raise NotFound(f"application {command.application_id} not found")
+            application.decline_offer(borrower_id=actor.id, at=self._clock.now())
+            uow.applications.update(application)
+            return application
+
+        return self._run_idempotent(
+            f"origination.decline:{actor.id}", command, attempt, staff=False
+        )
+
     # --- Published contract -----------------------------------------------------------------
 
     def accepted_offers(self, borrower_id: str | None = None) -> list[AcceptedOfferFacts]:
@@ -438,7 +456,7 @@ class OriginationService:
     def _run_idempotent(
         self,
         scope: str,
-        command: SubmitApplication | DecideApplication | AcceptOffer,
+        command: SubmitApplication | DecideApplication | AcceptOffer | DeclineOffer,
         attempt: Callable[[UnitOfWork], LoanApplication],
         *,
         staff: bool,

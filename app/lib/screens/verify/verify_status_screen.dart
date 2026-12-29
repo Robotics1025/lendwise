@@ -203,8 +203,14 @@ class VerifyStatusScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  Text('Verify your ID',
-                      style: lwText(17, weight: FontWeight.w600, color: ink, height: 1.35)),
+                  Expanded(
+                    child: Text(
+                      'Verify your ID',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: lwText(17, weight: FontWeight.w600, color: ink, height: 1.35),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -251,13 +257,23 @@ class VerifyStatusScreen extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-              child: Row(
-                children: [
-                  Expanded(child: _Wide(secondary, onTap: onSecondary)),
-                  const SizedBox(width: 10),
-                  Expanded(child: _Wide(primary, yellow: true, onTap: onPrimary)),
-                ],
-              ),
+              child: (MediaQuery.sizeOf(context).width < 360 ||
+                      MediaQuery.textScalerOf(context).scale(1) > 1.2)
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _Wide(primary, yellow: true, onTap: onPrimary),
+                        const SizedBox(height: 10),
+                        _Wide(secondary, onTap: onSecondary),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: _Wide(secondary, onTap: onSecondary)),
+                        const SizedBox(width: 10),
+                        Expanded(child: _Wide(primary, yellow: true, onTap: onPrimary)),
+                      ],
+                    ),
             ),
           ],
         ),
@@ -277,8 +293,8 @@ class _Wide extends StatelessWidget {
   Widget build(BuildContext context) => LwPressable(
         onTap: onTap,
         child: Container(
-          height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: yellow ? LwColors.yellow : context.lw.surface,

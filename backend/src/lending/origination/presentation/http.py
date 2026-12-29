@@ -17,6 +17,7 @@ from lending.origination.application.commands import (
     AcceptOffer,
     ApplicantInput,
     DecideApplication,
+    DeclineOffer,
     SubmitApplication,
 )
 from lending.origination.application.credit_checks import CreditCheckService
@@ -258,3 +259,17 @@ def accept_offer(
         confirmation_text=body.confirmation_text,
     )
     return render(service.accept_offer(actor, command))
+
+
+@router.post("/{application_id}/offer/decline", response_model=ApplicationView)
+def decline_offer(
+    application_id: str,
+    actor: CurrentActor,
+    service: Service,
+    idempotency_key: IdempotencyKey,
+) -> JSONResponse:
+    command = DeclineOffer(
+        idempotency_key=idempotency_key,
+        application_id=application_id,
+    )
+    return render(service.decline_offer(actor, command))

@@ -107,4 +107,16 @@ describe("FigmaSiteFooter", () => {
     expect(screen.getByText(BRAND.name)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/TrendWise|\+91|gmail/);
   });
+
+  it("links to public legal pages and routes service links to the home page anchor", () => {
+    render(<FigmaSiteFooter />);
+    const services = screen.getByRole("region", { name: "OUR SERVICES" });
+    for (const link of within(services).getAllByRole("link")) {
+      expect(link).toHaveAttribute("href", "/#loans");
+    }
+    const legalNav = screen.getByRole("navigation", { name: "Legal" });
+    expect(within(legalNav).getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacy");
+    expect(within(legalNav).getByRole("link", { name: "Terms & Conditions" })).toHaveAttribute("href", "/terms");
+    expect(within(legalNav).getByRole("link", { name: "Delete Account" })).toHaveAttribute("href", "/delete-account");
+  });
 });

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'lw_colors.dart';
+import 'lw_widgets.dart' show lwNavigatorKey;
 
 /// Popups that tell the borrower what just happened: a "working" card while something is sent,
 /// then an animated tick (or cross) with one plain sentence. Use [lwWorking] around a call and
@@ -12,11 +13,12 @@ import 'lw_colors.dart';
 /// Shows "title" with a spinner while [task] runs (at least ~0.8 s so it reads as feedback),
 /// then closes. Errors are rethrown after the card closes.
 Future<T> lwWorking<T>(BuildContext context, String title, Future<T> Function() task) async {
-  final navigator = Navigator.of(context, rootNavigator: true);
+  final ctx = lwNavigatorKey.currentContext ?? context;
+  final navigator = Navigator.of(ctx, rootNavigator: true);
   var open = true;
   unawaited(
     showGeneralDialog<void>(
-      context: context,
+      context: ctx,
       barrierDismissible: false,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       transitionDuration: const Duration(milliseconds: 220),
@@ -47,7 +49,8 @@ Future<void> lwFailed(BuildContext context, String title, String message) =>
     _result(context, title, message, success: false);
 
 Future<void> _result(BuildContext context, String title, String message, {required bool success, Duration? autoClose}) {
-  final navigator = Navigator.of(context, rootNavigator: true);
+  final ctx = lwNavigatorKey.currentContext ?? context;
+  final navigator = Navigator.of(ctx, rootNavigator: true);
   var open = true;
   if (autoClose != null) {
     Future<void>.delayed(autoClose, () {
@@ -55,7 +58,7 @@ Future<void> _result(BuildContext context, String title, String message, {requir
     });
   }
   return showGeneralDialog<void>(
-    context: context,
+    context: ctx,
     barrierDismissible: true,
     barrierLabel: 'Close',
     barrierColor: Colors.black.withValues(alpha: 0.35),
@@ -94,8 +97,8 @@ class _Card extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.lw;
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
         child: Material(
           color: c.surface,
           borderRadius: BorderRadius.circular(24),
@@ -168,19 +171,23 @@ class _Result extends StatelessWidget {
           style: TextStyle(fontFamily: 'DM Sans', fontSize: 14, height: 1.4, color: c.inkSoft),
         ),
         const SizedBox(height: 22),
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: FilledButton(
-            onPressed: onClose,
-            style: FilledButton.styleFrom(
-              backgroundColor: success ? c.inkNavy : LwColors.coral,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            ),
-            child: Text(
-              success ? 'Done' : 'OK',
-              style: const TextStyle(fontFamily: 'DM Sans', fontSize: 15, fontWeight: FontWeight.w600),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: onClose,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                backgroundColor: success ? c.inkNavy : LwColors.coral,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+              child: Text(
+                success ? 'Done' : 'OK',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontFamily: 'DM Sans', fontSize: 15, fontWeight: FontWeight.w600),
+              ),
             ),
           ),
         ),
@@ -314,41 +321,49 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
       left: 16,
       right: 16,
       top: MediaQuery.paddingOf(context).top + 12,
-      child: SlideTransition(
-        position: Tween(
-          begin: const Offset(0, -1.2),
-          end: Offset.zero,
-        ).animate(CurvedAnimation(parent: _c, curve: Curves.easeOutCubic)),
-        child: FadeTransition(
-          opacity: _c,
-          child: Material(
-            color: c.surface,
-            elevation: 6,
-            shadowColor: Colors.black26,
-            borderRadius: BorderRadius.circular(16),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
-                children: [
-                  Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(color: tone.withValues(alpha: 0.14), shape: BoxShape.circle),
-                    child: Icon(widget.success ? Icons.check_rounded : Icons.close_rounded, size: 18, color: tone),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      widget.message,
-                      style: TextStyle(
-                        fontFamily: 'DM Sans',
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: c.inkStrong,
-                      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: SizedBox(
+            width: double.infinity,
+            child: SlideTransition(
+              position: Tween(
+                begin: const Offset(0, -1.2),
+                end: Offset.zero,
+              ).animate(CurvedAnimation(parent: _c, curve: Curves.easeOutCubic)),
+              child: FadeTransition(
+                opacity: _c,
+                child: Material(
+                  color: c.surface,
+                  elevation: 6,
+                  shadowColor: Colors.black26,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(color: tone.withValues(alpha: 0.14), shape: BoxShape.circle),
+                          child: Icon(widget.success ? Icons.check_rounded : Icons.close_rounded, size: 18, color: tone),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            widget.message,
+                            style: TextStyle(
+                              fontFamily: 'DM Sans',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: c.inkStrong,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),

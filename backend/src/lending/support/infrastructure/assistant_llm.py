@@ -41,8 +41,9 @@ Your job:
 6. Suggest relevant next action buttons:
    - "choose_topic": suggest follow-up questions
    - "open_screen": direct borrower to a valid in-app screen:
-     Valid screens: /loans, /loans/repay, /credit/level, /dashboard/home, /dashboard/help,
-     /profile/settings, /support/history
+     Valid screens: /home, /loans, /loans/detail, /loans/activity, /borrow, /offer,
+     /applications, /account, /account/level, /account/payments, /account/security,
+     /account/invite, /settings, /notifications, /help, /help/chat, /verify
    - "open_ticket": connect with human support
 7. Write the answer as plain text for a phone chat bubble. Do not use Markdown: no asterisks,
    no "#" headings, no tables. For steps, put each step on its own line starting with "- ".
@@ -58,17 +59,23 @@ You must respond with ONLY a valid JSON object matching this schema:
 """
 
 _KNOWN_APP_ROUTES = (
+    "/home",
     "/loans",
-    "/loans/repay",
-    "/credit/level",
-    "/dashboard/home",
-    "/dashboard/help",
-    "/dashboard/menu",
-    "/dashboard/profile",
-    "/support/history",
-    "/profile/settings",
-    "/profile/payment-methods",
-    "/loan/choose-amount",
+    "/loans/detail",
+    "/loans/activity",
+    "/borrow",
+    "/offer",
+    "/applications",
+    "/account",
+    "/account/level",
+    "/account/payments",
+    "/account/security",
+    "/account/invite",
+    "/settings",
+    "/notifications",
+    "/help",
+    "/help/chat",
+    "/verify",
 )
 
 
@@ -76,7 +83,13 @@ def _is_valid_route(route: str) -> bool:
     if not route:
         return False
     clean = route.strip()
-    return any(clean.startswith(known) for known in _KNOWN_APP_ROUTES)
+    if not clean.startswith("/") or clean.endswith("/") or "//" in clean:
+        return False
+    if ".." in clean.split("/") or "?" in clean or "#" in clean:
+        return False
+    if any(ch.isspace() for ch in clean):
+        return False
+    return any(clean == known or clean.startswith(f"{known}/") for known in _KNOWN_APP_ROUTES)
 
 
 class _GraphState(TypedDict):

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:camera/camera.dart';
@@ -101,6 +102,55 @@ class _PhotoTipsScreenState extends State<PhotoTipsScreen> {
         ? const Color(0xFFDCB0F4)
         : const Color(0xFF7832A1);
     final ink = context.c(0x101814);
+    Widget animBadge() => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: const Color(0xBF101814),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const LwSvg('tip_play', width: 11, height: 11),
+          const SizedBox(width: 6),
+          Text(
+            'Animation',
+            style: lwText(
+              12,
+              weight: FontWeight.w700,
+              color: Colors.white,
+              height: 1.35,
+            ),
+          ),
+        ],
+      ),
+    );
+    Widget cardWithGlare(double cardW, bool glare) {
+      final gs = cardW / 220;
+      return Stack(
+        children: [
+          IdCardArt(width: cardW),
+          if (glare)
+            Positioned(
+              left: 92.4 * gs,
+              top: 13.8 * gs,
+              child: ImageFiltered(
+                imageFilter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+                child: Container(
+                  width: 99 * gs,
+                  height: 75.9 * gs,
+                  decoration: const BoxDecoration(
+                    color: Color(0xEBFFFFFF),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final tipHeight = 380.0 + ((textScale - 1.0).clamp(0.0, 1.0) * 80.0);
     Widget tip({
       required Color bg,
       required Color badge,
@@ -115,104 +165,117 @@ class _PhotoTipsScreenState extends State<PhotoTipsScreen> {
         color: bg,
         borderRadius: BorderRadius.circular(28),
       ),
-      child: Stack(
-        children: [
-          Positioned(
-            left: 40,
-            top: 50,
-            child: Stack(
-              children: [
-                const IdCardArt(width: 220),
-                if (glare)
-                  Positioned(
-                    left: 92.4,
-                    top: 13.8,
-                    child: ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
-                      child: Container(
-                        width: 99,
-                        height: 75.9,
-                        decoration: const BoxDecoration(
-                          color: Color(0xEBFFFFFF),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final isBaseFrame =
+              box.maxWidth >= 284.5 &&
+              box.maxWidth <= 290.0 &&
+              box.maxHeight >= 355 &&
+              textScale <= 1.0;
+          if (!isBaseFrame) {
+            final cardW = (box.maxWidth - 40).clamp(140.0, 220.0);
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              child: Column(
+                children: [
+                  if (animation) ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: animBadge(),
+                    ),
+                    const SizedBox(height: 12),
+                  ] else
+                    const SizedBox(height: 34),
+                  cardWithGlare(cardW, glare),
+                  const SizedBox(height: 18),
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(color: badge, shape: BoxShape.circle),
+                    alignment: Alignment.center,
+                    child: LwSvg(badgeIcon, width: 22, height: 22),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: lwText(
+                      20,
+                      weight: FontWeight.w700,
+                      color: const Color(0xFF101814),
+                      height: 1.35,
                     ),
                   ),
-              ],
-            ),
-          ),
-          if (animation)
-            Positioned(
-              left: 16,
-              top: 16,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
+                  const SizedBox(height: 5),
+                  Text(
+                    body,
+                    textAlign: TextAlign.center,
+                    style: lwText(
+                      14,
+                      color: const Color(0xFF7832A1),
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+          return Stack(
+            children: [
+              Positioned(
+                left: 40,
+                top: 50,
+                child: cardWithGlare(220, glare),
+              ),
+              if (animation)
+                Positioned(
+                  left: 16,
+                  top: 16,
+                  child: animBadge(),
                 ),
-                decoration: BoxDecoration(
-                  color: const Color(0xBF101814),
-                  borderRadius: BorderRadius.circular(12),
+              Positioned(
+                left: 128,
+                top: 206,
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(color: badge, shape: BoxShape.circle),
+                  alignment: Alignment.center,
+                  child: LwSvg(badgeIcon, width: 22, height: 22),
                 ),
-                child: Row(
+              ),
+              Positioned(
+                left: 20,
+                right: 20,
+                top: 264,
+                child: Column(
                   children: [
-                    const LwSvg('tip_play', width: 11, height: 11),
-                    const SizedBox(width: 6),
                     Text(
-                      'Animation',
+                      title,
+                      textAlign: TextAlign.center,
                       style: lwText(
-                        12,
+                        20,
                         weight: FontWeight.w700,
-                        color: Colors.white,
+                        color: const Color(0xFF101814),
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      body,
+                      textAlign: TextAlign.center,
+                      style: lwText(
+                        14,
+                        color: const Color(0xFF7832A1),
                         height: 1.35,
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
-          Positioned(
-            left: 128,
-            top: 206,
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(color: badge, shape: BoxShape.circle),
-              alignment: Alignment.center,
-              child: LwSvg(badgeIcon, width: 22, height: 22),
-            ),
-          ),
-          Positioned(
-            left: 20,
-            right: 20,
-            top: 264,
-            child: Column(
-              children: [
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: lwText(
-                    20,
-                    weight: FontWeight.w700,
-                    color: const Color(0xFF101814),
-                    height: 1.35,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  body,
-                  textAlign: TextAlign.center,
-                  style: lwText(
-                    14,
-                    color: const Color(0xFF7832A1),
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
 
@@ -239,7 +302,6 @@ class _PhotoTipsScreenState extends State<PhotoTipsScreen> {
       onBack: widget.onBack,
       onHelp: widget.onHelp,
       helpColor: purple,
-      scroll: false,
       bottom: LwButton(
         label: 'I am ready',
         height: 58,
@@ -270,9 +332,9 @@ class _PhotoTipsScreenState extends State<PhotoTipsScreen> {
           ),
           const SizedBox(height: 7),
           SizedBox(
-            height: 380,
+            height: tipHeight,
             child: OverflowBox(
-              maxWidth: MediaQuery.sizeOf(context).width,
+              maxWidth: math.min(MediaQuery.sizeOf(context).width, 520),
               child: PageView(
                 controller: _pages,
                 padEnds: true,
@@ -438,15 +500,28 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
         body: LayoutBuilder(
           builder: (context, box) {
             final pad = MediaQuery.paddingOf(context);
+            final textScale = MediaQuery.textScalerOf(context).scale(1);
+            final compact = box.maxWidth < 360 || box.maxHeight < 680;
+            final headerPad = compact ? 16.0 : 24.0;
+            final controlsBottom = pad.bottom + (compact ? 16.0 : 34.0);
+            final controlsPad = compact ? 24.0 : 50.0;
             // An ID card is 85.6 x 54 mm; the frame keeps that shape.
-            final frameW = box.maxWidth - 40;
-            final frameH = frameW / 1.586;
-            final frame = Rect.fromLTWH(
-              20,
-              pad.top + (box.maxHeight - pad.top - pad.bottom) * 0.42 - frameH / 2,
-              frameW,
-              frameH,
-            );
+            var frameW = (box.maxWidth - 40).clamp(220.0, 420.0);
+            var frameH = frameW / 1.586;
+            final headerEst = pad.top + 8 + (compact || textScale > 1.15 ? 168.0 : 140.0);
+            final chipsEst = textScale > 1.15 ? 96.0 : 80.0;
+            final controlsEst = controlsBottom + 76 + 16 + chipsEst;
+            final availH = box.maxHeight - headerEst - controlsEst;
+            if (availH > 0 && frameH > availH) {
+              frameH = availH.clamp(130.0, frameH);
+              frameW = frameH * 1.586;
+            }
+            final idealTop =
+                pad.top + (box.maxHeight - pad.top - pad.bottom) * 0.42 - frameH / 2;
+            final maxTop = math.max(headerEst, box.maxHeight - controlsEst - frameH);
+            final frameTop = idealTop.clamp(headerEst, maxTop);
+            final frameLeft = (box.maxWidth - frameW) / 2;
+            final frame = Rect.fromLTWH(frameLeft, frameTop, frameW, frameH);
             return Stack(
               children: [
                 // The whole screen is the camera.
@@ -481,8 +556,8 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
                 Positioned(left: frame.left, top: frame.bottom - 26, child: corner(3)),
                 // Header: back, title, step, progress, prompt.
                 Positioned(
-                  left: 24,
-                  right: 24,
+                  left: headerPad,
+                  right: headerPad,
                   top: pad.top + 8,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -506,10 +581,13 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
                           Expanded(
                             child: Text(
                               widget.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: lwText(16,
                                   weight: FontWeight.w600, color: Colors.white, height: 1.3),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             '${widget.step} of 5',
                             style: lwText(14,
@@ -541,6 +619,8 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
                       const SizedBox(height: 14),
                       Text(
                         widget.prompt,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: lwText(20,
                             weight: FontWeight.w700, color: Colors.white, height: 1.3),
                       ),
@@ -549,8 +629,8 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
                 ),
                 // Tips under the frame.
                 Positioned(
-                  left: 24,
-                  right: 24,
+                  left: box.maxWidth >= 520 ? frame.left : headerPad,
+                  right: box.maxWidth >= 520 ? box.maxWidth - frame.right : headerPad,
                   top: frame.bottom + 16,
                   child: Wrap(
                     spacing: 8,
@@ -564,34 +644,42 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
                 ),
                 // Upload, shutter, flash.
                 Positioned(
-                  left: 50,
-                  right: 50,
-                  bottom: pad.bottom + 34,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      _CamAction(icon: 'cam_upload', label: 'Upload', onTap: _upload),
-                      Semantics(
-                        button: true,
-                        label: 'Take photo',
-                        child: LwPressable(
-                          onTap: _shoot,
-                          child: _busy
-                              ? const SizedBox(
-                                  width: 76,
-                                  height: 76,
-                                  child: Center(child: LwDots(color: Colors.white)),
-                                )
-                              : const LwSvg('cam_shutter', width: 76, height: 76),
+                  left: 0,
+                  right: 0,
+                  bottom: controlsBottom,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: controlsPad),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            _CamAction(icon: 'cam_upload', label: 'Upload', onTap: _upload),
+                            Semantics(
+                              button: true,
+                              label: 'Take photo',
+                              child: LwPressable(
+                                onTap: _shoot,
+                                child: _busy
+                                    ? const SizedBox(
+                                        width: 76,
+                                        height: 76,
+                                        child: Center(child: LwDots(color: Colors.white)),
+                                      )
+                                    : const LwSvg('cam_shutter', width: 76, height: 76),
+                              ),
+                            ),
+                            _CamAction(
+                              icon: 'cam_flash',
+                              label: 'Flash',
+                              onTap: _toggleFlash,
+                              on: _flash,
+                            ),
+                          ],
                         ),
                       ),
-                      _CamAction(
-                        icon: 'cam_flash',
-                        label: 'Flash',
-                        onTap: _toggleFlash,
-                        on: _flash,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ],
@@ -636,55 +724,61 @@ class _CardPlaceholder extends StatelessWidget {
   const _CardPlaceholder();
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 300,
-    height: 186,
-    decoration: BoxDecoration(
-      color: const Color(0xFFF0E6F5),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Stack(
-      children: [
-        Positioned(
-          left: 14,
-          top: 12,
-          child: Text(
-            'REPUBLIC OF UGANDA · NATIONAL ID CARD',
-            style: lwText(
-              12,
-              weight: FontWeight.w700,
-              color: const Color(0xFF7832A1),
-              height: 1.3,
-            ),
-          ),
-        ),
-        Positioned(
-          left: 14,
-          top: 40,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: Image.asset(
-              'assets/figma/k0_face.jpg',
-              width: 68,
-              height: 86,
-              fit: BoxFit.cover,
-            ),
-          ),
-        ),
-        for (final (i, w) in [170.0, 156.0, 142.0, 128.0, 114.0].indexed)
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Container(
+      width: 300,
+      height: 186,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0E6F5),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Stack(
+        children: [
           Positioned(
-            left: 96,
-            top: 46 + 18.0 * i,
-            child: Container(
-              width: w,
-              height: 8,
-              decoration: BoxDecoration(
+            left: 14,
+            right: 14,
+            top: 12,
+            child: Text(
+              'REPUBLIC OF UGANDA · NATIONAL ID CARD',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: lwText(
+                12,
+                weight: FontWeight.w700,
                 color: const Color(0xFF7832A1),
-                borderRadius: BorderRadius.circular(4),
+                height: 1.3,
               ),
             ),
           ),
-      ],
+          Positioned(
+            left: 14,
+            top: 40,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image.asset(
+                'assets/figma/k0_face.jpg',
+                width: 68,
+                height: 86,
+                fit: BoxFit.cover,
+              ),
+            ),
+          ),
+          for (final (i, w) in [170.0, 156.0, 142.0, 128.0, 114.0].indexed)
+            Positioned(
+              left: 96,
+              top: 46 + 18.0 * i,
+              child: Container(
+                width: w,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF7832A1),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+        ],
+      ),
     ),
   );
 }
@@ -713,6 +807,8 @@ class _CamAction extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: lwText(
             12,
             weight: FontWeight.w500,
@@ -756,13 +852,15 @@ class PhotoReviewScreen extends StatelessWidget {
             color: context.isDark ? const Color(0xFFDCB0F4) : null,
           ),
           const SizedBox(width: 10),
-          Text(
-            t,
-            style: lwText(
-              15,
-              weight: FontWeight.w500,
-              color: c.inkStrong,
-              height: 1.35,
+          Expanded(
+            child: Text(
+              t,
+              style: lwText(
+                15,
+                weight: FontWeight.w500,
+                color: c.inkStrong,
+                height: 1.35,
+              ),
             ),
           ),
         ],
@@ -905,19 +1003,25 @@ class _PhotoBox extends StatelessWidget {
   final double height;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(10),
-    child: SizedBox(
-      width: width,
-      height: height,
-      child: photo == null
-          ? Container(
-              color: const Color(0xFFF0E6F5),
-              alignment: Alignment.center,
-              child: IdCardArt(width: width * 0.88),
-            )
-          : Image.file(photo!, fit: BoxFit.cover),
-    ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final w = box.maxWidth.isFinite ? math.min(width, box.maxWidth) : width;
+      final h = w * (height / width);
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          width: w,
+          height: h,
+          child: photo == null
+              ? Container(
+                  color: const Color(0xFFF0E6F5),
+                  alignment: Alignment.center,
+                  child: IdCardArt(width: w * 0.88),
+                )
+              : Image.file(photo!, fit: BoxFit.cover),
+        ),
+      );
+    },
   );
 }
 
@@ -931,7 +1035,8 @@ class _OutlinedYellow extends StatelessWidget {
   Widget build(BuildContext context) => LwPressable(
     onTap: onTap,
     child: Container(
-      height: 58,
+      constraints: const BoxConstraints(minHeight: 58),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
         color: LwColors.yellow,
         borderRadius: BorderRadius.circular(18),
@@ -940,6 +1045,7 @@ class _OutlinedYellow extends StatelessWidget {
       alignment: Alignment.center,
       child: Text(
         label,
+        textAlign: TextAlign.center,
         style: lwText(
           17,
           weight: FontWeight.w700,

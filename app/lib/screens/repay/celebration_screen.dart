@@ -286,11 +286,13 @@ class _LevelCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(
-                    up && done ? 'Level up!' : 'Your level',
-                    style: lwText(14, weight: FontWeight.w600, color: const Color(0xFFF2DDFD)),
+                  Expanded(
+                    child: Text(
+                      up && done ? 'Level up!' : 'Your level',
+                      style: lwText(14, weight: FontWeight.w600, color: const Color(0xFFF2DDFD)),
+                    ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Transform.scale(
                     scale: done && up ? 0.6 + 0.4 * pop : 1,
                     child: Container(
@@ -374,7 +376,8 @@ class _Button extends StatelessWidget {
   Widget build(BuildContext context) => LwPressable(
         onTap: onTap,
         child: Container(
-          height: 52,
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: yellow ? LwColors.yellow : context.lw.surface,
@@ -383,6 +386,8 @@ class _Button extends StatelessWidget {
           ),
           child: Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: lwText(16,
                 weight: FontWeight.w600, color: yellow ? LwColors.darkInkOnYellow : context.lw.ink),
           ),

@@ -36,7 +36,7 @@ export type FigmaSiteFooterProps = {
 };
 
 /** Dark footer (Figma 96:189, dark 236:8073). Social icons are left out: no social links exist in content. */
-export function FigmaSiteFooter({ servicesHref = "#loans" }: FigmaSiteFooterProps) {
+export function FigmaSiteFooter({ servicesHref = "/#loans" }: FigmaSiteFooterProps) {
   const linkClass = "underline-offset-4 hover:underline";
   return (
     <footer className="on-dark relative overflow-hidden rounded-t-[40px] bg-[#1c1a5e] text-white sm:rounded-t-[84px]">
@@ -49,7 +49,7 @@ export function FigmaSiteFooter({ servicesHref = "#loans" }: FigmaSiteFooterProp
             "linear-gradient(135deg, rgb(255 255 255 / 0.06) 0 25%, transparent 25% 50%, rgb(255 255 255 / 0.04) 50% 75%, transparent 75%) 0 0 / 220px 220px, linear-gradient(225deg, rgb(255 255 255 / 0.05) 0 30%, transparent 30% 60%, rgb(0 0 0 / 0.25) 60%) 0 0 / 340px 300px, radial-gradient(120% 90% at 20% 0%, #3d39b8, #1c1a5e 70%)",
         }}
       />
-      <div className="relative mx-auto flex max-w-[1124px] flex-col gap-12 px-6 py-16 sm:px-10 lg:min-h-[492px] lg:flex-row lg:items-center lg:justify-between lg:px-0 lg:py-20">
+      <div className="relative mx-auto flex max-w-[1124px] flex-col gap-12 px-6 py-16 sm:px-10 lg:min-h-[492px] lg:flex-row lg:items-center lg:justify-between lg:px-10 lg:py-20 min-[75rem]:px-0">
         <div className="flex max-w-[355px] flex-col gap-6">
           <p className="text-[30px] leading-6 font-bold tracking-[0.005em]">{BRAND.name}</p>
           <p className="text-lg leading-6 tracking-[0.008em]">
@@ -58,7 +58,7 @@ export function FigmaSiteFooter({ servicesHref = "#loans" }: FigmaSiteFooterProp
           </p>
         </div>
 
-        <div className="flex flex-col gap-12 sm:flex-row sm:gap-[126px]">
+        <div className="flex flex-col gap-12 sm:flex-row sm:gap-12 lg:gap-16 xl:gap-[126px]">
           <section aria-labelledby="figma-footer-services" className="flex flex-col gap-4">
             <Heading id="figma-footer-services" underline="/figma/bottom/underline-services.svg" width={68}>
               OUR SERVICES
@@ -106,6 +106,28 @@ export function FigmaSiteFooter({ servicesHref = "#loans" }: FigmaSiteFooterProp
           </section>
         </div>
       </div>
+      <nav
+        aria-label="Legal"
+        className="relative border-t border-white/10 px-6 py-4"
+      >
+        <ul className="mx-auto flex max-w-[1124px] flex-wrap items-center justify-center gap-x-8 gap-y-2 text-sm font-medium text-white">
+          <li>
+            <a href="/privacy" className={linkClass}>
+              Privacy Policy
+            </a>
+          </li>
+          <li>
+            <a href="/terms" className={linkClass}>
+              Terms &amp; Conditions
+            </a>
+          </li>
+          <li>
+            <a href="/delete-account" className={linkClass}>
+              Delete Account
+            </a>
+          </li>
+        </ul>
+      </nav>
       {/* Legal minimum (UMRA GL 19.1): one line in the footer's bottom bar. */}
       <p data-testid="footer-legal" className="relative border-t border-white/10 px-6 py-5 text-center text-sm text-text-on-dark-muted">
         &copy; {new Date().getFullYear()} {BRAND.name} · {BRAND.name} is operated by{" "}

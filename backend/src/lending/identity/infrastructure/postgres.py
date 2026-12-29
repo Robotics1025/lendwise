@@ -1,5 +1,5 @@
 """PostgreSQL identity storage (schema `identity`). Tables match migrations 0003-5, 0008,
-0010-17, 0019, 0022 and 0023.
+0010-17, 0019, 0022, 0023 and 0029.
 
 One transaction per unit of work: statements run on the unit of work's connection and become
 visible only on `commit()`. Unique violations (email, Google subject) surface as `Conflict`;
@@ -139,6 +139,8 @@ accounts = Table(
     Column("email_verified", Boolean, nullable=False),
     Column("roles", ARRAY(Text), nullable=False),
     Column("password_hash", Text, nullable=True),
+    Column("password_failures", Integer, nullable=False, server_default=text("0")),
+    Column("password_locked_until", DateTime(timezone=True), nullable=True),
     Column("google_subject", Text, nullable=True, unique=True),
     Column("phone_verified_number", Text, nullable=True),
     Column("phone_verified_at", DateTime(timezone=True), nullable=True),
@@ -490,6 +492,8 @@ def _account_from(row: Row[Any]) -> Account:
         roles=frozenset(m["roles"]),
         created_at=_utc(m["created_at"]),
         password_hash=m["password_hash"],
+        password_failures=m["password_failures"],
+        password_locked_until=_utc_or_none(m["password_locked_until"]),
         google_subject=m["google_subject"],
         phone_verified_number=m["phone_verified_number"],
         phone_verified_at=_utc_or_none(m["phone_verified_at"]),
@@ -528,6 +532,8 @@ def _account_values(account: Account) -> dict[str, Any]:
         "email_verified": account.email_verified,
         "roles": sorted(account.roles),
         "password_hash": account.password_hash,
+        "password_failures": account.password_failures,
+        "password_locked_until": account.password_locked_until,
         "google_subject": account.google_subject,
         "phone_verified_number": account.phone_verified_number,
         "phone_verified_at": account.phone_verified_at,

@@ -29,6 +29,7 @@ from lending.identity.application.errors import (
     InvalidOrExpiredToken,
     InvalidPhoneToken,
     InvalidPin,
+    InvalidReferralCode,
     InvalidSession,
     LoginLocked,
     NinGenderMismatch,
@@ -62,6 +63,7 @@ from lending.identity.application.views import (
     SessionView,
 )
 from lending.identity.domain.account import (
+    BORROWER_ROLE,
     EMAIL_CODE,
     Account,
     BorrowerProfile,
@@ -78,7 +80,7 @@ from lending.identity.domain.account import (
     check_pin_policy,
     digest,
     email_code_digest,
-    invite_codes,
+    generate_invite_code,
     mask_phone,
     normalise_email,
     normalise_login_phone,
@@ -173,6 +175,7 @@ class IdentityService:
                         email_verified=False,
                         roles=BORROWER_ROLES,
                         created_at=now,
+                        invite_code=self._next_invite_code(uow),
                     )
                     uow.accounts.add(account)
                     outgoing = self._stage_verification(uow, account, now)
@@ -363,16 +366,27 @@ class IdentityService:
             account = uow.accounts.get_by_login_phone(phone)
             if account is None:
                 check_pin_policy(pin)
+                referrer: Account | None = None
+                if referral_code is not None:
+                    referrer = uow.accounts.get_by_invite_code(referral_code)
+                    if (
+                        referrer is None
+                        or not referrer.active
+                        or BORROWER_ROLE not in referrer.roles
+                    ):
+                        raise InvalidReferralCode(
+                            "That invite code is not recognised. Check it or leave it blank."
+                        )
                 account = Account.register_with_phone(
                     id=self._new_id(),
                     phone=phone,
                     pin_hash=self._hasher.hash(pin),
                     at=now,
-                    referral_code=referral_code,
+                    invite_code=self._next_invite_code(uow),
+                    referral_code=None if referrer is None else referrer.invite_code,
                     marketing_opt_in=marketing_opt_in,
                 )
                 uow.accounts.add(account)
-                referrer = self._referrer(uow, referral_code)
                 if referrer is not None and referrer.id != account.id:
                     uow.outbox.append(
                         [
@@ -390,15 +404,13 @@ class IdentityService:
         return session
 
     @staticmethod
-    def _referrer(uow: UnitOfWork, code: str | None) -> Account | None:
-        """The borrower whose number is this invite code (0772..., 256772... or 772...)."""
-        if code is None or not code.isdigit():
-            return None
-        try:
-            phone = normalise_login_phone(code if code.startswith(("0", "256")) else f"0{code}")
-        except InvalidAccount:
-            return None
-        return uow.accounts.get_by_login_phone(phone)
+    def _next_invite_code(uow: UnitOfWork) -> str:
+        """Issue a unique opaque borrower invite code like `LW-7K4M9P`."""
+        for _ in range(10):
+            candidate = generate_invite_code()
+            if uow.accounts.get_by_invite_code(candidate) is None:
+                return candidate
+        raise Conflict("could not allocate a unique invite code")
 
     def _check_pin(self, uow: UnitOfWork, account: Account, pin: str, now: datetime) -> None:
         """Pass, or raise; a wrong PIN is committed so that it counts."""
@@ -458,7 +470,7 @@ class IdentityService:
         return MeView.of_account(account, status, avatar)
 
     def my_referrals(self, actor: Actor) -> ReferralsView:
-        """Friends who signed up with this borrower's invite code (their phone number).
+        """Friends who signed up with this borrower's server-generated invite code.
 
         Tracking only: nothing here pays or promises a reward.
         """
@@ -466,7 +478,7 @@ class IdentityService:
             raise AccountRequired("invites are for borrower accounts")
         with self._uow_factory() as uow:
             account = self._load_account(uow, actor)
-            if account.login_phone is None:
+            if account.invite_code is None:
                 return ReferralsView(invite_code=None, signed_up=0, verified=0, friends=[])
             friends = [
                 ReferralView(
@@ -479,12 +491,12 @@ class IdentityService:
                     ),
                 )
                 for friend in uow.accounts.list_referred(
-                    invite_codes(account.login_phone), MAX_REFERRALS_SHOWN
+                    (account.invite_code,), MAX_REFERRALS_SHOWN
                 )
                 if friend.id != account.id and friend.login_phone is not None
             ]
         return ReferralsView(
-            invite_code=f"0{account.login_phone.removeprefix('+256')}",
+            invite_code=account.invite_code,
             signed_up=len(friends),
             verified=sum(friend.stage == "verified" for friend in friends),
             friends=friends,
@@ -662,6 +674,7 @@ class IdentityService:
                         created_at=now,
                         google_subject=identity.subject,
                         display_name=(identity.name or "").strip()[:100] or None,
+                        invite_code=self._next_invite_code(uow),
                     )
                     uow.accounts.add(account)
                 else:

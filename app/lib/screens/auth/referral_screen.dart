@@ -32,6 +32,8 @@ class _ReferralScreenState extends State<ReferralScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.lw;
+    final normalized = _code.text.trim().replaceAll(RegExp(r'[\s+]'), '');
+    final tooShort = normalized.isNotEmpty && normalized.length < 3;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: context.isDark
           ? SystemUiOverlayStyle.light
@@ -80,7 +82,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        'Enter the invite code shared by a friend. This step is optional.',
+                        'Enter a friend’s LendWise invite code (e.g. LW-7K4M9P). This step is optional.',
                         style: lwText(15, color: c.inkSoft),
                       ),
                       const SizedBox(height: 32),
@@ -106,15 +108,15 @@ class _ReferralScreenState extends State<ReferralScreen> {
                           textCapitalization: TextCapitalization.characters,
                           onChanged: (_) => setState(() {}),
                           inputFormatters: [
-                            FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
-                            LengthLimitingTextInputFormatter(16),
+                            FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9\- ]')),
+                            LengthLimitingTextInputFormatter(32),
                           ],
                           style: lwText(17, weight: FontWeight.w500, color: c.ink),
                           cursorColor: c.ink,
                           decoration: InputDecoration(
                             isCollapsed: true,
                             border: InputBorder.none,
-                            hintText: 'Enter code',
+                            hintText: 'e.g. LW-7K4M9P',
                             hintStyle: lwText(
                               17,
                               weight: FontWeight.w500,
@@ -123,6 +125,13 @@ class _ReferralScreenState extends State<ReferralScreen> {
                           ),
                         ),
                       ),
+                      if (tooShort) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          'Invite code must be at least 3 characters.',
+                          style: lwText(13, color: c.inkSoft),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -131,7 +140,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 200),
-                  child: _code.text.trim().isEmpty
+                  child: normalized.isEmpty
                       ? LwButton(
                           key: const ValueKey('skip'),
                           label: 'Skip for now',
@@ -146,10 +155,12 @@ class _ReferralScreenState extends State<ReferralScreen> {
                           key: const ValueKey('apply'),
                           label: 'Apply code',
                           height: 49,
-                          onPressed: () {
-                            widget.flow.setReferral(_code.text);
-                            widget.onDone();
-                          },
+                          onPressed: tooShort
+                              ? null
+                              : () {
+                                  widget.flow.setReferral(normalized);
+                                  widget.onDone();
+                                },
                         ),
                 ),
               ),

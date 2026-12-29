@@ -40,6 +40,14 @@ Future<void> syncSession(Session session, Backend backend) async {
       .cast<Map<String, dynamic>>();
 
   session.phone = phone.startsWith('+') ? phone : (phone.isEmpty ? '' : '+$phone');
+  session.referralCode = '';
+  try {
+    final refs = await backend.api.request('GET', '/v1/me/referrals') as Map<String, dynamic>;
+    final inviteCode = refs['invite_code'] as String?;
+    if (inviteCode != null && inviteCode.isNotEmpty) {
+      session.referralCode = inviteCode;
+    }
+  } catch (_) {}
   session.fullName = (me['display_name'] as String?) ?? session.fullName;
   session.idConfirmed = identity == 'verified';
   session.identityStatus = identity;
@@ -277,6 +285,7 @@ String? _noticeRoute(String kind) => switch (kind) {
       'money_sent' || 'payout_failed' || 'repayment_received' || 'loan_repaid' => '/loans',
       'repayment_due_3d' || 'repayment_due_today' || 'repayment_overdue' => '/loans',
       'limit_increased' => '/account/level',
+      'referral_joined' => '/account/invite',
       'support_reply' => '/help/chat',
       _ => null,
     };

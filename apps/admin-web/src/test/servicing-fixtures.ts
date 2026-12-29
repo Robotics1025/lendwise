@@ -169,6 +169,7 @@ export function customer(overrides: Partial<Customer> = {}): Customer {
     ],
     consents: [{ kind: "privacy_notice", granted: true, recorded_at: "2026-09-20T10:20:00Z", notice_version: "2026-09" }],
     marketing_opt_in: false,
+    invite_code: "LW-7K4M9P",
     referral_code_used: null,
     referred: [],
     avatar_version: null,

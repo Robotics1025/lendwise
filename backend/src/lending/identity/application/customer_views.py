@@ -185,6 +185,7 @@ class CustomerView:
     identity_history: tuple[AuditLogEntryView, ...]
     consents: tuple[ConsentView, ...]
     marketing_opt_in: bool
+    invite_code: str | None
     referral_code_used: str | None
     referred: tuple[ReferredFriendView, ...]
     # The borrower's chosen profile photo (ADR 0021): not ID evidence. None when there is none.
@@ -228,6 +229,7 @@ class CustomerView:
                 )
             ),
             marketing_opt_in=account.marketing_opt_in,
+            invite_code=account.invite_code,
             referral_code_used=account.referral_code,
             referred=tuple(
                 ReferredFriendView(

@@ -554,7 +554,9 @@ class AccountScreen extends StatelessWidget {
                 SettingsRow(
                   icon: 'acc_gift',
                   title: 'Invite friends',
-                  detail: 'Your code: $referralCode',
+                  detail: referralCode.isEmpty
+                      ? 'Share LendWise with friends'
+                      : 'Your code: $referralCode',
                   onTap: () => onOpen('invite'),
                 ),
               ],
@@ -977,13 +979,13 @@ class InviteScreen extends StatelessWidget {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    code,
+                    code.isEmpty ? 'Generating code…' : code,
                     maxLines: 1,
                     style: lwText(
-                      26,
+                      code.isEmpty ? 18 : 26,
                       weight: FontWeight.w700,
                       color: _rowInk(context),
-                    ).copyWith(letterSpacing: 2),
+                    ).copyWith(letterSpacing: code.isEmpty ? 0 : 2),
                   ),
                 ),
               ),
@@ -995,12 +997,14 @@ class InviteScreen extends StatelessWidget {
           label: 'Share my code',
           height: 56,
           fontSize: 17,
-          onPressed: () => SharePlus.instance.share(
-            ShareParams(
-              text:
-                  'Join me on LendWise. Use my invite code $code when you sign up.',
-            ),
-          ),
+          onPressed: code.isEmpty
+              ? null
+              : () => SharePlus.instance.share(
+                  ShareParams(
+                    text:
+                        'Join me on LendWise. Use my invite code $code when you sign up.',
+                  ),
+                ),
         ),
       ],
     );

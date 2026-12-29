@@ -203,7 +203,7 @@ export interface Customer { id: string; full_name: string | null; email: string 
   mobile_money_number: string | null; active: boolean; created_at: string; last_sign_in_at: string | null;
   onboarding_completed_at: string | null; profile: CustomerProfile | null; identity: CustomerIdentity;
   /** `identity.*` audit entries, newest first. */ identity_history: AuditLogEntry[];
-  consents: CustomerConsent[]; marketing_opt_in: boolean; referral_code_used: string | null;
+  consents: CustomerConsent[]; marketing_opt_in: boolean; invite_code: string | null; referral_code_used: string | null;
   /** Borrowers who signed up with this borrower's invite code. */ referred: ReferredFriend[];
   /** Profile photo chosen by the borrower, not ID evidence (ADR 0021); null when none. Image at `/v1/customers/{id}/avatar`. */
   avatar_version: number | null }

@@ -13,8 +13,11 @@ import 'credit_api.dart';
 import 'phone_auth.dart';
 import 'push_messaging.dart';
 
-/// True when this build was given an API address (--dart-define=API_BASE_URL=...).
-const backendConfigured = String.fromEnvironment('API_BASE_URL') != '';
+/// True when offline demo mode is explicitly requested (--dart-define=DEMO_MODE=true).
+const demoMode = bool.fromEnvironment('DEMO_MODE');
+
+/// True when this build connects to the LendWise API (default on; opt out with DEMO_MODE=true).
+const backendConfigured = !demoMode && configuredApiBaseUrl != '';
 
 /// The backend in use, when the build is connected to the API.
 Backend? activeBackend;

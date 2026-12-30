@@ -27,6 +27,14 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+/// Default production LendWise API address (override with --dart-define=API_BASE_URL=...).
+const defaultApiBaseUrl = 'https://api.lendwise.goodisonparkservices.com';
+
+const configuredApiBaseUrl = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: defaultApiBaseUrl,
+);
+
 class CreditApi {
   final http.Client client;
   final String baseUrl;
@@ -49,7 +57,7 @@ class CreditApi {
 
   CreditApi({http.Client? client, String? baseUrl})
     : client = client ?? http.Client(),
-      baseUrl = baseUrl ?? const String.fromEnvironment('API_BASE_URL');
+      baseUrl = baseUrl ?? configuredApiBaseUrl;
 
   Uri uri(String path) {
     final base = Uri.tryParse(baseUrl);

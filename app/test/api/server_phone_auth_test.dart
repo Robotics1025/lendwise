@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:lendwise_mobile/api/backend.dart';
 import 'package:lendwise_mobile/api/credit_api.dart';
+import 'package:lendwise_mobile/api/firebase_setup.dart';
 import 'package:lendwise_mobile/api/phone_auth.dart';
 
 class _Fallback implements PhoneAuthentication {
@@ -65,5 +67,12 @@ void main() {
     Object? error;
     await ServerPhoneAuthentication(api, _Fallback()).send(number: '256700000888', codeSent: (_) {}, completed: (_) {}, failed: (e) => error = e);
     expect(error, isA<PhoneSendError>());
+  });
+
+  test('defaults connect to LendWise API and Firebase without dart-define flags', () {
+    expect(CreditApi().baseUrl, 'https://api.lendwise.goodisonparkservices.com');
+    expect(backendConfigured, isTrue);
+    expect(firebaseConfigured, isTrue);
+    expect(firebaseOptions?.projectId, 'lend-514711');
   });
 }

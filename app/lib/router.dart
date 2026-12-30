@@ -256,6 +256,12 @@ GoRouter createRouter(
               if (backend != null) {
                 try {
                   await syncSession(session, backend);
+                  if (!await backend.push.permitted) {
+                    await session.push.requestPermission();
+                    if (await backend.push.requestPermission()) {
+                      await backend.registerDevice();
+                    }
+                  }
                 } catch (_) {}
               } else {
                 session.update(phone: flow.phone);

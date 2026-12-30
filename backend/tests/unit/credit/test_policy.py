@@ -1,17 +1,15 @@
-"""ADR 0007: limit policy ladders and their maker-checker lifecycle."""
+"""ADR 0007: limit policy ladders and their draft/publish lifecycle."""
 
 from datetime import timedelta
 
 import pytest
 
-from lending.credit.domain.events import LimitPolicyPublished
+from lending.credit.domain.events import LimitPolicyPublished, LimitPolicyRevised
 from lending.credit.domain.policy import (
     InvalidPolicy,
     LimitLevel,
     LimitPolicy,
     LimitPolicyTerms,
-    MakerCheckerViolation,
-    NotTheAuthor,
     PolicyStatus,
 )
 from lending.shared.domain.model import StateConflict
@@ -52,21 +50,28 @@ def test_malformed_ladders_are_rejected(build: object) -> None:
         build()  # type: ignore[operator]
 
 
-def test_author_cannot_publish_their_own_draft() -> None:
+def test_author_can_publish_their_own_draft() -> None:
     policy = LimitPolicy()
     policy.draft(ladder(), author_id="pm-1", at=T0)
-    with pytest.raises(MakerCheckerViolation):
-        policy.publish(1, approver_id="pm-1", at=T0)
-    assert policy.in_force is None
+    published, retired = policy.publish(1, approver_id="pm-1", at=T0)
+    assert retired is None
+    assert published.status is PolicyStatus.PUBLISHED
+    assert (published.author_id, published.approver_id) == ("pm-1", "pm-1")
+    assert policy.in_force == published
+    events = [e for e in policy.pull_events() if isinstance(e, LimitPolicyPublished)]
+    assert len(events) == 1
+    assert (events[0].author_id, events[0].approver_id) == ("pm-1", "pm-1")
 
 
-def test_only_the_author_may_edit_a_draft() -> None:
+def test_another_admin_can_revise_a_draft() -> None:
     policy = LimitPolicy()
     policy.draft(ladder(), author_id="pm-1", at=T0)
-    with pytest.raises(NotTheAuthor):
-        policy.revise(1, ladder(start_level=2), editor_id="pm-2", at=T0)
-    revised = policy.revise(1, ladder(start_level=2), editor_id="pm-1", at=T0)
+    revised = policy.revise(1, ladder(start_level=2), editor_id="pm-2", at=T0)
     assert revised.terms.start_level == 2
+    assert revised.author_id == "pm-1"
+    events = [e for e in policy.pull_events() if isinstance(e, LimitPolicyRevised)]
+    assert len(events) == 1
+    assert events[0].editor_id == "pm-2"
 
 
 def test_publishing_retires_the_previous_version() -> None:

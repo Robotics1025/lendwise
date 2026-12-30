@@ -33,7 +33,7 @@ export const ACCESS = {
   identityDocuments: ["admin"],
   decideIdentity: ["admin"],
   staff: ["admin"],
-  // Levels: limits and prices (ADR 0007, ADR 0032). Publishing still needs a second admin.
+  // Levels: limits and prices (ADR 0007, ADR 0032). Any admin can edit and publish.
   limitPolicies: ["admin", "auditor"],
   draftLimitPolicies: ["admin"],
   approveLimitPolicies: ["admin"],

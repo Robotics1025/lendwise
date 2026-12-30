@@ -56,7 +56,6 @@ def _version(**overrides: object) -> dict[str, object]:
 @pytest.mark.parametrize(
     "rows",
     [
-        [_version(status="published", approver_id="pm", published_at=AT)],  # self-approved
         [_version(status="published")],  # published without approver
         [_version(), _version(number=2)],  # two drafts
         [
@@ -69,6 +68,16 @@ def test_schema_rejects_invalid_policy_rows(engine: Engine, rows: list[dict[str,
     truncate_all(engine)
     with pytest.raises(IntegrityError), engine.begin() as conn:
         conn.execute(insert(limit_policy_versions), rows)
+
+
+def test_schema_accepts_self_approved_policy_row(engine: Engine) -> None:
+    truncate_all(engine)
+    with engine.begin() as conn:
+        conn.execute(
+            insert(limit_policy_versions),
+            [_version(status="published", approver_id="pm", published_at=AT)],
+        )
+    truncate_all(engine)
 
 
 def test_schema_requires_actor_and_reason_on_manual_changes(engine: Engine) -> None:

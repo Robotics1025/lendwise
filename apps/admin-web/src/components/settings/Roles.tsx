@@ -14,7 +14,7 @@ const ACCESS_LIST: { area: string; admin: string; auditor: string }[] = [
   { area: "Loan applications", admin: "View, approve and reject", auditor: "View" },
   { area: "Loans and payouts", admin: "View and release payouts", auditor: "View" },
   { area: "Customers and identity", admin: "View and decide ID checks", auditor: "View" },
-  { area: "Borrowing levels", admin: "Draft and publish (a second admin publishes)", auditor: "View" },
+  { area: "Borrowing levels", admin: "Edit and publish", auditor: "View" },
   { area: "Support", admin: "Read, reply and resolve", auditor: "Read" },
   { area: "Team management", admin: "Invite, change roles, deactivate", auditor: "No access" },
   { area: "Privacy requests", admin: "View and close", auditor: "View" },

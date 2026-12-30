@@ -1106,6 +1106,11 @@ class _SubmittingState extends State<_Submitting> {
 List<RouteBase> _offerRoutes(Session session, BorrowFlow borrow) => [
   GoRoute(
     path: '/offer',
+    redirect: (context, state) => session.offer == null
+        ? (session.activeLoan != null || identical(session.home, HomeStates.moneyOnWay)
+            ? '/loans'
+            : '/home')
+        : null,
     pageBuilder: (context, state) {
       final o = session.offer;
       if (o == null) return _dissolve(state, const SizedBox());
@@ -1130,10 +1135,27 @@ List<RouteBase> _offerRoutes(Session session, BorrowFlow borrow) => [
             try {
               await lwWorking(context, 'Accepting your loan…', () => borrow.gateway.acceptOffer(session.requestRef ?? ''));
             } catch (e) {
+              if (e is ApiException && e.status == 409) {
+                await _resync(session);
+                if (session.offer == null) {
+                  if (context.mounted) {
+                    await lwFailed(context, 'Offer no longer open', '$e');
+                    if (context.mounted) context.go('/home');
+                  }
+                  return;
+                }
+              }
               if (context.mounted) await lwFailed(context, 'Could not accept', '$e');
               return;
             }
-            if (context.mounted) context.pushReplacement('/offer/accepted');
+            final accepted = o;
+            if (session.live && activeBackend != null) {
+              session.offer = null;
+              session.setLatestApplication(ApplicationStatus.received);
+              session.update(home: HomeStates.moneyOnWay);
+              unawaited(_resync(session));
+            }
+            if (context.mounted) context.pushReplacement('/offer/accepted', extra: accepted);
           },
           onDecline: () async {
             final ok = await showOfferSheet(
@@ -1174,7 +1196,7 @@ List<RouteBase> _offerRoutes(Session session, BorrowFlow borrow) => [
   GoRoute(
     path: '/offer/accepted',
     pageBuilder: (context, state) {
-      final o = session.offer;
+      final o = (state.extra as LoanOffer?) ?? session.offer;
       return _dissolve(
         state,
         ms: 200,
@@ -1187,9 +1209,15 @@ List<RouteBase> _offerRoutes(Session session, BorrowFlow borrow) => [
             final b = activeBackend;
             if (session.live && b != null) {
               // The real loan, as the API opened it: its money is still on the way.
-              try {
-                await syncSession(session, b);
-              } catch (_) {}
+              await lwWorking(context, 'Checking your payout…', () async {
+                try {
+                  await syncSession(session, b);
+                } catch (_) {}
+              });
+              session.offer = null;
+              if (identical(session.home, HomeStates.offerReady)) {
+                session.update(home: HomeStates.moneyOnWay);
+              }
               if (context.mounted) context.go('/home');
               return;
             }

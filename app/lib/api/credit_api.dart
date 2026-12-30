@@ -104,7 +104,7 @@ class CreditApi {
       final response = await client
           .send(request)
           .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 20));
+          .timeout(const Duration(seconds: 30));
       // Any answer short of a server error settles the command; a retry is then a new one.
       if (idempotent && response.statusCode < 500) {
         await savePendingKey?.call(fingerprint, null);

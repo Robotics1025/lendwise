@@ -56,13 +56,18 @@ def test_live_iotec_needs_a_human_approval(monkeypatch: pytest.MonkeyPatch) -> N
     assert mobile_money_from_env(fake_allowed=False)[1] is True
 
 
-def test_flutterwave_test_keys_run_only_in_development(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_flutterwave_test_keys_run_online_only_once_payouts_are_approved(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from lending.servicing.infrastructure.flutterwave import FlutterwaveMobileMoney
 
     monkeypatch.setenv("FLUTTERWAVE_SECRET_KEY", "FLWSECK_TEST-x")
     money, enabled = mobile_money_from_env(fake_allowed=True)
     assert isinstance(money, FlutterwaveMobileMoney) and enabled
     assert mobile_money_from_env(fake_allowed=False)[1] is False
+    monkeypatch.setenv("LENDING_PAYOUTS_APPROVED", "1")
+    money, enabled = mobile_money_from_env(fake_allowed=False)
+    assert isinstance(money, FlutterwaveMobileMoney) and enabled
 
 
 def test_live_flutterwave_needs_a_human_approval(monkeypatch: pytest.MonkeyPatch) -> None:

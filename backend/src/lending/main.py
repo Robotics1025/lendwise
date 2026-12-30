@@ -427,7 +427,7 @@ def mobile_money_from_env(fake_allowed: bool) -> tuple[MobileMoney, bool]:
     `IOTEC_*` keys are set, then the fake provider in development.
 
     Test credentials (a Flutterwave `_TEST` key, `IOTEC_MODE=sandbox`) move only test money and
-    are enabled in development; ioTec sandbox also runs online with `LENDING_PAYOUTS_APPROVED=1`.
+    are enabled in development, and online once a human approves with `LENDING_PAYOUTS_APPROVED=1`.
     Live credentials keep payouts held until a human sets `LENDING_PAYOUTS_APPROVED=1`
     (AGENTS.md, ADR 0004). Production without a provider holds
     every payout.
@@ -451,7 +451,9 @@ def mobile_money_from_env(fake_allowed: bool) -> tuple[MobileMoney, bool]:
                 test_mode=test,
             )
         )
-        return money, (fake_allowed if test else approved)
+        # Test mode moves only sandbox money: on in development, and online once a human approves
+        # it with LENDING_PAYOUTS_APPROVED=1 (matching ioTec sandbox); live always needs that flag.
+        return money, (fake_allowed or approved) if test else approved
     if choice == "iotec" and all(iotec):
         sandbox = env.get("IOTEC_MODE", "sandbox").strip() != "live"
         money = IotecMobileMoney(IotecSettings(iotec[0], iotec[1], iotec[2], sandbox=sandbox))
@@ -472,8 +474,9 @@ def card_checkout_from_env(fake_allowed: bool) -> CardCheckout:
     """The card checkout follows the mobile money provider (ADR 0017).
 
     The fake provider gets the fake checkout (development only); Flutterwave gets Flutterwave
-    Standard, with the same key rules as payouts (a `_TEST` key in development only, a live
-    key only with `LENDING_PAYOUTS_APPROVED=1`). Anything else has no card payments.
+    Standard, with the same key rules as payouts (a `_TEST` key in development, or online with
+    `LENDING_PAYOUTS_APPROVED=1`; a live key only with `LENDING_PAYOUTS_APPROVED=1`). Anything
+    else has no card payments.
     """
     money, enabled = mobile_money_from_env(fake_allowed)
     if isinstance(money, FakeMobileMoney) and enabled:
@@ -1816,6 +1819,10 @@ def _compose(
     open_loans.servicing = servicing
     if isinstance(money, FakeMobileMoney) and payouts_enabled:
         logger.warning("Mobile money is FAKE: loans are marked paid out, but no money moves.")
+    elif isinstance(money, FlutterwaveMobileMoney):
+        logger.warning(
+            "Mobile money is Flutterwave; payouts %s.", "on" if payouts_enabled else "held"
+        )
     elif isinstance(money, IotecMobileMoney):
         logger.warning(
             "Mobile money is ioTec Pay; payouts %s.", "on" if payouts_enabled else "held"

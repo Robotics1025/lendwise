@@ -885,11 +885,11 @@ class NetworkLogo extends StatelessWidget {
   static String? assetFor(String label) {
     final l = label.toLowerCase();
     if (l.startsWith('mtn')) return 'assets/networks/mtn.png';
-    if (l.startsWith('airtel')) return 'assets/networks/airtel.png';
+    if (l.startsWith('airtel')) return 'assets/networks/airtel.svg';
     final digits = label.replaceAll(RegExp(r'\D'), '');
     final local = digits.startsWith('256') ? digits.substring(3) : digits.replaceFirst(RegExp('^0'), '');
     if (RegExp(r'^7[678]').hasMatch(local)) return 'assets/networks/mtn.png';
-    if (RegExp(r'^7[05]').hasMatch(local)) return 'assets/networks/airtel.png';
+    if (RegExp(r'^7[045]').hasMatch(local)) return 'assets/networks/airtel.svg';
     return null;
   }
 
@@ -897,6 +897,19 @@ class NetworkLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     final asset = assetFor(label);
     if (asset == null) return const SizedBox.shrink();
+    if (asset.endsWith('.svg')) {
+      return Container(
+        width: size,
+        height: size,
+        padding: EdgeInsets.all(size * 0.1),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(size * 0.28),
+          border: Border.all(color: const Color(0xFFE7DCEB), width: 0.75),
+        ),
+        child: SvgPicture.asset(asset, fit: BoxFit.contain),
+      );
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(size * 0.28),
       child: Image.asset(asset, width: size, height: size, fit: BoxFit.cover),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -29,6 +30,29 @@ class MtnLogo extends StatelessWidget {
       ),
       padding: EdgeInsets.fromLTRB(4 * s, 5.2 * s, 4 * s, 5.2 * s),
       child: LwSvg('mtn_mark', width: 43.2 * s, height: 21.6 * s),
+    );
+  }
+}
+
+/// Official Airtel vector logo badge on a clean white tile.
+class AirtelLogo extends StatelessWidget {
+  const AirtelLogo({super.key, this.width = 51.2});
+
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = width / 51.2;
+    return Container(
+      width: width,
+      height: 32 * s,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8 * s),
+        border: Border.all(color: const Color(0xFFE7DCEB), width: 1),
+      ),
+      padding: EdgeInsets.symmetric(horizontal: 6 * s, vertical: 3 * s),
+      child: SvgPicture.asset('assets/networks/airtel.svg', fit: BoxFit.contain),
     );
   }
 }
@@ -109,23 +133,7 @@ class _PayoutNumberScreenState extends State<PayoutNumberScreen> {
                     child: Row(
                       children: [
                         if (network == MobileNetwork.airtel)
-                          Container(
-                            width: 51.2,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFE40000),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              'airtel',
-                              style: lwText(
-                                13,
-                                weight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                          )
+                          const AirtelLogo()
                         else
                           const MtnLogo(),
                         const SizedBox(width: 14),

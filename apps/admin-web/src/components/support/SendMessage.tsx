@@ -60,7 +60,7 @@ const split = (m: StaffMessage) => {
 };
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const nameOf = (c: CustomerSummary) => c.full_name ?? "Name not given yet";
-const matches = (c: CustomerSummary, q: string) => `${c.full_name ?? ""} ${c.phone ?? ""} ${customerRef(c.id)}`.toLowerCase().includes(q);
+const matches = (c: CustomerSummary, q: string) => `${c.full_name ?? ""} ${c.phone ?? ""} ${c.phone ? phoneText(c.phone) : ""} ${customerRef(c.id)}`.toLowerCase().includes(q);
 
 /** A numbered step of the composer. */
 function Step({ n, title, children, aside }: { n: number; title: string; children: ReactNode; aside?: ReactNode }) {

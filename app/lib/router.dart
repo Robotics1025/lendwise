@@ -266,6 +266,14 @@ GoRouter createRouter(
               } else {
                 session.update(phone: flow.phone);
               }
+              if (context.mounted) {
+                await lwDone(
+                  context,
+                  'Signed in',
+                  'Welcome back to LendWise.',
+                  autoClose: const Duration(milliseconds: 1200),
+                );
+              }
               if (context.mounted) context.go('/home');
             }
             return ok;
@@ -947,7 +955,10 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
   GoRoute(
     path: '/borrow/under-review',
     pageBuilder: (context, state) {
+      bool left = false;
       void home() {
+      if (left) return;
+      left = true;
       final q = b.quote;
       session.offer = LoanOffer(
         amount: q.amount,
@@ -969,19 +980,24 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
       }
 
       return _dissolve(
-      state,
-      ms: 200,
-      CheckStatusScreen(
-        section: 'Loan request',
-        icon: 'ac_clock',
-        title: 'Your request is under review',
-        body:
-            'We’ll notify you when there’s a decision on your UGX ${ugx(b.amount)} request. You can come back here to check its status.',
-        primary: 'Back to Home',
-        onPrimary: home,
-        onBack: home,
-      ),
-    );
+        state,
+        ms: 200,
+        AutoRedirectStatus(
+          delay: const Duration(milliseconds: 2200),
+          onRedirect: home,
+          child: CheckStatusScreen(
+            section: 'Loan request',
+            icon: 'ac_clock',
+            title: 'Your request is under review',
+            body:
+                'We’ll notify you when there’s a decision on your UGX ${ugx(b.amount)} request. Taking you back to Home…',
+            busy: true,
+            primary: 'Back to Home',
+            onPrimary: home,
+            onBack: home,
+          ),
+        ),
+      );
     },
   ),
   GoRoute(
@@ -2386,4 +2402,45 @@ class _HomeRouteHostState extends State<_HomeRouteHost> {
 
   @override
   Widget build(BuildContext context) => widget.builder(context);
+}
+
+/// Shows a confirmation screen briefly, then calls [onRedirect] automatically once.
+class AutoRedirectStatus extends StatefulWidget {
+  const AutoRedirectStatus({
+    super.key,
+    required this.delay,
+    required this.onRedirect,
+    required this.child,
+  });
+
+  final Duration delay;
+  final VoidCallback onRedirect;
+  final Widget child;
+
+  @override
+  State<AutoRedirectStatus> createState() => _AutoRedirectStatusState();
+}
+
+class _AutoRedirectStatusState extends State<AutoRedirectStatus> {
+  Timer? _timer;
+  bool _done = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(widget.delay, () {
+      if (!mounted || _done) return;
+      _done = true;
+      widget.onRedirect();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

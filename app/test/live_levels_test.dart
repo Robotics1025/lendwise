@@ -16,7 +16,7 @@ import 'package:lendwise_mobile/flow/borrow_flow.dart';
 import 'package:lendwise_mobile/flow/home_live.dart';
 import 'package:lendwise_mobile/flow/session.dart';
 import 'package:lendwise_mobile/flow/verify_flow.dart';
-import 'package:lendwise_mobile/router.dart' show watchDecisions;
+import 'package:lendwise_mobile/router.dart' show AutoRedirectStatus, watchDecisions;
 import 'package:lendwise_mobile/screens/account/level_screen.dart';
 import 'package:lendwise_mobile/screens/home/home_model.dart';
 import 'package:lendwise_mobile/screens/repay/celebration_screen.dart';
@@ -329,5 +329,23 @@ void main() {
     expect(session.identityStatus, 'verified');
     expect(session.idConfirmed, isTrue);
     expect(session.limit, 100000);
+  });
+
+  testWidgets('AutoRedirectStatus triggers onRedirect automatically after delay', (t) async {
+    var redirects = 0;
+    await t.pumpWidget(
+      _wrap(
+        AutoRedirectStatus(
+          delay: const Duration(milliseconds: 500),
+          onRedirect: () => redirects++,
+          child: const Scaffold(body: Text('Under review')),
+        ),
+      ),
+    );
+    expect(redirects, 0);
+    await t.pump(const Duration(milliseconds: 499));
+    expect(redirects, 0);
+    await t.pump(const Duration(milliseconds: 1));
+    expect(redirects, 1);
   });
 }

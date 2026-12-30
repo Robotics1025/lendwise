@@ -129,18 +129,36 @@ def test_policy_lifecycle_shapes(client: TestClient) -> None:
     assert [v["status"] for v in listed.json()] == ["published"]
 
 
-def test_author_cannot_publish_their_own_policy(client: TestClient) -> None:
+def test_admin_can_publish_their_own_policy(client: TestClient) -> None:
     client.post(POLICIES, json=POLICY_BODY, headers=key(PM_APPROVER, "draft-key-1"))
     response = client.post(f"{POLICIES}/1/publication", headers=key(PM_APPROVER, "publish-key-1"))
-    assert (response.status_code, response.json()["error"]) == (422, "domain_rule_violation")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "published"
+    assert body["author_id"] == "pm-1"
+    assert body["approver_id"] == "pm-1"
 
 
-def test_another_product_manager_cannot_edit_the_draft(client: TestClient) -> None:
+def test_another_admin_can_edit_the_draft_and_auditor_is_forbidden(client: TestClient) -> None:
     client.post(POLICIES, json=POLICY_BODY, headers=key(PM, "draft-key-1"))
-    response = client.patch(
-        f"{POLICIES}/1", json=POLICY_BODY, headers=key(who("pm-2", "admin"), "rev-key-1")
+    revised = client.patch(
+        f"{POLICIES}/1",
+        json=POLICY_BODY | {"start_level": 2},
+        headers=key(who("pm-2", "admin"), "rev-key-1"),
     )
-    assert response.status_code == 403
+    assert revised.status_code == 200, revised.text
+    assert revised.json()["start_level"] == 2
+    assert revised.json()["author_id"] == "pm-1"
+    assert (
+        client.patch(
+            f"{POLICIES}/1", json=POLICY_BODY, headers=key(AUDITOR, "rev-key-auditor")
+        ).status_code
+        == 403
+    )
+    publish_resp = client.post(
+        f"{POLICIES}/1/publication", headers=key(AUDITOR, "pub-key-auditor")
+    )
+    assert publish_resp.status_code == 403
 
 
 def test_policy_writes_need_an_idempotency_key_and_valid_terms(client: TestClient) -> None:

@@ -15,7 +15,6 @@ from lending.credit.application.commands import (
 from lending.credit.application.errors import NoLimitPolicy
 from lending.credit.application.service import CreditService
 from lending.credit.domain.ladder import InvalidLimit, LoanClosed, LoanOutcome
-from lending.credit.domain.policy import MakerCheckerViolation
 from lending.shared.application.errors import IdempotencyConflict, NotFound, PermissionDenied
 from lending.shared.application.security import Actor
 from tests.credit_support import terms_input
@@ -56,29 +55,37 @@ def test_draft_then_publish_by_another_person(credit: CreditService) -> None:
     assert [v.status for v in credit.list_policies(AUDITOR)] == ["published"]
 
 
-def test_author_cannot_publish_even_with_the_approver_role(credit: CreditService) -> None:
+def test_admin_can_publish_their_own_draft(credit: CreditService) -> None:
     credit.draft_policy(PM_AND_APPROVER, DraftPolicy("draft-1", terms_input()))
-    with pytest.raises(MakerCheckerViolation):
-        credit.publish_policy(PM_AND_APPROVER, PublishPolicy("publish-1", 1))
-    assert [v.status for v in credit.list_policies(PM)] == ["draft"]
+    published = credit.publish_policy(PM_AND_APPROVER, PublishPolicy("publish-1", 1))
+    assert published.status == "published"
+    assert published.author_id == PM_AND_APPROVER.id
+    assert published.approver_id == PM_AND_APPROVER.id
+    assert [v.status for v in credit.list_policies(PM)] == ["published"]
 
 
-def test_only_the_author_edits_a_draft(credit: CreditService) -> None:
+def test_another_admin_can_revise_a_draft(credit: CreditService) -> None:
     credit.draft_policy(PM, DraftPolicy("draft-1", terms_input()))
     other_pm = Actor("pm-2", PM.roles)
-    with pytest.raises(PermissionDenied):
-        credit.revise_policy(other_pm, RevisePolicy("rev-1", 1, terms_input(start_level=2)))
-    revised = credit.revise_policy(PM, RevisePolicy("rev-1", 1, terms_input(start_level=2)))
+    revised = credit.revise_policy(other_pm, RevisePolicy("rev-1", 1, terms_input(start_level=2)))
     assert revised.start_level == 2
+    assert revised.author_id == PM.id
+    with pytest.raises(PermissionDenied):
+        credit.revise_policy(AUDITOR, RevisePolicy("rev-2", 1, terms_input(start_level=3)))
 
 
 def test_policy_roles(credit: CreditService) -> None:
     with pytest.raises(PermissionDenied):
         credit.draft_policy(AUDITOR, DraftPolicy("draft-1", terms_input()))
-    credit.draft_policy(PM, DraftPolicy("draft-1", terms_input()))
-    # Maker-checker: the admin who drafted cannot publish; auditors never publish.
     with pytest.raises(PermissionDenied):
-        credit.publish_policy(AUDITOR, PublishPolicy("publish-1", 1))
+        credit.draft_policy(BORROWER, DraftPolicy("draft-2", terms_input()))
+    credit.draft_policy(PM, DraftPolicy("draft-1", terms_input()))
+    # Auditors and borrowers can never revise or publish policy drafts.
+    for outsider in (AUDITOR, BORROWER):
+        with pytest.raises(PermissionDenied):
+            credit.revise_policy(outsider, RevisePolicy("rev-1", 1, terms_input(start_level=2)))
+        with pytest.raises(PermissionDenied):
+            credit.publish_policy(outsider, PublishPolicy("publish-1", 1))
     for reader in (PM, APPROVER, AUDITOR):
         assert len(credit.list_policies(reader)) == 1
     with pytest.raises(PermissionDenied):

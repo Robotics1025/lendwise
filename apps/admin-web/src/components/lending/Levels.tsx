@@ -19,7 +19,19 @@ const pct = (v: string | null | undefined) => (v == null || v === "" ? "—" : `
 const digits = (s: string) => s.replace(/[^\d]/g, "");
 
 /** Figma "Lending rules / Create level" and "/ Edit level". */
-function LevelDialog({ base, index, onClose, onSaved }: { base: LimitPolicyView; index: number | null; onClose: () => void; onSaved: () => void }) {
+function LevelDialog({
+  base,
+  index,
+  canPublish,
+  onClose,
+  onSaved,
+}: {
+  base: LimitPolicyView;
+  index: number | null;
+  canPublish: boolean;
+  onClose: () => void;
+  onSaved: (publishError?: string) => void;
+}) {
   const editing = index !== null;
   const current: LimitLevel | undefined = editing ? base.levels[index] : undefined;
   const number = editing ? current!.level : base.levels.length + 1;
@@ -29,6 +41,7 @@ function LevelDialog({ base, index, onClose, onSaved }: { base: LimitPolicyView;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [key] = useState(() => newIdempotencyKey("levels"));
+  const [publishKey] = useState(() => newIdempotencyKey("publish"));
 
   async function save() {
     if (!max || !rate) return setError("Enter the maximum amount and the interest rate.");
@@ -38,11 +51,26 @@ function LevelDialog({ base, index, onClose, onSaved }: { base: LimitPolicyView;
     const terms: LimitPolicyTerms = { levels, start_level: base.start_level, default_after_days: base.default_after_days, min_amount: min || null };
     setBusy(true);
     setError(null);
-    const r = await working("Saving the draft…", () => (base.status === "draft" ? reviseLimitPolicy(base.version, terms, key) : draftLimitPolicy(terms, key)));
+    const result = await working(canPublish ? "Saving and publishing levels…" : "Saving the draft…", async () => {
+      const r = await (base.status === "draft" ? reviseLimitPolicy(base.version, terms, key) : draftLimitPolicy(terms, key));
+      if (!r.ok) return { ok: false as const, step: "draft" as const, message: r.message };
+      if (!canPublish) return { ok: true as const, step: "saved" as const };
+      const pub = await publishLimitPolicy(r.data.version, publishKey);
+      if (!pub.ok) return { ok: false as const, step: "publish_failed" as const, message: pub.message };
+      return { ok: true as const, step: "published" as const };
+    });
     setBusy(false);
-    if (!r.ok) return setError(r.message);
+    if (result.step === "draft") return setError(result.message);
+    if (result.step === "publish_failed") {
+      onSaved(result.message);
+      return;
+    }
     onSaved();
-    void alertDone("Saved as a draft", "Another admin must publish the change before customers see it.");
+    if (result.step === "published") {
+      void alertDone("Levels published", "Every customer now gets the new limits and prices.");
+    } else {
+      void alertDone("Saved as a draft", "An admin must publish the change before customers see it.");
+    }
   }
 
   return (
@@ -70,7 +98,7 @@ function LevelDialog({ base, index, onClose, onSaved }: { base: LimitPolicyView;
             Cancel
           </Button>
           <Button className="w-full sm:w-[184px]" onClick={() => void save()} disabled={busy}>
-            {busy ? "Saving…" : editing ? "Save changes" : "Create level"}
+            {busy ? "Saving…" : canPublish ? (editing ? "Save & publish" : "Create & publish") : editing ? "Save changes" : "Create level"}
           </Button>
         </div>
       </div>
@@ -114,10 +142,11 @@ function LevelCard({ level, min, featured, onEdit }: { level: LimitLevel; min: s
   );
 }
 
-/** Figma "LendWise / Borrowing levels". Changes are saved as a draft; a second admin publishes them. */
+/** Figma "LendWise / Borrowing levels". Admins can save and publish changes immediately. */
 export function Levels() {
   const me = useMe();
   const canDraft = can(me.roles, "draftLimitPolicies");
+  const canPublish = can(me.roles, "approveLimitPolicies");
   const [policies, setPolicies] = useState<LimitPolicyView[] | null | "error">(null);
   const [dialog, setDialog] = useState<{ index: number | null } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -169,14 +198,14 @@ export function Levels() {
       {draft ? (
         <div role="status" className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#fff4dc] px-6 py-4">
           <div>
-            <p className="text-sm font-semibold text-ink">Changes waiting for approval</p>
+            <p className="text-sm font-semibold text-ink">Unpublished changes</p>
             <p className="mt-1 text-xs text-ink-2">
-              Saved {dayText(draft.created_at)}. {draft.author_id === me.id ? "Another admin must publish them." : "Publish to apply them to every customer."}
+              Saved {dayText(draft.created_at)}. Publish to apply them to every customer.
               {live ? ` Customers still get the live levels until then.` : ""}
             </p>
             {error ? <p className="mt-1 text-xs text-red">{error}</p> : null}
           </div>
-          {can(me.roles, "approveLimitPolicies") && draft.author_id !== me.id ? (
+          {canPublish ? (
             <Button className="h-11" onClick={() => void publish()} disabled={busy}>
               {busy ? "Publishing…" : "Publish changes"}
             </Button>
@@ -211,9 +240,11 @@ export function Levels() {
         <LevelDialog
           base={base}
           index={dialog.index}
+          canPublish={canPublish}
           onClose={() => setDialog(null)}
-          onSaved={() => {
+          onSaved={(publishError) => {
             setDialog(null);
+            setError(publishError ?? null);
             void fetchAll();
           }}
         />

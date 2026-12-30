@@ -105,10 +105,6 @@ limit_policy_versions = Table(
         name="ck_limit_policy_versions_lifecycle",
     ),
     CheckConstraint(
-        "approver_id IS NULL OR approver_id <> author_id",
-        name="ck_limit_policy_versions_maker_checker",
-    ),
-    CheckConstraint(
         "start_level > 0 AND default_after_days > 0", name="ck_limit_policy_versions_positive"
     ),
     Index(

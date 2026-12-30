@@ -1,10 +1,11 @@
-"""LimitPolicy aggregate: versioned borrowing-limit ladders with maker-checker (ADR 0007).
+"""LimitPolicy aggregate: versioned borrowing-limit ladders (ADR 0007).
 
 Lifecycle of a version: DRAFT -> PUBLISHED -> RETIRED.
 
-- Only a draft is editable, and only by its author; there is at most one draft at a time.
-- Publishing needs an approver who is not the author. It retires the previously published
-  version, so exactly one version is in force once anything has been published.
+- Only a draft is editable, and any admin may revise it; there is at most one draft at a time.
+- Any admin may publish a draft, including its author; `author_id` and `approver_id` are both
+  recorded for the audit trail. Publishing retires the previously published version, so exactly
+  one version is in force once anything has been published.
 - Level amounts are drafts of lending policy until the client approves them; code never
   invents them.
 """
@@ -214,8 +215,7 @@ class LimitPolicy(AggregateRoot):
         self, number: int, terms: LimitPolicyTerms, *, editor_id: str, at: datetime
     ) -> PolicyVersion:
         current = self._require(number, PolicyStatus.DRAFT, "edited")
-        if editor_id != current.author_id:
-            raise NotTheAuthor("only the author of a draft limit policy may edit it")
+        editor_id = _actor(editor_id)
         revised = replace(
             current,
             terms=_terms(terms),
@@ -236,10 +236,6 @@ class LimitPolicy(AggregateRoot):
         draft = self._require(number, PolicyStatus.DRAFT, "published")
         approver_id = _actor(approver_id)
         at = require_utc(at, "published_at")
-        if approver_id == draft.author_id:
-            raise MakerCheckerViolation(
-                "a limit policy must be published by someone other than its author"
-            )
         if at < draft.last_edited_at:
             raise InvalidPolicy("publication cannot predate the last edit of the draft")
         previous = self.in_force
@@ -289,8 +285,6 @@ class LimitPolicy(AggregateRoot):
         for v in self._versions:
             if (v.status is PolicyStatus.DRAFT) != (v.approver_id is None):
                 raise DomainError(f"limit policy v{v.number} approval contradicts status")
-            if v.approver_id is not None and v.approver_id == v.author_id:
-                raise MakerCheckerViolation(f"limit policy v{v.number} was self-approved")
 
     def _require(self, number: int, status: PolicyStatus, action: str) -> PolicyVersion:
         current = self.find(number)

@@ -25,7 +25,6 @@ from lending.credit.domain.policy import (
     LimitLevel,
     LimitPolicy,
     LimitPolicyTerms,
-    NotTheAuthor,
     PolicyStatus,
     PolicyVersion,
 )
@@ -100,18 +99,15 @@ class CreditService:
         return LimitPolicyView.from_json(raw)
 
     def revise_policy(self, actor: Actor, command: RevisePolicy) -> LimitPolicyView:
-        """Only the author edits their draft."""
+        """Any admin may revise the current draft; `editor_id` is recorded."""
         require_role(actor, Role.ADMIN)
 
         def attempt(uow: UnitOfWork) -> _Outcome:
             terms = self._priced_terms(command.terms)
             policy = self._policy(uow, command.version)
-            try:
-                revised = policy.revise(
-                    command.version, terms, editor_id=actor.id, at=self._clock.now()
-                )
-            except NotTheAuthor as error:
-                raise PermissionDenied(str(error)) from error
+            revised = policy.revise(
+                command.version, terms, editor_id=actor.id, at=self._clock.now()
+            )
             uow.policies.save(policy)
             return self._policy_outcome(policy, revised)
 
@@ -124,8 +120,9 @@ class CreditService:
         return LimitPolicyView.from_json(raw)
 
     def publish_policy(self, actor: Actor, command: PublishPolicy) -> LimitPolicyView:
-        """Maker-checker publication. Retires the previous version, and every borrower keeps
-        their level index, priced by the new ladder (a `policy_change` history entry each)."""
+        """Publish a draft (any admin may publish, including its author). Retires the previous
+        version, and every borrower keeps their level index, priced by the new ladder (a
+        `policy_change` history entry each)."""
         require_role(actor, Role.ADMIN)
 
         def attempt(uow: UnitOfWork) -> _Outcome:

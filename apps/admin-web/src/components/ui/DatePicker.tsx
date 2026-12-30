@@ -44,6 +44,7 @@ export function DatePicker({ title, value, onChange }: { title: string; value: D
   const today = kampalaDay(new Date().toISOString());
   const [mode, setMode] = useState<"single" | "range">("range");
   const [draft, setDraft] = useState<{ from: string | null; to: string | null }>({ from: value?.from ?? null, to: value?.to ?? null });
+  const [flipUp, setFlipUp] = useState(false);
   const start = asDate(value?.from ?? today);
   const [view, setView] = useState({ y: start.getUTCFullYear(), m: start.getUTCMonth() });
 
@@ -63,7 +64,18 @@ export function DatePicker({ title, value, onChange }: { title: string; value: D
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={(e) => {
+          if (!open) {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom;
+            setFlipUp(spaceBelow < 400 && rect.top > spaceBelow);
+            setDraft({ from: value?.from ?? null, to: value?.to ?? null });
+            setMode(value && value.from === value.to ? "single" : "range");
+            const s = asDate(value?.from ?? today);
+            setView({ y: s.getUTCFullYear(), m: s.getUTCMonth() });
+          }
+          setOpen(!open);
+        }}
         className="flex h-12 min-w-[164px] items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-[13px] font-medium text-ink"
       >
         <Icon name="calendar" className="size-5" />
@@ -71,7 +83,14 @@ export function DatePicker({ title, value, onChange }: { title: string; value: D
         <Icon name="arrow-down" className="size-4" />
       </button>
       {open ? (
-        <div role="dialog" aria-label={title} className="absolute left-0 top-[56px] z-50 w-[min(310px,calc(100vw-2rem))] rounded-2xl border border-[#e7e5ed] bg-surface p-4 shadow-[0_8px_24px_rgba(0,0,0,0.12)] sm:left-auto sm:right-0">
+        <div
+          role="dialog"
+          aria-label={title}
+          className={cn(
+            "absolute left-0 z-50 w-[min(310px,calc(100vw-2rem))] rounded-2xl border border-[#e7e5ed] bg-surface p-4 shadow-[0_8px_24px_rgba(0,0,0,0.12)] sm:left-auto sm:right-0",
+            flipUp ? "bottom-[56px]" : "top-[56px]",
+          )}
+        >
           <p className="text-base font-semibold text-ink">{title}</p>
           <div className="mt-3 flex gap-2">
             {(["single", "range"] as const).map((m) => (
@@ -125,7 +144,15 @@ export function DatePicker({ title, value, onChange }: { title: string; value: D
               );
             })}
           </div>
-          <p className="mt-2 text-xs text-ink-2">{chosen ? rangeText(chosen) : "Choose a date"}</p>
+          <p className="mt-2 text-xs text-ink-2">
+            {chosen
+              ? mode === "range" && draft.from && !draft.to
+                ? `${rangeText(chosen)} — choose an end date`
+                : rangeText(chosen)
+              : mode === "range"
+                ? "Choose a start and end date"
+                : "Choose a date"}
+          </p>
           <div className="mt-3 flex justify-between">
             <button
               type="button"

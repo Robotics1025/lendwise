@@ -27,11 +27,11 @@ function IdPhoto({ src, label }: { src: string; label: string }) {
   return (
     <figure className="grid gap-1.5">
       {failed ? (
-        <span className="flex aspect-[4/3] w-full items-center justify-center rounded-xl bg-canvas px-2 text-center text-[11px] text-ink-2">Photo not available</span>
+        <span className="flex aspect-[16/10] w-full items-center justify-center rounded-xl bg-canvas px-2 text-center text-[11px] text-ink-2">Photo not available</span>
       ) : (
-        <a href={src} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl bg-canvas">
+        <a href={src} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-[#e7e5ed] bg-canvas p-1">
           {/* eslint-disable-next-line @next/next/no-img-element -- private, session-bound image */}
-          <img src={src} alt={label} onError={() => setFailed(true)} className="aspect-[4/3] w-full object-cover transition-transform hover:scale-105" />
+          <img src={src} alt={label} onError={() => setFailed(true)} className="aspect-[16/10] w-full object-contain transition-transform hover:scale-105" />
         </a>
       )}
       <figcaption className="text-xs text-ink-2">{label}</figcaption>

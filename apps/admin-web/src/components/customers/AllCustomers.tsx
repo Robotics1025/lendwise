@@ -1,7 +1,7 @@
 "use client";
 
 import type { CustomerSummary } from "@lendwise/api-types";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Icon } from "@/components/ui/Icon";
@@ -29,6 +29,9 @@ export function AllCustomers({ query = "" }: { query?: string }) {
   const { load, fetchAll } = useAllCustomers();
   const [tab, setTab] = useState<Tab>("all");
   const [search, setSearch] = useState(query);
+  useEffect(() => {
+    setSearch(query);
+  }, [query]);
   const [open, setOpen] = useState<CustomerSummary | null>(null);
   const items = useMemo(() => (load.kind === "loaded" ? load.items : []), [load]);
   const counts = useMemo(

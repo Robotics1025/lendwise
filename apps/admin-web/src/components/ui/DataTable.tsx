@@ -110,7 +110,7 @@ export function DataTable<T>(p: Props<T>) {
         </p>
         <div className="flex w-full flex-wrap gap-3 sm:w-auto">
           {p.search ? (
-            <label className="flex h-12 w-full items-center gap-2 rounded-xl border border-line bg-surface px-4 sm:w-80">
+            <label className="flex h-12 w-full items-center gap-2 rounded-xl border border-line bg-surface px-4 focus-within:border-brand sm:w-80">
               <Icon name="search-normal" className="size-5 text-ink" />
               <input
                 type="search"
@@ -121,7 +121,7 @@ export function DataTable<T>(p: Props<T>) {
                   setQuery(e.target.value.slice(0, 100));
                   setPage(0);
                 }}
-                className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-2"
+                className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-2 focus:outline-none focus-visible:outline-none"
               />
             </label>
           ) : null}

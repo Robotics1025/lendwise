@@ -81,14 +81,14 @@ export function Activity() {
     <SettingsPage title="Activity history" description="Monitor recorded staff actions.">
       <SettingsCard>
         <div className="flex flex-wrap gap-3">
-          <label className="flex h-12 w-full max-w-[320px] items-center gap-2.5 rounded-xl border border-line px-4">
+          <label className="flex h-12 w-full max-w-[320px] items-center gap-2.5 rounded-xl border border-line px-4 focus-within:border-brand">
             <Icon name="search-normal" className="size-5 text-ink" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search staff or action"
               aria-label="Search activity"
-              className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-2 focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-2 outline-none focus:outline-none focus-visible:outline-none"
             />
           </label>
           <DatePicker title="Activity date" value={range} onChange={setRange} />

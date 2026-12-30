@@ -123,14 +123,14 @@ export function Support({ initial }: { initial?: string }) {
       <section aria-label="Conversations" className={cn("flex w-full shrink-0 flex-col border-r border-[#e7e5ed] md:w-[280px] xl:w-[360px]", openId && "hidden md:flex")}>
         <div className="border-b border-[#e7e5ed] px-5 pb-5 pt-6">
           <h1 className="text-[28px] font-semibold text-ink">Messages</h1>
-          <label className="mt-4 flex h-11 items-center gap-2.5 rounded-xl bg-canvas px-3">
+          <label className="mt-4 flex h-11 items-center gap-2.5 rounded-xl border border-transparent bg-canvas px-3 focus-within:border-brand">
             <Icon name="search-normal" className="size-5 text-ink" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search messages..."
               aria-label="Search messages"
-              className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-2 focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-2 outline-none focus:outline-none focus-visible:outline-none"
             />
           </label>
           <div role="tablist" aria-label="Message filters" className="mt-4 grid grid-cols-3 gap-2.5">
@@ -255,7 +255,7 @@ export function Support({ initial }: { initial?: string }) {
                 disabled={closed || !answers}
                 aria-label="Message"
                 placeholder={!answers ? "Auditors can read conversations only" : closed ? "Conversation resolved · Reopen to reply" : "Type a message..."}
-                className="h-12 min-w-0 flex-1 rounded-full bg-canvas px-[18px] text-sm text-ink placeholder:text-ink-2 focus:outline-none disabled:placeholder:text-[#a9a8b3]"
+                className="h-12 min-w-0 flex-1 rounded-full border border-transparent bg-canvas px-[18px] text-sm text-ink placeholder:text-ink-2 outline-none focus:border-brand focus:outline-none focus-visible:outline-none disabled:placeholder:text-[#a9a8b3]"
               />
               <button
                 type="submit"

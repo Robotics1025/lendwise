@@ -845,7 +845,7 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
       ms: 220,
       BorrowStops.aboveLimit(
         max: b.max,
-        level: 3,
+        level: session.level < 1 ? 1 : session.level,
         onUseMax: () {
           b.digits = '${b.max}';
           context.pushReplacement('/borrow/purpose');
@@ -1847,6 +1847,11 @@ void watchDecisions(Session session, VerifyFlow verify, BorrowFlow borrow) {
       final ok = await verify.gateway.identityDecision();
       if (!identical(session.home, HomeStates.idChecking) || !ok) return;
       session.idConfirmed = true;
+      session.identityStatus = 'verified';
+      if (session.limit <= 0 && session.levelLimits.isNotEmpty) {
+        final idx = (session.level - 1).clamp(0, session.levelLimits.length - 1);
+        session.limit = session.levelLimits[idx];
+      }
       session.notify(
         NoticeKind.identity,
         'Your identity is confirmed',
@@ -1854,6 +1859,7 @@ void watchDecisions(Session session, VerifyFlow verify, BorrowFlow borrow) {
         route: '/home',
       );
       session.update(home: HomeStates.ready);
+      await _resync(session);
     } else if (identical(home, HomeStates.requestChecking)) {
       final decision = await borrow.gateway.decision(session.requestRef ?? '');
       if (!identical(session.home, HomeStates.requestChecking)) return;
@@ -1877,6 +1883,7 @@ void watchDecisions(Session session, VerifyFlow verify, BorrowFlow borrow) {
         );
         session.offer = null;
         session.update(home: HomeStates.ready);
+        await _resync(session);
       }
     } else if (identical(home, HomeStates.moneyOnWay)) {
       final ref = session.requestRef ?? session.activeLoan?.reference ?? '';

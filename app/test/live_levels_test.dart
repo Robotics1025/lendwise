@@ -12,11 +12,19 @@ import 'package:lendwise_mobile/api/credit_api.dart';
 import 'package:lendwise_mobile/api/phone_auth.dart';
 import 'package:lendwise_mobile/api/sync.dart';
 import 'package:lendwise_mobile/design/lw_theme.dart';
+import 'package:lendwise_mobile/flow/borrow_flow.dart';
 import 'package:lendwise_mobile/flow/home_live.dart';
 import 'package:lendwise_mobile/flow/session.dart';
+import 'package:lendwise_mobile/flow/verify_flow.dart';
+import 'package:lendwise_mobile/router.dart' show watchDecisions;
 import 'package:lendwise_mobile/screens/account/level_screen.dart';
 import 'package:lendwise_mobile/screens/home/home_model.dart';
 import 'package:lendwise_mobile/screens/repay/celebration_screen.dart';
+
+class _InstantVerifyGateway extends DevVerifyGateway {
+  @override
+  Future<bool> identityDecision() async => true;
+}
 
 class _NoopPhoneAuth implements PhoneAuthentication {
   @override
@@ -300,5 +308,26 @@ void main() {
     await t.pumpAndSettle();
     expect(sawLevel, 1);
     expect(find.text('LEVEL UP!'), findsNothing);
+  });
+
+  test('watchDecisions sets identityStatus verified and limit from levelLimits when ID clears', () async {
+    final session = Session()
+      ..live = true
+      ..level = 1
+      ..limit = 0
+      ..levelLimits = const [100000, 220000, 400000]
+      ..identityStatus = 'pending';
+    final verify = VerifyFlow(_InstantVerifyGateway());
+    final borrow = BorrowFlow(DevBorrowGateway());
+    watchDecisions(session, verify, borrow);
+
+    session.update(home: HomeStates.idChecking);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(session.home, same(HomeStates.ready));
+    expect(session.identityStatus, 'verified');
+    expect(session.idConfirmed, isTrue);
+    expect(session.limit, 100000);
   });
 }

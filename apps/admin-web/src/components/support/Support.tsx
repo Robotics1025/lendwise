@@ -56,7 +56,9 @@ export function Support({ initial }: { initial?: string }) {
   }, []);
   useEffect(() => {
     void fetchInbox();
-    const t = setInterval(() => void fetchInbox(), INBOX_POLL_MS);
+    const t = setInterval(() => {
+      if (!document.hidden) void fetchInbox();
+    }, INBOX_POLL_MS);
     return () => clearInterval(t);
   }, [fetchInbox]);
 
@@ -72,7 +74,9 @@ export function Support({ initial }: { initial?: string }) {
       setMessages((m) => mergeMessages(m, r.data.messages));
     };
     void load();
-    const t = setInterval(() => void load(), THREAD_POLL_MS);
+    const t = setInterval(() => {
+      if (!document.hidden) void load();
+    }, THREAD_POLL_MS);
     return () => {
       live = false;
       clearInterval(t);
@@ -85,8 +89,9 @@ export function Support({ initial }: { initial?: string }) {
   const list = useMemo(() => (Array.isArray(tickets) ? tickets : []), [tickets]);
   const names = useBorrowerNames(list.map((t) => t.borrower_id));
   const nameOf = (t: StaffSupportTicket) => names[t.borrower_id] ?? "Customer";
+  const labelOf = (t: StaffSupportTicket) => names[t.borrower_id] ?? `Customer · ${t.reference}`;
   const shown = list.filter((t) => {
-    if (filter === "resolved" ? t.status !== "closed" : filter === "unread" ? t.staff_unread_count === 0 || t.status === "closed" : t.status === "closed") return false;
+    if (filter === "resolved" ? t.status !== "closed" : filter === "unread" ? t.staff_unread_count === 0 || t.status === "closed" : false) return false;
     const q = query.trim().toLowerCase();
     return !q || `${nameOf(t)} ${t.subject} ${t.reference} ${t.last_message?.body ?? ""}`.toLowerCase().includes(q);
   });
@@ -175,7 +180,7 @@ export function Support({ initial }: { initial?: string }) {
                 <Avatar id={t.borrower_id} name={nameOf(t)} />
                 <span className="flex min-w-0 flex-1 flex-col gap-2">
                   <span className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 truncate text-sm font-semibold text-ink">{nameOf(t)}</span>
+                    <span className="min-w-0 truncate text-sm font-semibold text-ink">{labelOf(t)}</span>
                     <span className="shrink-0 text-[10px] text-ink-2">{listTime(t.last_message?.created_at ?? t.updated_at, now)}</span>
                   </span>
                   <span className="flex items-center justify-between gap-2">

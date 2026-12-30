@@ -82,7 +82,7 @@ export function Applications({ openId, delayed }: { openId?: string; delayed?: b
 
   const m = metrics && metrics !== "error" ? metrics : null;
   const kpi = (v: string | number | null | undefined) => (metrics === "error" ? "—" : m ? String(v ?? "—") : null);
-  const approval = m?.approval_rate_30d != null ? `${Math.round(Number(m.approval_rate_30d) * (Number(m.approval_rate_30d) <= 1 ? 100 : 1))}%` : "—";
+  const approval = m?.approval_rate_30d != null ? `${Math.round(Number(m.approval_rate_30d))}%` : "—";
 
   return (
     <>

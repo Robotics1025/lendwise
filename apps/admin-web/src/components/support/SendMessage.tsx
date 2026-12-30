@@ -60,7 +60,7 @@ const split = (m: StaffMessage) => {
 };
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const nameOf = (c: CustomerSummary) => c.full_name ?? "Name not given yet";
-const matches = (c: CustomerSummary, q: string) => `${c.full_name ?? ""} ${c.phone ?? ""} ${customerRef(c.id)}`.toLowerCase().includes(q);
+const matches = (c: CustomerSummary, q: string) => `${c.full_name ?? ""} ${c.phone ?? ""} ${c.phone ? phoneText(c.phone) : ""} ${customerRef(c.id)}`.toLowerCase().includes(q);
 
 /** A numbered step of the composer. */
 function Step({ n, title, children, aside }: { n: number; title: string; children: ReactNode; aside?: ReactNode }) {
@@ -173,9 +173,12 @@ function CustomerSearch({ customers, picked, onPick, multi }: { customers: Custo
 
 /** What the customer will see: a lock-screen notification, or an SMS thread. */
 function PhonePreview({ channel, title, body }: { channel: MessageChannel; title: string; body: string }) {
-  const [now] = useState(() => new Date());
-  const time = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  const day = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setNow(new Date());
+  }, []);
+  const time = now ? now.toLocaleTimeString("en-GB", { timeZone: "Africa/Kampala", hour: "2-digit", minute: "2-digit" }) : "--:--";
+  const day = now ? now.toLocaleDateString("en-GB", { timeZone: "Africa/Kampala", weekday: "long", day: "numeric", month: "long" }) : "";
   return (
     <div className="mx-auto w-[248px] rounded-[44px] bg-[#1b1a2e] p-[10px] shadow-[0_24px_48px_rgba(27,26,46,0.22)]">
       <div className="relative h-[480px] overflow-hidden rounded-[36px]" style={{ background: channel === "push" ? "linear-gradient(160deg,#7b76ff 0%,#5954ff 45%,#2d2a8f 100%)" : "#f7f7fb" }}>
@@ -305,6 +308,7 @@ export function SendMessage({ initial }: { initial?: string }) {
     setText("");
     setOne(null);
     setPicked(new Set());
+    setPromotion(false);
   }
 
   async function send() {
@@ -534,7 +538,7 @@ export function SendMessage({ initial }: { initial?: string }) {
                       : "Only people with the app and notifications on get it"}
                 </p>
               </div>
-              <Button variant="outline" disabled={!text && !title && !one && picked.size === 0} onClick={reset}>
+              <Button variant="outline" disabled={!text && !title && !one && picked.size === 0 && !promotion} onClick={reset}>
                 Clear
               </Button>
               <Button disabled={!ready} onClick={() => void send()} className="disabled:bg-lavender-300 disabled:opacity-100">

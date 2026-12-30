@@ -38,8 +38,17 @@ export function useBorrowerLimit(id: string): BorrowerLimitView | null | undefin
   const [value, setValue] = useState<BorrowerLimitView | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
-    const p = limits.get(id) ?? getBorrowerLimit(id).then((r) => (r.ok ? r.data : null));
-    limits.set(id, p);
+    const existing = limits.get(id);
+    const p =
+      existing ??
+      getBorrowerLimit(id).then((r) => {
+        if (!r.ok) {
+          limits.delete(id);
+          return null;
+        }
+        return r.data;
+      });
+    if (!existing) limits.set(id, p);
     void p.then((v) => live && setValue(v));
     return () => {
       live = false;

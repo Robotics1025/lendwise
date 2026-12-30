@@ -20,6 +20,7 @@ class PaymentCelebrationScreen extends StatefulWidget {
     required this.levelAfter,
     required this.limitAfter,
     required this.onDone,
+    this.totalLevels = 6,
     this.onBorrow,
   });
 
@@ -28,6 +29,9 @@ class PaymentCelebrationScreen extends StatefulWidget {
   final bool loanClosed;
   final int levelBefore;
   final int levelAfter;
+
+  /// Total levels in the live published policy.
+  final int totalLevels;
 
   /// The borrowing limit now, after the payment.
   final int limitAfter;
@@ -159,6 +163,7 @@ class _PaymentCelebrationScreenState extends State<PaymentCelebrationScreen>
                                   levelBefore: widget.levelBefore,
                                   levelAfter: widget.levelAfter,
                                   limitAfter: widget.limitAfter,
+                                  totalLevels: widget.totalLevels,
                                 ),
                               ),
                             ],
@@ -244,7 +249,8 @@ class _AmountChip extends StatelessWidget {
       );
 }
 
-/// The level card: the bar fills, then the level number flips to the next one.
+/// The level card: the bar fills, then transitions into a gaming-style level-up
+/// badge with glowing shimmer ring, star burst, and rolling limit counter.
 class _LevelCard extends StatelessWidget {
   const _LevelCard({
     required this.progress,
@@ -252,6 +258,7 @@ class _LevelCard extends StatelessWidget {
     required this.levelBefore,
     required this.levelAfter,
     required this.limitAfter,
+    required this.totalLevels,
   });
 
   final Animation<double> progress;
@@ -259,110 +266,623 @@ class _LevelCard extends StatelessWidget {
   final int levelBefore;
   final int levelAfter;
   final int limitAfter;
+  final int totalLevels;
 
   @override
   Widget build(BuildContext context) {
     final up = levelAfter > levelBefore;
+    final segments = math.max(totalLevels, levelAfter).clamp(1, 12);
     return AnimatedBuilder(
       animation: Listenable.merge([progress, burst]),
       builder: (context, _) {
         final fill = Curves.easeInOutCubic.transform(progress.value);
         final done = progress.value >= 1;
-        final shown = done && up ? levelAfter : levelBefore;
-        final pop = up ? Curves.elasticOut.transform(burst.value.clamp(0, 0.6) / 0.6) : 1.0;
+        final pop = up ? Curves.elasticOut.transform(burst.value.clamp(0.0, 0.65) / 0.65) : 1.0;
+        final glow = up && done ? (0.45 + 0.55 * math.sin(burst.value * math.pi).clamp(0.0, 1.0)) : 0.0;
+        final borderColor = up && done
+            ? Color.lerp(const Color(0xFFFFDA72), const Color(0xFFE0B3F7), burst.value * 0.5)!
+            : Colors.white.withValues(alpha: 0.14);
         return Container(
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          padding: const EdgeInsets.all(2.2),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF8E36C7), Color(0xFF5E1C86)],
-            ),
+            borderRadius: BorderRadius.circular(24),
+            gradient: up && done
+                ? SweepGradient(
+                    transform: GradientRotation(burst.value * math.pi * 2),
+                    colors: const [
+                      Color(0xFFFFDA72),
+                      Color(0xFFB85EE6),
+                      Color(0xFFFFF0A8),
+                      Color(0xFF9135C7),
+                      Color(0xFFFFDA72),
+                    ],
+                  )
+                : null,
+            border: up && done ? null : Border.all(color: borderColor, width: 1.2),
+            boxShadow: up && done
+                ? [
+                    BoxShadow(
+                      color: const Color(0xFFFFDA72).withValues(alpha: 0.35 * glow + 0.14),
+                      blurRadius: 22,
+                      spreadRadius: 1,
+                    ),
+                    BoxShadow(
+                      color: const Color(0xFF9135C7).withValues(alpha: 0.4),
+                      blurRadius: 26,
+                      offset: const Offset(0, 10),
+                    ),
+                  ]
+                : null,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      up && done ? 'Level up!' : 'Your level',
-                      style: lwText(14, weight: FontWeight.w600, color: const Color(0xFFF2DDFD)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Transform.scale(
-                    scale: done && up ? 0.6 + 0.4 * pop : 1,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: LwColors.yellow,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Text(
-                        'Level $shown',
-                        style: lwText(14, weight: FontWeight.w700, color: LwColors.darkInkOnYellow),
-                      ),
-                    ),
-                  ),
-                ],
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF8E36C7), Color(0xFF5E1C86)],
               ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  for (var i = 1; i <= 6; i++) ...[
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
                     Expanded(
-                      child: Container(
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        alignment: Alignment.centerLeft,
-                        child: FractionallySizedBox(
-                          widthFactor: i <= levelBefore
-                              ? 1
-                              : i == levelBefore + 1 && up
-                                  ? fill
-                                  : 0,
+                      child: Row(
+                        children: [
+                          if (up && done) ...[
+                            const LwSvg('st_spark', width: 16, height: 16, color: LwColors.yellow),
+                            const SizedBox(width: 6),
+                          ],
+                          Flexible(
+                            child: Text(
+                              up && done ? 'LEVEL UP!' : 'Your level',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: lwText(
+                                up && done ? 15 : 14,
+                                weight: FontWeight.w800,
+                                color: up && done ? LwColors.yellow : const Color(0xFFF2DDFD),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Stack(
+                      alignment: Alignment.center,
+                      clipBehavior: Clip.none,
+                      children: [
+                        if (up && done && burst.value > 0 && burst.value < 1)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: CustomPaint(
+                                painter: _StarBurstPainter(burst.value, maxRadius: 42, count: 10),
+                              ),
+                            ),
+                          ),
+                        Transform.scale(
+                          scale: done && up ? 0.72 + 0.28 * pop : 1,
                           child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                             decoration: BoxDecoration(
-                              color: LwColors.yellow,
-                              borderRadius: BorderRadius.circular(4),
+                              gradient: up && done
+                                  ? const LinearGradient(
+                                      colors: [Color(0xFFFFE48A), Color(0xFFFFCA52)],
+                                    )
+                                  : null,
+                              color: up && done ? null : LwColors.yellow,
+                              borderRadius: BorderRadius.circular(14),
+                              boxShadow: up && done
+                                  ? [
+                                      BoxShadow(
+                                        color: LwColors.yellow.withValues(alpha: 0.45),
+                                        blurRadius: 12,
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                            child: Text(
+                              up && done
+                                  ? 'Level $levelBefore  →  Level $levelAfter'
+                                  : 'Level $levelBefore',
+                              style: lwText(
+                                13,
+                                weight: FontWeight.w800,
+                                color: LwColors.darkInkOnYellow,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    for (var i = 1; i <= segments; i++) ...[
+                      Expanded(
+                        child: Container(
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: i <= levelBefore
+                                ? 1
+                                : i <= levelAfter && up
+                                    ? fill
+                                    : 0,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [Color(0xFFFFE48A), Color(0xFFFFCA52)],
+                                ),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    if (i < 6) const SizedBox(width: 5),
+                      if (i < segments) const SizedBox(width: 5),
+                    ],
                   ],
-                ],
-              ),
-              const SizedBox(height: 14),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 350),
-                layoutBuilder: (current, previous) => Stack(
-                  alignment: Alignment.topLeft,
-                  children: [...previous, ?current],
                 ),
-                child: Text(
-                  up && done
-                      ? 'You moved from Level $levelBefore to Level $levelAfter. You can now borrow up to UGX ${ugx(limitAfter)}.'
-                      : up
-                          ? 'Moving you up…'
-                          : 'Repaid on time. Keep it up to reach Level ${levelBefore + 1}.',
-                  key: ValueKey('$shown$done'),
-                  style: lwText(15, weight: FontWeight.w500, color: Colors.white, height: 1.35),
+                const SizedBox(height: 14),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 350),
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: Alignment.topLeft,
+                    children: [...previous, ?current],
+                  ),
+                  child: up && done
+                      ? Column(
+                          key: ValueKey('up-$levelAfter-$limitAfter'),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'New borrowing limit unlocked',
+                              style: lwText(
+                                12,
+                                weight: FontWeight.w600,
+                                color: const Color(0xFFF2DDFD),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            TweenAnimationBuilder<double>(
+                              tween: Tween(begin: 0, end: limitAfter.toDouble()),
+                              duration: const Duration(milliseconds: 950),
+                              curve: Curves.easeOutCubic,
+                              builder: (_, v, _) => Text(
+                                'UGX ${ugx(v.round())}',
+                                style: lwText(
+                                  24,
+                                  weight: FontWeight.w800,
+                                  color: LwColors.yellow,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'You moved from Level $levelBefore to Level $levelAfter.',
+                              style: lwText(14, weight: FontWeight.w500, color: Colors.white, height: 1.35),
+                            ),
+                          ],
+                        )
+                      : Text(
+                          up
+                              ? 'Moving you up…'
+                              : 'Repaid on time. Keep it up to reach Level ${levelBefore + 1}.',
+                          key: ValueKey('wait-$levelBefore-$done'),
+                          style: lwText(15, weight: FontWeight.w500, color: Colors.white, height: 1.35),
+                        ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
     );
   }
+}
+
+/// Reusable gaming-style Level-Up celebration modal with confetti, rotating
+/// gold/purple shimmer ring, star burst, and rolling UGX borrowing limit counter.
+Future<void> showLevelUpPopup(
+  BuildContext context, {
+  required int levelBefore,
+  required int levelAfter,
+  required int limitAfter,
+  required int totalLevels,
+  VoidCallback? onSeeLevel,
+}) {
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Dismiss level up celebration',
+    barrierColor: const Color(0xB8140C1C),
+    transitionDuration: const Duration(milliseconds: 320),
+    pageBuilder: (ctx, _, _) => _LevelUpPopupDialog(
+      levelBefore: levelBefore,
+      levelAfter: levelAfter,
+      limitAfter: limitAfter,
+      totalLevels: totalLevels,
+      onSeeLevel: onSeeLevel,
+    ),
+    transitionBuilder: (_, anim, _, child) {
+      final scale = CurvedAnimation(parent: anim, curve: Curves.easeOutBack);
+      return FadeTransition(
+        opacity: anim,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.82, end: 1).animate(scale),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+class _LevelUpPopupDialog extends StatefulWidget {
+  const _LevelUpPopupDialog({
+    required this.levelBefore,
+    required this.levelAfter,
+    required this.limitAfter,
+    required this.totalLevels,
+    this.onSeeLevel,
+  });
+
+  final int levelBefore;
+  final int levelAfter;
+  final int limitAfter;
+  final int totalLevels;
+  final VoidCallback? onSeeLevel;
+
+  @override
+  State<_LevelUpPopupDialog> createState() => _LevelUpPopupDialogState();
+}
+
+class _LevelUpPopupDialogState extends State<_LevelUpPopupDialog>
+    with TickerProviderStateMixin {
+  late final _confetti = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  )..forward();
+  late final _burst = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  )..forward();
+
+  @override
+  void dispose() {
+    _confetti.dispose();
+    _burst.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final segments = math.max(widget.totalLevels, widget.levelAfter).clamp(1, 12);
+    return Material(
+      type: MaterialType.transparency,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _confetti,
+                builder: (_, _) => CustomPaint(
+                  painter: _Confetti([(_confetti.value, 3)]),
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: AnimatedBuilder(
+                    animation: _burst,
+                    builder: (context, child) {
+                      final t = _burst.value;
+                      final pulse = math.sin(t * math.pi).clamp(0.0, 1.0);
+                      return Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(30),
+                          gradient: SweepGradient(
+                            transform: GradientRotation(t * math.pi * 2),
+                            colors: const [
+                              Color(0xFFFFDA72),
+                              Color(0xFFB85EE6),
+                              Color(0xFFFFF2B2),
+                              Color(0xFF9135C7),
+                              Color(0xFFFFDA72),
+                            ],
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFFFDA72).withValues(alpha: 0.25 + 0.3 * pulse),
+                              blurRadius: 28,
+                              spreadRadius: 2,
+                            ),
+                            BoxShadow(
+                              color: const Color(0xFF6A1F96).withValues(alpha: 0.5),
+                              blurRadius: 36,
+                              offset: const Offset(0, 14),
+                            ),
+                          ],
+                        ),
+                        child: child,
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(22, 26, 22, 22),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(27),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0xFF8E36C7), Color(0xFF4B146D)],
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 112,
+                            height: 112,
+                            child: AnimatedBuilder(
+                              animation: _burst,
+                              builder: (_, child) => Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  CustomPaint(
+                                    size: const Size(112, 112),
+                                    painter: _StarBurstPainter(_burst.value, maxRadius: 56, count: 12),
+                                  ),
+                                  Transform.rotate(
+                                    angle: _burst.value * math.pi * 2,
+                                    child: Container(
+                                      width: 82,
+                                      height: 82,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        gradient: const SweepGradient(
+                                          colors: [
+                                            Color(0xFFFFDA72),
+                                            Color(0x00FFDA72),
+                                            Color(0xFFE0B3F7),
+                                            Color(0xFFFFDA72),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  child!,
+                                ],
+                              ),
+                              child: Container(
+                                width: 72,
+                                height: 72,
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [Color(0xFFFFEA9E), Color(0xFFFFC847)],
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: const LwSvg('lvl_star_on', width: 38, height: 38),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const LwSvg('st_spark', width: 14, height: 14, color: LwColors.yellow),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'LEVEL UP!',
+                                  style: lwText(
+                                    13,
+                                    weight: FontWeight.w800,
+                                    color: LwColors.yellow,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFFFFE48A), Color(0xFFFFCA52)],
+                              ),
+                              borderRadius: BorderRadius.circular(18),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: LwColors.yellow.withValues(alpha: 0.35),
+                                  blurRadius: 14,
+                                ),
+                              ],
+                            ),
+                            child: Text(
+                              'Level ${widget.levelBefore}  →  Level ${widget.levelAfter}',
+                              style: lwText(
+                                18,
+                                weight: FontWeight.w800,
+                                color: LwColors.darkInkOnYellow,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          Text(
+                            'New borrowing limit',
+                            style: lwText(
+                              13,
+                              weight: FontWeight.w500,
+                              color: const Color(0xFFF2DDFD),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(begin: 0, end: widget.limitAfter.toDouble()),
+                            duration: const Duration(milliseconds: 1100),
+                            curve: Curves.easeOutCubic,
+                            builder: (_, v, _) => FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'UGX ${ugx(v.round())}',
+                                style: lwText(
+                                  32,
+                                  weight: FontWeight.w800,
+                                  color: Colors.white,
+                                  height: 1.15,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              for (var i = 1; i <= segments; i++) ...[
+                                Expanded(
+                                  child: Container(
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.2),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    alignment: Alignment.centerLeft,
+                                    child: FractionallySizedBox(
+                                      widthFactor: i <= widget.levelAfter ? 1 : 0,
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: LwColors.yellow,
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (i < segments) const SizedBox(width: 4),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 22),
+                          LwPressable(
+                            onTap: () => Navigator.of(context).pop(),
+                            child: Container(
+                              width: double.infinity,
+                              constraints: const BoxConstraints(minHeight: 48),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: LwColors.yellow,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Text(
+                                'Awesome!',
+                                style: lwText(
+                                  16,
+                                  weight: FontWeight.w700,
+                                  color: LwColors.darkInkOnYellow,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (widget.onSeeLevel != null) ...[
+                            const SizedBox(height: 10),
+                            LwPressable(
+                              onTap: () {
+                                Navigator.of(context).pop();
+                                widget.onSeeLevel!();
+                              },
+                              child: Container(
+                                width: double.infinity,
+                                constraints: const BoxConstraints(minHeight: 44),
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.24),
+                                  ),
+                                ),
+                                child: Text(
+                                  'View my level',
+                                  style: lwText(
+                                    14,
+                                    weight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Radiating star/spark burst used behind level-up badges.
+class _StarBurstPainter extends CustomPainter {
+  _StarBurstPainter(this.t, {this.maxRadius = 48, this.count = 10});
+
+  final double t;
+  final double maxRadius;
+  final int count;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (t <= 0 || t >= 1) return;
+    final center = size.center(Offset.zero);
+    final eased = Curves.easeOutCubic.transform(t);
+    final alpha = (1 - t).clamp(0.0, 1.0);
+    for (var i = 0; i < count; i++) {
+      final angle = (2 * math.pi * i) / count - math.pi / 2;
+      final r = (i.isEven ? maxRadius : maxRadius * 0.78) * eased;
+      final p = center + Offset(math.cos(angle) * r, math.sin(angle) * r);
+      final paint = Paint()
+        ..color = (i.isEven ? const Color(0xFFFFDA72) : const Color(0xFFE0B3F7))
+            .withValues(alpha: alpha);
+      final rad = (i.isEven ? 4.2 : 3.0) * (1 - t * 0.45);
+      canvas.drawCircle(p, rad, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StarBurstPainter old) => old.t != t;
 }
 
 class _Button extends StatelessWidget {

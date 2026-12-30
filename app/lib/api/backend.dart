@@ -131,6 +131,22 @@ class Backend {
   Future<bool> unlockWithFingerprint() => confirmBiometric('Unlock LendWise');
 
   static const _fingerKey = 'lw.finger';
+  static String _seenLevelKey(String phone) => 'lw_seen_level_$phone';
+
+  /// Last borrowing level seen/celebrated on this phone for [phone], or null if never seeded.
+  Future<int?> seenLevel(String phone) async {
+    if (phone.isEmpty) return null;
+    final raw = await _read(_seenLevelKey(phone));
+    return raw == null ? null : int.tryParse(raw);
+  }
+
+  /// Stores the last borrowing level seen/celebrated on this phone for [phone].
+  Future<void> saveSeenLevel(String phone, int level) async {
+    if (phone.isEmpty) return;
+    try {
+      await _store.write(key: _seenLevelKey(phone), value: '$level');
+    } catch (_) {}
+  }
 
   /// Whether the borrower turned on fingerprint unlock on this phone.
   Future<bool> fingerprintOn() async => await _read(_fingerKey) == '1';

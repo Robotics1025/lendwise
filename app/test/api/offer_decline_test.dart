@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
@@ -200,6 +201,8 @@ void main() {
       );
     await font.load();
   });
+
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
   tearDown(() => activeBackend = null);
 

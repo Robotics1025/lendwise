@@ -373,9 +373,10 @@ GoRouter createRouter(
       pageBuilder: (context, state) => _dissolve(
         state,
         ms: 200,
-        ListenableBuilder(
-          listenable: session,
-          builder: (context, _) => HomeScreen(
+        _HomeRouteHost(
+          session: session,
+          backend: backend,
+          builder: (context) => HomeScreen(
             view: liveHome(session),
             name: session.fullName,
             avatar: session.avatar,
@@ -1292,7 +1293,7 @@ Future<void> _repay(BuildContext context, Session session) async {
     gateway: repayGateway,
   );
   if (paid == null) return;
-  final levelBefore = session.level.clamp(1, 6);
+  final levelBefore = session.level < 1 ? 1 : session.level;
   final updated = Loan(
     reference: loan.reference,
     amount: loan.amount,
@@ -1337,6 +1338,12 @@ Future<void> _repay(BuildContext context, Session session) async {
   }
   if (!context.mounted) return;
   final closed = updated.paid;
+  final levelAfter = session.level < 1 ? 1 : session.level;
+  final totalLevels = session.levelLimits.isEmpty ? levelAfter : session.levelLimits.length;
+  if (closed && levelAfter > levelBefore && b != null) {
+    session.pendingLevelUp = null;
+    unawaited(b.saveSeenLevel(session.phone, levelAfter));
+  }
   await Navigator.of(context).push(
     PageRouteBuilder<void>(
       transitionDuration: const Duration(milliseconds: 260),
@@ -1345,8 +1352,9 @@ Future<void> _repay(BuildContext context, Session session) async {
         left: updated.left,
         loanClosed: closed,
         levelBefore: levelBefore,
-        levelAfter: session.level.clamp(1, 6),
+        levelAfter: levelAfter,
         limitAfter: session.limit,
+        totalLevels: totalLevels,
         onDone: () => Navigator.of(ctx).pop(),
       ),
       transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
@@ -1408,24 +1416,34 @@ List<RouteBase> _accountRoutes(
   GoRoute(
     path: '/account/level',
     pageBuilder: (context, state) {
-      final loan = session.repayableLoan;
       return _dissolve(
         state,
         ms: 220,
-        MyLevelScreen(
-          level: session.level.clamp(1, session.levelLimits.length),
-          progressToNext: loan == null ? 0 : loan.repaid / loan.total,
-          dueLabel: loan == null
-              ? null
-              : shortDate(loan.dueDate).replaceAll(RegExp(r' \d{4}$'), ''),
-          initial: session.fullName.isEmpty ? '' : session.fullName[0],
-          avatar: session.avatar,
-          limits: session.levelLimits,
-          onBack: () => context.pop(),
-          onRepay: () => _repay(context, session),
-          onBorrow: identical(session.home, HomeStates.ready)
-              ? () => context.go('/home')
-              : null,
+        ListenableBuilder(
+          listenable: session,
+          builder: (context, _) {
+            final loan = session.repayableLoan;
+            final limits = session.levelLimits;
+            final level = limits.isEmpty
+                ? (session.level < 1 ? 1 : session.level)
+                : session.level.clamp(1, limits.length);
+            return MyLevelScreen(
+              level: level,
+              progressToNext: loan == null ? 0 : loan.repaid / loan.total,
+              dueLabel: loan == null
+                  ? null
+                  : shortDate(loan.dueDate).replaceAll(RegExp(r' \d{4}$'), ''),
+              initial: session.fullName.isEmpty ? '' : session.fullName[0],
+              avatar: session.avatar,
+              limits: limits,
+              isLoading: session.live && limits.isEmpty,
+              onBack: () => context.pop(),
+              onRepay: () => _repay(context, session),
+              onBorrow: identical(session.home, HomeStates.ready)
+                  ? () => context.go('/home')
+                  : null,
+            );
+          },
         ),
       );
     },
@@ -2281,4 +2299,84 @@ class _NotificationsState extends State<_Notifications> with WidgetsBindingObser
       },
     );
   }
+}
+
+/// Listens to [session] on `/home` and shows the level-up celebration popup
+/// once a pending level-up event is available and Home is the active route.
+class _HomeRouteHost extends StatefulWidget {
+  const _HomeRouteHost({
+    required this.session,
+    required this.builder,
+    this.backend,
+  });
+
+  final Session session;
+  final Backend? backend;
+  final WidgetBuilder builder;
+
+  @override
+  State<_HomeRouteHost> createState() => _HomeRouteHostState();
+}
+
+class _HomeRouteHostState extends State<_HomeRouteHost> {
+  bool _showingPopup = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.session.addListener(_onSession);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowLevelUp());
+  }
+
+  @override
+  void didUpdateWidget(covariant _HomeRouteHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session != widget.session) {
+      oldWidget.session.removeListener(_onSession);
+      widget.session.addListener(_onSession);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowLevelUp());
+  }
+
+  @override
+  void dispose() {
+    widget.session.removeListener(_onSession);
+    super.dispose();
+  }
+
+  void _onSession() {
+    if (!mounted) return;
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowLevelUp());
+  }
+
+  Future<void> _maybeShowLevelUp() async {
+    if (!mounted || _showingPopup) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    final event = widget.session.takePendingLevelUp();
+    if (event == null) return;
+    _showingPopup = true;
+    final store = widget.backend ?? activeBackend;
+    if (store != null) {
+      unawaited(store.saveSeenLevel(widget.session.phone, event.levelAfter));
+    }
+    try {
+      await showLevelUpPopup(
+        context,
+        levelBefore: event.levelBefore,
+        levelAfter: event.levelAfter,
+        limitAfter: event.limitAfter,
+        totalLevels: event.totalLevels,
+        onSeeLevel: () {
+          if (mounted) context.push('/account/level');
+        },
+      );
+    } finally {
+      _showingPopup = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
 }

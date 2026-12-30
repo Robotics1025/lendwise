@@ -11,14 +11,19 @@ HomeView liveHome(Session s) {
   final t = s.home;
   if (!s.live) return t;
   final day = DateFormat('d MMM');
-  final level = s.level.clamp(1, 6);
+  final totalLevels = s.levelLimits.length;
+  final level = s.levelLimits.isEmpty
+      ? (s.level < 1 ? 1 : s.level)
+      : s.level.clamp(1, s.levelLimits.length);
   final limit = s.limit;
   final levelText = 'Level $level';
   final nextLimit = level < s.levelLimits.length ? s.levelLimits[level] : null;
   final levelNote = s.howToIncrease ??
-      (nextLimit == null
-          ? 'You are at the highest level.'
-          : 'Repay on time to reach Level ${level + 1} and borrow up to UGX ${ugx(nextLimit)}.');
+      (s.levelLimits.isEmpty
+          ? 'Borrow and repay on time to grow your limit.'
+          : nextLimit == null
+              ? 'You are at the highest level.'
+              : 'Repay on time to reach Level ${level + 1} and borrow up to UGX ${ugx(nextLimit)}.');
   final loan = s.activeLoan;
   final request = s.applications.isEmpty ? null : s.applications.first;
   final offer = s.offer;
@@ -43,6 +48,7 @@ HomeView liveHome(Session s) {
       level: level,
       levelLimit: 'UGX ${ugx(limit)}',
       levelNote: levelNote,
+      totalLevels: totalLevels,
     );
   }
   if (identical(t, HomeStates.requestChecking)) {
@@ -53,6 +59,7 @@ HomeView liveHome(Session s) {
       level: level,
       levelLimit: 'UGX ${ugx(limit)}',
       levelNote: levelNote,
+      totalLevels: totalLevels,
     );
   }
   if (identical(t, HomeStates.offerReady)) {
@@ -64,6 +71,7 @@ HomeView liveHome(Session s) {
       level: level,
       levelLimit: 'UGX ${ugx(limit)}',
       levelNote: levelNote,
+      totalLevels: totalLevels,
     );
   }
   if (loan != null &&
@@ -109,7 +117,14 @@ HomeView liveHome(Session s) {
       levelNote: identical(t, HomeStates.paymentLate)
           ? 'Pay now to keep Level $level. After 30 days late you go back to Level 1.'
           : 'Repay by $due to keep moving up.',
+      totalLevels: totalLevels,
     );
   }
-  return t.copyWith(activity: s.activity, level: level, levelLimit: 'UGX ${ugx(limit)}', levelNote: levelNote);
+  return t.copyWith(
+    activity: s.activity,
+    level: level,
+    levelLimit: 'UGX ${ugx(limit)}',
+    levelNote: levelNote,
+    totalLevels: totalLevels,
+  );
 }

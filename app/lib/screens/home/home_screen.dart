@@ -828,6 +828,9 @@ class _LevelCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.lw;
     final level = view.level!;
+    final total = view.totalLevels ?? 6;
+    final hasTotal = total > 0;
+    final segments = hasTotal ? (total > 12 ? 12 : total) : 0;
     return LwPressable(
       onTap: onTap,
       child: Container(
@@ -871,7 +874,9 @@ class _LevelCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'Level $level of 6 · ${view.levelLimit}',
+                        hasTotal
+                            ? 'Level $level of $total · ${view.levelLimit}'
+                            : 'Level $level · ${view.levelLimit}',
                         style: lwText(
                           15,
                           weight: FontWeight.w700,
@@ -890,25 +895,27 @@ class _LevelCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                for (var i = 0; i < 6; i++) ...[
-                  if (i > 0) const SizedBox(width: 6),
-                  Expanded(
-                    child: Container(
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: i < level
-                            ? context.c(0x8532BC)
-                            : context.c(0xEDE1F2),
-                        borderRadius: BorderRadius.circular(4),
+            if (segments > 0) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  for (var i = 0; i < segments; i++) ...[
+                    if (i > 0) const SizedBox(width: 6),
+                    Expanded(
+                      child: Container(
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: i < level
+                              ? context.c(0x8532BC)
+                              : context.c(0xEDE1F2),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
-            ),
+              ),
+            ],
             const SizedBox(height: 12),
             Text(
               view.levelNote ?? '',

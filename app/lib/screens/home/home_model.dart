@@ -15,6 +15,7 @@ class HomeView {
     this.level,
     this.levelLimit,
     this.levelNote,
+    this.totalLevels,
     this.firstStepBody = 'Your ID card and a few questions',
   });
 
@@ -34,6 +35,9 @@ class HomeView {
   final int? level;
   final String? levelLimit;
   final String? levelNote;
+
+  /// Total levels from the live policy (null uses the 6-level design default; 0 hides the count).
+  final int? totalLevels;
   final String firstStepBody;
 
   HomeView copyWith({
@@ -45,6 +49,7 @@ class HomeView {
     int? level,
     String? levelLimit,
     String? levelNote,
+    int? totalLevels,
   }) =>
       HomeView(
         heroLabel: heroLabel,
@@ -61,6 +66,7 @@ class HomeView {
         level: level ?? this.level,
         levelLimit: levelLimit ?? this.levelLimit,
         levelNote: levelNote ?? this.levelNote,
+        totalLevels: totalLevels ?? this.totalLevels,
         firstStepBody: firstStepBody,
       );
 }

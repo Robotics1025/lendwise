@@ -8,6 +8,21 @@ import '../screens/borrow/borrow_status_screens.dart';
 import '../screens/loans/loans_screens.dart';
 import '../screens/notifications/notifications_screen.dart';
 
+/// A newly unlocked borrowing level waiting to be celebrated on Home.
+class LevelUpEvent {
+  const LevelUpEvent({
+    required this.levelBefore,
+    required this.levelAfter,
+    required this.limitAfter,
+    required this.totalLevels,
+  });
+
+  final int levelBefore;
+  final int levelAfter;
+  final int limitAfter;
+  final int totalLevels;
+}
+
 /// The signed-in borrower as the app knows them.
 class Session extends ChangeNotifier {
   String phone = '';
@@ -52,7 +67,16 @@ class Session extends ChangeNotifier {
 
   /// The borrowing limit now, and the limit of each level (index 0 is Level 1).
   int limit = 0;
-  List<int> levelLimits = const [100000, 200000, 400000, 700000, 1000000, 2000000];
+  List<int> levelLimits = const [];
+
+  /// Pending level-up celebration to show once the borrower lands on Home.
+  LevelUpEvent? pendingLevelUp;
+
+  LevelUpEvent? takePendingLevelUp() {
+    final event = pendingLevelUp;
+    pendingLevelUp = null;
+    return event;
+  }
 
   /// The API's sentence on how to reach the next level.
   String? howToIncrease;
@@ -120,6 +144,12 @@ class Session extends ChangeNotifier {
     home = HomeStates.verifyId;
     loans = const [];
     offer = null;
+    level = 1;
+    limit = 0;
+    levelLimits = const [];
+    howToIncrease = null;
+    pendingLevelUp = null;
+    live = false;
     notifyListeners();
   }
 

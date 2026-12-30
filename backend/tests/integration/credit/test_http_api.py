@@ -155,9 +155,7 @@ def test_another_admin_can_edit_the_draft_and_auditor_is_forbidden(client: TestC
         ).status_code
         == 403
     )
-    publish_resp = client.post(
-        f"{POLICIES}/1/publication", headers=key(AUDITOR, "pub-key-auditor")
-    )
+    publish_resp = client.post(f"{POLICIES}/1/publication", headers=key(AUDITOR, "pub-key-auditor"))
     assert publish_resp.status_code == 403
 
 

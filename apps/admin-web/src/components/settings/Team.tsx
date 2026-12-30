@@ -199,14 +199,14 @@ export function Team() {
             <Icon name="user-add" className="size-5" />
           </Button>
         </div>
-        <label className="mt-4 flex h-12 w-full max-w-[320px] items-center gap-2.5 rounded-xl border border-line px-4">
+        <label className="mt-4 flex h-12 w-full max-w-[320px] items-center gap-2.5 rounded-xl border border-line px-4 focus-within:border-brand">
           <Icon name="search-normal" className="size-5 text-ink" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search staff by name or email"
             aria-label="Search staff"
-            className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-2 focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-2 outline-none focus:outline-none focus-visible:outline-none"
           />
         </label>
         {staff === null ? <Skeleton className="mt-6 h-40 w-full" /> : null}

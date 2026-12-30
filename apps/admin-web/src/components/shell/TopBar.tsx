@@ -24,7 +24,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
       {pathname === "/" ? (
         <form
           role="search"
-          className="hidden h-[42px] w-full max-w-[360px] flex-1 items-center gap-3 rounded-full border border-line bg-surface px-3 md:flex"
+          className="hidden h-[42px] w-full max-w-[360px] flex-1 items-center gap-3 rounded-full border border-line bg-surface px-3 focus-within:border-brand md:flex"
           onSubmit={(e) => {
             e.preventDefault();
             const q = query.trim();
@@ -38,7 +38,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
             placeholder="Search customers..."
             value={query}
             onChange={(e) => setQuery(e.target.value.slice(0, 100))}
-            className="min-w-0 flex-1 bg-transparent text-xs text-ink outline-none placeholder:text-ink-2"
+            className="min-w-0 flex-1 bg-transparent text-xs text-ink outline-none placeholder:text-ink-2 focus:outline-none focus-visible:outline-none"
           />
         </form>
       ) : crumbs ? (

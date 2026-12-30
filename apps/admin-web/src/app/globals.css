@@ -35,15 +35,21 @@
   --radius-48: 48px;
 }
 
-html,
-body {
-  background: var(--color-canvas);
-  color: var(--color-ink);
-}
+@layer base {
+  html {
+    scrollbar-gutter: stable;
+  }
 
-:focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
+  html,
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
 }
 
 @keyframes lw-rise {
@@ -77,10 +83,6 @@ body {
 }
 .lw-draw {
   animation: lw-draw 1.2s ease-out both;
-}
-
-html {
-  scrollbar-gutter: stable;
 }
 
 /* SweetAlert2 "working" popups (lib/alerts.ts). */

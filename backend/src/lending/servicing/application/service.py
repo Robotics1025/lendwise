@@ -149,8 +149,8 @@ class ServicingService:
         self._late_fees = late_fees
         # ADR 0028: prompt for a missed weekly payment on days 1, 3 and 7 after it fell due.
         self._auto_collect = auto_collect
-        # Test numbers (LOAN_TEST_AUTO_APPROVE) are paid out even while payouts are off;
-        # `money` must then route them to a test provider. Testing only.
+        # Test numbers (LOAN_TEST_AUTO_APPROVE and LOAN_TEST_SIMULATE_PAYOUT) are paid out even
+        # while payouts are off; `money` must then route them to a test provider. Testing only.
         self._test_numbers = frozenset(n.lstrip("+") for n in test_numbers)
         self._uow_factory = uow_factory
         self._clock = clock
@@ -385,11 +385,11 @@ class ServicingService:
     def release_payout(self, actor: Actor, loan_id: str) -> LoanView:
         """Send a held payout, or try again after the provider said it failed."""
         _require_any(actor, PAYOUT_RELEASERS)
-        if not self._payouts_enabled:
-            raise InvalidRequest("payouts are switched off; a human must approve enabling them")
         payout_id = uuid4()
         with self._uow_factory() as uow:
             loan = self._load(uow, loan_id)
+            if not self._payouts_on(loan.payout.msisdn):
+                raise InvalidRequest("payouts are switched off; a human must approve enabling them")
             released = loan.release_payout(payout_id, self._now())
             uow.loans.update(loan)
             uow.commit()
@@ -563,7 +563,8 @@ class ServicingService:
         return self._payouts_enabled or msisdn.lstrip("+") in self._test_numbers
 
     def release_test_payouts(self) -> int:
-        """Send payouts held for test numbers (LOAN_TEST_AUTO_APPROVE); returns how many."""
+        """Send payouts held for test numbers (LOAN_TEST_AUTO_APPROVE and
+        LOAN_TEST_SIMULATE_PAYOUT); returns how many."""
         if not self._test_numbers:
             return 0
         with self._uow_factory() as uow:

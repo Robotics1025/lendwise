@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
 import httpx
@@ -146,3 +147,46 @@ def test_status_words() -> None:
     assert transfer_status("FAILED") is AttemptStatus.FAILED
     assert transfer_status("weird") is AttemptStatus.UNKNOWN
     assert charge_status("pending") is AttemptStatus.PENDING
+
+
+def test_refused_send_and_collect_log_safe_error_message(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    money, provider = adapter()
+    provider.reply = (
+        400,
+        {"status": "error", "message": "Please enable IP Whitelisting for 256772123456"},
+    )
+    with caplog.at_level(logging.WARNING, logger="lending.servicing.infrastructure.flutterwave"):
+        assert money.send("ref-log-1", "+256772123456", UGX) is AttemptStatus.FAILED
+        assert money.collect("ref-log-2", "+256772123456", UGX) is AttemptStatus.FAILED
+
+    assert len(caplog.records) == 2
+    send_log, collect_log = caplog.records[0].getMessage(), caplog.records[1].getMessage()
+    for line, path, ref in (
+        (send_log, "/transfers", "ref-log-1"),
+        (collect_log, "/charges", "ref-log-2"),
+    ):
+        assert path in line and ref in line and "400" in line
+        assert "Please enable IP Whitelisting" in line
+        assert "[phone]" in line
+        assert "256772123456" not in line
+        assert TEST.secret_key not in line
+
+
+def test_refused_non_json_response_logs_http_status_fallback(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def plain_400(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, text="Bad Gateway HTML")
+
+    money = FlutterwaveMobileMoney(
+        TEST, client=httpx.Client(transport=httpx.MockTransport(plain_400))
+    )
+    with caplog.at_level(logging.WARNING, logger="lending.servicing.infrastructure.flutterwave"):
+        assert money.send("ref-nonjson", "+256772123456", UGX) is AttemptStatus.FAILED
+
+    assert len(caplog.records) == 1
+    line = caplog.records[0].getMessage()
+    assert "ref-nonjson" in line and "HTTP 400" in line
+    assert TEST.secret_key not in line

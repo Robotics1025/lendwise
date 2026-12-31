@@ -1,8 +1,8 @@
 """Test numbers get a provider that always succeeds; everyone else gets the real one.
 
-For testing on the online server with the owner's test accounts (LOAN_TEST_AUTO_APPROVE):
-payouts and repayments for those numbers go through the normal loan flow, but no money
-moves. Testing only; clear the list before launch.
+For testing on the online server with the owner's test accounts (LOAN_TEST_AUTO_APPROVE and
+LOAN_TEST_SIMULATE_PAYOUT): payouts and repayments for those numbers go through the normal loan
+flow, but no money moves. Testing only; clear the lists before launch.
 """
 
 from __future__ import annotations

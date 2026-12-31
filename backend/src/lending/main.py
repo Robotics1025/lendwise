@@ -1290,19 +1290,27 @@ def identity_verifier_from_env() -> IdentityVerifier:
     return AllowlistVerifier(numbers, base)
 
 
-def loan_test_numbers_from_env() -> frozenset[str]:
-    """`LOAN_TEST_AUTO_APPROVE`: test numbers whose loan applications are approved
-    automatically. Testing only; clear it before launch."""
-    raw = os.environ.get("LOAN_TEST_AUTO_APPROVE", "")
+def _uganda_test_numbers_from_env(env_var: str) -> frozenset[str]:
+    raw = os.environ.get(env_var, "")
     numbers = frozenset(n.strip() for n in raw.split(",") if n.strip())
     if not numbers:
         return numbers
     if any(not re.fullmatch(r"\+2567\d{8}", n) for n in numbers):
-        raise RuntimeError("LOAN_TEST_AUTO_APPROVE takes +2567XXXXXXXX numbers only")
-    logger.warning(
-        "LOAN_TEST_AUTO_APPROVE is on for %d test number(s); clear it before launch", len(numbers)
-    )
+        raise RuntimeError(f"{env_var} takes +2567XXXXXXXX numbers only")
+    logger.warning("%s is on for %d test number(s); clear it before launch", env_var, len(numbers))
     return numbers
+
+
+def loan_test_numbers_from_env() -> frozenset[str]:
+    """`LOAN_TEST_AUTO_APPROVE`: test numbers whose loan applications are approved
+    automatically. Testing only; clear it before launch."""
+    return _uganda_test_numbers_from_env("LOAN_TEST_AUTO_APPROVE")
+
+
+def loan_test_payout_numbers_from_env() -> frozenset[str]:
+    """`LOAN_TEST_SIMULATE_PAYOUT`: test numbers whose payouts and repayments are simulated
+    without auto-approving loan applications. Testing only; clear it before launch."""
+    return _uganda_test_numbers_from_env("LOAN_TEST_SIMULATE_PAYOUT")
 
 
 def credit_bureau_from_env() -> CreditBureau | None:
@@ -1793,12 +1801,13 @@ def _compose(
         PostgresServicingStore(engine) if engine is not None else InMemoryServicingStore()
     )
     servicing_uow: Callable[[], ServicingUnitOfWork] = servicing_store.unit_of_work
-    money, payouts_enabled = mobile_money_from_env(fake_mobile_money)
+    base_money, payouts_enabled = mobile_money_from_env(fake_mobile_money)
+    money: MobileMoney = base_money
     cards = card_checkout_from_env(fake_mobile_money)
-    test_numbers = loan_test_numbers_from_env()
+    test_numbers = loan_test_numbers_from_env() | loan_test_payout_numbers_from_env()
     if test_numbers:
         # Test accounts are paid out and collected by a provider that always succeeds.
-        money = TestNumberMobileMoney(money, test_numbers)
+        money = TestNumberMobileMoney(base_money, test_numbers)
         logger.warning(
             "Payouts to %d test number(s) are simulated; no money moves", len(test_numbers)
         )
@@ -1817,13 +1826,13 @@ def _compose(
         late_fees=LevelLateFees(credit),
     )
     open_loans.servicing = servicing
-    if isinstance(money, FakeMobileMoney) and payouts_enabled:
+    if isinstance(base_money, FakeMobileMoney) and payouts_enabled:
         logger.warning("Mobile money is FAKE: loans are marked paid out, but no money moves.")
-    elif isinstance(money, FlutterwaveMobileMoney):
+    elif isinstance(base_money, FlutterwaveMobileMoney):
         logger.warning(
             "Mobile money is Flutterwave; payouts %s.", "on" if payouts_enabled else "held"
         )
-    elif isinstance(money, IotecMobileMoney):
+    elif isinstance(base_money, IotecMobileMoney):
         logger.warning(
             "Mobile money is ioTec Pay; payouts %s.", "on" if payouts_enabled else "held"
         )

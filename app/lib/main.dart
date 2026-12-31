@@ -66,7 +66,7 @@ class _LendWiseAppState extends State<LendWiseApp> {
     _verify,
     _borrow,
     backend: widget.backend,
-    restored: widget.backend?.restore(),
+    restored: widget.backend?.loadSavedSession(),
   );
 
   @override

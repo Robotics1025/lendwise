@@ -82,7 +82,41 @@ GoRouter createRouter(
   BorrowFlow borrow, {
   Backend? backend,
   Future<bool>? restored,
-}) => GoRouter(
+}) {
+  Future<void>? inFlightSync;
+  Future<void> startSync({bool redirectOnUnauthorized = false}) {
+    if (backend == null) return Future.value();
+    final existing = inFlightSync;
+    if (existing != null) return existing;
+    final future = () async {
+      try {
+        await syncSession(session, backend);
+      } on ApiException catch (e) {
+        if (e.status == 401 || e.status == 403) {
+          await backend.clear();
+          if (redirectOnUnauthorized) {
+            final ctx = lwNavigatorKey.currentContext;
+            if (ctx != null && ctx.mounted) GoRouter.of(ctx).go('/expired');
+          }
+        }
+      } catch (_) {}
+    }();
+    inFlightSync = future;
+    future.whenComplete(() {
+      if (identical(inFlightSync, future)) inFlightSync = null;
+    });
+    return future;
+  }
+
+  if (backend != null && restored != null) {
+    unawaited(
+      restored.then((signedIn) {
+        if (signedIn) unawaited(startSync(redirectOnUnauthorized: true));
+      }),
+    );
+  }
+
+  return GoRouter(
   navigatorKey: lwNavigatorKey,
   initialLocation: '/',
   routes: [
@@ -95,9 +129,7 @@ GoRouter createRouter(
               if (signedIn && backend != null) {
                 session.fingerprint =
                     await backend.fingerprintOn() && await biometricAvailable();
-                try {
-                  await syncSession(session, backend);
-                } catch (_) {}
+                unawaited(startSync(redirectOnUnauthorized: true));
               }
               if (context.mounted) context.go(signedIn ? '/locked' : '/signup');
             },
@@ -255,25 +287,40 @@ GoRouter createRouter(
             }
             if (ok && context.mounted) {
               if (backend != null) {
-                try {
-                  await syncSession(session, backend);
-                  if (!await backend.push.permitted) {
-                    await session.push.requestPermission();
-                    if (await backend.push.requestPermission()) {
-                      await backend.registerDevice();
+                final syncFuture = !session.live ? startSync() : Future<void>.value();
+                if (context.mounted) {
+                  await lwDone(
+                    context,
+                    'Signed in',
+                    'Welcome back to LendWise.',
+                    autoClose: const Duration(milliseconds: 1200),
+                  );
+                }
+                await syncFuture;
+                if (!backend.signedIn) {
+                  if (context.mounted) context.go('/expired');
+                  return ok;
+                }
+                unawaited(() async {
+                  try {
+                    if (!await backend.push.permitted) {
+                      await session.push.requestPermission();
+                      if (await backend.push.requestPermission()) {
+                        await backend.registerDevice();
+                      }
                     }
-                  }
-                } catch (_) {}
+                  } catch (_) {}
+                }());
               } else {
                 session.update(phone: flow.phone);
-              }
-              if (context.mounted) {
-                await lwDone(
-                  context,
-                  'Signed in',
-                  'Welcome back to LendWise.',
-                  autoClose: const Duration(milliseconds: 1200),
-                );
+                if (context.mounted) {
+                  await lwDone(
+                    context,
+                    'Signed in',
+                    'Welcome back to LendWise.',
+                    autoClose: const Duration(milliseconds: 1200),
+                  );
+                }
               }
               if (context.mounted) context.go('/home');
             }
@@ -294,7 +341,14 @@ GoRouter createRouter(
           avatar: session.avatar,
           onFingerprint: () async {
             if (await confirmBiometric('Unlock LendWise') && context.mounted) {
-              context.go('/home');
+              if (backend != null && !session.live) {
+                await startSync();
+                if (!backend.signedIn) {
+                  if (context.mounted) context.go('/expired');
+                  return;
+                }
+              }
+              if (context.mounted) context.go('/home');
             }
           },
           onUsePin: () => context.go('/login/pin'),
@@ -445,6 +499,7 @@ GoRouter createRouter(
     ..._legacyRedirectRoutes(),
   ],
 );
+}
 
 /// Shown on Settings; keep in step with `version:` in pubspec.yaml.
 const _appVersion = '1.0.0';

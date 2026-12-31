@@ -45,6 +45,16 @@ class Backend {
 
   bool get signedIn => api.token != null;
 
+  /// Loads a saved token from secure storage with no network call so the
+  /// splash screen can open the PIN / biometric screen right away.
+  Future<bool> loadSavedSession() async {
+    final token = await _read(_tokenKey);
+    if (token == null) return false;
+    api.token = token;
+    _phone = await _read(_phoneKey);
+    return true;
+  }
+
   /// Restores a saved session; true when it is still valid.
   Future<bool> restore() async {
     final token = await _read(_tokenKey);

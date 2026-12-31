@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/painting.dart';
 
 import 'package:intl/intl.dart';
@@ -32,6 +34,67 @@ Future<Object?> _tryGet(Future<dynamic> future) async {
   } catch (_) {
     return null;
   }
+}
+
+/// Whether a `payout_failed` loan has been superseded by a newer loan or application.
+bool isSupersededFailedLoan(
+  Map<String, dynamic> loan,
+  List<Map<String, dynamic>> loans,
+  List<Map<String, dynamic>> apps,
+) {
+  if (loan['status'] != 'payout_failed') return false;
+  final index = loans.indexOf(loan);
+  if (index > 0) return true;
+  final loanId = loan['id'];
+  final failedAt = _date(loan['accepted_at']) ?? _date(loan['opened_at']);
+  for (final a in apps) {
+    if (a['id'] == loanId) continue;
+    final status = a['status'];
+    if (status == 'submitted' || status == 'in_review' || status == 'approved') {
+      return true;
+    }
+    if (failedAt != null) {
+      final submittedAt = _date(a['submitted_at']);
+      if (submittedAt != null && !submittedAt.isBefore(failedAt)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/// Picks the Home state from live account identity, loans, and applications.
+HomeView resolveHomeState({
+  required String identity,
+  required List<Map<String, dynamic>> loans,
+  required List<Map<String, dynamic>> apps,
+}) {
+  if (identity == 'not_started' || identity == 'in_progress' || identity == 'rejected') {
+    return HomeStates.verifyId;
+  }
+  if (identity == 'pending') {
+    return HomeStates.idChecking;
+  }
+  final running = loans
+      .where((l) => l['status'] == 'awaiting_payout' || l['status'] == 'active')
+      .firstOrNull;
+  if (running != null) {
+    if (running['status'] == 'awaiting_payout') return HomeStates.moneyOnWay;
+    return ((running['days_overdue'] as num?) ?? 0) > 0
+        ? HomeStates.paymentLate
+        : HomeStates.loanActive;
+  }
+  final offered = apps.where((a) => a['status'] == 'approved').firstOrNull;
+  if (offered != null) return HomeStates.offerReady;
+  final open = apps
+      .where((a) => a['status'] == 'submitted' || a['status'] == 'in_review')
+      .firstOrNull;
+  if (open != null) return HomeStates.requestChecking;
+  final latestFailed = loans
+      .where((l) => l['status'] == 'payout_failed' && !isSupersededFailedLoan(l, loans, apps))
+      .firstOrNull;
+  if (latestFailed != null) return HomeStates.notSent;
+  return HomeStates.ready;
 }
 
 /// Fills [session] from the API: who the borrower is, their ID check,
@@ -133,6 +196,7 @@ Future<void> syncSession(Session session, Backend backend) async {
           'repaid' => LoanStage.closed,
           _ => LoanStage.active,
         },
+        archived: isSupersededFailedLoan(l, loans, apps),
         overdue: ((l['days_overdue'] as num?) ?? 0) > 0,
         nextDueAmount: l['next_due_amount'] == null
             ? null
@@ -253,32 +317,12 @@ Future<void> syncSession(Session session, Backend backend) async {
   session.activity = [for (final e in events.take(5)) e.$2];
   session.live = true;
 
-  final live = loans.where((l) => l['status'] != 'repaid').firstOrNull;
-  final HomeView home;
-  if (identity == 'not_started' || identity == 'in_progress' || identity == 'rejected') {
-    home = HomeStates.verifyId;
-  } else if (identity == 'pending') {
-    home = HomeStates.idChecking;
-  } else if (live != null) {
-    home = switch (live['status']) {
-      'awaiting_payout' => HomeStates.moneyOnWay,
-      'payout_failed' => HomeStates.notSent,
-      _ => ((live['days_overdue'] as num?) ?? 0) > 0
-          ? HomeStates.paymentLate
-          : HomeStates.loanActive,
-    };
-  } else if (offered != null) {
-    home = HomeStates.offerReady;
-  } else if (open != null) {
-    home = HomeStates.requestChecking;
-  } else {
-    home = HomeStates.ready;
-  }
+  final home = resolveHomeState(identity: identity, loans: loans, apps: apps);
   if (noticesPage != null) {
     _applyNotices(session, noticesPage);
   }
   session.update(home: home);
-  await backend.registerDevice();
+  unawaited(backend.registerDevice());
 }
 
 void _applyNotices(Session session, Map<String, dynamic> page) {

@@ -103,7 +103,10 @@ class Session extends ChangeNotifier {
 
   Loan? get activeLoan {
     for (final l in loans) {
-      if (!l.paid) return l;
+      if (!l.isClosed && l.stage != LoanStage.notSent) return l;
+    }
+    for (final l in loans) {
+      if (!l.isClosed) return l;
     }
     return null;
   }

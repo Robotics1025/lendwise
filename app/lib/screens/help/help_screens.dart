@@ -46,12 +46,10 @@ Color _soft(BuildContext c) => c.c(0x615967);
 Color _chip(BuildContext c) => c.c(0xF6F3F7);
 
 class _Header extends StatelessWidget {
-  const _Header({required this.title, required this.onBack, this.subtitle, this.onSearch});
+  const _Header({required this.title, required this.onBack});
 
   final String title;
-  final String? subtitle;
   final VoidCallback onBack;
-  final VoidCallback? onSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -71,35 +69,26 @@ class _Header extends StatelessWidget {
         );
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 3, 18, 0),
-      child: Column(
-        children: [
-          SizedBox(
-            height: 44,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Align(
-                    alignment: Alignment.centerLeft,
-                    child: circle('help_back', onBack, 'Back')),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 52),
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: lwText(20, weight: FontWeight.w700, color: _ink(context)),
-                  ),
-                ),
-                if (onSearch != null)
-                  Align(
-                      alignment: Alignment.centerRight,
-                      child: circle('help_search', onSearch!, 'Support topics')),
-              ],
+      child: SizedBox(
+        height: 44,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: circle('help_back', onBack, 'Back'),
             ),
-          ),
-          if (subtitle != null)
-            Text(subtitle!, style: lwText(12, color: _soft(context))),
-        ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 52),
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: lwText(20, weight: FontWeight.w700, color: _ink(context)),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -213,12 +202,12 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _bubbleTitle(first.isEmpty ? 'Hi, how can we help today?' : 'Hi $first, how can we help today?'),
-            const SizedBox(height: 4),
+            _bubbleTitle(first.isEmpty ? 'Hi, how can I help?' : 'Hi $first, how can I help?'),
+            const SizedBox(height: 5),
             Text(
-              'Ask me anything about borrowing, repaying or your level, or pick a topic below. '
-              'You can talk to a real person at any time.',
-              style: lwText(13, color: _soft(context), height: 1.35),
+              'Ask anything about your loan, repayments, limit, or account. '
+              'I check your live details and answer right away.',
+              style: lwText(13.5, color: _soft(context), height: 1.4),
             ),
           ],
         );
@@ -433,15 +422,16 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: bubbleMaxW),
                     child: Container(
-                      padding: const EdgeInsets.fromLTRB(13, 11, 12, 13),
+                      padding: const EdgeInsets.fromLTRB(15, 13, 15, 14),
                       decoration: BoxDecoration(
                         color: c.surface,
                         borderRadius: const BorderRadius.only(
-                          topLeft: Radius.circular(23),
-                          topRight: Radius.circular(23),
-                          bottomLeft: Radius.circular(12),
-                          bottomRight: Radius.circular(23),
+                          topLeft: Radius.circular(20),
+                          topRight: Radius.circular(20),
+                          bottomLeft: Radius.circular(8),
+                          bottomRight: Radius.circular(20),
                         ),
+                        border: Border.all(color: context.c(0xECE6F0)),
                       ),
                       child: m.child,
                     ),
@@ -459,19 +449,14 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            _Header(
-              title: 'Support Assistant',
-              subtitle: 'LendWise automated support',
+            _AssistantHeader(
               onBack: widget.onBack,
-              onSearch: widget.onTopics,
+              onLiveTeam: widget.onPerson,
             ),
             Expanded(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: ListView(
+              child: ListView(
                 controller: _scroll,
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 76),
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
                 children: [
                   Center(
                     child: Container(
@@ -499,37 +484,17 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
                     ),
                 ],
               ),
-                  ),
-                  if (widget.onPerson != null &&
-                      MediaQuery.viewInsetsOf(context).bottom == 0)
-                    Positioned(
-                      right: 16,
-                      bottom: 12,
-                      child: _TalkToPerson(onTap: widget.onPerson!),
-                    ),
-                ],
-              ),
             ),
-            _TopicChips(chips: [
-              ('Borrowing', () => _choose(_Topic.borrowing)),
-              ('Repaying', () => _choose(_Topic.repaying)),
-              ('My limit', _limit),
-              ('My level', () => _choose(_Topic.level)),
-            ]),
             if (_actions != null)
               Padding(
-                padding: EdgeInsets.fromLTRB(
-                  screenW < 360 ? 18 : 58,
-                  0,
-                  screenW < 360 ? 18 : 58,
-                  16,
-                ),
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 49),
                   padding: const EdgeInsets.all(5),
                   decoration: BoxDecoration(
                     color: c.surface,
                     borderRadius: BorderRadius.circular(25),
+                    border: Border.all(color: context.c(0xECE6F0)),
                   ),
                   child: Row(
                     children: [
@@ -569,66 +534,56 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
                 ),
               ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-              child: Row(
-                children: [
-                  Semantics(
-                    button: true,
-                    label: 'Support options',
-                    child: LwPressable(
-                      onTap: widget.onTopics,
+              padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 52),
+                padding: const EdgeInsets.fromLTRB(18, 5, 5, 5),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(color: context.c(0xE6DFEC)),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x0D201923),
+                      blurRadius: 12,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _input,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: _send,
+                        style: lwText(14, color: _ink(context)),
+                        cursorColor: _ink(context),
+                        decoration: InputDecoration(
+                          isCollapsed: true,
+                          border: InputBorder.none,
+                          hintText: 'Ask anything…',
+                          hintStyle: lwText(14, color: _soft(context)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: () => _send(_input.text),
                       child: Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
+                        width: 42,
+                        height: 42,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF612785),
+                          shape: BoxShape.circle,
+                        ),
                         alignment: Alignment.center,
-                        child: LwSvg('help_menu', width: 20, height: 20, color: _ink(context)),
+                        child: const LwSvg('help_send',
+                            width: 19, height: 19, color: Colors.white),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
-                      decoration: BoxDecoration(
-                        color: c.surface,
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _input,
-                              textInputAction: TextInputAction.send,
-                              onSubmitted: _send,
-                              style: lwText(14, color: _ink(context)),
-                              cursorColor: _ink(context),
-                              decoration: InputDecoration(
-                                isCollapsed: true,
-                                border: InputBorder.none,
-                                hintText: 'Ask something…',
-                                hintStyle: lwText(14, color: _soft(context)),
-                              ),
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap: () => _send(_input.text),
-                            child: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                  color: _chip(context), shape: BoxShape.circle),
-                              alignment: Alignment.center,
-                              child: LwSvg('help_send',
-                                  width: 20, height: 20, color: _ink(context)),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],
@@ -786,108 +741,114 @@ class AssistantAnswer {
 }
 
 
-/// "Talk to a real person": a floating pill with a support photo and an online dot.
-class _TalkToPerson extends StatelessWidget {
-  const _TalkToPerson({required this.onTap});
+/// Clean chat header with back navigation, live status, and optional direct human handoff.
+class _AssistantHeader extends StatelessWidget {
+  const _AssistantHeader({required this.onBack, this.onLiveTeam});
 
-  final VoidCallback onTap;
+  final VoidCallback onBack;
+  final VoidCallback? onLiveTeam;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: 'Talk to a real person',
-        child: LwPressable(
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(5, 5, 16, 5),
-            decoration: BoxDecoration(
-              color: const Color(0xFF261633),
-              borderRadius: BorderRadius.circular(28),
-              boxShadow: const [
-                BoxShadow(color: Color(0x33261633), blurRadius: 16, offset: Offset(0, 6)),
-              ],
+  Widget build(BuildContext context) {
+    final c = context.lw;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 6, 18, 10),
+      decoration: BoxDecoration(
+        color: context.c(0xF5F4F5),
+        border: Border(bottom: BorderSide(color: context.c(0xE8E2EC), width: 0.7)),
+      ),
+      child: Row(
+        children: [
+          Semantics(
+            button: true,
+            label: 'Back',
+            child: LwPressable(
+              onTap: onBack,
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: LwSvg('help_back', width: 20, height: 20, color: _ink(context)),
+              ),
             ),
-            child: Row(
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Stack(
-                  clipBehavior: Clip.none,
+                Text(
+                  'Support Assistant',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: lwText(18, weight: FontWeight.w700, color: _ink(context), height: 1.15),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const CircleAvatar(
-                      radius: 18,
-                      backgroundImage: AssetImage('assets/figma/k0_face.jpg'),
-                    ),
-                    Positioned(
-                      right: -1,
-                      bottom: -1,
-                      child: Container(
-                        width: 11,
-                        height: 11,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF34C759),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: const Color(0xFF261633), width: 2),
-                        ),
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF34C759),
+                        shape: BoxShape.circle,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(width: 10),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Talk to a real person',
-                        style: lwText(13, weight: FontWeight.w700, color: Colors.white, height: 1.2)),
-                    Text('Our team replies here',
-                        style: lwText(11, color: const Color(0xFFDCB0F4), height: 1.2)),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Online · Instant help',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: lwText(12, weight: FontWeight.w500, color: _soft(context)),
+                      ),
+                    ),
                   ],
                 ),
               ],
             ),
           ),
-        ),
-      );
-}
-
-/// Quick topics above the message box, one tap away at any point in the chat.
-class _TopicChips extends StatelessWidget {
-  const _TopicChips({required this.chips});
-
-  final List<(String, VoidCallback)> chips;
-
-  @override
-  Widget build(BuildContext context) => Align(
-        alignment: Alignment.centerLeft,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-          child: Row(
-            children: [
-              for (final (label, onTap) in chips)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: LwPressable(
-                    onTap: onTap,
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 36),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 7,
+          if (onLiveTeam != null) ...[
+            const SizedBox(width: 10),
+            Semantics(
+              button: true,
+              label: 'Live team',
+              child: LwPressable(
+                onTap: onLiveTeam!,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF261633),
+                    borderRadius: BorderRadius.circular(19),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF34C759),
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: context.lw.surface,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: context.c(0xE4DCE8)),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Live team',
+                        style: lwText(12.5, weight: FontWeight.w600, color: Colors.white),
                       ),
-                      child: Text(label,
-                          style: lwText(13, weight: FontWeight.w600, color: _ink(context))),
-                    ),
+                    ],
                   ),
                 ),
-            ],
-          ),
-        ),
-      );
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }

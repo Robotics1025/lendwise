@@ -237,6 +237,9 @@ def test_flutterwave_card_keys_follow_the_payout_rules(
 ) -> None:
     provider_env.setenv("FLUTTERWAVE_SECRET_KEY", "FLWSECK_TEST-x")
     assert isinstance(card_checkout_from_env(fake_allowed=False), UnconfiguredCardCheckout)
+    provider_env.setenv("LENDING_PAYOUTS_APPROVED", "1")
+    assert isinstance(card_checkout_from_env(fake_allowed=False), FlutterwaveCardCheckout)
+    provider_env.delenv("LENDING_PAYOUTS_APPROVED", raising=False)
     provider_env.setenv("FLUTTERWAVE_SECRET_KEY", "FLWSECK-live")
     assert isinstance(card_checkout_from_env(fake_allowed=True), UnconfiguredCardCheckout)
     provider_env.setenv("LENDING_PAYOUTS_APPROVED", "1")

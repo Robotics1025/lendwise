@@ -27,15 +27,23 @@ class Loan {
     this.closedOnTime,
     this.nextDueAmount,
     this.stage = LoanStage.active,
+    this.archived = false,
   });
 
   final LoanStage stage;
+
+  /// True for failed payouts superseded by a newer loan or application.
+  final bool archived;
 
   /// Only a loan whose money has landed can be repaid.
   bool get repayable => stage == LoanStage.active && !paid;
 
   /// Money not yet received: nothing is owed until it lands.
-  bool get awaitingMoney => stage == LoanStage.sending || stage == LoanStage.notSent;
+  bool get awaitingMoney =>
+      stage == LoanStage.sending || (stage == LoanStage.notSent && !archived);
+
+  /// Whether this loan belongs under Completed instead of In progress.
+  bool get isClosed => paid || stage == LoanStage.closed || archived;
 
   /// A short reference for people: the first 8 characters of the id.
   String get shortRef {
@@ -107,13 +115,14 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.lw;
-    final open = widget.loans.where((l) => !l.paid).toList();
+    final open = widget.loans.where((l) => !l.isClosed).toList();
     final overdue = open.where((l) => l.overdue && l.repayable).toList();
-    final done = widget.loans.where((l) => l.paid).toList();
+    final done = widget.loans.where((l) => l.isClosed).toList();
     // Only money already received is owed.
     final totalToPay = open.where((l) => l.repayable).fold<int>(0, (s, l) => s + l.left);
     final overdueSum = overdue.fold<int>(0, (s, l) => s + l.left);
-    final coming = open.where((l) => l.awaitingMoney).fold<int>(0, (s, l) => s + l.amount);
+    final coming =
+        open.where((l) => l.stage == LoanStage.sending).fold<int>(0, (s, l) => s + l.amount);
     // Nothing owed yet, only money on its way: say so instead of "UGX 0 to pay".
     final onlyComing = totalToPay == 0 && coming > 0;
     final muted = context.c(0x665A6E);
@@ -344,9 +353,11 @@ class _ActiveLoanCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  loan.awaitingMoney
+                  loan.stage == LoanStage.sending
                       ? 'Money on the way to you'
-                      : 'Due ${shortDate(loan.dueDate)}',
+                      : loan.stage == LoanStage.notSent
+                          ? 'Transfer did not go through'
+                          : 'Due ${shortDate(loan.dueDate)}',
                   style: lwText(12, weight: FontWeight.w500, color: muted),
                 ),
               ),
@@ -393,7 +404,11 @@ class _ActiveLoanCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      loan.awaitingMoney ? 'You’ll receive' : 'Left to repay',
+                      loan.stage == LoanStage.sending
+                          ? 'You’ll receive'
+                          : loan.stage == LoanStage.notSent
+                              ? 'Nothing owed'
+                              : 'Left to repay',
                       style: lwText(12, weight: FontWeight.w500, color: muted),
                     ),
                   ],
@@ -514,6 +529,8 @@ class _PastLoanCard extends StatelessWidget {
         ? const Color(0xFFDCB0F4)
         : const Color(0xFF612785);
     final fmt = DateFormat('d MMM');
+    final notSent = loan.stage == LoanStage.notSent;
+    final muted = context.c(0x665A6E);
     return LwPressable(
       onTap: onTap,
       child: Container(
@@ -527,12 +544,14 @@ class _PastLoanCard extends StatelessWidget {
             Container(
               width: 46,
               height: 46,
-              decoration: const BoxDecoration(
-                color: Color(0x24612785),
+              decoration: BoxDecoration(
+                color: notSent ? context.c(0xF0EDF1) : const Color(0x24612785),
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
-              child: LwSvg('past_check', width: 20, height: 20, color: purple),
+              child: notSent
+                  ? Icon(Icons.history_rounded, size: 20, color: muted)
+                  : LwSvg('past_check', width: 20, height: 20, color: purple),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -550,8 +569,10 @@ class _PastLoanCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    '${fmt.format(loan.startDate)} → ${shortDate(loan.dueDate)}',
-                    style: lwText(12, color: purple, height: 1.3),
+                    notSent
+                        ? '${fmt.format(loan.startDate)} · Nothing owed'
+                        : '${fmt.format(loan.startDate)} → ${shortDate(loan.dueDate)}',
+                    style: lwText(12, color: notSent ? muted : purple, height: 1.3),
                   ),
                   const SizedBox(height: 3),
                   Container(
@@ -560,15 +581,19 @@ class _PastLoanCard extends StatelessWidget {
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: context.c(0xEFE3F4),
+                      color: notSent ? context.c(0xF0EDF1) : context.c(0xEFE3F4),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      loan.closedOnTime == false ? 'Late' : 'On time',
+                      notSent
+                          ? 'Not sent · Archived'
+                          : loan.closedOnTime == false
+                              ? 'Late'
+                              : 'On time',
                       style: lwText(
                         12,
                         weight: FontWeight.w700,
-                        color: purple,
+                        color: notSent ? muted : purple,
                         height: 1.3,
                       ),
                     ),
@@ -576,7 +601,7 @@ class _PastLoanCard extends StatelessWidget {
                 ],
               ),
             ),
-            LwSvg('past_chev', width: 18, height: 18, color: purple),
+            LwSvg('past_chev', width: 18, height: 18, color: notSent ? muted : purple),
           ],
         ),
       ),

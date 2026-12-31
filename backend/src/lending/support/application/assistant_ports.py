@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
+from lending.shared.application.security import Actor
 from lending.support.domain.assistant import (
     AssistantAction,
     AssistantConversation,
@@ -47,12 +48,37 @@ class ConversationStore(Protocol):
     def save(self, conversation: AssistantConversation) -> None: ...
 
 
+class BorrowerAssistantToolbox(Protocol):
+    """Borrower-scoped, PII-safe tools exposed to the support assistant agent."""
+
+    def get_my_loans(self) -> dict[str, Any]: ...
+
+    def get_my_repayment_breakdown(self) -> dict[str, Any]: ...
+
+    def get_my_borrowing_limit(self) -> dict[str, Any]: ...
+
+    def get_my_applications(self) -> dict[str, Any]: ...
+
+    def get_my_account_overview(self) -> dict[str, Any]: ...
+
+    def search_help_articles(self, query: str) -> list[dict[str, str]]: ...
+
+    def create_support_ticket(
+        self, category: str, subject: str, message: str
+    ) -> dict[str, str]: ...
+
+
+class BorrowerToolboxFactory(Protocol):
+    def for_borrower(self, actor: Actor, *, conversation_id: str) -> BorrowerAssistantToolbox: ...
+
+
 class AssistantLlmGateway(Protocol):
     def generate_reply(
         self,
         query: str,
         history: list[AssistantMessage],
         relevant_articles: list[KnowledgeArticle],
+        toolbox: BorrowerAssistantToolbox | None = None,
     ) -> LlmGenerationResult:
-        """Generate a response using LangGraph / Groq or fallback."""
+        """Generate a response using Gemini, Groq, or deterministic account-aware fallback."""
         ...

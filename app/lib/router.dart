@@ -443,6 +443,7 @@ GoRouter createRouter(
             view: liveHome(session),
             name: session.fullName,
             avatar: session.avatar,
+            verified: session.idConfirmed,
             unread: session.unreadNotices,
             onBell: () => context.push('/notifications'),
             onSeeAll: () => context.push('/loans/activity'),
@@ -1709,6 +1710,7 @@ List<RouteBase> _accountRoutes(
           phone: displayMsisdn(session.phone),
           email: session.email,
           avatar: session.avatar,
+          verified: session.idConfirmed,
           onBack: () => context.pop(),
           onChangePhoto: () => _changePhoto(context, session),
           onCorrect: () => _help(context),
@@ -1830,6 +1832,7 @@ List<RouteBase> _supportRoutes(Session session, BorrowFlow borrow) => [
               onAsk: (q) => context.push('/ask?q=${Uri.encodeQueryComponent(q)}'),
               userAvatar: session.avatar,
               userName: session.fullName,
+              userVerified: session.idConfirmed,
               ask: activeBackend == null ? null : _askAssistant,
               onPerson: () => context.push('/help/chat'),
               onBorrowAgain: () async {

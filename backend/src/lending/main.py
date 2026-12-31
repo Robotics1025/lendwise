@@ -35,6 +35,7 @@ from lending.credit.application.commands import (
     PublishPolicy,
 )
 from lending.credit.application.contracts import LoanTermsFacts
+from lending.credit.application.errors import NoLimitPolicy
 from lending.credit.application.ports import UnitOfWork as CreditUnitOfWork
 from lending.credit.application.service import DEFAULT_INTEREST_CAP_MONTHLY, CreditService
 from lending.credit.domain.ladder import LoanClosed, LoanOutcome
@@ -230,11 +231,16 @@ from lending.shared.presentation.auth import (
 from lending.shared.presentation.body_limit import BodyLimitMiddleware
 from lending.shared.presentation.errors import install_error_handlers
 from lending.shared.presentation.timing import RequestTimingMiddleware
+from lending.support.application.assistant_ports import (
+    BorrowerAssistantToolbox,
+    BorrowerToolboxFactory,
+    KnowledgeBase,
+)
 from lending.support.application.assistant_service import AssistantService
 from lending.support.application.service import SupportService
 from lending.support.infrastructure.assistant_in_memory import InMemoryConversationStore
 from lending.support.infrastructure.assistant_knowledge import MarkdownKnowledgeBase
-from lending.support.infrastructure.assistant_llm import LangGraphGroqLlmGateway
+from lending.support.infrastructure.assistant_llm import build_assistant_llm_from_env
 from lending.support.infrastructure.assistant_postgres import PostgresConversationStore
 from lending.support.infrastructure.in_memory import InMemorySupportStore
 from lending.support.infrastructure.postgres import PostgresSupportStore
@@ -933,7 +939,7 @@ def create_app(
         assistant_service = AssistantService(
             store=InMemoryConversationStore(),
             knowledge=MarkdownKnowledgeBase.load_from_dir(config_dir() / "knowledge"),
-            llm=LangGraphGroqLlmGateway(),
+            llm=build_assistant_llm_from_env(),
             clock=SystemClock().now,
         )
     app.state.assistant_service = assistant_service
@@ -1881,6 +1887,8 @@ def _compose(
         origination=origination,
         credit_checks=credit_checks,
     )
+    support_service = SupportService(uow_factory=support_store.unit_of_work, clock=clock)
+    knowledge_base = MarkdownKnowledgeBase.load_from_dir(config_dir() / "knowledge")
     app = create_app(
         origination_service=origination,
         authenticator=authenticator,
@@ -1899,16 +1907,24 @@ def _compose(
         notification_service=notifications.service,
         jobs=jobs,
         data_rights_service=data_rights,
-        support_service=SupportService(uow_factory=support_store.unit_of_work, clock=clock),
+        support_service=support_service,
         assistant_service=AssistantService(
             store=(
                 PostgresConversationStore(engine)
                 if engine is not None
                 else InMemoryConversationStore()
             ),
-            knowledge=MarkdownKnowledgeBase.load_from_dir(config_dir() / "knowledge"),
-            llm=LangGraphGroqLlmGateway(),
+            knowledge=knowledge_base,
+            llm=build_assistant_llm_from_env(),
             clock=clock.now,
+            toolbox_factory=_LendingAssistantToolboxFactory(
+                servicing=servicing,
+                credit=credit,
+                origination=origination,
+                verification=verification,
+                support=support_service,
+                knowledge=knowledge_base,
+            ),
         ),
         readiness=None if engine is None else database_readiness(engine, migration_history()),
         phone_code_service=phone_codes,
@@ -1917,6 +1933,258 @@ def _compose(
     app.state.card_checkout = cards
     app.state.credit_check_service = credit_checks
     return app
+
+
+def _fmt_money(amount: str | None, currency: str = "UGX") -> str | None:
+    if amount is None:
+        return None
+    try:
+        dec = Decimal(amount).quantize(Decimal("1"))
+    except Exception:
+        return f"{currency} {amount}"
+    return f"{currency} {dec:,}"
+
+
+def _fmt_date(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    try:
+        if "T" in raw:
+            dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            return f"{dt.day} {dt.strftime('%b %Y, %H:%M')} UTC"
+        d = date.fromisoformat(raw)
+        return f"{d.day} {d.strftime('%b %Y')}"
+    except ValueError:
+        return raw
+
+
+def _short_ref(prefix: str, item_id: str) -> str:
+    compact = item_id.replace("-", "")[:8].upper()
+    return f"{prefix}-{compact}"
+
+
+class _LendingBorrowerToolbox(BorrowerAssistantToolbox):
+    """Borrower-scoped, PII-safe tool implementation wired to live lending services."""
+
+    def __init__(
+        self,
+        *,
+        actor: Actor,
+        conversation_id: str,
+        servicing: ServicingService,
+        credit: CreditService,
+        origination: OriginationService,
+        verification: IdentityVerificationService,
+        support: SupportService,
+        knowledge: KnowledgeBase,
+    ) -> None:
+        self._actor = actor
+        self._conversation_id = conversation_id
+        self._servicing = servicing
+        self._credit = credit
+        self._origination = origination
+        self._verification = verification
+        self._support = support
+        self._knowledge = knowledge
+        self._ticket_seq = 0
+
+    def get_my_loans(self) -> dict[str, Any]:
+        loans = self._servicing.my_loans(self._actor)
+        return {
+            "count": len(loans),
+            "loans": [
+                {
+                    "short_ref": _short_ref("LN", loan.id),
+                    "status": loan.status,
+                    "currency": loan.currency,
+                    "principal": loan.principal,
+                    "principal_formatted": _fmt_money(loan.principal, loan.currency),
+                    "total_repayable": loan.total_repayable,
+                    "total_repayable_formatted": _fmt_money(loan.total_repayable, loan.currency),
+                    "paid": loan.paid,
+                    "paid_formatted": _fmt_money(loan.paid, loan.currency),
+                    "balance": loan.balance,
+                    "balance_formatted": _fmt_money(loan.balance, loan.currency),
+                    "payout_status": loan.payout_status,
+                    "next_due_date": loan.next_due_date,
+                    "next_due_date_formatted": _fmt_date(loan.next_due_date),
+                    "next_due_amount": loan.next_due_amount,
+                    "next_due_amount_formatted": _fmt_money(loan.next_due_amount, loan.currency),
+                    "days_overdue": loan.days_overdue,
+                    "amount_overdue_formatted": _fmt_money(loan.amount_overdue, loan.currency),
+                }
+                for loan in loans[:10]
+            ],
+        }
+
+    def get_my_repayment_breakdown(self) -> dict[str, Any]:
+        loans = self._servicing.my_loans(self._actor)
+        active = next((loan for loan in loans if loan.status == "active"), None)
+        if active is None:
+            return {"has_active_loan": False, "instalments": []}
+        return {
+            "has_active_loan": True,
+            "short_ref": _short_ref("LN", active.id),
+            "status": active.status,
+            "currency": active.currency,
+            "principal_formatted": _fmt_money(active.principal, active.currency),
+            "total_repayable": active.total_repayable,
+            "total_repayable_formatted": _fmt_money(active.total_repayable, active.currency),
+            "paid": active.paid,
+            "paid_formatted": _fmt_money(active.paid, active.currency),
+            "balance": active.balance,
+            "balance_formatted": _fmt_money(active.balance, active.currency),
+            "late_fees_formatted": _fmt_money(active.late_fees, active.currency),
+            "late_fee_percent": active.late_fee_percent,
+            "next_due_date": active.next_due_date,
+            "next_due_date_formatted": _fmt_date(active.next_due_date),
+            "next_due_amount": active.next_due_amount,
+            "next_due_amount_formatted": _fmt_money(active.next_due_amount, active.currency),
+            "days_overdue": active.days_overdue,
+            "amount_overdue": active.amount_overdue,
+            "amount_overdue_formatted": _fmt_money(active.amount_overdue, active.currency),
+            "instalments": [
+                {
+                    "number": inst.number,
+                    "due_date": inst.due_date,
+                    "due_date_formatted": _fmt_date(inst.due_date),
+                    "amount": inst.amount,
+                    "amount_formatted": _fmt_money(inst.amount, active.currency),
+                    "status": inst.status,
+                }
+                for inst in active.instalments
+            ],
+        }
+
+    def get_my_borrowing_limit(self) -> dict[str, Any]:
+        try:
+            view = self._credit.my_limit(self._actor)
+        except NoLimitPolicy:
+            return {"status": "unavailable", "message": "Borrowing levels are not published yet."}
+        terms_info: dict[str, Any] = {}
+        try:
+            terms = self._credit.my_loan_terms(self._actor)
+            terms_info = {
+                "monthly_interest_rate_percent": terms.monthly_interest_rate,
+                "fee_percent": terms.fee_percent,
+                "late_fee_percent": terms.late_fee_percent,
+                "allowed_weeks": list(terms.weeks),
+            }
+        except NoLimitPolicy:
+            pass
+        return {
+            "currency": view.currency,
+            "level": view.level,
+            "status": view.status,
+            "limit": view.limit,
+            "limit_formatted": _fmt_money(view.limit, view.currency),
+            "next_limit": view.next_limit,
+            "next_limit_formatted": _fmt_money(view.next_limit, view.currency),
+            "how_to_increase": view.how_to_increase,
+            **terms_info,
+        }
+
+    def get_my_applications(self) -> dict[str, Any]:
+        page = self._origination.list_mine(self._actor, cursor=None, limit=10)
+        items: list[dict[str, Any]] = []
+        for app in page.items:
+            offer_data: dict[str, Any] | None = None
+            if app.offer is not None:
+                quote = app.offer.quote
+                offer_data = {
+                    "expires_at": app.offer.expires_at,
+                    "expires_at_formatted": _fmt_date(app.offer.expires_at),
+                    "principal_formatted": _fmt_money(quote.principal, quote.currency),
+                    "total_repayable_formatted": _fmt_money(quote.total_repayable, quote.currency),
+                    "instalments": [
+                        {
+                            "number": inst.number,
+                            "due_date": inst.due_date,
+                            "due_date_formatted": _fmt_date(inst.due_date),
+                            "amount": inst.amount,
+                            "amount_formatted": _fmt_money(inst.amount, quote.currency),
+                        }
+                        for inst in quote.instalments
+                    ],
+                }
+            items.append(
+                {
+                    "short_ref": _short_ref("APP", app.id),
+                    "status": app.status,
+                    "amount": app.amount,
+                    "amount_formatted": _fmt_money(app.amount, app.currency),
+                    "term": app.term,
+                    "term_unit": app.term_unit,
+                    "submitted_at_formatted": _fmt_date(app.submitted_at),
+                    "offer": offer_data,
+                }
+            )
+        return {"count": len(items), "applications": items}
+
+    def get_my_account_overview(self) -> dict[str, Any]:
+        identity_view = self._verification.view(self._actor)
+        tickets = self._support.my_tickets(self._actor).items
+        open_tickets = [t for t in tickets if t.status == "open"]
+        return {
+            "identity_status": identity_view.status,
+            "submitted_at_formatted": _fmt_date(identity_view.submitted_at),
+            "decided_at_formatted": _fmt_date(identity_view.decided_at),
+            "rejection_reason": identity_view.rejection_reason,
+            "open_tickets_count": len(open_tickets),
+            "recent_tickets": [
+                {"reference": t.reference, "status": t.status, "subject": t.subject}
+                for t in tickets[:3]
+            ],
+        }
+
+    def search_help_articles(self, query: str) -> list[dict[str, str]]:
+        return [
+            {"slug": a.slug, "title": a.title, "body": a.body[:1200]}
+            for a in self._knowledge.search(query, limit=3)
+        ]
+
+    def create_support_ticket(self, category: str, subject: str, message: str) -> dict[str, str]:
+        self._ticket_seq += 1
+        key = f"assistant:{self._conversation_id}:{self._ticket_seq}"
+        created = self._support.open_ticket(
+            self._actor,
+            category=category,
+            subject=subject,
+            message=message,
+            idempotency_key=key,
+        )
+        return {"ticket_id": created.id, "reference": created.reference, "status": created.status}
+
+
+class _LendingAssistantToolboxFactory(BorrowerToolboxFactory):
+    def __init__(
+        self,
+        *,
+        servicing: ServicingService,
+        credit: CreditService,
+        origination: OriginationService,
+        verification: IdentityVerificationService,
+        support: SupportService,
+        knowledge: KnowledgeBase,
+    ) -> None:
+        self._servicing = servicing
+        self._credit = credit
+        self._origination = origination
+        self._verification = verification
+        self._support = support
+        self._knowledge = knowledge
+
+    def for_borrower(self, actor: Actor, *, conversation_id: str) -> BorrowerAssistantToolbox:
+        return _LendingBorrowerToolbox(
+            actor=actor,
+            conversation_id=conversation_id,
+            servicing=self._servicing,
+            credit=self._credit,
+            origination=self._origination,
+            verification=self._verification,
+            support=self._support,
+            knowledge=self._knowledge,
+        )
 
 
 def create_dev_app() -> FastAPI:

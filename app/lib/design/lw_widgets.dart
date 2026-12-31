@@ -843,12 +843,25 @@ class LwBrandAvatar extends StatelessWidget {
 }
 
 /// A person's photo, else their initials, else a person icon.
+///
+/// When [verified] is true, wraps the avatar in a golden verified ring and
+/// checkmark seal (or an overlapping golden "Verified" pill when
+/// [showVerifiedLabel] is true).
 class LwPersonAvatar extends StatelessWidget {
-  const LwPersonAvatar({super.key, this.image, this.name, this.size = 32});
+  const LwPersonAvatar({
+    super.key,
+    this.image,
+    this.name,
+    this.size = 32,
+    this.verified = false,
+    this.showVerifiedLabel = false,
+  });
 
   final ImageProvider? image;
   final String? name;
   final double size;
+  final bool verified;
+  final bool showVerifiedLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -859,7 +872,7 @@ class LwPersonAvatar extends StatelessWidget {
         .take(2)
         .map((w) => w[0].toUpperCase())
         .join();
-    return CircleAvatar(
+    final avatar = CircleAvatar(
       radius: size / 2,
       backgroundColor: context.lw.lavender,
       backgroundImage: image,
@@ -869,6 +882,113 @@ class LwPersonAvatar extends StatelessWidget {
               ? Text(initials,
                   style: lwText(size * 0.38, weight: FontWeight.w700, color: context.lw.inkPurple))
               : LwSvg('nav_account', width: size * 0.5, height: size * 0.5, color: context.lw.inkPurple),
+    );
+    if (!verified) return avatar;
+
+    final ringWidth = size >= 72 ? 3.5 : 2.2;
+    const goldGradient = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        Color(0xFFFFF1A8),
+        Color(0xFFF3C63F),
+        Color(0xFFD4A017),
+        Color(0xFFA67400),
+      ],
+    );
+    final framed = Container(
+      padding: EdgeInsets.all(ringWidth),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: goldGradient,
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0x4AD4A017),
+            blurRadius: size >= 72 ? 12 : 6,
+            spreadRadius: 0.5,
+          ),
+        ],
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(1.5),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: context.lw.surface,
+        ),
+        child: avatar,
+      ),
+    );
+
+    if (showVerifiedLabel) {
+      return Semantics(
+        label: 'Verified profile',
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            framed,
+            Positioned(
+              bottom: -10,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF6D6),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE5B93B)),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x26D4A017),
+                      blurRadius: 6,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.verified_rounded, size: 13, color: Color(0xFF9A6B00)),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Verified',
+                      style: lwText(11.5, weight: FontWeight.w700, color: const Color(0xFF7A5200)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final sealSize = (size * 0.36).clamp(13.0, 18.0);
+    return Semantics(
+      label: 'Verified profile',
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          framed,
+          Positioned(
+            right: -1,
+            bottom: -1,
+            child: Container(
+              width: sealSize,
+              height: sealSize,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: goldGradient,
+                border: Border.all(color: context.lw.surface, width: 1.5),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                Icons.check_rounded,
+                size: sealSize * 0.65,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

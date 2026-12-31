@@ -12,6 +12,7 @@ from lending.shared.application.errors import CodedError, NotFound, PermissionDe
 from lending.shared.application.security import Actor, Role
 from lending.support.application.assistant_ports import (
     AssistantLlmGateway,
+    BorrowerToolboxFactory,
     ConversationStore,
     KnowledgeBase,
 )
@@ -84,11 +85,13 @@ class AssistantService:
         knowledge: KnowledgeBase,
         llm: AssistantLlmGateway,
         clock: Callable[[], datetime],
+        toolbox_factory: BorrowerToolboxFactory | None = None,
     ) -> None:
         self._store = store
         self._knowledge = knowledge
         self._llm = llm
         self._clock = clock
+        self._toolbox_factory = toolbox_factory
         self._recent: dict[str, deque[datetime]] = defaultdict(deque)
 
     def send_message(
@@ -172,11 +175,18 @@ class AssistantService:
         # Retrieve relevant articles from knowledge base
         articles = self._knowledge.search(cleaned_text, limit=3)
 
+        toolbox = (
+            self._toolbox_factory.for_borrower(actor, conversation_id=conv.id)
+            if self._toolbox_factory is not None
+            else None
+        )
+
         # Generate reply
         gen_result = self._llm.generate_reply(
             query=redact(cleaned_text),
             history=[replace(m, text=redact(m.text)) for m in conv.messages[:-1]],
             relevant_articles=articles,
+            toolbox=toolbox,
         )
 
         sources = (

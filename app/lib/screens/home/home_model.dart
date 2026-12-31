@@ -329,10 +329,10 @@ abstract final class HomeStates {
     chipLate: true,
     heroTitle: 'UGX 300,000',
     titleIsAmount: true,
-    heroBody: 'MTN did not accept the transfer. Our team is on it.',
-    cta: 'What happens next',
+    heroBody: 'Your payout could not be sent. Nothing is owed yet.',
+    cta: 'Next steps',
     actions: [
-      QuickAction('After payout'),
+      QuickAction('Request again', live: true),
       QuickAction('Nothing due'),
       QuickAction('Level 3', live: true),
       _invite,

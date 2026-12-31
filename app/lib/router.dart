@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:go_router/go_router.dart';
 
 import 'design/lw_colors.dart';
+import 'design/lw_text.dart';
 import 'design/lw_theme.dart';
 import 'design/lw_feedback.dart';
 import 'design/lw_widgets.dart';
@@ -420,7 +421,7 @@ GoRouter createRouter(
               } else if (identical(home, HomeStates.moneyOnWay)) {
                 context.push('/loans');
               } else if (identical(home, HomeStates.notSent)) {
-                _help(context);
+                await _showPayoutNotSentSheet(context, session, borrow);
               } else if (identical(home, HomeStates.offerReady)) {
                 context.push('/offer');
               } else if (identical(home, HomeStates.loanActive) ||
@@ -473,6 +474,70 @@ void _help(BuildContext context) {
       .findMatch(Uri.parse('/help'))
       .isNotEmpty) {
     context.push('/help');
+  }
+}
+
+/// Guides a borrower whose payout failed: ask AI & contact admin, request again, or message admin.
+Future<void> _showPayoutNotSentSheet(
+  BuildContext context,
+  Session session,
+  BorrowFlow borrow,
+) async {
+  final loan = session.activeLoan;
+  final body = loan == null
+      ? 'We couldn’t send your payout. You owe nothing on this loan, and your borrowing level stays the same.'
+      : 'We couldn’t send UGX ${ugx(loan.amount)} to ${loan.payoutLabel} (${loan.shortRef}). '
+          'You owe nothing on this loan, and your borrowing level stays the same.';
+  final choice = await showLwSheet<String>(context, (ctx) {
+    final c = ctx.lw;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 21, 22, 19),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Your payout was not sent',
+            textAlign: TextAlign.center,
+            style: lwText(22, weight: FontWeight.w700, color: c.ink),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            body,
+            textAlign: TextAlign.center,
+            style: lwText(14, color: c.inkSoft, height: 1.4),
+          ),
+          const SizedBox(height: 20),
+          LwButton(
+            label: 'Ask AI & contact admin',
+            height: 48,
+            onPressed: () => Navigator.of(ctx).pop('assistant'),
+          ),
+          const SizedBox(height: 8),
+          LwButton(
+            label: 'Request a new loan',
+            kind: LwButtonKind.secondary,
+            height: 44,
+            onPressed: () => Navigator.of(ctx).pop('borrow'),
+          ),
+          const SizedBox(height: 8),
+          LwButton(
+            label: 'Message admin directly',
+            kind: LwButtonKind.sheetSecondary,
+            height: 38,
+            onPressed: () => Navigator.of(ctx).pop('chat'),
+          ),
+        ],
+      ),
+    );
+  });
+  if (!context.mounted || choice == null) return;
+  switch (choice) {
+    case 'assistant':
+      context.push('/help?topic=payout_failed');
+    case 'borrow':
+      await _startBorrow(context, session, borrow);
+    case 'chat':
+      context.push('/help/chat');
   }
 }
 
@@ -1696,6 +1761,12 @@ List<RouteBase> _supportRoutes(Session session, BorrowFlow borrow) => [
                 level: session.level,
                 leftToRepay: loan != null && loan.repayable ? loan.left : null,
                 dueDate: loan != null && loan.repayable ? loan.dueDate : null,
+                failedPayoutAmount:
+                    loan != null && loan.stage == LoanStage.notSent ? loan.amount : null,
+                failedPayoutLabel:
+                    loan != null && loan.stage == LoanStage.notSent ? loan.payoutLabel : null,
+                failedPayoutRef:
+                    loan != null && loan.stage == LoanStage.notSent ? loan.shortRef : null,
               ),
               onBack: () => context.canPop() ? context.pop() : context.go('/home'),
               onTopics: () => context.push('/help/topics'),
@@ -1706,6 +1777,11 @@ List<RouteBase> _supportRoutes(Session session, BorrowFlow borrow) => [
               userName: session.fullName,
               ask: activeBackend == null ? null : _askAssistant,
               onPerson: () => context.push('/help/chat'),
+              onBorrowAgain: () async {
+                context.go('/home');
+                final ctx = lwNavigatorKey.currentContext;
+                if (ctx != null && ctx.mounted) await _startBorrow(ctx, session, borrow);
+              },
               onRoute: (r) {
                 final safe = safeAppRoute(r);
                 if (safe != null) context.push(safe);

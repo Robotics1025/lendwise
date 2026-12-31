@@ -15,15 +15,21 @@ class SupportFacts {
     required this.level,
     this.leftToRepay,
     this.dueDate,
+    this.failedPayoutAmount,
+    this.failedPayoutLabel,
+    this.failedPayoutRef,
   });
 
   final int limit;
   final int level;
   final int? leftToRepay;
   final DateTime? dueDate;
+  final int? failedPayoutAmount;
+  final String? failedPayoutLabel;
+  final String? failedPayoutRef;
 }
 
-enum _Topic { borrowing, repaying, level }
+enum _Topic { borrowing, repaying, level, payoutFailed }
 
 /// One message in the conversation.
 class _Msg {
@@ -112,6 +118,7 @@ class SupportAssistantScreen extends StatefulWidget {
     this.startTopic,
     this.ask,
     this.onPerson,
+    this.onBorrowAgain,
     this.onRoute,
     this.userAvatar,
     this.userName = '',
@@ -127,6 +134,9 @@ class SupportAssistantScreen extends StatefulWidget {
   /// Opens the live chat with a person.
   final VoidCallback? onPerson;
 
+  /// Starts a new loan request (for example after a failed payout).
+  final VoidCallback? onBorrowAgain;
+
   /// Opens an in-app screen the assistant suggests.
   final ValueChanged<String>? onRoute;
 
@@ -139,7 +149,7 @@ class SupportAssistantScreen extends StatefulWidget {
   /// Free-text questions go to Ask LendWise.
   final ValueChanged<String> onAsk;
 
-  /// "borrowing", "repaying" or "level" when opened from Support topics.
+  /// "borrowing", "repaying", "level" or "payout_failed" when opened from a prompt.
   final String? startTopic;
 
   @override
@@ -160,6 +170,7 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
       'borrowing' => _Topic.borrowing,
       'repaying' => _Topic.repaying,
       'level' => _Topic.level,
+      'payout_failed' => _Topic.payoutFailed,
       _ => null,
     };
     if (t != null) WidgetsBinding.instance.addPostFrameCallback((_) => _choose(t));
@@ -317,6 +328,34 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
           'My level',
           _factCard('Your level', 'Level ${f.level} of 6', 'Repay on time to move up'),
           actions: [('Back', _restart), ('See my level', widget.onSeeLevel)],
+        );
+      case _Topic.payoutFailed:
+        final amount = f.failedPayoutAmount ?? 0;
+        final label = f.failedPayoutLabel ?? 'Mobile money';
+        final ref = f.failedPayoutRef;
+        _say(
+          'My payout was not sent',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _factCard(
+                'Your payout was not sent',
+                amount > 0 ? 'UGX ${ugx(amount)}' : 'Not sent',
+                '$label · Nothing owed${ref == null || ref.isEmpty ? '' : ' · $ref'}',
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Your transfer did not go through, so you owe nothing and your level stays the same. '
+                'Message our admin team to check or retry the payout, or request a new loan now.',
+                style: lwText(13, color: _soft(context), height: 1.35),
+              ),
+            ],
+          ),
+          actions: [
+            if (widget.onPerson != null) ('Contact admin', widget.onPerson!),
+            if (widget.onBorrowAgain != null) ('Request again', widget.onBorrowAgain!),
+            ('Back', _restart),
+          ],
         );
     }
   }

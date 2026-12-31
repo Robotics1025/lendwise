@@ -303,6 +303,25 @@ class _Greeting extends StatelessWidget {
   }
 }
 
+/// Bottom-right notch width on the purple hero card for [cta].
+@visibleForTesting
+double heroCutoutWidthFor(String? cta, {TextScaler textScaler = TextScaler.noScaling}) {
+  const base = 171.0;
+  if (cta == null || cta.isEmpty) return base;
+  final tp = TextPainter(
+    text: TextSpan(
+      text: cta,
+      style: lwText(16, weight: FontWeight.w700, height: 1.3),
+    ),
+    textDirection: TextDirection.ltr,
+    textScaler: textScaler,
+    maxLines: 1,
+  )..layout();
+  final pillWidth = (tp.width + 36 + 8 + 18).clamp(151.0, double.infinity);
+  final needed = pillWidth + 14;
+  return needed > base ? needed : base;
+}
+
 /// Gold strip with the LendWise symbol, the purple card with the curved
 /// cutout, and the black action pill sitting in the cutout.
 class _HeroCard extends StatelessWidget {
@@ -319,6 +338,10 @@ class _HeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const purpleInk = Color(0xFFF7EAFE);
+    final cutoutWidth = heroCutoutWidthFor(
+      view.cta,
+      textScaler: MediaQuery.textScalerOf(context),
+    );
     return SizedBox(
       height: 228,
       child: Stack(
@@ -342,8 +365,8 @@ class _HeroCard extends StatelessWidget {
             height: 190,
             child: Stack(
               children: [
-                const Positioned.fill(
-                  child: CustomPaint(painter: _HeroShape()),
+                Positioned.fill(
+                  child: CustomPaint(painter: _HeroShape(cutoutWidth: cutoutWidth)),
                 ),
                 Positioned(
                   left: 22,
@@ -1011,25 +1034,27 @@ class _HowItWorks extends StatelessWidget {
 
 /// The purple card with the curved cut-out for the button (Figma
 /// "Purple card with curved action cutout"). Drawn at the card's real width
-/// so it always lines up with the yellow card behind it.
+/// and button width so long CTA labels never overlap the curve.
 class _HeroShape extends CustomPainter {
-  const _HeroShape();
+  const _HeroShape({this.cutoutWidth = 171});
+
+  final double cutoutWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    final d = w - 350; // Everything right of the cut-out moves with the width.
+    final cutX = (w - cutoutWidth).clamp(96.0, w - 120.0);
     final path = Path()
       ..moveTo(22, 0)
-      ..lineTo(328 + d, 0)
-      ..cubicTo(342.667 + d, 0, 350 + d, 7.333, 350 + d, 22)
-      ..lineTo(350 + d, 112)
-      ..cubicTo(350 + d, 125.333, 343 + d, 132, 329 + d, 132)
-      ..lineTo(202 + d, 132)
-      ..cubicTo(186.667 + d, 132, 179 + d, 139.667, 179 + d, 155)
-      ..lineTo(179 + d, h - 20)
-      ..cubicTo(179 + d, h - 6.667, 171.667 + d, h, 157 + d, h)
+      ..lineTo(w - 22, 0)
+      ..cubicTo(w - 7.333, 0, w, 7.333, w, 22)
+      ..lineTo(w, 112)
+      ..cubicTo(w, 125.333, w - 7, 132, w - 21, 132)
+      ..lineTo(cutX + 23, 132)
+      ..cubicTo(cutX + 7.667, 132, cutX, 139.667, cutX, 155)
+      ..lineTo(cutX, h - 20)
+      ..cubicTo(cutX, h - 6.667, cutX - 7.333, h, cutX - 22, h)
       ..lineTo(22, h)
       ..cubicTo(7.333, h, 0, h - 7.333, 0, h - 22)
       ..lineTo(0, 22)
@@ -1039,5 +1064,5 @@ class _HeroShape extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_HeroShape old) => false;
+  bool shouldRepaint(_HeroShape old) => old.cutoutWidth != cutoutWidth;
 }

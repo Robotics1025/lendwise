@@ -13,8 +13,11 @@ import 'credit_api.dart';
 import 'phone_auth.dart';
 import 'push_messaging.dart';
 
-/// True when this build was given an API address (--dart-define=API_BASE_URL=...).
-const backendConfigured = String.fromEnvironment('API_BASE_URL') != '';
+/// True when offline demo mode is explicitly requested (--dart-define=DEMO_MODE=true).
+const demoMode = bool.fromEnvironment('DEMO_MODE');
+
+/// True when this build connects to the LendWise API (default on; opt out with DEMO_MODE=true).
+const backendConfigured = !demoMode && configuredApiBaseUrl != '';
 
 /// The backend in use, when the build is connected to the API.
 Backend? activeBackend;
@@ -128,6 +131,22 @@ class Backend {
   Future<bool> unlockWithFingerprint() => confirmBiometric('Unlock LendWise');
 
   static const _fingerKey = 'lw.finger';
+  static String _seenLevelKey(String phone) => 'lw_seen_level_$phone';
+
+  /// Last borrowing level seen/celebrated on this phone for [phone], or null if never seeded.
+  Future<int?> seenLevel(String phone) async {
+    if (phone.isEmpty) return null;
+    final raw = await _read(_seenLevelKey(phone));
+    return raw == null ? null : int.tryParse(raw);
+  }
+
+  /// Stores the last borrowing level seen/celebrated on this phone for [phone].
+  Future<void> saveSeenLevel(String phone, int level) async {
+    if (phone.isEmpty) return;
+    try {
+      await _store.write(key: _seenLevelKey(phone), value: '$level');
+    } catch (_) {}
+  }
 
   /// Whether the borrower turned on fingerprint unlock on this phone.
   Future<bool> fingerprintOn() async => await _read(_fingerKey) == '1';

@@ -7,7 +7,7 @@ import '../../design/lw_colors.dart';
 import '../../design/lw_dark.dart';
 import '../../design/lw_text.dart';
 import '../../design/lw_widgets.dart';
-import '../verify/payout_address_screens.dart' show MtnLogo;
+import '../verify/payout_address_screens.dart' show AirtelLogo, MtnLogo;
 
 class FamilyContact {
   String label = '';
@@ -505,7 +505,9 @@ Future<bool?> showEnterNumberSheet(BuildContext context, FamilyContact f) {
                           ),
                         ),
                         if (network == MobileNetwork.mtn)
-                          const MtnLogo(width: 35.2),
+                          const MtnLogo(width: 35.2)
+                        else if (network == MobileNetwork.airtel)
+                          const AirtelLogo(width: 35.2),
                       ],
                     ),
                   ),

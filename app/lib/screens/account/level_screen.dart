@@ -23,6 +23,7 @@ class MyLevelScreen extends StatelessWidget {
     this.avatar,
     this.initial = '',
     this.limits = levelLimits,
+    this.isLoading = false,
     this.onBorrow,
   });
 
@@ -31,6 +32,9 @@ class MyLevelScreen extends StatelessWidget {
 
   /// The limit of each level from the API (index 0 is Level 1).
   final List<int> limits;
+
+  /// True when a live session is still waiting for level tiers from the API.
+  final bool isLoading;
 
   /// 1–6.
   final int level;
@@ -45,7 +49,8 @@ class MyLevelScreen extends StatelessWidget {
   final ImageProvider? avatar;
   final String initial;
 
-  int _limit(int n) => limits[(n - 1).clamp(0, limits.length - 1)];
+  int _limit(int n) =>
+      limits.isEmpty ? 0 : limits[(n - 1).clamp(0, limits.length - 1)];
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +59,10 @@ class MyLevelScreen extends StatelessWidget {
     final purple = context.isDark
         ? const Color(0xFFDCB0F4)
         : const Color(0xFF612785);
+    final hasLevels = limits.isNotEmpty;
+    final safeLevel = hasLevels
+        ? level.clamp(1, limits.length)
+        : (level < 1 ? 1 : level);
     final pct = (progressToNext * 100).round();
     final narrow = MediaQuery.sizeOf(context).width < 360;
     final starSize = narrow ? 30.0 : 37.0;
@@ -68,8 +77,8 @@ class MyLevelScreen extends StatelessWidget {
               : null,
     );
     Widget milestone(int n) {
-      final unlocked = n < level;
-      final current = n == level;
+      final unlocked = n < safeLevel;
+      final current = n == safeLevel;
       return SizedBox(
         height: current ? 58 : 53,
         child: Row(
@@ -137,7 +146,7 @@ class MyLevelScreen extends StatelessWidget {
                     'You are here',
                     style: lwText(10, weight: FontWeight.w500, color: purple),
                   ),
-                ] else if (n == level + 1 && (dueLabel != null || pct > 0)) ...[
+                ] else if (n == safeLevel + 1 && (dueLabel != null || pct > 0)) ...[
                   const SizedBox(height: 4),
                   Text(
                     '$pct% to unlock',
@@ -227,7 +236,11 @@ class MyLevelScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Level $level of ${limits.length} · Borrow up to UGX ${ugx(_limit(level))}',
+                  hasLevels
+                      ? 'Level $safeLevel of ${limits.length} · Borrow up to UGX ${ugx(_limit(safeLevel))}'
+                      : isLoading
+                          ? 'Loading your borrowing levels…'
+                          : 'Borrowing levels',
                   textAlign: TextAlign.center,
                   style: lwText(
                     14,
@@ -236,88 +249,149 @@ class MyLevelScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
-                Container(
-                  constraints: const BoxConstraints(minHeight: 74),
-                  padding: EdgeInsets.symmetric(horizontal: starPadH, vertical: 18),
-                  decoration: BoxDecoration(
-                    color: c.surface,
-                    borderRadius: BorderRadius.circular(23),
+                if (!hasLevels) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 28,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      borderRadius: BorderRadius.circular(23),
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: c.lavender,
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: isLoading
+                              ? SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    color: c.inkPurple,
+                                  ),
+                                )
+                              : LwSvg(
+                                  'level_star',
+                                  width: 24,
+                                  height: 24,
+                                  color: c.inkPurple,
+                                ),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          isLoading
+                              ? 'Borrowing levels are loading from LendWise…'
+                              : 'Borrowing levels aren’t available yet.',
+                          textAlign: TextAlign.center,
+                          style: lwText(
+                            16,
+                            weight: FontWeight.w700,
+                            color: ink,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          isLoading
+                              ? 'Pulling the latest published limit tiers for your account.'
+                              : 'Check back in a moment once LendWise publishes your level tiers.',
+                          textAlign: TextAlign.center,
+                          style: lwText(13, color: c.inkSoft, height: 1.4),
+                        ),
+                      ],
+                    ),
                   ),
-                  child: Stack(
-                    alignment: Alignment.center,
+                ] else ...[
+                  Container(
+                    constraints: const BoxConstraints(minHeight: 74),
+                    padding: EdgeInsets.symmetric(horizontal: starPadH, vertical: 18),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      borderRadius: BorderRadius.circular(23),
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: starSize / 2 - 1.5),
+                          child: Container(height: 2, color: context.c(0xE7DDE9)),
+                        ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            for (var i = 1; i <= limits.length; i++)
+                              TweenAnimationBuilder<double>(
+                                tween: Tween(begin: 0, end: 1),
+                                duration: Duration(milliseconds: 300 + i * 90),
+                                curve: Curves.easeOutBack,
+                                builder: (_, s, child) => Transform.scale(
+                                  scale: 0.6 + 0.4 * s,
+                                  child: child,
+                                ),
+                                child: Container(
+                                  width: starSize,
+                                  height: starSize,
+                                  decoration: BoxDecoration(
+                                    color: i <= safeLevel
+                                        ? LwColors.yellow
+                                        : context.c(0xF1EDF2),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: LwSvg(
+                                    i <= safeLevel ? 'lvl_star_on' : 'lvl_star_off',
+                                    width: starIcon,
+                                    height: starIcon,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Level timeline',
+                    style: lwText(17, weight: FontWeight.w700, color: ink),
+                  ),
+                  const SizedBox(height: 18),
+                  Stack(
                     children: [
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: starSize / 2 - 1.5),
-                        child: Container(height: 2, color: context.c(0xE7DDE9)),
+                      Positioned(
+                        left: 29 - 9,
+                        top: 22,
+                        bottom: 22,
+                        child: Container(width: 2, color: context.c(0xE6DCE8)),
                       ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          for (var i = 1; i <= limits.length; i++)
-                            TweenAnimationBuilder<double>(
-                              tween: Tween(begin: 0, end: 1),
-                              duration: Duration(milliseconds: 300 + i * 90),
-                              curve: Curves.easeOutBack,
-                              builder: (_, s, child) => Transform.scale(
-                                scale: 0.6 + 0.4 * s,
-                                child: child,
-                              ),
-                              child: Container(
-                                width: starSize,
-                                height: starSize,
-                                decoration: BoxDecoration(
-                                  color: i <= level
-                                      ? LwColors.yellow
-                                      : context.c(0xF1EDF2),
-                                  shape: BoxShape.circle,
-                                ),
-                                alignment: Alignment.center,
-                                child: LwSvg(
-                                  i <= level ? 'lvl_star_on' : 'lvl_star_off',
-                                  width: starIcon,
-                                  height: starIcon,
-                                ),
-                              ),
-                            ),
-                        ],
+                      Positioned(
+                        left: 20,
+                        top: 22,
+                        child: Container(
+                          width: 2,
+                          height: 53.0 * (safeLevel - 1) + 7,
+                          // The path already climbed, in the stars' yellow.
+                          color: LwColors.yellow,
+                        ),
+                      ),
+                      Column(
+                        children: [for (var n = 1; n <= limits.length; n++) milestone(n)],
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Level timeline',
-                  style: lwText(17, weight: FontWeight.w700, color: ink),
-                ),
-                const SizedBox(height: 18),
-                Stack(
-                  children: [
-                    Positioned(
-                      left: 29 - 9,
-                      top: 22,
-                      bottom: 22,
-                      child: Container(width: 2, color: context.c(0xE6DCE8)),
-                    ),
-                    Positioned(
-                      left: 20,
-                      top: 22,
-                      child: Container(
-                        width: 2,
-                        height: 53.0 * (level - 1) + 7,
-                        // The path already climbed, in the stars' yellow.
-                        color: LwColors.yellow,
-                      ),
-                    ),
-                    Column(
-                      children: [for (var n = 1; n <= limits.length; n++) milestone(n)],
-                    ),
-                  ],
-                ),
+                ],
               ],
             ),
           ),
           // Pinned above the navigation bar, as in Figma CL1.
-          if (level < limits.length)
+          if (hasLevels && safeLevel < limits.length)
             Positioned(
               left: 20,
               right: 20,
@@ -342,7 +416,7 @@ class MyLevelScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Next level: UGX ${ugx(_limit(level + 1))}',
+                                'Next level: UGX ${ugx(_limit(safeLevel + 1))}',
                                 style: lwText(
                                   13,
                                   weight: FontWeight.w700,

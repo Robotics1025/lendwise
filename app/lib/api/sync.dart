@@ -26,28 +26,45 @@ String _label(String phone) {
   return '$name ${displayMsisdn(phone)}';
 }
 
+Future<Object?> _tryGet(Future<dynamic> future) async {
+  try {
+    return await future;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Fills [session] from the API: who the borrower is, their ID check,
 /// applications, offer and loans, and the Home state that follows.
 Future<void> syncSession(Session session, Backend backend) async {
-  final me = await backend.refreshMe();
+  final results = await Future.wait<Object?>([
+    backend.refreshMe(),
+    backend.api.request('GET', '/v1/me/loan-applications'),
+    backend.api.request('GET', '/v1/me/loans'),
+    _tryGet(backend.api.request('GET', '/v1/me/identity')),
+    _tryGet(backend.api.request('GET', '/v1/me/borrowing-limit')),
+    _tryGet(backend.api.request('GET', '/v1/me/referrals')),
+    _tryGet(backend.api.request('GET', '/v1/me/notifications?limit=50')),
+  ]);
+
+  final me = results[0]! as Map<String, dynamic>;
+  final apps = ((results[1]! as Map<String, dynamic>)['items'] as List)
+      .cast<Map<String, dynamic>>();
+  final loans = (results[2]! as List).cast<Map<String, dynamic>>();
+  final identityData = results[3] as Map<String, dynamic>?;
+  final lim = results[4] as Map<String, dynamic>?;
+  final refs = results[5] as Map<String, dynamic>?;
+  final noticesPage = results[6] as Map<String, dynamic>?;
+
   final phone = (me['phone_number'] ?? me['mobile_money_number'] ?? '') as String;
   final identity = me['identity_status'] as String? ?? 'not_started';
 
-  final apps = ((await backend.api.request('GET', '/v1/me/loan-applications')
-          as Map<String, dynamic>)['items'] as List)
-      .cast<Map<String, dynamic>>();
-  final loans = (await backend.api.request('GET', '/v1/me/loans') as List)
-      .cast<Map<String, dynamic>>();
-
   session.phone = phone.startsWith('+') ? phone : (phone.isEmpty ? '' : '+$phone');
   session.referralCode = '';
-  try {
-    final refs = await backend.api.request('GET', '/v1/me/referrals') as Map<String, dynamic>;
-    final inviteCode = refs['invite_code'] as String?;
-    if (inviteCode != null && inviteCode.isNotEmpty) {
-      session.referralCode = inviteCode;
-    }
-  } catch (_) {}
+  final inviteCode = refs?['invite_code'] as String?;
+  if (inviteCode != null && inviteCode.isNotEmpty) {
+    session.referralCode = inviteCode;
+  }
   session.fullName = (me['display_name'] as String?) ?? session.fullName;
   session.idConfirmed = identity == 'verified';
   session.identityStatus = identity;
@@ -63,16 +80,13 @@ Future<void> syncSession(Session session, Backend backend) async {
       }
     } catch (_) {}
   }
-  if (identity != 'not_started') {
-    try {
-      final id = await backend.api.request('GET', '/v1/me/identity') as Map<String, dynamic>;
-      session.nin = (id['nin_masked'] as String?) ?? '';
-      session.identitySubmittedAt = _date(id['submitted_at']);
-      session.identityDecidedAt = _date(id['decided_at']);
-      session.identityRejection = id['rejection_reason'] as String?;
-      final dob = DateTime.tryParse('${id['date_of_birth']}');
-      session.dateOfBirth = dob == null ? '' : DateFormat('d MMMM y').format(dob);
-    } catch (_) {}
+  if (identity != 'not_started' && identityData != null) {
+    session.nin = (identityData['nin_masked'] as String?) ?? '';
+    session.identitySubmittedAt = _date(identityData['submitted_at']);
+    session.identityDecidedAt = _date(identityData['decided_at']);
+    session.identityRejection = identityData['rejection_reason'] as String?;
+    final dob = DateTime.tryParse('${identityData['date_of_birth']}');
+    session.dateOfBirth = dob == null ? '' : DateFormat('d MMMM y').format(dob);
   }
   final avatarVersion = me['avatar_version'];
   session.avatar = avatarVersion == null
@@ -165,21 +179,43 @@ Future<void> syncSession(Session session, Backend backend) async {
   }
 
   // Borrowing limit and level (the API owns the level policy).
-  if (identity == 'verified') {
-    try {
-      final lim = await backend.api.request('GET', '/v1/me/borrowing-limit') as Map<String, dynamic>;
-      session.limit = _money(lim['limit']);
-      session.level = (lim['level'] as num?)?.toInt() ?? 1;
-      final levels = (lim['levels'] as List? ?? const []).cast<Map<String, dynamic>>();
-      if (levels.isNotEmpty) {
-        levels.sort((a, b) => ((a['level'] as num?) ?? 0).compareTo((b['level'] as num?) ?? 0));
-        session.levelLimits = [for (final l in levels) _money(l['limit'])];
-      }
-      session.howToIncrease = lim['how_to_increase'] as String?;
-    } catch (_) {}
-  } else {
+  // Fetch for every signed-in borrower so live policy tiers are visible even before ID verification,
+  // while keeping borrowing disabled (limit == 0) until verified.
+  if (lim != null) {
+    final rawLevels = (lim['levels'] as List? ?? const []);
+    final levels = [
+      for (final l in rawLevels)
+        if (l is Map) l.cast<String, dynamic>(),
+    ];
+    if (levels.isNotEmpty) {
+      levels.sort((a, b) => ((a['level'] as num?) ?? 0).compareTo((b['level'] as num?) ?? 0));
+      session.levelLimits = [for (final l in levels) _money(l['limit'])];
+    } else {
+      session.levelLimits = const [];
+    }
+    session.level = (lim['level'] as num?)?.toInt() ?? 1;
+    session.limit = identity == 'verified' ? _money(lim['limit']) : 0;
+    session.howToIncrease = lim['how_to_increase'] as String?;
+  } else if (identity != 'verified') {
     session.level = 1;
     session.limit = 0;
+  }
+
+  // Track level-ups for verified live borrowers across syncs without triggering on first login.
+  if (identity == 'verified' && lim != null && session.phone.isNotEmpty) {
+    final seen = await backend.seenLevel(session.phone);
+    if (seen == null) {
+      await backend.saveSeenLevel(session.phone, session.level);
+    } else if (session.level > seen) {
+      session.pendingLevelUp = LevelUpEvent(
+        levelBefore: seen,
+        levelAfter: session.level,
+        limitAfter: session.limit,
+        totalLevels: session.levelLimits.isEmpty ? session.level : session.levelLimits.length,
+      );
+    } else if (session.level < seen) {
+      await backend.saveSeenLevel(session.phone, session.level);
+    }
   }
 
   // Recent activity, newest first, from what really happened.
@@ -238,28 +274,34 @@ Future<void> syncSession(Session session, Backend backend) async {
   } else {
     home = HomeStates.ready;
   }
+  if (noticesPage != null) {
+    _applyNotices(session, noticesPage);
+  }
   session.update(home: home);
-  await syncNotices(session, backend);
   await backend.registerDevice();
+}
+
+void _applyNotices(Session session, Map<String, dynamic> page) {
+  final items = (page['items'] as List? ?? const []).cast<Map<String, dynamic>>();
+  session.notices = [
+    for (final n in items)
+      Notice(
+        id: n['id'] as String?,
+        kind: _noticeKind(n['kind'] as String? ?? ''),
+        title: n['title'] as String? ?? '',
+        body: n['body'] as String? ?? '',
+        at: (DateTime.tryParse(n['created_at'] as String? ?? '') ?? DateTime.now()).toLocal(),
+        unread: n['read_at'] == null,
+        route: _noticeRoute(n['kind'] as String? ?? ''),
+      ),
+  ];
 }
 
 /// Replaces the in-app notification list with the borrower's notifications from the API.
 Future<void> syncNotices(Session session, Backend backend) async {
   try {
     final page = await backend.api.request('GET', '/v1/me/notifications?limit=50') as Map<String, dynamic>;
-    final items = (page['items'] as List).cast<Map<String, dynamic>>();
-    session.notices = [
-      for (final n in items)
-        Notice(
-          id: n['id'] as String?,
-          kind: _noticeKind(n['kind'] as String? ?? ''),
-          title: n['title'] as String? ?? '',
-          body: n['body'] as String? ?? '',
-          at: (DateTime.tryParse(n['created_at'] as String? ?? '') ?? DateTime.now()).toLocal(),
-          unread: n['read_at'] == null,
-          route: _noticeRoute(n['kind'] as String? ?? ''),
-        ),
-    ];
+    _applyNotices(session, page);
     session.noticesChanged();
   } catch (_) {
     // Keep what is shown; the next sync tries again.

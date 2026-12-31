@@ -127,18 +127,43 @@ class ApiBorrowGateway implements BorrowGateway {
 
   @override
   Future<void> acceptOffer(String reference) async {
-    final a = application?['id'] == reference ? application : await _application(reference);
+    if (reference.isEmpty) {
+      throw const ApiException('This offer is no longer open.', 409, 'offer_not_open');
+    }
+    final a = application?['id'] == reference && application?['status'] == 'approved'
+        ? application
+        : await _application(reference);
+    if (a?['status'] == 'offer_accepted') {
+      application = a;
+      return;
+    }
+    if (a?['status'] != 'approved') {
+      application = a;
+      throw const ApiException('This offer is no longer open.', 409, 'offer_not_open');
+    }
     final offer = a?['offer'] as Map<String, dynamic>?;
-    if (offer == null) throw const ApiException('This offer is no longer open.');
-    await backend.api.request(
-      'POST',
-      '/v1/loan-applications/$reference/offer/acceptance',
-      idempotent: true,
-      body: {
-        'quote_total_repayable': (offer['quote'] as Map)['total_repayable'],
-        'confirmation_text': offer['confirmation_text_required'],
-      },
-    );
+    if (offer == null) {
+      throw const ApiException('This offer is no longer open.', 409, 'offer_not_open');
+    }
+    try {
+      final updated = await backend.api.request(
+        'POST',
+        '/v1/loan-applications/$reference/offer/acceptance',
+        idempotent: true,
+        body: {
+          'quote_total_repayable': (offer['quote'] as Map)['total_repayable'],
+          'confirmation_text': offer['confirmation_text_required'],
+        },
+      );
+      if (updated is Map<String, dynamic>) application = updated;
+    } on ApiException catch (e) {
+      if (e.status == 409) {
+        final latest = await _application(reference);
+        if (latest != null) application = latest;
+        if (latest?['status'] == 'offer_accepted') return;
+      }
+      rethrow;
+    }
   }
 
   @override

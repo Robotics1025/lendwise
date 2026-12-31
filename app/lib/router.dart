@@ -256,9 +256,23 @@ GoRouter createRouter(
               if (backend != null) {
                 try {
                   await syncSession(session, backend);
+                  if (!await backend.push.permitted) {
+                    await session.push.requestPermission();
+                    if (await backend.push.requestPermission()) {
+                      await backend.registerDevice();
+                    }
+                  }
                 } catch (_) {}
               } else {
                 session.update(phone: flow.phone);
+              }
+              if (context.mounted) {
+                await lwDone(
+                  context,
+                  'Signed in',
+                  'Welcome back to LendWise.',
+                  autoClose: const Duration(milliseconds: 1200),
+                );
               }
               if (context.mounted) context.go('/home');
             }
@@ -367,9 +381,10 @@ GoRouter createRouter(
       pageBuilder: (context, state) => _dissolve(
         state,
         ms: 200,
-        ListenableBuilder(
-          listenable: session,
-          builder: (context, _) => HomeScreen(
+        _HomeRouteHost(
+          session: session,
+          backend: backend,
+          builder: (context) => HomeScreen(
             view: liveHome(session),
             name: session.fullName,
             avatar: session.avatar,
@@ -838,7 +853,7 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
       ms: 220,
       BorrowStops.aboveLimit(
         max: b.max,
-        level: 3,
+        level: session.level < 1 ? 1 : session.level,
         onUseMax: () {
           b.digits = '${b.max}';
           context.pushReplacement('/borrow/purpose');
@@ -940,7 +955,10 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
   GoRoute(
     path: '/borrow/under-review',
     pageBuilder: (context, state) {
+      bool left = false;
       void home() {
+      if (left) return;
+      left = true;
       final q = b.quote;
       session.offer = LoanOffer(
         amount: q.amount,
@@ -962,19 +980,24 @@ List<RouteBase> _borrowRoutes(Session session, BorrowFlow b) => [
       }
 
       return _dissolve(
-      state,
-      ms: 200,
-      CheckStatusScreen(
-        section: 'Loan request',
-        icon: 'ac_clock',
-        title: 'Your request is under review',
-        body:
-            'We’ll notify you when there’s a decision on your UGX ${ugx(b.amount)} request. You can come back here to check its status.',
-        primary: 'Back to Home',
-        onPrimary: home,
-        onBack: home,
-      ),
-    );
+        state,
+        ms: 200,
+        AutoRedirectStatus(
+          delay: const Duration(milliseconds: 2200),
+          onRedirect: home,
+          child: CheckStatusScreen(
+            section: 'Loan request',
+            icon: 'ac_clock',
+            title: 'Your request is under review',
+            body:
+                'We’ll notify you when there’s a decision on your UGX ${ugx(b.amount)} request. Taking you back to Home…',
+            busy: true,
+            primary: 'Back to Home',
+            onPrimary: home,
+            onBack: home,
+          ),
+        ),
+      );
     },
   ),
   GoRoute(
@@ -1083,6 +1106,11 @@ class _SubmittingState extends State<_Submitting> {
 List<RouteBase> _offerRoutes(Session session, BorrowFlow borrow) => [
   GoRoute(
     path: '/offer',
+    redirect: (context, state) => session.offer == null
+        ? (session.activeLoan != null || identical(session.home, HomeStates.moneyOnWay)
+            ? '/loans'
+            : '/home')
+        : null,
     pageBuilder: (context, state) {
       final o = session.offer;
       if (o == null) return _dissolve(state, const SizedBox());
@@ -1107,10 +1135,27 @@ List<RouteBase> _offerRoutes(Session session, BorrowFlow borrow) => [
             try {
               await lwWorking(context, 'Accepting your loan…', () => borrow.gateway.acceptOffer(session.requestRef ?? ''));
             } catch (e) {
+              if (e is ApiException && e.status == 409) {
+                await _resync(session);
+                if (session.offer == null) {
+                  if (context.mounted) {
+                    await lwFailed(context, 'Offer no longer open', '$e');
+                    if (context.mounted) context.go('/home');
+                  }
+                  return;
+                }
+              }
               if (context.mounted) await lwFailed(context, 'Could not accept', '$e');
               return;
             }
-            if (context.mounted) context.pushReplacement('/offer/accepted');
+            final accepted = o;
+            if (session.live && activeBackend != null) {
+              session.offer = null;
+              session.setLatestApplication(ApplicationStatus.received);
+              session.update(home: HomeStates.moneyOnWay);
+              unawaited(_resync(session));
+            }
+            if (context.mounted) context.pushReplacement('/offer/accepted', extra: accepted);
           },
           onDecline: () async {
             final ok = await showOfferSheet(
@@ -1151,7 +1196,7 @@ List<RouteBase> _offerRoutes(Session session, BorrowFlow borrow) => [
   GoRoute(
     path: '/offer/accepted',
     pageBuilder: (context, state) {
-      final o = session.offer;
+      final o = (state.extra as LoanOffer?) ?? session.offer;
       return _dissolve(
         state,
         ms: 200,
@@ -1164,9 +1209,15 @@ List<RouteBase> _offerRoutes(Session session, BorrowFlow borrow) => [
             final b = activeBackend;
             if (session.live && b != null) {
               // The real loan, as the API opened it: its money is still on the way.
-              try {
-                await syncSession(session, b);
-              } catch (_) {}
+              await lwWorking(context, 'Checking your payout…', () async {
+                try {
+                  await syncSession(session, b);
+                } catch (_) {}
+              });
+              session.offer = null;
+              if (identical(session.home, HomeStates.offerReady)) {
+                session.update(home: HomeStates.moneyOnWay);
+              }
               if (context.mounted) context.go('/home');
               return;
             }
@@ -1286,7 +1337,7 @@ Future<void> _repay(BuildContext context, Session session) async {
     gateway: repayGateway,
   );
   if (paid == null) return;
-  final levelBefore = session.level.clamp(1, 6);
+  final levelBefore = session.level < 1 ? 1 : session.level;
   final updated = Loan(
     reference: loan.reference,
     amount: loan.amount,
@@ -1331,6 +1382,12 @@ Future<void> _repay(BuildContext context, Session session) async {
   }
   if (!context.mounted) return;
   final closed = updated.paid;
+  final levelAfter = session.level < 1 ? 1 : session.level;
+  final totalLevels = session.levelLimits.isEmpty ? levelAfter : session.levelLimits.length;
+  if (closed && levelAfter > levelBefore && b != null) {
+    session.pendingLevelUp = null;
+    unawaited(b.saveSeenLevel(session.phone, levelAfter));
+  }
   await Navigator.of(context).push(
     PageRouteBuilder<void>(
       transitionDuration: const Duration(milliseconds: 260),
@@ -1339,8 +1396,9 @@ Future<void> _repay(BuildContext context, Session session) async {
         left: updated.left,
         loanClosed: closed,
         levelBefore: levelBefore,
-        levelAfter: session.level.clamp(1, 6),
+        levelAfter: levelAfter,
         limitAfter: session.limit,
+        totalLevels: totalLevels,
         onDone: () => Navigator.of(ctx).pop(),
       ),
       transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
@@ -1402,24 +1460,34 @@ List<RouteBase> _accountRoutes(
   GoRoute(
     path: '/account/level',
     pageBuilder: (context, state) {
-      final loan = session.repayableLoan;
       return _dissolve(
         state,
         ms: 220,
-        MyLevelScreen(
-          level: session.level.clamp(1, session.levelLimits.length),
-          progressToNext: loan == null ? 0 : loan.repaid / loan.total,
-          dueLabel: loan == null
-              ? null
-              : shortDate(loan.dueDate).replaceAll(RegExp(r' \d{4}$'), ''),
-          initial: session.fullName.isEmpty ? '' : session.fullName[0],
-          avatar: session.avatar,
-          limits: session.levelLimits,
-          onBack: () => context.pop(),
-          onRepay: () => _repay(context, session),
-          onBorrow: identical(session.home, HomeStates.ready)
-              ? () => context.go('/home')
-              : null,
+        ListenableBuilder(
+          listenable: session,
+          builder: (context, _) {
+            final loan = session.repayableLoan;
+            final limits = session.levelLimits;
+            final level = limits.isEmpty
+                ? (session.level < 1 ? 1 : session.level)
+                : session.level.clamp(1, limits.length);
+            return MyLevelScreen(
+              level: level,
+              progressToNext: loan == null ? 0 : loan.repaid / loan.total,
+              dueLabel: loan == null
+                  ? null
+                  : shortDate(loan.dueDate).replaceAll(RegExp(r' \d{4}$'), ''),
+              initial: session.fullName.isEmpty ? '' : session.fullName[0],
+              avatar: session.avatar,
+              limits: limits,
+              isLoading: session.live && limits.isEmpty,
+              onBack: () => context.pop(),
+              onRepay: () => _repay(context, session),
+              onBorrow: identical(session.home, HomeStates.ready)
+                  ? () => context.go('/home')
+                  : null,
+            );
+          },
         ),
       );
     },
@@ -1823,6 +1891,11 @@ void watchDecisions(Session session, VerifyFlow verify, BorrowFlow borrow) {
       final ok = await verify.gateway.identityDecision();
       if (!identical(session.home, HomeStates.idChecking) || !ok) return;
       session.idConfirmed = true;
+      session.identityStatus = 'verified';
+      if (session.limit <= 0 && session.levelLimits.isNotEmpty) {
+        final idx = (session.level - 1).clamp(0, session.levelLimits.length - 1);
+        session.limit = session.levelLimits[idx];
+      }
       session.notify(
         NoticeKind.identity,
         'Your identity is confirmed',
@@ -1830,6 +1903,7 @@ void watchDecisions(Session session, VerifyFlow verify, BorrowFlow borrow) {
         route: '/home',
       );
       session.update(home: HomeStates.ready);
+      await _resync(session);
     } else if (identical(home, HomeStates.requestChecking)) {
       final decision = await borrow.gateway.decision(session.requestRef ?? '');
       if (!identical(session.home, HomeStates.requestChecking)) return;
@@ -1853,6 +1927,7 @@ void watchDecisions(Session session, VerifyFlow verify, BorrowFlow borrow) {
         );
         session.offer = null;
         session.update(home: HomeStates.ready);
+        await _resync(session);
       }
     } else if (identical(home, HomeStates.moneyOnWay)) {
       final ref = session.requestRef ?? session.activeLoan?.reference ?? '';
@@ -2275,4 +2350,125 @@ class _NotificationsState extends State<_Notifications> with WidgetsBindingObser
       },
     );
   }
+}
+
+/// Listens to [session] on `/home` and shows the level-up celebration popup
+/// once a pending level-up event is available and Home is the active route.
+class _HomeRouteHost extends StatefulWidget {
+  const _HomeRouteHost({
+    required this.session,
+    required this.builder,
+    this.backend,
+  });
+
+  final Session session;
+  final Backend? backend;
+  final WidgetBuilder builder;
+
+  @override
+  State<_HomeRouteHost> createState() => _HomeRouteHostState();
+}
+
+class _HomeRouteHostState extends State<_HomeRouteHost> {
+  bool _showingPopup = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.session.addListener(_onSession);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowLevelUp());
+  }
+
+  @override
+  void didUpdateWidget(covariant _HomeRouteHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session != widget.session) {
+      oldWidget.session.removeListener(_onSession);
+      widget.session.addListener(_onSession);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowLevelUp());
+  }
+
+  @override
+  void dispose() {
+    widget.session.removeListener(_onSession);
+    super.dispose();
+  }
+
+  void _onSession() {
+    if (!mounted) return;
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowLevelUp());
+  }
+
+  Future<void> _maybeShowLevelUp() async {
+    if (!mounted || _showingPopup) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    final event = widget.session.takePendingLevelUp();
+    if (event == null) return;
+    _showingPopup = true;
+    final store = widget.backend ?? activeBackend;
+    if (store != null) {
+      unawaited(store.saveSeenLevel(widget.session.phone, event.levelAfter));
+    }
+    try {
+      await showLevelUpPopup(
+        context,
+        levelBefore: event.levelBefore,
+        levelAfter: event.levelAfter,
+        limitAfter: event.limitAfter,
+        totalLevels: event.totalLevels,
+        onSeeLevel: () {
+          if (mounted) context.push('/account/level');
+        },
+      );
+    } finally {
+      _showingPopup = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
+}
+
+/// Shows a confirmation screen briefly, then calls [onRedirect] automatically once.
+class AutoRedirectStatus extends StatefulWidget {
+  const AutoRedirectStatus({
+    super.key,
+    required this.delay,
+    required this.onRedirect,
+    required this.child,
+  });
+
+  final Duration delay;
+  final VoidCallback onRedirect;
+  final Widget child;
+
+  @override
+  State<AutoRedirectStatus> createState() => _AutoRedirectStatusState();
+}
+
+class _AutoRedirectStatusState extends State<AutoRedirectStatus> {
+  Timer? _timer;
+  bool _done = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(widget.delay, () {
+      if (!mounted || _done) return;
+      _done = true;
+      widget.onRedirect();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

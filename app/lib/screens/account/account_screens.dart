@@ -400,14 +400,17 @@ class AccountScreen extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        CircleAvatar(
-                          radius: 22,
-                          backgroundColor: c.lavender,
-                          backgroundImage: avatar,
-                          child: avatar == null
-                              ? LwSvg('nav_account', width: 22, height: 22, color: c.inkPurple)
-                              : null,
-                        ),
+                        idState == IdState.confirmed
+                            ? LwPersonAvatar(image: avatar, name: name, size: 46, verified: true)
+                            : CircleAvatar(
+                                radius: 22,
+                                backgroundColor: c.lavender,
+                                backgroundImage: avatar,
+                                child: avatar == null
+                                    ? LwSvg('nav_account',
+                                        width: 22, height: 22, color: c.inkPurple)
+                                    : null,
+                              ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -1025,6 +1028,7 @@ class PersonalDetailsScreen extends StatelessWidget {
     this.onCorrect,
     this.onEmail,
     this.avatar,
+    this.verified = false,
   });
 
   final String fullName;
@@ -1041,6 +1045,7 @@ class PersonalDetailsScreen extends StatelessWidget {
   final VoidCallback? onCorrect;
   final VoidCallback? onEmail;
   final ImageProvider? avatar;
+  final bool verified;
 
   @override
   Widget build(BuildContext context) {
@@ -1091,15 +1096,23 @@ class PersonalDetailsScreen extends StatelessWidget {
         Center(
           child: Column(
             children: [
-              CircleAvatar(
-                radius: 48,
-                backgroundColor: c.lavender,
-                backgroundImage: avatar,
-                child: avatar == null
-                    ? LwSvg('nav_account', width: 42, height: 42, color: c.inkPurple)
-                    : null,
-              ),
-              const SizedBox(height: 8),
+              verified
+                  ? LwPersonAvatar(
+                      image: avatar,
+                      name: fullName,
+                      size: 96,
+                      verified: true,
+                      showVerifiedLabel: true,
+                    )
+                  : CircleAvatar(
+                      radius: 48,
+                      backgroundColor: c.lavender,
+                      backgroundImage: avatar,
+                      child: avatar == null
+                          ? LwSvg('nav_account', width: 42, height: 42, color: c.inkPurple)
+                          : null,
+                    ),
+              SizedBox(height: verified ? 18 : 8),
               LwPressable(
                 onTap: onChangePhoto,
                 child: Builder(

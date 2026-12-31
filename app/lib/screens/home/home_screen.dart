@@ -28,10 +28,14 @@ class HomeScreen extends StatefulWidget {
     this.onBell,
     this.onQuick,
     this.unread = 0,
+    this.verified = false,
   });
 
   /// Unread notifications, shown as a red count on the bell.
   final int unread;
+
+  /// True when the borrower's identity is verified (renders golden avatar ring).
+  final bool verified;
 
   final HomeView view;
   final String name;
@@ -110,6 +114,7 @@ class _HomeScreenState extends State<HomeScreen>
                   avatar: widget.avatar,
                   onBell: widget.onBell,
                   unread: widget.unread,
+                  verified: widget.verified,
                 ),
                 color: c.page,
               ),
@@ -195,9 +200,16 @@ class _Header extends SliverPersistentHeaderDelegate {
 }
 
 class _Greeting extends StatelessWidget {
-  const _Greeting({required this.name, required this.avatar, this.onBell, this.unread = 0});
+  const _Greeting({
+    required this.name,
+    required this.avatar,
+    this.onBell,
+    this.unread = 0,
+    this.verified = false,
+  });
 
   final int unread;
+  final bool verified;
 
   final VoidCallback? onBell;
 
@@ -214,14 +226,16 @@ class _Greeting extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: CircleAvatar(
-              radius: 19,
-              backgroundColor: c.lavender,
-              backgroundImage: avatar,
-              child: avatar == null
-                  ? LwSvg('nav_account', width: 20, height: 20, color: c.inkPurple)
-                  : null,
-            ),
+            child: verified
+                ? LwPersonAvatar(image: avatar, name: name, size: 38, verified: true)
+                : CircleAvatar(
+                    radius: 19,
+                    backgroundColor: c.lavender,
+                    backgroundImage: avatar,
+                    child: avatar == null
+                        ? LwSvg('nav_account', width: 20, height: 20, color: c.inkPurple)
+                        : null,
+                  ),
           ),
           const SizedBox(width: 12),
           Expanded(

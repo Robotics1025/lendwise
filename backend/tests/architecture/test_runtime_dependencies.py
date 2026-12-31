@@ -20,6 +20,7 @@ ALIASES = {
     "yaml": "pyyaml",
     "PIL": "pillow",
     "argon2": "argon2-cffi",
+    "google": "google-genai",
     "langchain_groq": "langchain-groq",
     "langchain_core": "langchain-core",
 }

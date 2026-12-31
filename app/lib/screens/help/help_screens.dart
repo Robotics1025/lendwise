@@ -111,11 +111,13 @@ class SupportAssistantScreen extends StatefulWidget {
     this.onRoute,
     this.userAvatar,
     this.userName = '',
+    this.userVerified = false,
   });
 
-  /// The borrower's photo and name, shown on their own messages (as in WhatsApp).
+  /// The borrower's photo, name, and verified status on their own messages.
   final ImageProvider? userAvatar;
   final String userName;
+  final bool userVerified;
 
   /// Sends a typed question to the backend assistant; null keeps the guided answers only.
   final Future<AssistantAnswer> Function(String text)? ask;
@@ -397,7 +399,12 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
                     : mineBubble,
               ),
               const SizedBox(width: 8),
-              LwPersonAvatar(image: widget.userAvatar, name: widget.userName, size: 28),
+              LwPersonAvatar(
+                image: widget.userAvatar,
+                name: widget.userName,
+                size: 28,
+                verified: widget.userVerified,
+              ),
             ],
           ),
         );
@@ -645,7 +652,6 @@ class _SupportAssistantScreenState extends State<SupportAssistantScreen> {
     setState(() {
       _thinking = false;
       _msgs[_msgs.length - 1] = _Msg.assistant(reply);
-      if (widget.onPerson != null) _actions = [('Talk to a person', widget.onPerson!)];
     });
     _toEnd();
   }

@@ -81,12 +81,16 @@ HomeView liveHome(Session s) {
           identical(t, HomeStates.paymentLate))) {
     final due = day.format(loan.dueDate);
     final late = DateTime.now().difference(loan.dueDate).inDays;
+    final rawNetwork = loan.payoutLabel.split(' ').first.trim();
+    final network = rawNetwork.isEmpty ? 'Mobile money' : rawNetwork;
     return t.copyWith(
       heroTitle: identical(t, HomeStates.moneyOnWay) || identical(t, HomeStates.notSent)
           ? 'UGX ${ugx(loan.amount)}'
           : 'UGX ${ugx(loan.left)}',
       heroBody: switch (t) {
         _ when identical(t, HomeStates.moneyOnWay) => 'To ${loan.payoutLabel} · we will tell you when it lands',
+        _ when identical(t, HomeStates.notSent) =>
+          '$network could not complete the transfer. Nothing is owed yet.',
         // Weekly loans: what is due this week, not only the total.
         _ when identical(t, HomeStates.loanActive) &&
                 loan.nextDueAmount != null &&
@@ -102,12 +106,19 @@ HomeView liveHome(Session s) {
               ? '$late ${late == 1 ? 'day' : 'days'} late'
               : null,
       actions: actions(
-        identical(t, HomeStates.moneyOnWay) ? 'Loan open' : 'After repaying',
+        identical(t, HomeStates.moneyOnWay)
+            ? 'Loan open'
+            : identical(t, HomeStates.notSent)
+                ? 'Request again'
+                : 'After repaying',
+        borrowLive: identical(t, HomeStates.notSent),
         repay: identical(t, HomeStates.paymentLate)
             ? '$late ${late == 1 ? 'day' : 'days'} late'
             : identical(t, HomeStates.loanActive)
                 ? 'Due $due'
-                : 'After payout',
+                : identical(t, HomeStates.notSent)
+                    ? 'Nothing due'
+                    : 'After payout',
         // Nothing to repay until the money has landed.
         repayLive: identical(t, HomeStates.loanActive) || identical(t, HomeStates.paymentLate),
       ),
@@ -116,7 +127,9 @@ HomeView liveHome(Session s) {
       levelLimit: 'UGX ${ugx(limit)}',
       levelNote: identical(t, HomeStates.paymentLate)
           ? 'Pay now to keep Level $level. After 30 days late you go back to Level 1.'
-          : 'Repay by $due to keep moving up.',
+          : identical(t, HomeStates.notSent)
+              ? 'Your level stays the same while we sort out the payout.'
+              : 'Repay by $due to keep moving up.',
       totalLevels: totalLevels,
     );
   }

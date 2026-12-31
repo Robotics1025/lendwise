@@ -22,6 +22,8 @@ address, so no borrower's personal email is shared.
 
 from __future__ import annotations
 
+import logging
+import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -34,6 +36,21 @@ from lending.shared.domain.mobile_money import network_for
 from lending.shared.domain.money import InvalidMoney, Money
 
 API_URL = "https://api.flutterwave.com/v3"
+logger = logging.getLogger(__name__)
+
+
+def _safe_error_message(response: httpx.Response) -> str:
+    """Short, PII-free error summary from a Flutterwave 4xx response for server logs."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return f"HTTP {response.status_code}"
+    if isinstance(payload, dict):
+        message = payload.get("message")
+        if isinstance(message, str) and message.strip():
+            cleaned = re.sub(r"\+?256\d{9}", "[phone]", message.strip())
+            return cleaned[:200]
+    return f"HTTP {response.status_code}"
 
 
 class FlutterwaveError(RuntimeError):
@@ -101,6 +118,13 @@ class FlutterwaveMobileMoney:
             },
         )
         if 400 <= response.status_code < 500:
+            logger.warning(
+                "Flutterwave POST %s refused reference=%s with HTTP %s: %s",
+                "/transfers",
+                reference,
+                response.status_code,
+                _safe_error_message(response),
+            )
             return AttemptStatus.FAILED
         self._raise_for_unknown(response)
         return transfer_status((response.json().get("data") or {}).get("status"))
@@ -123,6 +147,13 @@ class FlutterwaveMobileMoney:
             },
         )
         if 400 <= response.status_code < 500:
+            logger.warning(
+                "Flutterwave POST %s refused reference=%s with HTTP %s: %s",
+                "/charges",
+                reference,
+                response.status_code,
+                _safe_error_message(response),
+            )
             return AttemptStatus.FAILED
         self._raise_for_unknown(response)
         data = response.json().get("data") or {}
@@ -219,6 +250,13 @@ class FlutterwaveCardCheckout:
             },
         )
         if 400 <= response.status_code < 500:
+            logger.warning(
+                "Flutterwave POST %s refused reference=%s with HTTP %s: %s",
+                "/payments",
+                reference,
+                response.status_code,
+                _safe_error_message(response),
+            )
             raise CheckoutRefused(f"Flutterwave refused the checkout (HTTP {response.status_code})")
         raise_for_unknown(response)
         link = (response.json().get("data") or {}).get("link")
